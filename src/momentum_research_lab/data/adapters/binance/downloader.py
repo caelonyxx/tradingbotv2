@@ -13,10 +13,7 @@ from momentum_research_lab.data.adapters.binance.archive import (
     ArchiveRequest,
     build_archive_locators,
 )
-from momentum_research_lab.data.adapters.binance.rest import (
-    BinanceHTTPError,
-    BinanceRestClient,
-)
+from momentum_research_lab.data.adapters.binance.rest import BinanceRestClient
 from momentum_research_lab.data.adapters.binance.source_manifest import (
     ArchiveDownloadManifest,
     ChecksumStatus,
@@ -119,6 +116,7 @@ class ArchiveDownloader:
                     period=locator.period,
                     archive_date=locator.archive_date.isoformat(),
                     filename=locator.filename,
+                    ingestion_profile_name=locator.ingestion_profile_name,
                     destination_path=str(destination),
                     retrieved_at_ns=retrieved_at,
                     byte_size=len(archive_bytes),
