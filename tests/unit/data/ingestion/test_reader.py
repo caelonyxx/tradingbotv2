@@ -115,8 +115,7 @@ def test_binance_microsecond_profile_preserves_extended_kline_fields(
 ) -> None:
     path = tmp_path / "binance.csv"
     path.write_text(
-        "1704067200000000,10,12,9,11,100,1704153599999999,"
-        "1100,5,40,440,0\n",
+        "1704067200000000,10,12,9,11,100,1704153599999999,1100,5,40,440,0\n",
         encoding="utf-8",
     )
     batches = []
@@ -165,14 +164,12 @@ def test_zip_archive_with_multiple_csv_members_is_ingested(tmp_path: Path) -> No
     }
 
 
-
 def test_invalid_numeric_row_is_quarantined_not_silently_repaired(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "invalid-number.csv"
     path.write_text(
-        HEADER
-        + "2024-01-01T00:00:00Z,NaN,12,9,11,100,1100,5\n",
+        HEADER + "2024-01-01T00:00:00Z,NaN,12,9,11,100,1100,5\n",
         encoding="utf-8",
     )
     batches = []
