@@ -21,10 +21,15 @@ class RevisionInputs:
     def __post_init__(self) -> None:
         if not self.source_hashes or any(len(item) != 64 for item in self.source_hashes):
             raise ValueError("revision identity requires SHA-256 source hashes")
-        if any(not value.strip() for value in (
-            self.parser_version, self.validator_version, self.adapter_version,
-            self.normalization_config_hash,
-        )):
+        if any(
+            not value.strip()
+            for value in (
+                self.parser_version,
+                self.validator_version,
+                self.adapter_version,
+                self.normalization_config_hash,
+            )
+        ):
             raise ValueError("revision identity versions and config hash must be nonempty")
         if self.storage_schema_version < 1:
             raise ValueError("storage schema version must be positive")
