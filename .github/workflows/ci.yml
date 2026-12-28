@@ -51,6 +51,14 @@ jobs:
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/engine/events tests/unit/domain/test_domain_models.py
+      - name: Check Stage 4 scheduler coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.engine.scheduler
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/engine/scheduler/test_scheduler_unit.py
+          tests/unit/engine/test_scheduler.py
       - name: Check lint
         run: uv run --locked python -m ruff check .
       - name: Check formatting

@@ -34,3 +34,52 @@ class InvalidDerivedEventError(EventEngineError):
 
 class IdempotencyConflictError(EventEngineError):
     default_code = "MRL-EVENT-IDEMPOTENCY"
+
+
+class SchedulerError(EventEngineError):
+    default_code = "MRL-SCHEDULER"
+    default_subsystem = "scheduler"
+
+
+class QueueCapacityExceededError(SchedulerError):
+    default_code = "MRL-SCHEDULER-QUEUE-CAPACITY"
+
+
+class OrderingConflictError(SchedulerError):
+    default_code = "MRL-SCHEDULER-ORDERING-CONFLICT"
+
+
+class InvalidSchedulerEventError(SchedulerError):
+    default_code = "MRL-SCHEDULER-EVENT-INVALID"
+
+
+class LateEventError(SchedulerError):
+    default_code = "MRL-SCHEDULER-LATE-EVENT"
+
+
+class ClockRegressionError(SchedulerError):
+    default_code = "MRL-SCHEDULER-CLOCK-REGRESSION"
+
+
+class BarrierNotReadyError(SchedulerError):
+    default_code = "MRL-SCHEDULER-BARRIER-NOT-READY"
+
+
+class BarrierStateError(SchedulerError):
+    default_code = "MRL-SCHEDULER-BARRIER-STATE"
+
+
+class WatermarkError(SchedulerError):
+    default_code = "MRL-SCHEDULER-WATERMARK"
+
+
+class TimerError(SchedulerError):
+    default_code = "MRL-SCHEDULER-TIMER"
+
+
+class EventCascadeLimitError(SchedulerError):
+    default_code = "MRL-SCHEDULER-CASCADE-LIMIT"
+
+
+class SchedulerProcessingError(SchedulerError):
+    default_code = "MRL-SCHEDULER-PROCESSING"

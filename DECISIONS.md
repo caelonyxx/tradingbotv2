@@ -132,3 +132,22 @@ Idempotency is based on the semantic event-content digest, not only the event ID
 ## D-018 — Completed-bar event availability
 
 A validated Stage 3 `DailyBar` is normalized as a `BAR_CLOSE` event. Its exchange event timestamp is the completed bar end; its logical availability and initial scheduler barrier are `DailyBar.as_of_ingest_ns`. The actual internal ingestion timestamp is supplied separately by the event factory. Unknown receive timestamps remain absent. The factory requires a pinned dataset revision and explicit source-record identity; it does not infer historical availability or fabricate BAR_OPEN, trade or order-book observations.
+
+
+## D-019 — Canonical scheduler ordering and serial ownership
+
+Stage 4.2 orders events by the established primary tuple (barrier timestamp, source priority, source sequence), ascending. Missing source sequences remain absent and sort after supplied values. Stable tie-breakers are source ID, source-record ordinal, internal ingestion sequence and derived-event ordinal. The complete key must be unique; conflicting events are rejected rather than ordered by heap insertion timing. The scheduler is a single-owner coordinator and state-transition callbacks commit before the event bus acknowledges idempotency.
+
+## D-020 — Explicit simulation completeness, barriers and timers
+
+Simulation time advances only from event barrier timestamps. A barrier is complete only when no eligible event remains and explicit source watermarks or a materialized-dataset completeness boundary prove coverage through the barrier. Watermarks never derive from wall-clock time. Timers are deterministic TIMER_FIRED envelopes in the same queue; recurring timer state changes only after successful firing-event commit. Late events earlier than committed simulation time or at/before a proven source/dataset completeness watermark are rejected; already-pending and already-committed duplicate deliveries remain idempotent. Historical correction requires restoring an earlier checkpoint and explicit replay/rebuild.
+
+
+## D-021 — Versioned derived-event ordering metadata
+
+Stage 4.2 adds `derived_event_ordinal` to the canonical envelope as schema version 3. The ordinal is assigned by the single-owner scheduler after deterministic handler ordering and is included in the semantic event-content digest and queue snapshot. Stage 4.1 schema version 2 remains the accepted historical baseline; the scheduler registry now emits and validates version 3. Durable migration and backward-compatible journal readers are deferred to Stage 4.3 because Stage 4.1 did not persist event journals.
+
+
+## D-022 — Processed ordering-key history
+
+The event queue retains complete ordering keys after successful processing, not merely while events are pending. A distinct event that reuses a processed complete key is rejected even if it arrives after the earlier event was popped. Processed-key history is part of the versioned queue snapshot and is restored alongside the idempotency ledger. Failed or aborted events are requeued without being marked processed.

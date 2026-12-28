@@ -8,7 +8,7 @@ from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.identifiers import EventId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 
-EVENT_ENVELOPE_SCHEMA_VERSION = 2
+EVENT_ENVELOPE_SCHEMA_VERSION = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +33,7 @@ class EventEnvelope:
     source_priority: int = 0
     source_record_ordinal: int | None = None
     ingest_sequence: int | None = None
+    derived_event_ordinal: int | None = None
     available_at_ns: TimestampNs | None = None
     barrier_ts_ns: TimestampNs | None = None
     idempotency_key: str | None = None
@@ -73,6 +74,7 @@ class EventEnvelope:
             ("source_sequence", self.source_sequence),
             ("source_record_ordinal", self.source_record_ordinal),
             ("ingest_sequence", self.ingest_sequence),
+            ("derived_event_ordinal", self.derived_event_ordinal),
         ):
             if value is not None and (
                 isinstance(value, bool) or not isinstance(value, int) or value < 0

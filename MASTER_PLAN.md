@@ -13,7 +13,7 @@ Live exchange trading, private account access and live order submission are excl
 | 1 | Product scope, quantitative specification, architecture decisions, contracts and invariants | Complete with documented research-data and execution-model limitations |
 | 2 | Python package, typed configuration, domain models, infrastructure utilities and integration validation | PASS_WITH_DOCUMENTED_LIMITATIONS — final cross-module CI passed on 2026-12-28 |
 | 3 | Market-data ingestion, quality validation, Binance Spot historical adapter, immutable Parquet/PIT storage and instrument metadata registry | **PASS_WITH_DOCUMENTED_LIMITATIONS — 3.1–3.5 merged; full CI matrix passed** |
-| 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **IN_PROGRESS — readiness audit and 4.1 implementation** |
+| 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **IN_PROGRESS — 4.1 merged; 4.2 implementation and CI validation complete; 4.3 next** |
 
 The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. They take precedence over any earlier high-level roadmap description where more specific.
 
