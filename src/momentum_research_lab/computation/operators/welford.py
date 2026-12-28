@@ -6,7 +6,12 @@ import math
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
-from momentum_research_lab.computation.states import InvalidInputPolicy, OperatorStatus
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
+from momentum_research_lab.computation.states import (
+    InvalidInputPolicy,
+    OperatorResult,
+    OperatorStatus,
+)
 
 
 class WelfordAccumulator(BaseOperator):
@@ -41,7 +46,9 @@ class WelfordAccumulator(BaseOperator):
     def sample_variance(self) -> float | None:
         return self.variance(1)
 
-    def update(self, value: float | int | None, timestamp_ns: int | None = None):
+    def update(
+        self, value: float | int | None, timestamp_ns: int | None = None
+    ) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(None, OperatorStatus.INVALID_INPUT)
@@ -55,12 +62,12 @@ class WelfordAccumulator(BaseOperator):
         self._mean, self._m2 = mean, max(0.0, m2)
         return self.current()
 
-    def current(self):
+    def current(self) -> OperatorResult:
         if self.accepted_count == 0:
             return self._result(None, OperatorStatus.EMPTY)
         return self._result(self._mean, OperatorStatus.VALID)
 
-    def snapshot(self):
+    def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
             {"invalid_policy": self.invalid_policy.value},
             {**self._base_state(), "mean": self._mean, "m2": self._m2},
