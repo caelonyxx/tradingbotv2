@@ -60,7 +60,7 @@ class RollingVariance(BaseOperator):
         self._mean, self._m2 = new_mean, new_m2
 
     def _add(self, value: float) -> None:
-        count = len(self._buffer) + 1
+        count = len(self._buffer)
         delta = value - self._mean
         self._mean += delta / count
         self._m2 += delta * (value - self._mean)
