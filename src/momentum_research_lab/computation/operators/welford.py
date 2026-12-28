@@ -46,9 +46,7 @@ class WelfordAccumulator(BaseOperator):
     def sample_variance(self) -> float | None:
         return self.variance(1)
 
-    def update(
-        self, value: float | int | None, timestamp_ns: int | None = None
-    ) -> OperatorResult:
+    def update(self, value: float | int | None, timestamp_ns: int | None = None) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(None, OperatorStatus.INVALID_INPUT)
