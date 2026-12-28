@@ -35,9 +35,7 @@ class DatasetCatalog:
     index_path = "catalog/datasets.json"
     lock_path = "catalog/.datasets.lock"
 
-    def __init__(
-        self, layout: StorageLayout, *, writer: AtomicFileWriter | None = None
-    ) -> None:
+    def __init__(self, layout: StorageLayout, *, writer: AtomicFileWriter | None = None) -> None:
         self.layout = layout
         self.writer = writer or AtomicFileWriter(layout)
         self.layout.ensure()
