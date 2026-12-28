@@ -160,7 +160,8 @@ def test_payload_contracts_reject_invalid_required_values() -> None:
 
 
 def test_handler_registration_validates_all_configuration_fields() -> None:
-    callback = lambda _: HandlerResult("handler")
+    def callback(_: EventEnvelope) -> HandlerResult:
+        return HandlerResult("handler")
     with pytest.raises(ValueError, match="handler_id"):
         Registration("", frozenset({EventType.BAR_CLOSE}), 0, callback)
     with pytest.raises(ValueError, match="subscribe"):
@@ -209,7 +210,6 @@ def test_idempotency_snapshot_and_ledger_reject_invalid_state() -> None:
         IdempotencySnapshot(1, (("event", None, "bad"),))
     with pytest.raises(ValueError, match="positive integer"):
         IdempotencyLedger(max_entries=0)
-    snapshot = IdempotencySnapshot(1, (("event", None, "a" * 64),))
     with pytest.raises(ValueError, match="exceeds configured"):
         IdempotencyLedger(max_entries=1, snapshot=IdempotencySnapshot(
             1, (("event-1", None, "a" * 64), ("event-2", None, "b" * 64))
@@ -300,7 +300,9 @@ def test_dispatcher_rejects_bad_handler_results_and_duplicate_transition_ids() -
         )
     )
     with pytest.raises(HandlerExecutionError, match="result identity"):
-        bus.dispatch(make_event("wrong-result", EventType.BAR_CLOSE, market_payload(), "market-data"))
+        bus.dispatch(
+            make_event("wrong-result", EventType.BAR_CLOSE, market_payload(), "market-data")
+        )
 
     bus = EventBus(build_default_event_registry())
     proposal = StateTransitionProposal("same-transition", "UPDATE", {"x": 1})
@@ -321,7 +323,11 @@ def test_dispatcher_rejects_bad_handler_results_and_duplicate_transition_ids() -
         )
     )
     with pytest.raises(HandlerExecutionError, match="duplicate transition"):
-        bus.dispatch(make_event("duplicate-transition", EventType.BAR_CLOSE, market_payload(), "market-data"))
+        bus.dispatch(
+            make_event(
+                "duplicate-transition", EventType.BAR_CLOSE, market_payload(), "market-data"
+            )
+        )
 
 
 def test_dispatcher_rejects_unregistered_derived_payload_and_invalid_commit_status() -> None:
@@ -350,7 +356,9 @@ def test_dispatcher_rejects_unregistered_derived_payload_and_invalid_commit_stat
     )
     with pytest.raises(InvalidDerivedEventError, match="invalid derived"):
         bus.dispatch(parent)
-    duplicate = Result(EventId("duplicate"), Status.DUPLICATE, duplicate_reason=DuplicateReason.EVENT_ID)
+    duplicate = Result(
+        EventId("duplicate"), Status.DUPLICATE, duplicate_reason=DuplicateReason.EVENT_ID
+    )
     with pytest.raises(ValueError, match="prepared dispatch"):
         bus.commit(duplicate)
     with pytest.raises(ValueError, match="prepared dispatch"):
@@ -368,11 +376,19 @@ def test_dispatcher_commit_and_abort_require_pending_reservation() -> None:
 def test_event_definition_rejects_invalid_required_envelope_fields_and_serializer() -> None:
     with pytest.raises(TypeError, match="serializer_id"):
         EventDefinition(
-            EventType.BAR_CLOSE, MarketPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "market-data", serializer_id=None  # type: ignore[arg-type]
+            EventType.BAR_CLOSE,
+            MarketPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "market-data",
+            serializer_id=None,  # type: ignore[arg-type]
         )
     with pytest.raises(ValueError, match="nonempty"):
         EventDefinition(
-            EventType.BAR_CLOSE, MarketPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "market-data", serializer_id=""
+            EventType.BAR_CLOSE,
+            MarketPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "market-data",
+            serializer_id="",
         )
     with pytest.raises(ValueError, match="envelope field names"):
         EventDefinition(
@@ -434,8 +450,12 @@ def test_data_quality_payload_requires_severity() -> None:
 
 
 def test_derived_event_ids_must_be_unique_across_handlers() -> None:
-    parent = make_event("parent-duplicate-child", EventType.BAR_CLOSE, market_payload(), "market-data")
-    child = make_event("child-duplicate", EventType.REPLAY_STARTED, SystemPayload("replay"), "system")
+    parent = make_event(
+        "parent-duplicate-child", EventType.BAR_CLOSE, market_payload(), "market-data"
+    )
+    child = make_event(
+        "child-duplicate", EventType.REPLAY_STARTED, SystemPayload("replay"), "system"
+    )
     child = EventEnvelope(
         child.event_id,
         child.event_type,
