@@ -29,6 +29,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
         with:
+          version: "0.10.0"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
       - name: Install locked package and development dependencies
