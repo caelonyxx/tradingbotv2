@@ -36,7 +36,8 @@ class MarketDataQueryService:
 
     def manifest(self, query: DatasetQuery) -> DatasetManifest:
         matches = [
-            item for item in self.catalog.revisions(query.dataset_id)
+            item
+            for item in self.catalog.revisions(query.dataset_id)
             if item.revision_id == query.revision_id
         ]
         if len(matches) != 1:
