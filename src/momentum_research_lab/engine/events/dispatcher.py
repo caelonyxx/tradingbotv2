@@ -35,7 +35,7 @@ class EventBus:
         self, registry: EventRegistry, ledger: IdempotencyLedger | None = None
     ) -> None:
         self.registry = registry
-        self.ledger = ledger or IdempotencyLedger()
+        self.ledger = ledger if ledger is not None else IdempotencyLedger()
         self._handlers: dict[str, HandlerRegistration] = {}
 
     def register_handler(self, registration: HandlerRegistration) -> None:
