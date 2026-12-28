@@ -94,6 +94,10 @@ class EventEnvelope:
             not isinstance(self.idempotency_key, str) or not self.idempotency_key.strip()
         ):
             raise ValueError("idempotency_key must be a nonempty string when supplied")
+        if self.idempotency_key is None:
+            object.__setattr__(self, "idempotency_key", f"event:{self.event_id}")
+        if self.correlation_id is None:
+            object.__setattr__(self, "correlation_id", self.event_id)
         if self.producer_category is not None and (
             not isinstance(self.producer_category, str) or not self.producer_category.strip()
         ):
