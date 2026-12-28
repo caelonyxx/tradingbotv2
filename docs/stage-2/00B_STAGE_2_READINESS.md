@@ -2,7 +2,7 @@
 
 ## Decision
 
-**Stage 2 may proceed with documented limitations.** The Stage 1 completion record is `PASS_WITH_DOCUMENTED_LIMITATIONS`; its recorded limitations were explicitly assessed as non-blocking for Stage 2. The owner has since approved the corrected ADR-015 PIT clause.
+**Stage 2 may proceed with documented limitations.** The Stage 1 completion record is `PASS_WITH_DOCUMENTED_LIMITATIONS`; its recorded limitations were explicitly assessed as non-blocking for Stage 2. The owner approved the corrected ADR-015 PIT clause on 2026-12-28: use as_of_ingest_ns as the record field and snapshot_cutoff_ns as the immutable query cutoff; apply knowledge_ts_ns <= decision_ts_ns and as_of_ingest_ns <= snapshot_cutoff_ns before revision selection.
 
 ## Stage 1 source material reviewed
 
@@ -32,7 +32,7 @@ These are contracts to preserve in the domain model and future data/execution st
 
 ## Readiness limitations
 
-- The target repository did not contain the Stage 1 source documents. They remain available in the project materials; repository-local archival/provenance should be addressed before the project relies on the GitHub repository as its sole source of truth.
+- The original Stage 1 source documents remain in the project Library. Root-level MASTER_PLAN.md, ARCHITECTURE.md and DECISIONS.md now provide repository-local operational summaries; the Stage 3 readiness audit must preserve references to the original source artifacts and mirror them if their raw files are available.
 - No pre-existing code, tests, CI, lock file, or package conventions were available to inspect.
 - Stage 1 completion was a documented self-review rather than an independent external audit.
 - The Stage 2 roadmap proposal in the Stage 1 Master Plan conflicted with the later detailed Stage 2 specification. The owner-approved detailed specification's explicit chunk order and scope are recorded in `00A_ROADMAP_RECONCILIATION.md`.
