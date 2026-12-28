@@ -76,6 +76,15 @@ class EventRegistry:
                     "actual_payload_type": type(event.payload).__name__,
                 },
             )
+        if event.producer_category != definition.producer_category:
+            raise EventSchemaError(
+                "event producer category is not permitted for its event type",
+                context={
+                    "event_type": event.event_type.value,
+                    "expected_producer_category": definition.producer_category,
+                    "actual_producer_category": event.producer_category,
+                },
+            )
         return definition
 
     @property
