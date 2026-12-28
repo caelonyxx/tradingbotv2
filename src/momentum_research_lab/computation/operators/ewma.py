@@ -40,9 +40,7 @@ class EWMAVariance(BaseOperator):
     def _reset_state(self) -> None:
         self._mean = self._variance = 0.0
 
-    def update(
-        self, value: float | int | None, timestamp_ns: int | None = None
-    ) -> OperatorResult:
+    def update(self, value: float | int | None, timestamp_ns: int | None = None) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(None, OperatorStatus.INVALID_INPUT)
