@@ -214,7 +214,7 @@ class ReplayEngine:
         if mode is ReplayMode.FULL and after_journal_sequence != 0:
             raise ValueError("full replay must start at journal sequence zero")
         if mode is ReplayMode.CHECKPOINT and (
-            after_journal_sequence < 1 or self.checkpoint_origin is None
+            after_journal_sequence < 0 or self.checkpoint_origin is None
         ):
             raise ValueError(
                 "checkpoint replay requires a committed boundary and checkpoint origin"
