@@ -114,9 +114,12 @@ class EventBus:
                         ) from exc
                     expected_correlation = event.correlation_id
                     if (
-                        derived.causation_id != event.event_id
+                        derived.run_id != event.run_id
+                        or derived.causation_id != event.event_id
                         or derived.correlation_id != expected_correlation
                         or derived.event_id == event.event_id
+                        or derived.ingest_sequence <= event.ingest_sequence
+                        or derived.ordering_key <= event.ordering_key
                         or str(derived.event_id) in seen_derived_ids
                     ):
                         raise InvalidDerivedEventError(
