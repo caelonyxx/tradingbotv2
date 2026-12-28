@@ -80,7 +80,8 @@ class EventRegistry:
 
     @property
     def definitions(self) -> tuple[EventDefinition, ...]:
-        return tuple(self._definitions[key] for key in sorted(self._definitions, key=lambda x: x.value))
+        ordered = sorted(self._definitions, key=lambda item: item.value)
+        return tuple(self._definitions[key] for key in ordered)
 
 
 def build_default_event_registry() -> EventRegistry:
