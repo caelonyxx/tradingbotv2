@@ -76,7 +76,7 @@ class RawStore:
         expected_digest = sha256_file(path)
         relative_path = self._object_path(source_id, expected_digest)
 
-        def chunks():
+        def chunks() -> Iterator[bytes]:
             with path.open("rb") as stream:
                 while chunk := stream.read(self.chunk_size):
                     yield chunk
