@@ -65,6 +65,24 @@ class InstrumentRegistry:
 
     def register_snapshot(self, document: InstrumentSnapshotDocument) -> str:
         self._validate_identity_collision(document)
+        existing = self.list_snapshots(document.identity.instrument_id)
+        same_revision = [
+            item for item in existing
+            if item.metadata.revision_id == document.metadata.revision_id
+        ]
+        if same_revision:
+            if same_revision[0] != document:
+                raise ValueError("metadata revision ID already exists with different content")
+        else:
+            if document.metadata.supersedes_revision_id is not None and not any(
+                item.metadata.revision_id == document.metadata.supersedes_revision_id
+                for item in existing
+            ):
+                raise ValueError("superseded metadata revision does not exist")
+            if existing and document.metadata.revision_seq <= max(
+                item.metadata.revision_seq for item in existing
+            ):
+                raise ValueError("metadata revision sequence must increase monotonically")
         path = self._snapshot_path(document)
         result = self.writer.write_bytes(path, document.to_bytes())
         return result.relative_path
