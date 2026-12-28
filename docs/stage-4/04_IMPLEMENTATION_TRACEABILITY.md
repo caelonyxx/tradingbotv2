@@ -1,8 +1,8 @@
 # Stage 4.3 — Implementation Traceability
 
 **Target:** `caelonyxx/tradingbotv2`  
-**Branch:** `stage-4/chunk-4.3-replay-checkpoint`  
-**Status:** implementation complete; CI and adversarial validation in progress.
+**Branch:** `stage-4/chunk-4.3-replay-checkpoint-integrated`  
+**Status:** PASS_WITH_DOCUMENTED_LIMITATIONS; final Python 3.11/3.12/3.13 matrix passed.
 
 | Requirement | Implementation | Validation |
 |---|---|---|
@@ -26,7 +26,9 @@ Primary Stage 4.3 suite:
 
 - `tests/unit/engine/replay/test_replay_engine.py`
 
-The suite covers typed event serialization, journal lifecycle and integrity, corrupt/truncated tails, explicit tail repair, identity conflicts, invalid transitions, scheduler snapshot round-trip, checkpoint publication and corruption, invalid journal boundaries, replay commit lifecycle, failed-commit retry, bounded diagnostics, timer recurrence replay, pending timer checkpoint restoration, full-vs-checkpoint replay state parity and incompatible checkpoint fallback.
+The suite contains 136 tests and covers typed event serialization, journal lifecycle and integrity, corrupt/truncated tails, explicit tail repair, identity conflicts, invalid transitions, scheduler snapshot round-trip, checkpoint publication and corruption, invalid journal boundaries, replay commit lifecycle, failed-commit retry, bounded diagnostics, timer recurrence replay, pending timer checkpoint restoration, full-vs-checkpoint replay state parity, incompatible checkpoint fallback and adversarial restore/error paths.
+
+The full repository suite passed with 460 tests on each supported Python version. The dedicated replay/checkpoint coverage gate passed at 97.74% (required: 95%), with Ruff lint, Ruff formatting and strict mypy passing on Python 3.11, 3.12 and 3.13. See `STAGE_4_3_COMPLETION_REPORT.md` for the accepted validation record.
 
 ## Known boundaries (not silently treated as complete)
 
