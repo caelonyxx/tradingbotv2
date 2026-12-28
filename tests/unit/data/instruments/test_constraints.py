@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from momentum_research_lab.data.instruments.constraints import (
@@ -6,7 +8,6 @@ from momentum_research_lab.data.instruments.constraints import (
 )
 from momentum_research_lab.domain.instruments import InstrumentConstraints
 from momentum_research_lab.domain.primitives import Price, Quantity
-from decimal import Decimal
 
 
 def test_duplicate_filter_types_are_rejected() -> None:
