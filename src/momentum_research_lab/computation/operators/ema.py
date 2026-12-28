@@ -26,11 +26,7 @@ class ExponentialMovingAverage(BaseOperator):
         invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT,
     ) -> None:
         super().__init__(invalid_policy)
-        if (
-            isinstance(alpha, bool)
-            or not isinstance(alpha, (int, float))
-            or not 0 < alpha <= 1
-        ):
+        if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or not 0 < alpha <= 1:
             raise ValueError("alpha must be in (0, 1]")
         self.alpha = float(alpha)
         self.seed_policy = EmaSeedPolicy(seed_policy)
@@ -82,17 +78,11 @@ class ExponentialMovingAverage(BaseOperator):
 
     def current(self):
         if self._value is None:
-            status = (
-                OperatorStatus.EMPTY
-                if self.accepted_count == 0
-                else OperatorStatus.WARMING_UP
-            )
+            status = OperatorStatus.EMPTY if self.accepted_count == 0 else OperatorStatus.WARMING_UP
             return self._result(None, status, self.seed_period, self.seed_period)
         if not math.isfinite(self._value):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
-        return self._result(
-            self._value, OperatorStatus.VALID, self.seed_period, self.seed_period
-        )
+        return self._result(self._value, OperatorStatus.VALID, self.seed_period, self.seed_period)
 
     def snapshot(self):
         return self._snapshot(
