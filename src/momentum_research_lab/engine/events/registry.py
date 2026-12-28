@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+import types
+from dataclasses import dataclass, fields, is_dataclass
+from decimal import Decimal
+from enum import Enum
+from typing import Any, Union, get_args, get_origin, get_type_hints
 
 from momentum_research_lab.domain.enums import EventPhase, EventType
 from momentum_research_lab.domain.events import EventEnvelope
+from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.engine.errors import EventSchemaError, UnsupportedEventError
 from momentum_research_lab.engine.events.identifiers import canonical_event_id
 from momentum_research_lab.engine.events.payloads import (
@@ -68,6 +75,67 @@ class EventDefinition:
             raise ValueError("producer_category must be nonempty")
         if self.phase is not None and not isinstance(self.phase, EventPhase):
             raise TypeError("event definition phase must be EventPhase")
+
+
+
+
+def _decode_value(value: object, target_type: object) -> object:
+    """Decode canonical JSON primitives into an explicitly registered type."""
+    origin = get_origin(target_type)
+    args = get_args(target_type)
+    if origin in {types.UnionType, Union}:
+        if value is None:
+            return None
+        for candidate in args:
+            try:
+                return _decode_value(value, candidate)
+            except (TypeError, ValueError, KeyError):
+                continue
+        raise TypeError(f"value cannot be decoded as {target_type}")
+    if origin is tuple:
+        if not isinstance(value, list):
+            raise TypeError("tuple payload field must be a JSON array")
+        item_type = args[0] if args else object
+        return tuple(_decode_value(item, item_type) for item in value)
+    if target_type is Any or target_type is object:
+        return value
+    if target_type is TimestampNs:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError("TimestampNs must decode from an integer")
+        return TimestampNs(value)
+    if target_type is Decimal:
+        if not isinstance(value, str):
+            raise TypeError("Decimal must decode from canonical string")
+        return Decimal(value)
+    if isinstance(target_type, type) and issubclass(target_type, Enum):
+        return target_type(value)
+    if target_type in {str, int, bool}:
+        if target_type is int and (isinstance(value, bool) or not isinstance(value, int)):
+            raise TypeError("integer field has non-integer JSON value")
+        if target_type is bool and not isinstance(value, bool):
+            raise TypeError("boolean field has non-boolean JSON value")
+        if target_type is str and not isinstance(value, str):
+            raise TypeError("string field has non-string JSON value")
+        return value
+    if isinstance(target_type, type) and issubclass(target_type, str):
+        if not isinstance(value, str):
+            raise TypeError("identifier must decode from a string")
+        return target_type(value)
+    if target_type in {Price, Quantity}:
+        if not isinstance(value, dict) or set(value) != {"amount"}:
+            raise TypeError("price and quantity must decode from amount objects")
+        return target_type(Decimal(str(value["amount"])))
+    if isinstance(target_type, type) and is_dataclass(target_type):
+        if not isinstance(value, dict):
+            raise TypeError(f"{target_type.__name__} must decode from a JSON object")
+        hints = get_type_hints(target_type)
+        expected = {item.name for item in fields(target_type)}
+        if set(value) != expected:
+            raise ValueError(f"{target_type.__name__} fields do not match registered schema")
+        return target_type(
+            **{name: _decode_value(value[name], hints[name]) for name in expected}
+        )
+    raise TypeError(f"unsupported registered payload field type: {target_type}")
 
 
 class EventRegistry:
@@ -145,6 +213,39 @@ class EventRegistry:
                 },
             )
         return definition
+
+    def serialize(self, event: EventEnvelope) -> bytes:
+        """Validate and canonically serialize an event and its typed payload."""
+        self.validate(event)
+        return canonical_json_bytes(event)
+
+    def deserialize(self, data: bytes) -> EventEnvelope:
+        """Decode only registered event and payload schemas; reject unknown fields."""
+        try:
+            raw = json.loads(data)
+            if not isinstance(raw, dict):
+                raise TypeError("serialized event must be a JSON object")
+            event_type = EventType(raw["event_type"])
+            definition = self.definition(event_type)
+            payload = _decode_value(raw["payload"], definition.payload_type)
+            envelope_hints = get_type_hints(EventEnvelope)
+            expected = {item.name for item in fields(EventEnvelope)}
+            if set(raw) != expected:
+                raise ValueError("event envelope fields do not match the registered schema")
+            values = {
+                name: _decode_value(raw[name], envelope_hints[name])
+                for name in expected
+                if name != "payload"
+            }
+            values["payload"] = payload
+            event = EventEnvelope(**values)
+            self.validate(event)
+            return event
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise EventSchemaError(
+                "serialized event cannot be decoded with the registered schema",
+                context={"error": str(exc)},
+            ) from exc
 
     @property
     def definitions(self) -> tuple[EventDefinition, ...]:
