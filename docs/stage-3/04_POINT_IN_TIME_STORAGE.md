@@ -26,7 +26,7 @@ Keep these time domains distinct:
 
 - **Valid time:** the market interval represented by the record.
 - **Knowledge time:** `knowledge_ts_ns`, the earliest decision time at which the information is permitted to be visible.
-- **Physical ingestion:** `as_of_ingest_ns`, the record's actual platform ingestion timestamp.
+- **Logical availability / ingestion cutoff:** `as_of_ingest_ns`, the record's logical availability timestamp used by strict PIT selection. `physical_ingested_at_ns` is separate operational provenance and must not replace it.
 - **Snapshot cutoff:** `snapshot_cutoff_ns`, the immutable cutoff defining which ingested records belong to the query snapshot.
 - **Source publication:** `source_published_at_ns`, only when the source supplies authoritative evidence.
 
