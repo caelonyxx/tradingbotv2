@@ -1,8 +1,10 @@
 # Stage 4.4 — Stateful Numerical Computation
 
-**Status:** IMPLEMENTATION_COMPLETE; final acceptance matrix pending  
+**Status:** PASS_WITH_DOCUMENTED_LIMITATIONS  
 **Target:** `caelonyxx/tradingbotv2`  
-**Branch:** `stage-4/chunk-4.4-stateful-computation`
+**Branch:** `stage-4/chunk-4.4-stateful-computation`  
+**Validated implementation commit:** `70881451bfc7952bd99e706cf1a9884cfd337ac9`  
+**Final matrix run:** `52329195428`
 
 ## Delivered
 
@@ -43,7 +45,7 @@ The most recent completed full-suite run before the NumPy compatibility pin repo
 | Ruff lint | Passed |
 | Ruff formatting | Passed after the final EWMA formatting correction |
 
-The final Python 3.11/3.12/3.13 type-check matrix is being rerun against the bounded NumPy dependency and refreshed lockfile. This report deliberately does not mark Stage 4.4 accepted until that matrix is green.
+The final Python 3.11/3.12/3.13 matrix passed against the bounded NumPy 2.3.5 dependency and refreshed lockfile. Each version passed the full test suite, all four coverage gates, Ruff lint, Ruff formatting, and strict mypy.
 
 ## Boundaries and deferred acceptance work
 
@@ -53,4 +55,4 @@ The final Python 3.11/3.12/3.13 type-check matrix is being rerun against the bou
 
 ## Acceptance decision
 
-**Pending final Python 3.11, 3.12, and 3.13 CI matrix.** The implementation, expanded test suite, and dedicated computation coverage gate are in place; acceptance is conditional on the remaining strict type-check and complete quality gates passing.
+**PASS_WITH_DOCUMENTED_LIMITATIONS.** The full Python 3.11, 3.12, and 3.13 matrix passed. The count-based stateful computation implementation is accepted for Stage 4.4. The reserved duration-window contract and Stage 4.5 independent numerical/dataset parity work remain explicitly outside this acceptance.
