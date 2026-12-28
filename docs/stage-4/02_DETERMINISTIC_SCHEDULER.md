@@ -10,7 +10,7 @@ The primary key is (barrier_ts_ns, source_priority, source_sequence), ascending.
 
 ## Queue and simulation clock
 
-The heap-backed queue validates events against the explicit Stage 4.1 registry. Insert and pop are O(log n), peek is O(1), and snapshot inspection is O(n log n). Capacity is bounded when configured. Queue snapshots are typed and versioned in memory; Stage 4.3 owns durable serialization and integrity.
+The heap-backed queue validates events against the explicit Stage 4.1 registry. Insert and pop are O(log n), peek is O(1), and snapshot inspection is O(n log n). Capacity is bounded when configured. Queue and scheduler snapshots are typed and versioned in memory and include the committed idempotency ledger needed to prevent duplicate state application after scheduler restore; Stage 4.3 owns durable serialization and integrity.
 
 The simulation clock advances only from event barrier timestamps and records the last event and processed count. It is monotonic and independent of physical wall time.
 
@@ -18,7 +18,7 @@ The simulation clock advances only from event barrier timestamps and records the
 
 A barrier processes every queued event at or before its boundary. Completion is blocked while eligible events remain and until the configured source watermarks or explicit materialized-dataset completeness boundary prove completeness through that timestamp. An open barrier can be resumed after completeness evidence advances. A terminal barrier cannot be reopened.
 
-Late events earlier than the committed simulation position are rejected with a structured error; historical correction requires explicit replay/rebuild.
+Late events earlier than committed simulation time, or at/before a source/dataset completeness watermark, are rejected with a structured error. Already-pending and already-committed duplicate deliveries remain idempotent. Historical correction requires restoring a checkpoint before the event and explicitly replaying/rebuilding.
 
 ## Watermarks and source anomalies
 
