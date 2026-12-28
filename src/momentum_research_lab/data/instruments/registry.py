@@ -52,6 +52,63 @@ class InstrumentRegistry:
             source_url=f"https://api.binance.com/api/v3/exchangeInfo?symbol={snapshot.symbol}",
             metadata=(("source_documentation_commit", snapshot.source_documentation_commit),),
         )
+        existing = self.list_snapshots(identity.instrument_id)
+        if existing:
+            latest = max(existing, key=lambda item: item.metadata.revision_seq)
+            if latest.identity != identity:
+                same_instrument = (
+                    latest.identity.venue_id == identity.venue_id
+                    and latest.identity.canonical_symbol == identity.canonical_symbol
+                    and latest.identity.base_currency == identity.base_currency
+                    and latest.identity.quote_currency == identity.quote_currency
+                )
+                if not same_instrument or latest.identity.venue_symbol == identity.venue_symbol:
+                    raise ValueError(
+                        "canonical instrument identity changed beyond a venue-symbol mapping"
+                    )
+                observed_change_ns = snapshot.retrieved_at_ns
+                if observed_change_ns.value <= latest.metadata.valid_from_ns.value:
+                    raise ValueError("symbol mapping change must occur after the prior valid-from")
+                closure_digest = sha256_bytes(
+                    canonical_json_bytes(
+                        {
+                            "prior_revision_id": latest.metadata.revision_id,
+                            "new_venue_symbol": identity.venue_symbol,
+                            "observed_change_ns": observed_change_ns.value,
+                        }
+                    )
+                )
+                closure = replace(
+                    latest,
+                    metadata=replace(
+                        latest.metadata,
+                        valid_to_ns=observed_change_ns,
+                        as_of_ingest_ns=observed_change_ns,
+                        knowledge_ts_ns=observed_change_ns,
+                        physical_ingested_at_ns=observed_change_ns,
+                        revision_id=f"meta-closure-{closure_digest}",
+                        revision_seq=latest.metadata.revision_seq + 1,
+                        supersedes_revision_id=latest.metadata.revision_id,
+                        current_eligible=False,
+                    ),
+                )
+                self.register_snapshot(closure)
+                revision_seq = max(revision_seq, closure.metadata.revision_seq + 1)
+                supersedes_revision_id = closure.metadata.revision_id
+            elif supersedes_revision_id is None:
+                same_revision = any(
+                    item.metadata.revision_id
+                    == from_exchange_info(
+                        identity,
+                        snapshot,
+                        source_id=source_id,
+                        raw_response_path=raw_reference.relative_path,
+                        revision_seq=revision_seq,
+                    ).metadata.revision_id
+                    for item in existing
+                )
+                if not same_revision:
+                    supersedes_revision_id = latest.metadata.revision_id
         document = from_exchange_info(
             identity,
             snapshot,
@@ -60,23 +117,6 @@ class InstrumentRegistry:
             revision_seq=revision_seq,
             supersedes_revision_id=supersedes_revision_id,
         )
-        existing = self.list_snapshots(identity.instrument_id)
-        if (
-            supersedes_revision_id is None
-            and existing
-            and not any(
-                item.metadata.revision_id == document.metadata.revision_id
-                for item in existing
-            )
-        ):
-            latest = max(existing, key=lambda item: item.metadata.revision_seq)
-            document = replace(
-                document,
-                metadata=replace(
-                    document.metadata,
-                    supersedes_revision_id=latest.metadata.revision_id,
-                ),
-            )
         self.register_snapshot(document)
         return document
 
