@@ -215,3 +215,25 @@ def test_source_file_change_during_ingestion_is_detected(
                 instrument_id=INSTRUMENT,
             )
         )
+
+
+
+def test_negative_trade_count_is_parsed_for_quality_validation(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "negative-trades.csv"
+    path.write_text(
+        HEADER + "2024-01-01T00:00:00Z,10,12,9,11,100,1100,-1\n",
+        encoding="utf-8",
+    )
+    batches = []
+    result = _reader().ingest_file(
+        path,
+        profile_name="headered_ohlcv_iso8601",
+        source_id=SOURCE,
+        venue_id=VENUE,
+        instrument_id=INSTRUMENT,
+        on_batch=batches.append,
+    )
+    assert result.rows_parsed == 1
+    assert batches[0].candidates[0].trade_count == -1
