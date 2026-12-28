@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 from momentum_research_lab.data.storage.atomic_writer import AtomicFileWriter
