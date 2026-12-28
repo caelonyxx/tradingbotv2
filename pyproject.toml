@@ -11,7 +11,7 @@ requires-python = ">=3.11,<3.14"
 license = "LicenseRef-Proprietary"
 authors = [{ name = "Momentum Research Lab contributors" }]
 dependencies = [
-  "numpy>=1.26,<3",
+  "numpy>=1.26,<2.4",
   "pyarrow>=27.0,<28",
   "pydantic>=2.7,<3",
   "PyYAML>=6,<7",
@@ -57,9 +57,6 @@ strict = true
 mypy_path = "src"
 packages = ["momentum_research_lab"]
 
-[[tool.mypy.overrides]]
-module = ["numpy", "numpy.*"]
-follow_imports = "skip"
 warn_unused_ignores = true
 no_implicit_optional = true
 
