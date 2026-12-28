@@ -332,13 +332,37 @@ class ReplayEngine:
                 replay_id=str(self.replay_id),
             )
 
-        step = self.scheduler.process_next(commit)
-        if step is not None and step.dispatch.status is DispatchStatus.DUPLICATE:
+        try:
+            step = self.scheduler.process_next(commit)
+        except Exception:
+            latest = [
+                item
+                for item in self.journal.read_records()
+                if item.event.event_id == event.event_id
+            ]
+            if not latest or latest[-1].status not in {
+                JournalStatus.FAILED,
+                JournalStatus.COMMITTED,
+                JournalStatus.REJECTED,
+            }:
+                self.journal.append(
+                    event,
+                    JournalStatus.FAILED,
+                    processing_sequence=self.scheduler.clock.processed_event_count + 1,
+                    replay_id=str(self.replay_id),
+                )
+            raise
+        if step is not None:
+            metadata = (
+                (("duplicate", "true"),)
+                if step.dispatch.status is DispatchStatus.DUPLICATE
+                else ()
+            )
             self.journal.append(
                 step.event,
                 JournalStatus.COMMITTED,
                 processing_sequence=self.scheduler.clock.processed_event_count,
-                transition_metadata=(("duplicate", "true"),),
+                transition_metadata=metadata,
                 replay_id=str(self.replay_id),
             )
         for pending in self.scheduler.queue.snapshot().events:
