@@ -2,7 +2,7 @@
 
 ## Scope
 
-The scheduler is a serial historical-processing coordinator built on the Stage 4.1 version-2 event envelope. It provides canonical ordering, a bounded priority queue, logical simulation time, processing barriers, source/dataset completeness, deterministic timers and structured anomaly detection. It does not read wall-clock time or introduce asynchronous state mutation.
+The scheduler is a serial historical-processing coordinator built on the Stage 4.2 version-3 event envelope, which adds an explicit derived-event ordinal. It provides canonical ordering, a bounded priority queue, logical simulation time, processing barriers, source/dataset completeness, deterministic timers and structured anomaly detection. It does not read wall-clock time or introduce asynchronous state mutation.
 
 ## Canonical event ordering
 
