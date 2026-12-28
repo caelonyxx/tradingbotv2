@@ -18,10 +18,12 @@ from momentum_research_lab.engine.errors import (
     EventSchemaError,
     HandlerExecutionError,
     HandlerRegistrationError,
+    IdempotencyConflictError,
     InvalidDerivedEventError,
     UnhandledEventError,
     UnsupportedEventError,
 )
+from momentum_research_lab.infrastructure.hashing import sha256_canonical
 from momentum_research_lab.engine.events import (
     DataQualityPayload,
     DispatchStatus,
@@ -37,6 +39,7 @@ from momentum_research_lab.engine.events import (
     SystemPayload,
     build_default_event_registry,
     derived_event_id,
+    event_idempotency_key,
     market_data_event_id,
 )
 
@@ -335,25 +338,84 @@ def test_handler_identity_must_be_unique() -> None:
 
 def test_idempotency_snapshot_restores_committed_keys_only() -> None:
     ledger = IdempotencyLedger(max_entries=3)
-    ledger.mark_applied(EventId("one"), "key-one")
+    ledger.mark_applied(EventId("one"), "key-one", sha256_canonical({"event": "one"}))
     pending = ledger.begin(EventId("two"), "key-two")
     assert pending is None
     restored = IdempotencyLedger.restore(ledger.snapshot(), max_entries=3)
-    assert restored.duplicate_reason(EventId("one"), "key-one") is DuplicateReason.EVENT_ID
-    assert restored.duplicate_reason(EventId("two"), "key-two") is None
+    assert (
+        restored.duplicate_reason(
+            EventId("one"), "key-one", sha256_canonical({"event": "one"})
+        )
+        is DuplicateReason.EVENT_ID
+    )
+    assert (
+        restored.duplicate_reason(
+            EventId("two"), "key-two", sha256_canonical({"event": "two"})
+        )
+        is None
+    )
     assert len(restored) == 1
 
 
 def test_idempotency_retention_is_bounded_and_oldest_entry_is_evicted() -> None:
     ledger = IdempotencyLedger(max_entries=2)
-    ledger.mark_applied(EventId("one"), None)
-    ledger.mark_applied(EventId("two"), None)
-    ledger.mark_applied(EventId("three"), None)
+    ledger.mark_applied(EventId("one"), None, sha256_canonical({"event": "one"}))
+    ledger.mark_applied(EventId("two"), None, sha256_canonical({"event": "two"}))
+    ledger.mark_applied(EventId("three"), None, sha256_canonical({"event": "three"}))
     assert len(ledger) == 2
-    assert ledger.duplicate_reason(EventId("one"), None) is None
-    assert ledger.duplicate_reason(EventId("three"), None) is DuplicateReason.EVENT_ID
+    assert ledger.duplicate_reason(EventId("one"), None, sha256_canonical({"event": "one"})) is None
+    assert (
+        ledger.duplicate_reason(
+            EventId("three"), None, sha256_canonical({"event": "three"})
+        )
+        is DuplicateReason.EVENT_ID
+    )
 
 
 def test_idempotency_snapshot_rejects_duplicate_keys() -> None:
     with pytest.raises(ValueError, match="duplicate identities"):
-        IdempotencySnapshot(1, (("one", "same"), ("two", "same")))
+        IdempotencySnapshot(1, (("one", "same", "a" * 64), ("two", "same", "b" * 64)))
+
+
+def test_event_id_reuse_with_changed_content_is_an_integrity_conflict() -> None:
+    bus = EventBus(build_default_event_registry())
+    bus.register_handler(
+        HandlerRegistration(
+            "consumer", frozenset({EventType.BAR_CLOSE}), 0, lambda _: HandlerResult("consumer")
+        )
+    )
+    prepared = bus.dispatch(event())
+    bus.commit(prepared)
+    with pytest.raises(IdempotencyConflictError, match="different envelope content"):
+        bus.dispatch(event(payload=market_payload("corrected-revision")))
+
+
+def test_same_pending_event_id_is_detected_as_in_flight() -> None:
+    bus = EventBus(build_default_event_registry())
+    bus.register_handler(
+        HandlerRegistration(
+            "consumer", frozenset({EventType.BAR_CLOSE}), 0, lambda _: HandlerResult("consumer")
+        )
+    )
+    bus.dispatch(event())
+    duplicate = bus.dispatch(event())
+    assert duplicate.duplicate_reason is DuplicateReason.EVENT_ID_IN_FLIGHT
+
+
+def test_abort_releases_reservation_for_retry() -> None:
+    bus = EventBus(build_default_event_registry())
+    bus.register_handler(
+        HandlerRegistration(
+            "consumer", frozenset({EventType.BAR_CLOSE}), 0, lambda _: HandlerResult("consumer")
+        )
+    )
+    prepared = bus.dispatch(event())
+    bus.abort(prepared)
+    retried = bus.dispatch(event())
+    assert retried.status is DispatchStatus.PREPARED
+    bus.commit(retried)
+
+
+def test_stable_event_idempotency_key_helper() -> None:
+    identity = EventId("event-identity")
+    assert event_idempotency_key(identity) == "event:event-identity"
