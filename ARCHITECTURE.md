@@ -1,0 +1,81 @@
+# Momentum Research Lab — Architecture
+
+## 1. System shape
+
+MRL is a Python src-layout package under src/momentum_research_lab. The architecture is layered:
+
+- config: validated immutable configuration and configuration identity.
+- domain: identifiers, timestamps, financial primitives and immutable research entities.
+- infrastructure: clocks, atomic filesystem operations, structured logging, path safety, run context, software metadata, serialization wrappers and hashing.
+- data: Stage 3 ingestion, quality, venue adapters, storage and metadata registry.
+- engine: Stage 4 event bus, deterministic scheduling, replay/checkpoint and numerical computation.
+
+The Stage 3 data package and Stage 4 engine package are not to be implemented inside Stage 2 modules.
+
+## 2. Dependency direction
+
+- Configuration is independent of domain and infrastructure.
+- Domain is independent of configuration and infrastructure.
+- Infrastructure may depend on domain primitives and standard-library services, but not on configuration.
+- Data infrastructure may depend on config, domain and infrastructure.
+- Engine may depend on validated data interfaces, domain and infrastructure.
+- Strategy and portfolio logic are outside Stage 3 and Stage 4 implementation scope unless a later stage explicitly authorizes them.
+
+Cross-layer dependencies must be expressed through stable public interfaces. No package should import another subsystem's private implementation details.
+
+## 3. Representation contracts
+
+- Financial prices, quantities, fees and monetary values use Decimal.
+- Time and ordering fields use integer UTC epoch nanoseconds through the Stage 2 TimestampNs primitive.
+- Python datetime is an interoperability type only and cannot represent the authoritative sub-microsecond timestamp.
+- Identifiers use Stage 2 typed identifiers; do not introduce second RunId, InstrumentId, VenueId or DatasetId systems.
+- Canonical serialization delegates to the Stage 2 domain serializer.
+- Persistent hashes use SHA-256 over exact bytes or canonical serialized values.
+- Dependency resolution is committed in uv.lock and CI uses locked installation.
+
+## 4. Point-in-time and provenance contracts
+
+Market observation event time, source knowledge time, MRL ingestion availability and physical ingestion time are distinct concepts.
+
+The approved Stage 1 PIT naming is:
+
+- knowledge_ts_ns: when the source information was knowable in the market/source domain.
+- as_of_ingest_ns: the record's logical ingestion-availability timestamp.
+- decision_ts_ns: the research decision-time cutoff.
+- snapshot_cutoff_ns: the immutable ingestion-snapshot cutoff for the query.
+
+Candidate records must be filtered by knowledge_ts_ns <= decision_ts_ns and as_of_ingest_ns <= snapshot_cutoff_ns before revision selection. The record field is as_of_ingest_ns; snapshot_cutoff_ns is a query parameter, not a record field. Physical ingestion timestamps, where captured, remain separate provenance.
+
+No source revision may overwrite another. Corrections are new immutable revisions. Dataset manifests record source hashes, schema/parser/validator versions, dataset revision, configuration hash and code revision.
+
+## 5. Stage 3 data pipeline
+
+External historical data enters through source adapters and raw preservation. Generic ingestion parses declared formats, normalizes source values, and emits either candidate records or structured rejections. The quality engine classifies syntax, semantic, dataset and provenance issues. Valid observations enter canonical Stage 2 domain models through explicit schema evolution; invalid/conflicting observations remain in quarantine.
+
+Storage uses immutable Parquet/Arrow partitions, manifests and catalog revisions. Default queries exclude quarantined and incomplete observations. Point-in-time queries must enforce the contracts in section 4. Missing intervals are reported, never fabricated or forward-filled by default.
+
+The initial adapter is public, read-only Binance Spot historical data. No private account or trading endpoints are permitted.
+
+## 6. Stage 4 deterministic engine
+
+The event envelope distinguishes exchange, receive, ingestion, availability and barrier timestamps. Stable event identity, source-record identity, causality and idempotency are separate.
+
+The scheduler orders events by the established Stage 1 ordering contract with deterministic tie-breaks. A single authoritative coordinator performs state transitions. Future events cannot affect earlier committed barriers; late events require explicit rejection or replay.
+
+The event journal is append-only. Checkpoints are versioned, integrity-checked and committed only at consistent transaction boundaries. Full replay and checkpoint-resume must produce equivalent logical state.
+
+Stateful operators expose explicit validity, warm-up, reset, update and snapshot semantics. Numerical parity is tested against independent reference implementations, with exact comparisons for discrete state and documented tolerances for floating-point outputs.
+
+## 7. Failure and side-effect rules
+
+- No silent event loss, data loss, timestamp substitution, numerical substitution or partial state commit.
+- No uncontrolled asynchronous state mutation.
+- No import-time filesystem creation, network access, logging configuration or generated run identity.
+- File writes use explicit atomic operations.
+- Logging context and error context redact sensitive fields.
+- Failures carry stable codes and structured context; recoverability is explicit.
+- Invalid checkpoints, corrupted journal segments, incompatible schema versions and unresolved data conflicts fail safely.
+
+## 8. Current implementation boundary
+
+Stage 2 provides the foundational package/config/domain/infrastructure contracts. Stage 3 owns market-data infrastructure. Stage 4 owns deterministic event and computation infrastructure. Neither Stage 3 nor Stage 4 may implement live trading.
