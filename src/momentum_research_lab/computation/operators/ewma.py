@@ -141,8 +141,7 @@ class EWMACovariance(BaseOperator):
         if self.accepted_count == 0:
             return self._result(None, OperatorStatus.EMPTY)
         if not all(
-            math.isfinite(value)
-            for value in (self._mean_x, self._mean_y, self._covariance)
+            math.isfinite(value) for value in (self._mean_x, self._mean_y, self._covariance)
         ):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
         return self._result(self._covariance, OperatorStatus.VALID)
