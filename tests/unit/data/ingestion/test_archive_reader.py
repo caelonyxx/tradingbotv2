@@ -96,3 +96,27 @@ def test_non_csv_archive_members_are_rejected(tmp_path: Path) -> None:
         archive.writestr("notes.txt", "not market data")
     with pytest.raises(ArchiveValidationError, match="unsupported ZIP member"):
         list(ArchiveReader().iter_csv_members(path))
+
+
+
+def test_corrupt_member_crc_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "bad-crc.zip"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("data.csv", "payload")
+    payload = bytearray(path.read_bytes())
+    marker = payload.find(b"payload")
+    assert marker >= 0
+    payload[marker] ^= 1
+    path.write_bytes(payload)
+    with pytest.raises(ArchiveValidationError, match="CRC validation"):
+        list(ArchiveReader().iter_csv_members(path))
+
+
+def test_closing_archive_iterator_closes_member_stream(tmp_path: Path) -> None:
+    path = tmp_path / "close.zip"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("data.csv", "header\nvalue\n")
+    iterator = ArchiveReader().iter_csv_members(path)
+    _, stream = next(iterator)
+    iterator.close()
+    assert stream.closed
