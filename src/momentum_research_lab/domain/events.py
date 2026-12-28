@@ -202,7 +202,10 @@ class EventEnvelope:
             if basis is not TimestampBasis.UNAVAILABLE:
                 raise ValueError(f"{name} absent timestamp must use UNAVAILABLE basis")
         elif basis not in allowed:
-            raise ValueError(f"{name} timestamp basis must be one of {sorted(item.value for item in allowed)}")
+            allowed_names = sorted(item.value for item in allowed)
+            raise ValueError(
+                f"{name} timestamp basis must be one of {allowed_names}"
+            )
 
     @property
     def ordering_key(self) -> tuple[int, int, int, int]:
