@@ -407,9 +407,10 @@ def test_queue_rejects_invalid_capacity_snapshot_and_unregistered_schema() -> No
 
     with pytest.raises(ValueError):
         EventQueue(REGISTRY, max_pending=0)
-    event = make_event("capacity", 1)
+    event = make_event("capacity", 1, ingest_sequence=1)
+    second = make_event("capacity-second", 2, ingest_sequence=2)
     with pytest.raises(QueueCapacityExceededError):
-        EventQueue(REGISTRY, max_pending=1, snapshot=EventQueueSnapshot(1, (event, event)))
+        EventQueue(REGISTRY, max_pending=1, snapshot=EventQueueSnapshot(1, (event, second)))
     invalid = make_event("invalid-schema", 1, event_type=EventType.BAR_CLOSE)
     with pytest.raises(EventSchemaError):
         EventQueue(REGISTRY).put(invalid)
@@ -434,6 +435,7 @@ def test_queue_batch_idempotency_conflict_capacity_pop_and_remove() -> None:
     second = make_event("batch-b", 20, ingest_sequence=2)
     with pytest.raises(QueueCapacityExceededError):
         queue.validate_batch((second, make_event("batch-c", 30, ingest_sequence=3)))
+    queue.put(second)
     assert queue.pop_eligible(TimestampNs(9)) is None
     assert queue.pop_eligible(TimestampNs(10)) == first
     assert queue.contains(second.event_id)
