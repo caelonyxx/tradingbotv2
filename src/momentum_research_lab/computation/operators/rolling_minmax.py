@@ -19,11 +19,7 @@ class RollingMinMax(BaseOperator):
         invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT,
     ) -> None:
         super().__init__(invalid_policy)
-        if (
-            isinstance(window_size, bool)
-            or not isinstance(window_size, int)
-            or window_size <= 0
-        ):
+        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size <= 0:
             raise ValueError("window_size must be a positive integer")
         self.window_size = window_size
         self._buffer = RingBuffer(window_size)
@@ -61,9 +57,7 @@ class RollingMinMax(BaseOperator):
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
         if count < self.window_size:
-            return self._result(
-                None, OperatorStatus.WARMING_UP, self.window_size, self.window_size
-            )
+            return self._result(None, OperatorStatus.WARMING_UP, self.window_size, self.window_size)
         return self._result(
             (self._minimum[0][1], self._maximum[0][1]),
             OperatorStatus.VALID,
