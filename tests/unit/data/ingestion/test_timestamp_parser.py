@@ -24,16 +24,12 @@ def test_explicit_numeric_timestamp_units(value: str, unit: TimestampUnit) -> No
 
 
 def test_iso8601_preserves_nine_digit_fractional_precision() -> None:
-    parsed = parse_timestamp(
-        "2024-01-01T00:00:00.123456789Z", TimestampUnit.ISO8601
-    )
+    parsed = parse_timestamp("2024-01-01T00:00:00.123456789Z", TimestampUnit.ISO8601)
     assert parsed.value == EPOCH_2024_NS + 123_456_789
 
 
 def test_iso8601_normalizes_explicit_offset_to_utc() -> None:
-    parsed = parse_timestamp(
-        "2024-01-01T08:00:00.123456789+08:00", TimestampUnit.ISO8601
-    )
+    parsed = parse_timestamp("2024-01-01T08:00:00.123456789+08:00", TimestampUnit.ISO8601)
     assert parsed.value == EPOCH_2024_NS + 123_456_789
 
 
@@ -67,11 +63,7 @@ def test_naive_iso_timestamp_is_rejected() -> None:
     ["9223372036854775808", "9223372037"],
 )
 def test_timestamp_overflow_is_rejected(value: str) -> None:
-    unit = (
-        TimestampUnit.UNIX_NANOSECONDS
-        if len(value) > 12
-        else TimestampUnit.UNIX_SECONDS
-    )
+    unit = TimestampUnit.UNIX_NANOSECONDS if len(value) > 12 else TimestampUnit.UNIX_SECONDS
     with pytest.raises(TimestampParseError, match="signed 64-bit"):
         parse_timestamp(value, unit)
 
@@ -79,7 +71,6 @@ def test_timestamp_overflow_is_rejected(value: str) -> None:
 def test_pre_epoch_timestamp_is_rejected() -> None:
     with pytest.raises(TimestampParseError):
         parse_timestamp("-1", TimestampUnit.UNIX_SECONDS)
-
 
 
 def test_default_registry_exposes_seconds_and_nanoseconds_profiles() -> None:
