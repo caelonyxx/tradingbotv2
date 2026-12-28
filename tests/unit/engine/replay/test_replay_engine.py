@@ -75,7 +75,7 @@ def make_engine(
     checkpoint_origin: str | None = None,
     snapshot_provider=None,
 ):
-    return ReplayEngine(
+    return replay.ReplayEngine(
         scheduler,
         journal,
         lambda result: applied.append(str(result.event_id)),
@@ -90,7 +90,7 @@ def make_engine(
 
 
 def make_snapshot(scheduler, application_state=None):
-    return StateSnapshot(
+    return replay.StateSnapshot(
         schema_version=1,
         scheduler=scheduler.snapshot(),
         application_state={} if application_state is None else application_state,
@@ -99,11 +99,11 @@ def make_snapshot(scheduler, application_state=None):
 
 
 def make_store(tmp_path: Path, registry):
-    return CheckpointStore(tmp_path / "data", registry)
+    return replay.CheckpointStore(tmp_path / "data", registry)
 
 
 def make_compatibility():
-    return ReplayCompatibility(
+    return replay.ReplayCompatibility(
         config_sha256=CONFIG_HASH,
         dataset_revision_ids=DATASET_REVISIONS,
         supported_component_schema_versions=COMPONENT_VERSIONS,
@@ -115,18 +115,18 @@ def make_compatibility():
 def test_event_envelope_round_trips_through_explicit_payload_registry() -> None:
     registry = build_default_event_registry()
     event = make_event("codec-event", 10)
-    assert event_from_primitive(event_to_primitive(event), registry) == event
+    assert replay.event_from_primitive(replay.event_to_primitive(event), registry) == event
 
 
 def test_journal_appends_lifecycle_records_and_verifies_hash_chain(tmp_path: Path) -> None:
     registry = build_default_event_registry()
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     event = make_event("journal-event", 10)
-    journal.append(event, JournalStatus.RECEIVED)
-    journal.append(event, JournalStatus.VALIDATED)
-    journal.append(event, JournalStatus.ACCEPTED)
-    journal.append(event, JournalStatus.DISPATCHED, processing_sequence=1)
-    journal.append(event, JournalStatus.COMMITTED, processing_sequence=1)
+    journal.append(event, replay.JournalStatus.RECEIVED)
+    journal.append(event, replay.JournalStatus.VALIDATED)
+    journal.append(event, replay.JournalStatus.ACCEPTED)
+    journal.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
+    journal.append(event, replay.JournalStatus.COMMITTED, processing_sequence=1)
     verification = journal.verify()
     assert verification.valid
     assert verification.record_count == 5
@@ -135,15 +135,15 @@ def test_journal_appends_lifecycle_records_and_verifies_hash_chain(tmp_path: Pat
 
 
 def test_journal_rejects_event_identity_reuse_with_changed_content(tmp_path: Path) -> None:
-    journal = EventJournal(tmp_path / "events.jsonl", build_default_event_registry())
-    journal.append(make_event("same-id", 10), JournalStatus.ACCEPTED)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", build_default_event_registry())
+    journal.append(make_event("same-id", 10), replay.JournalStatus.ACCEPTED)
     with pytest.raises(JournalError):
-        journal.append(make_event("same-id", 11), JournalStatus.DISPATCHED)
+        journal.append(make_event("same-id", 11), replay.JournalStatus.DISPATCHED)
 
 
 def test_journal_detects_hash_mismatch_and_truncated_tail(tmp_path: Path) -> None:
-    journal = EventJournal(tmp_path / "events.jsonl", build_default_event_registry())
-    journal.append(make_event("integrity-event", 10), JournalStatus.ACCEPTED)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", build_default_event_registry())
+    journal.append(make_event("integrity-event", 10), replay.JournalStatus.ACCEPTED)
     content = journal.path.read_bytes()
     journal.path.write_bytes(content.replace(b'"status":"ACCEPTED"', b'"status":"REJECTED"', 1))
     with pytest.raises(JournalIntegrityError):
@@ -156,11 +156,11 @@ def test_journal_detects_hash_mismatch_and_truncated_tail(tmp_path: Path) -> Non
 
 
 def test_journal_rejects_invalid_lifecycle_transition(tmp_path: Path) -> None:
-    journal = EventJournal(tmp_path / "events.jsonl", build_default_event_registry())
+    journal = replay.EventJournal(tmp_path / "events.jsonl", build_default_event_registry())
     event = make_event("bad-transition", 10)
-    journal.append(event, JournalStatus.RECEIVED)
+    journal.append(event, replay.JournalStatus.RECEIVED)
     with pytest.raises(JournalError):
-        journal.append(event, JournalStatus.COMMITTED)
+        journal.append(event, replay.JournalStatus.COMMITTED)
 
 
 def test_scheduler_snapshot_uses_explicit_typed_round_trip() -> None:
@@ -168,7 +168,7 @@ def test_scheduler_snapshot_uses_explicit_typed_round_trip() -> None:
     scheduler, _ = make_scheduler(registry)
     scheduler.schedule(make_event("pending-snapshot", 10))
     snapshot = make_snapshot(scheduler, {"observations": [1, 2, 3]})
-    restored = StateSnapshot.from_bytes(snapshot.to_bytes(), registry)
+    restored = replay.StateSnapshot.from_bytes(snapshot.to_bytes(), registry)
     assert restored == snapshot
 
 
@@ -235,22 +235,22 @@ def test_checkpoint_requires_a_verified_committed_journal_boundary(tmp_path: Pat
 def test_replay_engine_journals_acceptance_dispatch_and_commit(tmp_path: Path) -> None:
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     applied: list[str] = []
     engine = make_engine(scheduler, journal, applied, "replay-one")
     accepted = engine.accept(make_event("replay-event", 10))
     assert accepted.ingest_sequence == 0
     report = engine.run()
-    assert report.mode is ReplayMode.FULL
+    assert report.mode is replay.ReplayMode.FULL
     assert report.processed_event_count == 1
     assert report.complete
     assert applied == ["replay-event"]
     assert [item.status for item in journal.read_records()] == [
-        JournalStatus.RECEIVED,
-        JournalStatus.VALIDATED,
-        JournalStatus.ACCEPTED,
-        JournalStatus.DISPATCHED,
-        JournalStatus.COMMITTED,
+        replay.JournalStatus.RECEIVED,
+        replay.JournalStatus.VALIDATED,
+        replay.JournalStatus.ACCEPTED,
+        replay.JournalStatus.DISPATCHED,
+        replay.JournalStatus.COMMITTED,
     ]
 
 
@@ -258,7 +258,7 @@ def test_full_replay_and_checkpoint_replay_produce_identical_logical_state(
     tmp_path: Path,
 ) -> None:
     registry = build_default_event_registry()
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     first_scheduler, _ = make_scheduler(registry)
     applied_first: list[str] = []
     first_engine = make_engine(first_scheduler, journal, applied_first, "initial-run")
@@ -284,7 +284,7 @@ def test_full_replay_and_checkpoint_replay_produce_identical_logical_state(
 
     first_engine.accept(make_event("event-two", 20, ingest_sequence=1))
     compatibility = make_compatibility()
-    recovery = RecoveryManager(store, journal).recover(compatibility)
+    recovery = replay.RecoveryManager(store, journal).recover(compatibility)
     assert recovery.checkpoint is not None
     assert recovery.checkpoint.manifest.checkpoint_id == checkpoint.manifest.checkpoint_id
     restored_bus = make_bus(registry)
@@ -301,7 +301,7 @@ def test_full_replay_and_checkpoint_replay_produce_identical_logical_state(
         ),
     )
     resumed_report = resumed_engine.run(
-        mode=ReplayMode.CHECKPOINT,
+        mode=replay.ReplayMode.CHECKPOINT,
         after_journal_sequence=committed_sequence,
     )
     assert resumed_report.processed_event_count == 1
@@ -318,7 +318,7 @@ def test_full_replay_and_checkpoint_replay_produce_identical_logical_state(
             full_scheduler, {"applied": applied_full.copy()}
         ),
     )
-    full_report = full_engine.run(mode=ReplayMode.FULL)
+    full_report = full_engine.run(mode=replay.ReplayMode.FULL)
     assert full_report.processed_event_count == 2
     assert applied_full == applied_resumed
     assert full_scheduler.snapshot() == restored_scheduler.snapshot()
@@ -330,7 +330,7 @@ def test_recovery_rejects_incompatible_configuration_and_can_full_replay(
 ) -> None:
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     store = make_store(tmp_path, registry)
     store.create(
         make_snapshot(scheduler),
@@ -343,22 +343,22 @@ def test_recovery_rejects_incompatible_configuration_and_can_full_replay(
         code_revision="abc123",
         component_schema_versions=COMPONENT_VERSIONS,
     )
-    incompatible = ReplayCompatibility(
+    incompatible = replay.ReplayCompatibility(
         config_sha256=hashlib.sha256(b"other-config").hexdigest(),
         dataset_revision_ids=DATASET_REVISIONS,
         supported_component_schema_versions=COMPONENT_VERSIONS,
     )
-    plan = RecoveryManager(store, journal).recover(incompatible)
+    plan = replay.RecoveryManager(store, journal).recover(incompatible)
     assert plan.used_full_replay
     assert len(plan.rejected_checkpoint_ids) == 1
     with pytest.raises(RecoveryError):
-        RecoveryManager(store, journal).recover(incompatible, allow_full_replay=False)
+        replay.RecoveryManager(store, journal).recover(incompatible, allow_full_replay=False)
 
 
 def test_failed_state_commit_is_retryable_and_never_marked_committed(tmp_path: Path) -> None:
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     attempts = 0
     applied: list[str] = []
 
@@ -369,7 +369,7 @@ def test_failed_state_commit_is_retryable_and_never_marked_committed(tmp_path: P
             raise RuntimeError("transient state-store failure")
         applied.append(str(result.event_id))
 
-    engine = ReplayEngine(
+    engine = replay.ReplayEngine(
         scheduler,
         journal,
         commit,
@@ -382,25 +382,25 @@ def test_failed_state_commit_is_retryable_and_never_marked_committed(tmp_path: P
     engine.accept(make_event("retry-event", 10))
     with pytest.raises(RuntimeError):
         engine.run()
-    assert journal.read_records()[-1].status is JournalStatus.FAILED
+    assert journal.read_records()[-1].status is replay.JournalStatus.FAILED
     report = engine.run()
     assert report.processed_event_count == 1
     assert applied == ["retry-event"]
-    assert journal.read_records()[-1].status is JournalStatus.COMMITTED
+    assert journal.read_records()[-1].status is replay.JournalStatus.COMMITTED
 
 
 def test_partial_diagnostic_replay_is_explicitly_incomplete(tmp_path: Path) -> None:
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     applied: list[str] = []
     engine = make_engine(scheduler, journal, applied, "partial-run")
     engine.accept(make_event("partial-one", 10))
     engine.accept(make_event("partial-two", 20, ingest_sequence=1))
-    report = engine.run(mode=ReplayMode.PARTIAL_DIAGNOSTIC, max_events=1)
+    report = engine.run(mode=replay.ReplayMode.PARTIAL_DIAGNOSTIC, max_events=1)
     assert report.processed_event_count == 1
     assert report.complete is False
-    assert report.mode is ReplayMode.PARTIAL_DIAGNOSTIC
+    assert report.mode is replay.ReplayMode.PARTIAL_DIAGNOSTIC
     assert applied == ["partial-one"]
 
 
@@ -409,7 +409,7 @@ def test_timer_schedule_metadata_recreates_one_shot_and_recurring_events(
 ) -> None:
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     applied: list[str] = []
     engine = make_engine(scheduler, journal, applied, "timer-run")
     engine.schedule_timer(
@@ -435,7 +435,7 @@ def test_timer_schedule_metadata_recreates_one_shot_and_recurring_events(
 def test_checkpoint_restores_pending_timer_state_and_queue(tmp_path: Path) -> None:
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     applied: list[str] = []
     engine = make_engine(scheduler, journal, applied, "timer-checkpoint")
     engine.schedule_timer(
@@ -456,12 +456,12 @@ def test_checkpoint_restores_pending_timer_state_and_queue(tmp_path: Path) -> No
         code_revision="abc123",
         component_schema_versions=COMPONENT_VERSIONS,
     )
-    plan = RecoveryManager(store, journal).recover(make_compatibility())
+    plan = replay.RecoveryManager(store, journal).recover(make_compatibility())
     assert plan.checkpoint is not None
     restored_bus = make_bus(registry)
     restored = plan.restore_scheduler(restored_bus)
     resumed_applied: list[str] = []
-    resumed = ReplayEngine(
+    resumed = replay.ReplayEngine(
         restored,
         journal,
         lambda result: resumed_applied.append(str(result.event_id)),
@@ -472,7 +472,7 @@ def test_checkpoint_restores_pending_timer_state_and_queue(tmp_path: Path) -> No
         code_revision="abc123",
         checkpoint_origin=checkpoint.manifest.checkpoint_id,
     )
-    report = resumed.run(mode=ReplayMode.CHECKPOINT, after_journal_sequence=0)
+    report = resumed.run(mode=replay.ReplayMode.CHECKPOINT, after_journal_sequence=0)
     assert report.processed_event_count == 2
     assert len(resumed_applied) == 2
     assert restored.timers.snapshot().states == ()
@@ -483,7 +483,7 @@ def test_invalid_event_schema_is_journaled_as_rejected_not_dispatched(
 ) -> None:
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     engine = make_engine(scheduler, journal, [], "reject-run")
     invalid = EventEnvelope(
         event_id=EventId("invalid-schema"),
@@ -500,20 +500,20 @@ def test_invalid_event_schema_is_journaled_as_rejected_not_dispatched(
     with pytest.raises(EventSchemaError):
         engine.accept(invalid)
     assert [item.status for item in journal.read_records()] == [
-        JournalStatus.RECEIVED,
-        JournalStatus.REJECTED,
+        replay.JournalStatus.RECEIVED,
+        replay.JournalStatus.REJECTED,
     ]
     assert journal.accepted_events() == ()
 
 
 def test_journal_detects_external_writer_and_refreshes_cached_tail(tmp_path: Path) -> None:
     registry = build_default_event_registry()
-    first = EventJournal(tmp_path / "events.jsonl", registry)
-    second = EventJournal(tmp_path / "events.jsonl", registry)
-    first.append(make_event("external-one", 10), JournalStatus.ACCEPTED)
-    second.append(make_event("external-two", 20, ingest_sequence=1), JournalStatus.ACCEPTED)
+    first = replay.EventJournal(tmp_path / "events.jsonl", registry)
+    second = replay.EventJournal(tmp_path / "events.jsonl", registry)
+    first.append(make_event("external-one", 10), replay.JournalStatus.ACCEPTED)
+    second.append(make_event("external-two", 20, ingest_sequence=1), replay.JournalStatus.ACCEPTED)
     third = first.append(
-        make_event("external-three", 30, ingest_sequence=2), JournalStatus.ACCEPTED
+        make_event("external-three", 30, ingest_sequence=2), replay.JournalStatus.ACCEPTED
     )
     assert third.journal_sequence == 3
     assert first.verify().record_count == 3
@@ -522,7 +522,7 @@ def test_journal_detects_external_writer_and_refreshes_cached_tail(tmp_path: Pat
 def test_recovery_falls_back_from_corrupt_latest_checkpoint(tmp_path: Path) -> None:
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
-    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     store = make_store(tmp_path, registry)
     first = store.create(
         make_snapshot(scheduler, {"checkpoint": "first"}),
@@ -551,7 +551,7 @@ def test_recovery_falls_back_from_corrupt_latest_checkpoint(tmp_path: Path) -> N
     )
     corrupted_manifest = store.root / newer_id / "manifest.json"
     corrupted_manifest.write_bytes(corrupted_manifest.read_bytes() + b" ")
-    plan = RecoveryManager(store, journal).recover(make_compatibility())
+    plan = replay.RecoveryManager(store, journal).recover(make_compatibility())
     assert plan.checkpoint is not None
     assert plan.checkpoint.manifest.checkpoint_id == older_id
     assert plan.rejected_checkpoint_ids == (newer_id,)
@@ -572,10 +572,10 @@ def test_checkpoint_compatibility_rejects_missing_component_schema(tmp_path: Pat
         code_revision="abc123",
         component_schema_versions=COMPONENT_VERSIONS,
     )
-    incompatible = ReplayCompatibility(
+    incompatible = replay.ReplayCompatibility(
         config_sha256=CONFIG_HASH,
         dataset_revision_ids=DATASET_REVISIONS,
         supported_component_schema_versions=(("scheduler", 1),),
     )
     with pytest.raises(CheckpointCompatibilityError):
-        validate_checkpoint_compatibility(bundle.manifest, incompatible)
+        replay.validate_checkpoint_compatibility(bundle.manifest, incompatible)
