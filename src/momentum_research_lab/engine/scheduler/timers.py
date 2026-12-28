@@ -163,20 +163,15 @@ class TimerManager:
         self.queue.remove(state.event_id)
         return True
 
-    def on_fired(self, event: EventEnvelope, *, next_ingest_sequence: int) -> EventEnvelope | None:
-        if event.event_type is not EventType.TIMER_FIRED or not isinstance(event.payload, TimerPayload):
-            raise TimerError("event is not a registered timer firing")
-        state = self._states.get(event.payload.timer_id)
-        if state is None or state.event_id != event.event_id:
-            raise TimerError(
-                "timer firing does not match an active scheduled timer",
-                context={"timer_id": event.payload.timer_id, "event_id": str(event.event_id)},
-            )
+    def plan_next(
+        self, event: EventEnvelope, *, next_ingest_sequence: int
+    ) -> EventEnvelope | None:
+        """Prepare a recurrence without mutating timer or queue state."""
+        state = self._state_for_firing(event)
         if (
             state.recurrence_interval_ns is None
             or state.recurrence_index >= state.recurrence_count
         ):
-            self._states.pop(state.timer_id, None)
             return None
         next_index = state.recurrence_index + 1
         next_time = TimestampNs(
@@ -190,10 +185,57 @@ class TimerManager:
             ingest_sequence=next_ingest_sequence,
             causation_id=event.event_id,
         )
-        next_event = self._event_from_state(next_state)
-        self.queue.put(next_event)
-        self._states[state.timer_id] = next_state
+        return self._event_from_state(next_state)
+
+    def commit_fired(
+        self, event: EventEnvelope, next_event: EventEnvelope | None
+    ) -> None:
+        """Commit timer lifecycle after its firing event has been applied."""
+        state = self._state_for_firing(event)
+        if next_event is None:
+            self._states.pop(state.timer_id, None)
+            return
+        if (
+            next_event.event_type is not EventType.TIMER_FIRED
+            or not isinstance(next_event.payload, TimerPayload)
+            or next_event.payload.timer_id != state.timer_id
+            or next_event.payload.recurrence_index != state.recurrence_index + 1
+            or next_event.causation_id != event.event_id
+        ):
+            raise TimerError("prepared recurring timer event does not match its parent firing")
+        if not self.queue.contains(next_event.event_id):
+            self.queue.put(next_event)
+        self._states[state.timer_id] = TimerState(
+            timer_id=state.timer_id,
+            event_id=next_event.event_id,
+            scheduled_at_ns=next_event.payload.scheduled_at_ns,
+            recurrence_interval_ns=state.recurrence_interval_ns,
+            recurrence_count=state.recurrence_count,
+            recurrence_index=next_event.payload.recurrence_index,
+            source_priority=next_event.source_priority,
+            ingest_sequence=next_event.ingest_sequence or 0,
+            correlation_id=next_event.correlation_id or state.correlation_id,
+            causation_id=next_event.causation_id,
+        )
+
+    def on_fired(
+        self, event: EventEnvelope, *, next_ingest_sequence: int
+    ) -> EventEnvelope | None:
+        """Convenience lifecycle operation for callers outside the scheduler."""
+        next_event = self.plan_next(event, next_ingest_sequence=next_ingest_sequence)
+        self.commit_fired(event, next_event)
         return next_event
+
+    def _state_for_firing(self, event: EventEnvelope) -> TimerState:
+        if event.event_type is not EventType.TIMER_FIRED or not isinstance(event.payload, TimerPayload):
+            raise TimerError("event is not a registered timer firing")
+        state = self._states.get(event.payload.timer_id)
+        if state is None or state.event_id != event.event_id:
+            raise TimerError(
+                "timer firing does not match an active scheduled timer",
+                context={"timer_id": event.payload.timer_id, "event_id": str(event.event_id)},
+            )
+        return state
 
     def snapshot(self) -> TimerSnapshot:
         return TimerSnapshot(
