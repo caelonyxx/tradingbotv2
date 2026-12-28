@@ -51,6 +51,15 @@ def _status(value: str) -> InstrumentStatus:
     return InstrumentStatus.UNKNOWN
 
 
+def _current_eligibility(value: str) -> bool | None:
+    normalized = value.upper()
+    if normalized == "TRADING":
+        return True
+    if normalized in {"BREAK", "HALT", "DELISTED", "PENDING_TRADING", "PRE_TRADING"}:
+        return False
+    return None
+
+
 def from_exchange_info(
     identity: InstrumentIdentity,
     snapshot: InstrumentMetadataSnapshot,
