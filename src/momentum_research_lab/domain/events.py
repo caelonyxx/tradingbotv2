@@ -115,6 +115,7 @@ class EventEnvelope:
                 raise TypeError(f"{name} must be a TimestampNs when supplied")
         for name, value in (
             ("source_rank", self.source_rank),
+            ("source_priority", self.source_priority),
             ("ingest_sequence", self.ingest_sequence),
             ("schema_version", self.schema_version),
         ):
