@@ -72,13 +72,13 @@ def parse_decimal(
     return result
 
 
-def parse_nonnegative_integer(value: str | int) -> int:
-    """Parse a nonnegative integer field such as Binance trade count."""
+def parse_integer(value: str | int) -> int:
+    """Parse integer text; semantic sign/range checks belong to data quality."""
     if isinstance(value, bool):
         raise NumericParseError("INVALID_INTEGER", "boolean is not an integer field")
     text = str(value).strip()
-    if not re.fullmatch(r"[0-9]+", text):
+    if not re.fullmatch(r"[+-]?[0-9]+", text):
         raise NumericParseError(
-            "INVALID_INTEGER", "integer field must contain unsigned decimal digits"
+            "INVALID_INTEGER", "integer field must contain signed decimal digits"
         )
     return int(text)
