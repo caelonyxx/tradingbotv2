@@ -174,7 +174,7 @@ class ParquetStore:
     def _year(timestamp: TimestampNs) -> int:
         return datetime.fromtimestamp(
             timestamp.value // 1_000_000_000,
-            tz=timezone.utc,
+            tz=UTC,
         ).year
 
     @staticmethod
