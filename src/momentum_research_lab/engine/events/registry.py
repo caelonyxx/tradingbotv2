@@ -81,7 +81,6 @@ class EventDefinition:
 
 
 
-
 def _decode_value(value: object, target_type: object) -> object:
     """Decode canonical JSON primitives into an explicitly registered type."""
     origin = get_origin(target_type)
@@ -142,9 +141,7 @@ def _decode_value(value: object, target_type: object) -> object:
         expected = {item.name for item in fields(target_type)}
         if set(value) != expected:
             raise ValueError(f"{target_type.__name__} fields do not match registered schema")
-        return target_type(
-            **{name: _decode_value(value[name], hints[name]) for name in expected}
-        )
+        return target_type(**{name: _decode_value(value[name], hints[name]) for name in expected})
     raise TypeError(f"unsupported registered payload field type: {target_type}")
 
 
@@ -251,9 +248,7 @@ class EventRegistry:
                 source_revision_id=reference.source_revision_id,
             )
             if event.idempotency_key != expected_key:
-                raise EventSchemaError(
-                    "market-data idempotency key does not match source revision"
-                )
+                raise EventSchemaError("market-data idempotency key does not match source revision")
         if definition.phase is not None and event.phase is not definition.phase:
             raise EventSchemaError(
                 "event phase does not match canonical event taxonomy",
@@ -308,18 +303,12 @@ def build_default_event_registry() -> EventRegistry:
     """Build the complete Stage 1/4 taxonomy without import-time registration."""
     registry = EventRegistry()
     definitions = (
-        EventDefinition(
-            EventType.BAR_AVAILABLE, MarketDataReferencePayload, 1, "market-data"
-        ),
-        EventDefinition(
-            EventType.BAR_OPEN, BarOpenPayload, 1, "market-data", EventPhase.BAR_OPEN
-        ),
+        EventDefinition(EventType.BAR_AVAILABLE, MarketDataReferencePayload, 1, "market-data"),
+        EventDefinition(EventType.BAR_OPEN, BarOpenPayload, 1, "market-data", EventPhase.BAR_OPEN),
         EventDefinition(
             EventType.BAR_CLOSE, BarClosePayload, 1, "market-data", EventPhase.BAR_CLOSE
         ),
-        EventDefinition(
-            EventType.TRADE, TradePayload, 1, "market-data", EventPhase.BAR_CLOSE
-        ),
+        EventDefinition(EventType.TRADE, TradePayload, 1, "market-data", EventPhase.BAR_CLOSE),
         EventDefinition(
             EventType.BOOK_SNAPSHOT,
             BookSnapshotPayload,
