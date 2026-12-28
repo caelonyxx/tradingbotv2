@@ -51,12 +51,22 @@ def lookup_metadata_as_of(
     visible = [
         item
         for item in known
-        if item.knowledge_ts_ns is not None and item.knowledge_ts_ns.value <= decision_ts_ns.value
+        if item.knowledge_ts_ns is not None
+        and item.knowledge_ts_ns.value <= decision_ts_ns.value
     ]
     if not visible:
         return MetadataLookupResult(MetadataLookupStatus.NOT_YET_KNOWN, None)
+    eligible = registry.eligible_snapshots(
+        instrument_id=instrument_id,
+        valid_at_ns=valid_at_ns,
+        decision_ts_ns=decision_ts_ns,
+        snapshot_cutoff_ns=snapshot_cutoff_ns,
+    )
+    if not eligible:
+        return MetadataLookupResult(MetadataLookupStatus.NO_VALID_RECORD, None)
+    visible_records = [item.metadata for item in eligible]
     winner = max(
-        visible,
+        visible_records,
         key=lambda item: (
             item.knowledge_ts_ns.value if item.knowledge_ts_ns is not None else -1,
             item.revision_seq,
