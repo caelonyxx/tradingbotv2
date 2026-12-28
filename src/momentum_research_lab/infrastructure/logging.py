@@ -42,10 +42,14 @@ def _redact(value: Any, *, enabled: bool) -> Any:
     if not enabled:
         return value
     if isinstance(value, Mapping):
-        return {
-            str(key): "[REDACTED]" if _SENSITIVE_KEY.search(str(key)) else _redact(item, enabled=True)
-            for key, item in value.items()
-        }
+        redacted_items: dict[str, Any] = {}
+        for key, item in value.items():
+            key_text = str(key)
+            if _SENSITIVE_KEY.search(key_text):
+                redacted_items[key_text] = "[REDACTED]"
+            else:
+                redacted_items[key_text] = _redact(item, enabled=True)
+        return redacted_items
     if isinstance(value, (list, tuple)):
         return [_redact(item, enabled=True) for item in value]
     if isinstance(value, str):
