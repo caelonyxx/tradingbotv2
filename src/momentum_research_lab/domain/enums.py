@@ -90,3 +90,11 @@ class DatasetStatus(StrEnum):
     VALIDATED = "VALIDATED"
     FROZEN = "FROZEN"
     DEPRECATED = "DEPRECATED"
+
+
+class AvailabilityBasis(StrEnum):
+    """Evidence class for logical historical information availability."""
+
+    SOURCE = "SOURCE"
+    MODELED = "MODELED"
+    UNKNOWN = "UNKNOWN"
