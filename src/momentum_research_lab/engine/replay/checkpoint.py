@@ -55,9 +55,7 @@ class CheckpointManifest:
             or self.snapshot_byte_size < 1
         ):
             raise ValueError("snapshot byte size must be positive")
-        if not _SHA256.fullmatch(self.snapshot_sha256) or not _SHA256.fullmatch(
-            self.config_sha256
-        ):
+        if not _SHA256.fullmatch(self.snapshot_sha256) or not _SHA256.fullmatch(self.config_sha256):
             raise ValueError("checkpoint hashes must be lowercase SHA-256")
         if (
             not self.snapshot_path
