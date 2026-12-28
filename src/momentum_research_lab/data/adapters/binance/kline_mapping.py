@@ -52,6 +52,8 @@ def _integer(value: object, field: str) -> int:
 
 
 def _decimal(value: object, field: str) -> Decimal:
+    if isinstance(value, (bool, float)):
+        raise KlineMappingError(f"{field} must be supplied as an exact decimal string")
     try:
         parsed = Decimal(str(value))
     except (InvalidOperation, ValueError) as exc:
