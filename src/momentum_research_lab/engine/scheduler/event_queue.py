@@ -29,6 +29,7 @@ class QueueInsertStatus(StrEnum):
 class EventQueueSnapshot:
     schema_version: int
     events: tuple[EventEnvelope, ...]
+    seen_keys: tuple[tuple[EventOrderingKey, EventId], ...] = ()
 
     def __post_init__(self) -> None:
         if (
@@ -40,6 +41,13 @@ class EventQueueSnapshot:
         event_ids = [str(item.event_id) for item in self.events]
         if len(event_ids) != len(set(event_ids)):
             raise ValueError("event queue snapshot contains duplicate event IDs")
+        seen_order_keys = [key for key, _ in self.seen_keys]
+        if len(seen_order_keys) != len(set(seen_order_keys)):
+            raise ValueError("event queue snapshot contains duplicate processed ordering keys")
+        if any(not isinstance(key, EventOrderingKey) for key in seen_order_keys):
+            raise TypeError("processed ordering keys must be EventOrderingKey values")
+        if any(not isinstance(event_id, EventId) for _, event_id in self.seen_keys):
+            raise TypeError("processed event identities must be EventId values")
 
 
 @dataclass(order=True, frozen=True, slots=True)
@@ -70,7 +78,9 @@ class EventQueue:
         self._events: dict[str, EventEnvelope] = {}
         self._digests: dict[str, str] = {}
         self._keys: dict[EventOrderingKey, str] = {}
+        self._seen_keys: dict[EventOrderingKey, EventId] = {}
         if snapshot is not None:
+            self._seen_keys = dict(snapshot.seen_keys)
             if max_pending is not None and len(snapshot.events) > max_pending:
                 raise QueueCapacityExceededError(
                     "queue snapshot exceeds configured pending-event capacity",
@@ -109,6 +119,12 @@ class EventQueue:
                         context={"event_id": event_key},
                     )
                 continue
+            processed_key_id = self._seen_keys.get(key)
+            if processed_key_id is not None and str(processed_key_id) != event_key:
+                raise OrderingConflictError(
+                    "event conflicts with a previously processed complete ordering key",
+                    context={"event_id": event_key, "conflicting_event_id": str(processed_key_id)},
+                )
             existing_key_id = self._keys.get(key)
             if existing_key_id is not None and existing_key_id != event_key:
                 raise OrderingConflictError(
@@ -154,6 +170,12 @@ class EventQueue:
                 )
             return QueueInsertStatus.DUPLICATE
         key = EventOrderingKey.from_event(event)
+        processed_conflict = self._seen_keys.get(key)
+        if processed_conflict is not None and str(processed_conflict) != event_key:
+            raise OrderingConflictError(
+                "event conflicts with a previously processed complete ordering key",
+                context={"event_id": event_key, "conflicting_event_id": str(processed_conflict)},
+            )
         conflict = self._keys.get(key)
         if conflict is not None and conflict != event_key:
             raise OrderingConflictError(
@@ -186,6 +208,18 @@ class EventQueue:
             return None
         return self.pop()
 
+    def mark_processed(self, event: EventEnvelope) -> None:
+        """Retain the complete key after successful dispatch to reject later collisions."""
+        key, _ = self._validate_event(event)
+        event_id = event.event_id
+        existing = self._seen_keys.get(key)
+        if existing is not None and existing != event_id:
+            raise OrderingConflictError(
+                "processed event conflicts with an earlier complete ordering key",
+                context={"event_id": str(event_id), "conflicting_event_id": str(existing)},
+            )
+        self._seen_keys[key] = event_id
+
     def remove(self, event_id: EventId) -> bool:
         event_key = str(event_id)
         event = self._events.get(event_key)
@@ -207,7 +241,10 @@ class EventQueue:
         return tuple(entry.event for entry in sorted(self._heap))
 
     def snapshot(self) -> EventQueueSnapshot:
-        return EventQueueSnapshot(1, self.pending_events)
+        seen_keys = tuple(
+            sorted(self._seen_keys.items(), key=lambda item: item[0])
+        )
+        return EventQueueSnapshot(1, self.pending_events, seen_keys)
 
     def __len__(self) -> int:
         return len(self._heap)
