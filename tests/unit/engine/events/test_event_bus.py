@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import FrozenInstanceError, replace
 from decimal import Decimal
 
@@ -93,7 +94,7 @@ def event(
     event_type: EventType = EventType.BAR_CLOSE,
     payload: object | None = None,
     ingest_sequence: int = 9,
-    source_sequence: int | None = None,
+    source_sequence: int = -1,
     source_rank: int = 2,
     producer_category: str | None = None,
     idempotency_key: str | None = None,
@@ -115,11 +116,7 @@ def event(
         EventType.REPLAY_STARTED: EventPhase.CONFIG_AND_REPLAY,
     }
     selected_phase = phase or phase_by_type[event_type]
-    sequence = (
-        source_sequence
-        if source_sequence is not None
-        else (7 if exchange_ts_ns is not None else -1)
-    )
+    sequence = source_sequence
     priority = selected_phase.value * 1000 + source_rank
     event_id = canonical_event_id(
         run_id=RUN,
@@ -224,11 +221,11 @@ def test_envelope_preserves_distinct_time_and_sequence_domains() -> None:
     assert item.ingest_ts_ns == TimestampNs(300)
     assert item.available_at_ns == TimestampNs(250)
     assert item.barrier_ts_ns == TimestampNs(250)
-    assert item.source_sequence == 7
+    assert item.source_sequence == -1
     assert item.source_record_ordinal == 3
     assert item.ingest_sequence == 9
     assert item.source_priority == EventPhase.BAR_CLOSE.value * 1000 + 2
-    assert item.ordering_key == (250, 30002, 7, 9)
+    assert item.ordering_key == (250, 30002, -1, 9)
     with pytest.raises(FrozenInstanceError):
         item.source_priority = 5  # type: ignore[misc]
 
@@ -313,7 +310,7 @@ def test_market_data_event_identity_and_idempotency_are_separate() -> None:
         run_id=RUN,
         barrier_ts_ns=BARRIER,
         source_priority=30002,
-        source_sequence=7,
+        source_sequence=-1,
         ingest_sequence=9,
         event_type=EventType.BAR_CLOSE,
         instrument_id=INSTRUMENT,
@@ -322,7 +319,7 @@ def test_market_data_event_identity_and_idempotency_are_separate() -> None:
         run_id=RUN,
         barrier_ts_ns=BARRIER,
         source_priority=30002,
-        source_sequence=7,
+        source_sequence=-1,
         ingest_sequence=9,
         event_type=EventType.BAR_CLOSE,
         instrument_id=INSTRUMENT,
@@ -605,8 +602,6 @@ def test_event_registry_round_trips_canonical_typed_payloads() -> None:
 def test_event_registry_rejects_unknown_serialized_envelope_fields() -> None:
     registry = build_default_event_registry()
     encoded = registry.serialize(event())
-    import json
-
     raw = json.loads(encoded)
     raw["unregistered_field"] = "not-allowed"
     with pytest.raises(EventSchemaError, match="registered schema"):
