@@ -66,11 +66,7 @@ class EventQueue:
         max_pending: int | None = None,
         snapshot: EventQueueSnapshot | None = None,
     ) -> None:
-        if max_pending is not None and (
-            isinstance(max_pending, bool)
-            or not isinstance(max_pending, int)
-            or max_pending < 1
-        ):
+        if max_pending is not None and (isinstance(max_pending, bool) or not isinstance(max_pending, int) or max_pending < 1):
             raise ValueError("max_pending must be a positive integer when supplied")
         self.registry = registry
         self.max_pending = max_pending
@@ -241,9 +237,7 @@ class EventQueue:
         return tuple(entry.event for entry in sorted(self._heap))
 
     def snapshot(self) -> EventQueueSnapshot:
-        seen_keys = tuple(
-            sorted(self._seen_keys.items(), key=lambda item: item[0])
-        )
+        seen_keys = tuple(sorted(self._seen_keys.items(), key=lambda item: item[0]))
         return EventQueueSnapshot(2, self.pending_events, seen_keys)
 
     def __len__(self) -> int:
