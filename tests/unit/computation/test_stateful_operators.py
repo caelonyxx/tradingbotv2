@@ -58,7 +58,10 @@ def test_ring_buffer_rejects_invalid_capacity(capacity) -> None:
         RingBuffer(capacity)
 
 
-@pytest.mark.parametrize("value,timestamp", [(math.nan, None), (math.inf, None), (True, None), (1.0, -1), (1.0, True)])
+@pytest.mark.parametrize(
+    "value,timestamp",
+    [(math.nan, None), (math.inf, None), (True, None), (1.0, -1), (1.0, True)],
+)
 def test_ring_buffer_rejects_invalid_values_and_timestamps(value, timestamp) -> None:
     buffer = RingBuffer(2)
     with pytest.raises(ValueError):
@@ -81,7 +84,15 @@ def test_ring_buffer_snapshot_round_trip_and_schema_validation() -> None:
 
 
 @given(
-    values=st.lists(st.floats(min_value=-1e6, max_value=1e6, allow_nan=False, allow_infinity=False), max_size=100),
+    values=st.lists(
+        st.floats(
+            min_value=-1e6,
+            max_value=1e6,
+            allow_nan=False,
+            allow_infinity=False,
+        ),
+        max_size=100,
+    ),
     capacity=st.integers(min_value=1, max_value=20),
 )
 @settings(max_examples=80, deadline=None)
@@ -409,11 +420,22 @@ def test_operator_snapshot_restore_continuation_matches_uninterrupted_state() ->
 
 
 @given(
-    values=st.lists(st.floats(min_value=-1e5, max_value=1e5, allow_nan=False, allow_infinity=False), min_size=1, max_size=80),
+    values=st.lists(
+        st.floats(
+            min_value=-1e5,
+            max_value=1e5,
+            allow_nan=False,
+            allow_infinity=False,
+        ),
+        min_size=1,
+        max_size=80,
+    ),
     window=st.integers(min_value=1, max_value=20),
 )
 @settings(max_examples=60, deadline=None)
-def test_rolling_mean_property_matches_independent_window_reference(values: list[float], window: int) -> None:
+def test_rolling_mean_property_matches_independent_window_reference(
+    values: list[float], window: int
+) -> None:
     operator = RollingMean(window)
     for index, value in enumerate(values):
         result = operator.update(value)
@@ -425,11 +447,22 @@ def test_rolling_mean_property_matches_independent_window_reference(values: list
 
 
 @given(
-    values=st.lists(st.floats(min_value=-1e4, max_value=1e4, allow_nan=False, allow_infinity=False), min_size=1, max_size=80),
+    values=st.lists(
+        st.floats(
+            min_value=-1e4,
+            max_value=1e4,
+            allow_nan=False,
+            allow_infinity=False,
+        ),
+        min_size=1,
+        max_size=80,
+    ),
     window=st.integers(min_value=2, max_value=15),
 )
 @settings(max_examples=60, deadline=None)
-def test_rolling_variance_property_matches_independent_reference(values: list[float], window: int) -> None:
+def test_rolling_variance_property_matches_independent_reference(
+    values: list[float], window: int
+) -> None:
     operator = RollingVariance(window, ddof=1)
     for index, value in enumerate(values):
         result = operator.update(value)
@@ -443,11 +476,22 @@ def test_rolling_variance_property_matches_independent_reference(values: list[fl
 
 
 @given(
-    values=st.lists(st.floats(min_value=-100, max_value=100, allow_nan=False, allow_infinity=False), min_size=1, max_size=80),
+    values=st.lists(
+        st.floats(
+            min_value=-100,
+            max_value=100,
+            allow_nan=False,
+            allow_infinity=False,
+        ),
+        min_size=1,
+        max_size=80,
+    ),
     window=st.integers(min_value=1, max_value=15),
 )
 @settings(max_examples=60, deadline=None)
-def test_rolling_minmax_property_matches_independent_reference(values: list[float], window: int) -> None:
+def test_rolling_minmax_property_matches_independent_reference(
+    values: list[float], window: int
+) -> None:
     operator = RollingMinMax(window)
     for index, value in enumerate(values):
         result = operator.update(value)
@@ -464,7 +508,9 @@ def test_rolling_minmax_property_matches_independent_reference(values: list[floa
     quantile=st.floats(min_value=0, max_value=1, allow_nan=False, allow_infinity=False),
 )
 @settings(max_examples=60, deadline=None)
-def test_rolling_quantile_property_matches_sorted_reference(values: list[float], window: int, quantile: float) -> None:
+def test_rolling_quantile_property_matches_sorted_reference(
+    values: list[float], window: int, quantile: float
+) -> None:
     operator = RollingQuantile(window, quantile)
     for index, value in enumerate(values):
         result = operator.update(value)
