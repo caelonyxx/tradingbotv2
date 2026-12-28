@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import csv
 from collections.abc import Iterator
-from typing import TextIO
 from dataclasses import dataclass
+from typing import TextIO
 
 from momentum_research_lab.data.ingestion.format_registry import (
     HEADER_ALIASES,
