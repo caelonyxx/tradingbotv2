@@ -24,5 +24,9 @@ class HandlerRegistration:
             raise ValueError("handler_id must be nonempty")
         if not self.event_types:
             raise ValueError("handler must subscribe to at least one event type")
+        if any(not isinstance(item, EventType) for item in self.event_types):
+            raise TypeError("handler event_types must contain only EventType values")
         if isinstance(self.priority, bool) or not isinstance(self.priority, int):
             raise ValueError("handler priority must be an integer")
+        if not callable(self.callback):
+            raise TypeError("handler callback must be callable")
