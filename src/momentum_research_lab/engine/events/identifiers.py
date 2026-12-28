@@ -73,14 +73,13 @@ def market_data_idempotency_key(
     if not interval.strip() or not source_record_id.strip() or not source_revision_id.strip():
         raise ValueError("market-data idempotency inputs must be nonempty")
     digest = sha256_canonical(
-        {
-            "kind": "market-data",
-            "source_id": str(source_id),
-            "instrument_id": str(instrument_id),
-            "interval": interval,
-            "source_record_id": source_record_id,
-            "source_revision_id": source_revision_id,
-        }
+        (
+            str(source_id),
+            str(instrument_id),
+            interval,
+            source_record_id,
+            source_revision_id,
+        )
     )
     return f"market-data:{digest}"
 
