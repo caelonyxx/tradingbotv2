@@ -358,9 +358,8 @@ class EventScheduler:
                     next_ingest_sequence += 1
                     children.append(child)
             timer_next_event: EventEnvelope | None = None
-            if (
-                event.event_type is EventType.TIMER_FIRED
-                and isinstance(event.payload, TimerPayload)
+            if event.event_type is EventType.TIMER_FIRED and isinstance(
+                event.payload, TimerPayload
             ):
                 timer_next_event = self.timers.plan_next(
                     event, next_ingest_sequence=next_ingest_sequence
@@ -455,9 +454,7 @@ class EventScheduler:
         barrier = self.barriers.get(barrier_id)
         if barrier.status is not BarrierStatus.OPEN:
             return barrier.status
-        status = self.barriers.try_complete(
-            barrier_id, self.queue, self.watermarks
-        ).status
+        status = self.barriers.try_complete(barrier_id, self.queue, self.watermarks).status
         if status is BarrierStatus.COMPLETED:
             self.clock.advance_to(barrier.boundary)
         return status
@@ -517,9 +514,7 @@ class EventScheduler:
                     )
                 },
             )
-        restored_bus = EventBus(
-            event_bus.registry, IdempotencyLedger.restore(snapshot.idempotency)
-        )
+        restored_bus = EventBus(event_bus.registry, IdempotencyLedger.restore(snapshot.idempotency))
         for registration in event_bus._handlers.values():
             restored_bus.register_handler(registration)
         return cls(
