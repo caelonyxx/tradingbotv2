@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from momentum_research_lab.engine.errors import CheckpointCompatibilityError, RecoveryError
+from momentum_research_lab.domain.events import EventEnvelope
+from momentum_research_lab.engine.errors import RecoveryError
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.idempotency import IdempotencyLedger
-from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.engine.replay.checkpoint import CheckpointBundle
 from momentum_research_lab.engine.replay.checkpoint_store import CheckpointStore
 from momentum_research_lab.engine.replay.compatibility import (
@@ -59,7 +59,9 @@ class RecoveryManager:
                 validate_checkpoint_compatibility(bundle.manifest, expected)
                 boundary = bundle.manifest.last_committed_journal_sequence
                 if boundary > len(records):
-                    raise RecoveryError("checkpoint journal boundary is beyond verified journal tail")
+                    raise RecoveryError(
+                        "checkpoint journal boundary is beyond verified journal tail"
+                    )
                 if boundary:
                     committed = records[boundary - 1]
                     if (
