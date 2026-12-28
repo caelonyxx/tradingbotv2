@@ -38,6 +38,8 @@ class EventJournal:
         self.path = Path(path).expanduser().resolve()
         self.registry = registry
         self.lock_path = self.path.with_suffix(self.path.suffix + ".lock")
+        self._cached_records: tuple[JournalRecord, ...] | None = None
+        self._cached_signature: tuple[int, int] | None = None
 
     def append(
         self,
@@ -57,7 +59,7 @@ class EventJournal:
         if status not in {JournalStatus.RECEIVED, JournalStatus.REJECTED}:
             self.registry.validate(event)
         with SingleWriterLock(self.lock_path):
-            records = self.read_records()
+            records = self._records_for_append()
             event_records = [item for item in records if item.event.event_id == event.event_id]
             digest_value = event_content_digest(event)
             if event_records and any(item.content_digest != digest_value for item in event_records):
@@ -148,11 +150,26 @@ class EventJournal:
                     os.close(descriptor)
             except OSError as exc:
                 raise JournalError("failed to durably append event journal record") from exc
+            self._cached_records = records + (record,)
+            stat = self.path.stat()
+            self._cached_signature = (stat.st_size, stat.st_mtime_ns)
             return record
+
+    def _records_for_append(self) -> tuple[JournalRecord, ...]:
+        try:
+            stat = self.path.stat()
+            signature = (stat.st_size, stat.st_mtime_ns)
+        except FileNotFoundError:
+            signature = None
+        if self._cached_records is None or signature != self._cached_signature:
+            return self.read_records()
+        return self._cached_records
 
     def read_records(self) -> tuple[JournalRecord, ...]:
         """Read and fully verify sequence, event content, and the complete hash chain."""
         if not self.path.exists():
+            self._cached_records = ()
+            self._cached_signature = None
             return ()
         try:
             raw = self.path.read_bytes()
@@ -199,7 +216,11 @@ class EventJournal:
                 ) from exc
             records.append(record)
             previous_hash = record.record_hash
-        return tuple(records)
+        result = tuple(records)
+        stat = self.path.stat()
+        self._cached_records = result
+        self._cached_signature = (stat.st_size, stat.st_mtime_ns)
+        return result
 
     def verify(self) -> JournalVerification:
         records = self.read_records()
