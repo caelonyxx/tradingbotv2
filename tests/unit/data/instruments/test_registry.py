@@ -4,7 +4,10 @@ import pytest
 
 from momentum_research_lab.data.adapters.binance.exchange_info import InstrumentMetadataSnapshot
 from momentum_research_lab.data.instruments.constraints import map_binance_filters
-from momentum_research_lab.data.instruments.history import MetadataLookupStatus, lookup_metadata_as_of
+from momentum_research_lab.data.instruments.history import (
+    MetadataLookupStatus,
+    lookup_metadata_as_of,
+)
 from momentum_research_lab.data.instruments.mappings import create_identity
 from momentum_research_lab.data.instruments.registry import InstrumentRegistry
 from momentum_research_lab.data.instruments.snapshots import (
