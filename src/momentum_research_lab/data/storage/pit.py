@@ -84,16 +84,17 @@ class PointInTimeSelector:
                 candidate.knowledge_ts_ns.value, candidate.revision_seq
             ) > (current.knowledge_ts_ns.value, current.revision_seq):
                 selected[key] = candidate
-        records = tuple(
-            item.record for item in sorted(
-                selected.values(),
-                key=lambda item: (
-                    str(item.instrument_id), str(item.source_id),
-                    item.valid_from_ns.value, item.knowledge_ts_ns.value,
-                    item.revision_seq,
-                ),
-            ) if not item.retracted
+        visible = [item for item in selected.values() if not item.retracted]
+        visible.sort(
+            key=lambda item: (
+                str(item.instrument_id),
+                str(item.source_id),
+                item.valid_from_ns.value,
+                item.knowledge_ts_ns.value if item.knowledge_ts_ns is not None else -1,
+                item.revision_seq,
+            )
         )
+        records = tuple(item.record for item in visible)
         return PITQueryResult(
             decision_ts_ns=decision_ts_ns,
             snapshot_cutoff_ns=snapshot_cutoff_ns,
