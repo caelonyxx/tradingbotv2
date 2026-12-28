@@ -8,6 +8,8 @@ from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.identifiers import EventId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 
+EVENT_ENVELOPE_SCHEMA_VERSION = 2
+
 
 @dataclass(frozen=True, slots=True)
 class EventEnvelope:
