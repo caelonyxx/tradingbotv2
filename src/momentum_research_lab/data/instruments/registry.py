@@ -14,12 +14,12 @@ from momentum_research_lab.data.instruments.snapshots import (
 from momentum_research_lab.data.storage.atomic_writer import AtomicFileWriter
 from momentum_research_lab.data.storage.paths import StorageLayout
 from momentum_research_lab.data.storage.raw_store import RawStore
-from momentum_research_lab.infrastructure.hashing import sha256_bytes
-from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.domain.enums import InstrumentStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
 from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.infrastructure.hashing import sha256_bytes
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
 class InstrumentRegistry:
