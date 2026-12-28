@@ -108,11 +108,25 @@ def snapshot_from_bytes(content: bytes) -> InstrumentSnapshotDocument:
     from momentum_research_lab.domain.identifiers import InstrumentId, VenueId
     from momentum_research_lab.domain.primitives import Currency, Price, Quantity
 
+    def decimal_value(value: object) -> Decimal | None:
+        if value is None:
+            return None
+        if isinstance(value, dict):
+            value = value["amount"]
+        return Decimal(str(value))
+
     def price(value: object) -> Price | None:
-        return Price(Decimal(str(value))) if value is not None else None
+        parsed = decimal_value(value)
+        return Price(parsed) if parsed is not None else None
 
     def quantity(value: object) -> Quantity | None:
-        return Quantity(Decimal(str(value))) if value is not None else None
+        parsed = decimal_value(value)
+        return Quantity(parsed) if parsed is not None else None
+
+    def timestamp(value: object) -> TimestampNs:
+        if isinstance(value, dict):
+            value = value["value"]
+        return TimestampNs(int(value))
 
     constraints = InstrumentConstraints(
         tick_size=price(constraints_data["tick_size"]),
@@ -143,22 +157,22 @@ def snapshot_from_bytes(content: bytes) -> InstrumentSnapshotDocument:
     )
     metadata = InstrumentMetadataRecord(
         instrument_id=InstrumentId(metadata_data["instrument_id"]),
-        valid_from_ns=TimestampNs(metadata_data["valid_from_ns"]["value"]),
+        valid_from_ns=timestamp(metadata_data["valid_from_ns"]),
         valid_to_ns=(
-            TimestampNs(metadata_data["valid_to_ns"]["value"])
+            timestamp(metadata_data["valid_to_ns"])
             if metadata_data["valid_to_ns"] is not None else None
         ),
-        as_of_ingest_ns=TimestampNs(metadata_data["as_of_ingest_ns"]["value"]),
+        as_of_ingest_ns=timestamp(metadata_data["as_of_ingest_ns"]),
         revision_id=metadata_data["revision_id"],
         status=InstrumentStatus(metadata_data["status"]),
         source_id=SourceId(metadata_data["source_id"]),
         constraints=constraints,
         knowledge_ts_ns=(
-            TimestampNs(metadata_data["knowledge_ts_ns"]["value"])
+            timestamp(metadata_data["knowledge_ts_ns"])
             if metadata_data["knowledge_ts_ns"] is not None else None
         ),
         physical_ingested_at_ns=(
-            TimestampNs(metadata_data["physical_ingested_at_ns"]["value"])
+            timestamp(metadata_data["physical_ingested_at_ns"])
             if metadata_data["physical_ingested_at_ns"] is not None else None
         ),
         revision_seq=metadata_data["revision_seq"],
