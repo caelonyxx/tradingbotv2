@@ -79,19 +79,14 @@ def map_kline_rows(
     candidates: list[ParsedBarCandidate] = []
     for index, row in enumerate(rows):
         if len(row) != len(BINANCE_KLINE_FIELDS):
-            raise KlineMappingError(
-                f"kline row {index} has {len(row)} fields; expected 12"
-            )
+            raise KlineMappingError(f"kline row {index} has {len(row)} fields; expected 12")
         values = dict(zip(BINANCE_KLINE_FIELDS, row, strict=True))
         open_us = _integer(values["open_time"], "open_time")
         close_us = _integer(values["close_time"], "close_time")
         bar_start_ns = TimestampNs(open_us * 1_000)
         if not request.start_ns.value <= bar_start_ns.value <= request.end_ns.value:
             continue
-        source_fields = tuple(
-            (name, str(values[name]))
-            for name in BINANCE_KLINE_FIELDS[:-1]
-        )
+        source_fields = tuple((name, str(values[name])) for name in BINANCE_KLINE_FIELDS[:-1])
         candidates.append(
             ParsedBarCandidate(
                 source_id=source_id,
