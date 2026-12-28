@@ -278,9 +278,7 @@ class DataQualityEngine:
         )
 
     @staticmethod
-    def _same_observation(
-        left: ParsedBarCandidate, right: ParsedBarCandidate
-    ) -> bool:
+    def _same_observation(left: ParsedBarCandidate, right: ParsedBarCandidate) -> bool:
         return (
             left.open,
             left.high,
@@ -312,9 +310,7 @@ class DataQualityEngine:
         )
 
     @staticmethod
-    def _count_out_of_order(
-        candidates: tuple[ParsedBarCandidate, ...]
-    ) -> int:
+    def _count_out_of_order(candidates: tuple[ParsedBarCandidate, ...]) -> int:
         last_by_source: dict[str, int] = {}
         count = 0
         for candidate in candidates:
