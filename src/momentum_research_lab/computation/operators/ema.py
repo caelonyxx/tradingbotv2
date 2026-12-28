@@ -7,7 +7,12 @@ from enum import StrEnum
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
-from momentum_research_lab.computation.states import InvalidInputPolicy, OperatorStatus
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
+from momentum_research_lab.computation.states import (
+    InvalidInputPolicy,
+    OperatorResult,
+    OperatorStatus,
+)
 
 
 class EmaSeedPolicy(StrEnum):
@@ -59,7 +64,9 @@ class ExponentialMovingAverage(BaseOperator):
         self._seed_values.clear()
         self._value = None
 
-    def update(self, value: float | int | None, timestamp_ns: int | None = None):
+    def update(
+        self, value: float | int | None, timestamp_ns: int | None = None
+    ) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(
@@ -76,7 +83,7 @@ class ExponentialMovingAverage(BaseOperator):
             self._value = self.alpha * observation + (1.0 - self.alpha) * self._value
         return self.current()
 
-    def current(self):
+    def current(self) -> OperatorResult:
         if self._value is None:
             status = OperatorStatus.EMPTY if self.accepted_count == 0 else OperatorStatus.WARMING_UP
             return self._result(None, status, None, self.seed_period)
@@ -84,7 +91,7 @@ class ExponentialMovingAverage(BaseOperator):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
         return self._result(self._value, OperatorStatus.VALID, self.seed_period, self.seed_period)
 
-    def snapshot(self):
+    def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
             {
                 "alpha": self.alpha,
