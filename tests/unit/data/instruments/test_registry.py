@@ -41,7 +41,6 @@ def identity(instrument_id: InstrumentId = INSTRUMENT, symbol: str = "BTCUSDT"):
 def exchange_snapshot(
     retrieved_at: int, *, include_filters: bool = True, status: str = "TRADING"
 ):
-    raw = json.dumps({"retrieved_at": retrieved_at}, sort_keys=True).encode()
     filters = (
         (
             '{"filterType":"PRICE_FILTER","minPrice":"0.01000000",'
@@ -57,6 +56,10 @@ def exchange_snapshot(
         if include_filters
         else ()
     )
+    raw = json.dumps(
+        {"symbol": "BTCUSDT", "status": status, "filters": filters},
+        sort_keys=True,
+    ).encode()
     return InstrumentMetadataSnapshot(
         symbol="BTCUSDT",
         status=status,
@@ -324,3 +327,22 @@ def test_unknown_exchange_status_does_not_claim_current_eligibility(tmp_path) ->
     )
     assert document.metadata.status is InstrumentStatus.UNKNOWN
     assert document.metadata.current_eligible is None
+
+def test_same_source_payload_at_new_retrieval_time_is_a_new_snapshot_revision(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    first = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    second = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(200),
+        source_id=SOURCE,
+        revision_seq=2,
+        supersedes_revision_id=first.metadata.revision_id,
+    )
+    assert first.metadata.response_sha256 == second.metadata.response_sha256
+    assert first.metadata.raw_response_path == second.metadata.raw_response_path
+    assert first.metadata.revision_id != second.metadata.revision_id
