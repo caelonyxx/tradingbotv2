@@ -15,16 +15,16 @@ from urllib.request import Request, urlopen
 from momentum_research_lab.data.adapters.base import (
     AdapterFetchResult,
     HistoricalBarsRequest,
+    RawSourceResponse,
 )
 from momentum_research_lab.data.adapters.binance.kline_mapping import (
     KlineMappingError,
     map_kline_rows,
 )
-from momentum_research_lab.data.adapters.binance.source_manifest import RawRestResponse
 from momentum_research_lab.data.adapters.rate_limits import RateLimitTracker, RetryPolicy
 from momentum_research_lab.domain.identifiers import SourceId, VenueId
-from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.clock import Clock, SystemClock
+from momentum_research_lab.infrastructure.hashing import sha256_bytes
 
 SPOT_REST_DOC_COMMIT = "d5b6f12700648889535c0908d1239244ea5b7a9a"
 MARKET_DATA_ONLY_DOC_COMMIT = "b76644e5e34dc800d148f133620ed5798333163d"
@@ -70,7 +70,9 @@ class UrllibTransport:
                     max_response_bytes + 1 if max_response_bytes is not None else -1
                 )
                 if max_response_bytes is not None and len(body) > max_response_bytes:
-                    raise ResponseTooLargeError("HTTP response exceeded configured byte limit")
+                    raise ResponseTooLargeError(
+                        "HTTP response exceeded configured byte limit"
+                    )
                 return HttpResponse(
                     response.status,
                     dict(response.headers.items()),
@@ -137,7 +139,7 @@ class BinanceRestClient:
         max_response_bytes: int | None = 16 * 1024 * 1024,
         allow_statuses: frozenset[int] = frozenset(),
     ) -> HttpResponse:
-        url = self._build_url(path_or_url, params)
+        url = self.build_url(path_or_url, params)
         request_headers = {"Accept": "application/json", **(headers or {})}
         for attempt in range(1, self.retry_policy.max_attempts + 1):
             try:
@@ -148,6 +150,8 @@ class BinanceRestClient:
                         timeout=self.retry_policy.request_timeout_seconds,
                         max_response_bytes=max_response_bytes,
                     )
+            except ResponseTooLargeError:
+                raise
             except (TransportError, TimeoutError, OSError):
                 if attempt >= self.retry_policy.max_attempts:
                     raise
@@ -157,7 +161,10 @@ class BinanceRestClient:
             self.rate_limits.observe(response.headers)
             if 200 <= response.status_code < 300 or response.status_code in allow_statuses:
                 return response
-            if response.status_code in _RETRYABLE_STATUS and attempt < self.retry_policy.max_attempts:
+            if (
+                response.status_code in _RETRYABLE_STATUS
+                and attempt < self.retry_policy.max_attempts
+            ):
                 delay = self.rate_limits.retry_after_seconds(response.headers)
                 self._sleep(delay if delay is not None else self._backoff(attempt))
                 continue
@@ -180,7 +187,7 @@ class BinanceRestClient:
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError("Binance endpoint returned malformed JSON") from exc
 
-    def _build_url(
+    def build_url(
         self,
         path_or_url: str,
         params: Mapping[str, str | int] | None,
@@ -237,7 +244,7 @@ class BinanceSpotRestAdapter:
         cursor_us = start_us
         previous_open_us: int | None = None
         candidates = []
-        raw_pages: list[RawRestResponse] = []
+        raw_pages: list[RawSourceResponse] = []
         row_number = 1
 
         for page_index in range(self.max_pages):
@@ -257,12 +264,10 @@ class BinanceSpotRestAdapter:
             if not isinstance(body, list):
                 raise ValueError("Binance klines response must be a JSON array")
             retrieved_at = self.clock.now_ns()
-            response_hash = __import__(
-                "hashlib"
-            ).sha256(response.body).hexdigest()
+            response_hash = sha256_bytes(response.body)
             raw_pages.append(
-                RawRestResponse(
-                    source_url=self.client._build_url("/api/v3/klines", params),
+                RawSourceResponse(
+                    source_url=self.client.build_url("/api/v3/klines", params),
                     request_parameters=tuple(
                         sorted((key, str(value)) for key, value in params.items())
                     ),
@@ -292,13 +297,14 @@ class BinanceSpotRestAdapter:
                 first_source_row=row_number,
             )
             row_number += len(rows)
-            page_open_times = [
-                int(str(row[0]))
-                for row in rows
-                if isinstance(row, (list, tuple)) and len(row) == 12
-            ]
-            if len(page_open_times) != len(rows):
-                raise KlineMappingError("kline response contains an invalid row shape")
+            page_open_times: list[int] = []
+            for row in rows:
+                if not isinstance(row, (list, tuple)) or len(row) != 12:
+                    raise KlineMappingError("kline response contains an invalid row shape")
+                try:
+                    page_open_times.append(int(str(row[0])))
+                except ValueError as exc:
+                    raise KlineMappingError("kline open time must be an integer") from exc
             if any(
                 right <= left
                 for left, right in zip(page_open_times, page_open_times[1:])
@@ -327,8 +333,7 @@ class BinanceSpotRestAdapter:
 
         return AdapterFetchResult(
             candidates=tuple(candidates),
-            raw_response_count=len(raw_pages),
+            raw_responses=tuple(raw_pages),
             source_documentation_commit=SPOT_REST_DOC_COMMIT,
             adapter_version=ADAPTER_VERSION,
         )
-
