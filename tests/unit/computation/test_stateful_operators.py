@@ -477,3 +477,251 @@ def test_rolling_quantile_property_matches_sorted_reference(values: list[float],
             fraction = position - lower
             expected = current[lower] * (1.0 - fraction) + current[upper] * fraction
             assert result.value == pytest.approx(expected, rel=1e-12, abs=1e-12)
+
+
+def _resigned_snapshot(snapshot: OperatorSnapshot, state: dict) -> OperatorSnapshot:
+    return OperatorSnapshot.create(
+        snapshot.operator_type,
+        snapshot.operator_version,
+        dict(snapshot.parameters),
+        state,
+    )
+
+
+def test_timestamp_normalization_and_base_restore_rejections() -> None:
+    from momentum_research_lab.computation.base import normalize_timestamp
+    from momentum_research_lab.domain.primitives import TimestampNs
+
+    assert normalize_timestamp(TimestampNs(12)) == 12
+    assert normalize_timestamp(None) is None
+    for timestamp in (-1, True, 1.5):
+        with pytest.raises(ValueError):
+            normalize_timestamp(timestamp)
+    operator = RollingMean(2)
+    snapshot = operator.snapshot()
+    for field, value in (("accepted_count", -1), ("accepted_count", True),
+                         ("invalid_input_count", -1), ("invalid_input_count", False)):
+        state = dict(snapshot.state)
+        state[field] = value
+        with pytest.raises(ValueError):
+            RollingMean.from_snapshot(_resigned_snapshot(snapshot, state))
+    state = dict(snapshot.state)
+    state["last_timestamp_ns"] = -1
+    with pytest.raises(ValueError):
+        RollingMean.from_snapshot(_resigned_snapshot(snapshot, state))
+
+
+def test_base_snapshot_type_and_version_mismatch() -> None:
+    snapshot = RollingMean(2).snapshot()
+    wrong_type = OperatorSnapshot.create(
+        "other", snapshot.operator_version, snapshot.parameters, snapshot.state
+    )
+    wrong_version = OperatorSnapshot.create(
+        snapshot.operator_type, "99.0.0", snapshot.parameters, snapshot.state
+    )
+    with pytest.raises(ValueError):
+        RollingMean.from_snapshot(wrong_type)
+    with pytest.raises(ValueError):
+        RollingMean.from_snapshot(wrong_version)
+
+
+def test_ring_buffer_snapshot_schema_and_timestamp_validation() -> None:
+    with pytest.raises(ValueError):
+        RingBuffer.from_snapshot(RingBufferSnapshot(2, 2, (), ()))
+    for timestamp in (-1, True):
+        with pytest.raises(ValueError):
+            RingBuffer.from_snapshot(RingBufferSnapshot(1, 1, (1.0,), (timestamp,)))
+
+
+def test_welford_overflow_and_snapshot_invariants() -> None:
+    operator = WelfordAccumulator()
+    operator.update(1e308)
+    result = operator.update(-1e308)
+    assert result.status is OperatorStatus.NUMERICALLY_UNSTABLE
+    snapshot = WelfordAccumulator().snapshot()
+    state = dict(snapshot.state)
+    state["mean"] = 1.0
+    with pytest.raises(ValueError):
+        WelfordAccumulator.from_snapshot(_resigned_snapshot(snapshot, state))
+    state = dict(snapshot.state)
+    state["m2"] = -1.0
+    with pytest.raises(ValueError):
+        WelfordAccumulator.from_snapshot(_resigned_snapshot(snapshot, state))
+
+
+def test_rolling_variance_single_element_eviction_and_snapshot_invariants() -> None:
+    operator = RollingVariance(1)
+    assert operator.update(2.0).value == 0.0
+    assert operator.update(3.0).value == 0.0
+    snapshot = RollingVariance(3).snapshot()
+    state = dict(snapshot.state)
+    state["origin"] = 1.0
+    with pytest.raises(ValueError):
+        RollingVariance.from_snapshot(_resigned_snapshot(snapshot, state))
+    operator = RollingVariance(3)
+    operator.update(1.0)
+    snapshot = operator.snapshot()
+    state = dict(snapshot.state)
+    state["origin"] = None
+    with pytest.raises(ValueError):
+        RollingVariance.from_snapshot(_resigned_snapshot(snapshot, state))
+    state = dict(snapshot.state)
+    state["mean_delta"] = 100.0
+    with pytest.raises(ValueError):
+        RollingVariance.from_snapshot(_resigned_snapshot(snapshot, state))
+    state = dict(snapshot.state)
+    state["m2"] = 100.0
+    with pytest.raises(ValueError):
+        RollingVariance.from_snapshot(_resigned_snapshot(snapshot, state))
+
+
+def test_rolling_variance_reset_and_unstable_current() -> None:
+    operator = RollingVariance(2, invalid_policy=InvalidInputPolicy.RESET_ON_GAP)
+    operator.update(1.0)
+    operator.update(2.0)
+    result = operator.update(math.nan)
+    assert result.status is OperatorStatus.INVALID_INPUT
+    assert operator.current().status is OperatorStatus.EMPTY
+    operator._buffer.append(1.0)
+    operator._buffer.append(2.0)
+    operator._m2 = math.inf
+    assert operator.current().status is OperatorStatus.NUMERICALLY_UNSTABLE
+    assert operator.standard_deviation is None
+
+
+def test_rolling_covariance_snapshot_invariants_and_reset() -> None:
+    snapshot = RollingCovariance(3).snapshot()
+    state = dict(snapshot.state)
+    state["origin_x"] = 1.0
+    with pytest.raises(ValueError):
+        RollingCovariance.from_snapshot(_resigned_snapshot(snapshot, state))
+    operator = RollingCovariance(3)
+    operator.update(1.0, 2.0)
+    snapshot = operator.snapshot()
+    for field, value in (("origin_x", None), ("origin_y", None),
+                         ("mean_x_delta", 100.0), ("mean_y_delta", 100.0),
+                         ("co_moment", 100.0)):
+        state = dict(snapshot.state)
+        state[field] = value
+        with pytest.raises(ValueError):
+            RollingCovariance.from_snapshot(_resigned_snapshot(snapshot, state))
+    resetting = RollingCovariance(2, invalid_policy=InvalidInputPolicy.RESET_ON_GAP)
+    resetting.update(1.0, 2.0)
+    result = resetting.update(3.0, math.inf)
+    assert result.status is OperatorStatus.INVALID_INPUT
+    assert resetting.current().status is OperatorStatus.EMPTY
+
+
+def test_rolling_mean_snapshot_rejects_bad_lengths_and_accumulator() -> None:
+    operator = RollingMean(3)
+    operator.update(1.0)
+    snapshot = operator.snapshot()
+    state = dict(snapshot.state)
+    state["timestamps_ns"] = ()
+    with pytest.raises(ValueError):
+        RollingMean.from_snapshot(_resigned_snapshot(snapshot, state))
+    state = dict(snapshot.state)
+    state["sum"] = 999.0
+    with pytest.raises(ValueError):
+        RollingMean.from_snapshot(_resigned_snapshot(snapshot, state))
+
+
+def test_rolling_minmax_snapshot_rebuild_and_bad_lengths() -> None:
+    operator = RollingMinMax(3)
+    for value in (3.0, 1.0, 2.0):
+        operator.update(value)
+    restored = RollingMinMax.from_snapshot(operator.snapshot())
+    assert restored.current().value == (1.0, 3.0)
+    snapshot = operator.snapshot()
+    state = dict(snapshot.state)
+    state["timestamps_ns"] = ()
+    with pytest.raises(ValueError):
+        RollingMinMax.from_snapshot(_resigned_snapshot(snapshot, state))
+
+
+def test_rolling_quantile_snapshot_rebuild_and_bad_lengths() -> None:
+    operator = RollingQuantile(3, 0.5)
+    for value in (3.0, 1.0, 2.0):
+        operator.update(value)
+    restored = RollingQuantile.from_snapshot(operator.snapshot())
+    assert restored.current().value == 2.0
+    snapshot = operator.snapshot()
+    state = dict(snapshot.state)
+    state["values"] = (1.0, 2.0, 3.0, 4.0)
+    state["timestamps_ns"] = (None, None, None, None)
+    with pytest.raises(ValueError):
+        RollingQuantile.from_snapshot(_resigned_snapshot(snapshot, state))
+
+
+def test_ema_snapshot_validation_reset_and_nonfinite_current() -> None:
+    operator = ExponentialMovingAverage(0.5, EmaSeedPolicy.INITIAL_SMA, 2)
+    operator.update(1.0)
+    snapshot = operator.snapshot()
+    state = dict(snapshot.state)
+    state["seed_values"] = (1.0, 2.0)
+    with pytest.raises(ValueError):
+        ExponentialMovingAverage.from_snapshot(_resigned_snapshot(snapshot, state))
+    state = dict(snapshot.state)
+    state["seed_values"] = ()
+    state["value"] = math.inf
+    with pytest.raises(ValueError):
+        ExponentialMovingAverage.from_snapshot(_resigned_snapshot(snapshot, state))
+    first = ExponentialMovingAverage(0.5)
+    first._value = math.inf
+    assert first.current().status is OperatorStatus.NUMERICALLY_UNSTABLE
+    resetting = ExponentialMovingAverage(0.5, invalid_policy=InvalidInputPolicy.RESET_ON_GAP)
+    resetting.update(1.0)
+    assert resetting.update(None).status is OperatorStatus.INVALID_INPUT
+    assert resetting.current().status is OperatorStatus.EMPTY
+
+
+def test_ewma_variance_overflow_reset_and_snapshot_validation() -> None:
+    operator = EWMAVariance(0.5)
+    result = operator.update(1e308)
+    assert result.status is OperatorStatus.NUMERICALLY_UNSTABLE
+    snapshot = EWMAVariance(0.5).snapshot()
+    state = dict(snapshot.state)
+    state["variance"] = -1.0
+    with pytest.raises(ValueError):
+        EWMAVariance.from_snapshot(_resigned_snapshot(snapshot, state))
+    resetting = EWMAVariance(0.5, invalid_policy=InvalidInputPolicy.RESET_ON_GAP)
+    resetting.update(1.0)
+    assert resetting.update(math.nan).status is OperatorStatus.INVALID_INPUT
+    assert resetting.current().status is OperatorStatus.EMPTY
+
+
+def test_ewma_covariance_overflow_and_snapshot_validation() -> None:
+    operator = EWMACovariance(0.5)
+    result = operator.update(1e308, 1e308)
+    assert result.status is OperatorStatus.NUMERICALLY_UNSTABLE
+    snapshot = EWMACovariance(0.5).snapshot()
+    state = dict(snapshot.state)
+    state["covariance"] = math.inf
+    with pytest.raises(ValueError):
+        EWMACovariance.from_snapshot(_resigned_snapshot(snapshot, state))
+    recursive = EWMACovariance(0.5, EWMAMeanTreatment.RECURSIVE_MEAN)
+    assert recursive.update(1.0, 2.0).value == 0.0
+    assert recursive.update(3.0, 4.0).value > 0.0
+
+
+def test_operator_snapshot_schema_hash_and_required_fields() -> None:
+    snapshot = RollingMean(2).snapshot()
+    with pytest.raises(ValueError):
+        OperatorSnapshot(
+            2, snapshot.operator_type, snapshot.operator_version,
+            snapshot.parameters, snapshot.state,
+            snapshot.parameter_sha256, snapshot.state_sha256,
+        )
+    with pytest.raises(ValueError):
+        OperatorSnapshot(
+            1, "", snapshot.operator_version, snapshot.parameters, snapshot.state,
+            snapshot.parameter_sha256, snapshot.state_sha256,
+        )
+    payload = json.loads(snapshot.to_bytes())
+    del payload["schema_version"]
+    with pytest.raises(KeyError):
+        OperatorSnapshot.from_bytes(json.dumps(payload).encode())
+    payload = json.loads(snapshot.to_bytes())
+    payload["state"] = []
+    with pytest.raises(ValueError):
+        OperatorSnapshot.from_bytes(json.dumps(payload).encode())
