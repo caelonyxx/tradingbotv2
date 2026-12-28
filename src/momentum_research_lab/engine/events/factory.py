@@ -8,7 +8,6 @@ from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
     EventId,
-    SourceId,
 )
 from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import TimestampNs
