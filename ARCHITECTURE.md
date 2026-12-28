@@ -79,3 +79,8 @@ Stateful operators expose explicit validity, warm-up, reset, update and snapshot
 ## 8. Current implementation boundary
 
 Stage 2 provides the foundational package/config/domain/infrastructure contracts. Stage 3 owns market-data infrastructure. Stage 4 owns deterministic event and computation infrastructure. Neither Stage 3 nor Stage 4 may implement live trading.
+
+
+## Stage 4.2 — Deterministic scheduler
+
+The Stage 4.2 scheduler builds on the Stage 4.1 canonical event envelope and registry. It provides a registry-validated bounded heap queue, explicit monotonic simulation clock, processing barriers gated by source/dataset completeness, simulation-time timers, sequence and clock-skew anomaly monitors, and a serial scheduler coordinator. Queue and scheduler snapshots are typed in-memory structures; durable journal/checkpoint persistence remains Stage 4.3.
