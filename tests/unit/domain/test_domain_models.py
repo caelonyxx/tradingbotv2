@@ -7,6 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from momentum_research_lab.domain.enums import (
+    AvailabilityBasis,
     EventType,
     ExecutionModel,
     InstrumentStatus,
@@ -331,3 +332,149 @@ def test_versioned_canonical_serialization_is_stable() -> None:
     first = canonical_json_text(signal)
     assert first == canonical_json_text(signal) and '"signal_value":"1.23"' in first
     assert versioned_domain_record(signal)["schema_version"] == 1
+
+
+
+def test_daily_bar_exposes_stage_1_as_of_alias_and_physical_ingestion() -> None:
+    bar_end = TimestampNs(86_400_000_000_000)
+    physical = TimestampNs(bar_end.value + 10_000_000)
+    bar = DailyBar(
+        IID,
+        VENUE,
+        MarketDataInterval.ONE_DAY,
+        TimestampNs(0),
+        bar_end,
+        physical,
+        Price(Decimal("10")),
+        Price(Decimal("12")),
+        Price(Decimal("9")),
+        Price(Decimal("11")),
+        Quantity(Decimal("100")),
+        SOURCE,
+        "r1",
+        physical_ingested_at_ns=physical,
+        availability_basis=AvailabilityBasis.UNKNOWN,
+        source_file_hash="a" * 64,
+        source_file="raw/btc.csv",
+    )
+    assert bar.as_of_ingest_ns == physical
+    assert bar.physical_ingested_at_ns == physical
+
+
+def test_daily_bar_source_availability_requires_authoritative_timestamp() -> None:
+    bar_end = TimestampNs(86_400_000_000_000)
+    published = TimestampNs(bar_end.value + 1_000)
+    bar = DailyBar(
+        IID,
+        VENUE,
+        MarketDataInterval.ONE_DAY,
+        TimestampNs(0),
+        bar_end,
+        published,
+        Price(Decimal("10")),
+        Price(Decimal("12")),
+        Price(Decimal("9")),
+        Price(Decimal("11")),
+        Quantity(Decimal("100")),
+        SOURCE,
+        "r1",
+        physical_ingested_at_ns=TimestampNs(published.value + 1_000),
+        source_published_at_ns=published,
+        availability_basis=AvailabilityBasis.SOURCE,
+    )
+    assert bar.availability_basis is AvailabilityBasis.SOURCE
+    with pytest.raises(ValueError, match="requires source_published_at_ns"):
+        DailyBar(
+            IID,
+            VENUE,
+            MarketDataInterval.ONE_DAY,
+            TimestampNs(0),
+            bar_end,
+            published,
+            Price(Decimal("10")),
+            Price(Decimal("12")),
+            Price(Decimal("9")),
+            Price(Decimal("11")),
+            Quantity(Decimal("100")),
+            SOURCE,
+            "r1",
+            availability_basis=AvailabilityBasis.SOURCE,
+        )
+
+
+def test_daily_bar_modeled_availability_requires_model_identity_and_parameters() -> None:
+    bar_end = TimestampNs(86_400_000_000_000)
+    modeled = TimestampNs(bar_end.value + 5_000_000)
+    bar = DailyBar(
+        IID,
+        VENUE,
+        MarketDataInterval.ONE_DAY,
+        TimestampNs(0),
+        bar_end,
+        modeled,
+        Price(Decimal("10")),
+        Price(Decimal("12")),
+        Price(Decimal("9")),
+        Price(Decimal("11")),
+        Quantity(Decimal("100")),
+        SOURCE,
+        "r1",
+        availability_basis=AvailabilityBasis.MODELED,
+        availability_model_id="bar-close-plus-5ms",
+        availability_model_parameters=(("delay_ns", "5000000"),),
+    )
+    assert bar.availability_basis is AvailabilityBasis.MODELED
+    with pytest.raises(ValueError, match="requires availability_model_id"):
+        DailyBar(
+            IID,
+            VENUE,
+            MarketDataInterval.ONE_DAY,
+            TimestampNs(0),
+            bar_end,
+            modeled,
+            Price(Decimal("10")),
+            Price(Decimal("12")),
+            Price(Decimal("9")),
+            Price(Decimal("11")),
+            Quantity(Decimal("100")),
+            SOURCE,
+            "r1",
+            availability_basis=AvailabilityBasis.MODELED,
+        )
+
+
+def test_daily_bar_rejects_invalid_provenance_and_taker_volume() -> None:
+    with pytest.raises(ValueError, match="lowercase SHA-256"):
+        DailyBar(
+            IID,
+            VENUE,
+            MarketDataInterval.ONE_DAY,
+            TimestampNs(0),
+            TimestampNs(86_400_000_000_000),
+            TimestampNs(86_400_000_000_000),
+            Price(Decimal("10")),
+            Price(Decimal("12")),
+            Price(Decimal("9")),
+            Price(Decimal("11")),
+            Quantity(Decimal("100")),
+            SOURCE,
+            "r1",
+            source_file_hash="not-a-hash",
+        )
+    with pytest.raises(ValueError, match="taker-buy base volume"):
+        DailyBar(
+            IID,
+            VENUE,
+            MarketDataInterval.ONE_DAY,
+            TimestampNs(0),
+            TimestampNs(86_400_000_000_000),
+            TimestampNs(86_400_000_000_000),
+            Price(Decimal("10")),
+            Price(Decimal("12")),
+            Price(Decimal("9")),
+            Price(Decimal("11")),
+            Quantity(Decimal("100")),
+            SOURCE,
+            "r1",
+            taker_buy_base_volume=Decimal("101"),
+        )
