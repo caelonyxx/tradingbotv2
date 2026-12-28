@@ -6,7 +6,7 @@ import json
 from decimal import Decimal, localcontext
 from typing import Any
 
-import pyarrow as pa
+import pyarrow as pa  # type: ignore[import-untyped]
 
 from momentum_research_lab.domain.enums import AvailabilityBasis, MarketDataInterval
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
