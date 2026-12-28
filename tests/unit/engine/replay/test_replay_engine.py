@@ -26,6 +26,10 @@ from momentum_research_lab.engine.replay.journal_records import (
     event_from_primitive,
     event_to_primitive,
 )
+from momentum_research_lab.engine.replay.journal_records import (
+    event_from_primitive,
+    event_to_primitive,
+)
 from momentum_research_lab.engine.replay import (
     CheckpointStore,
     EventJournal,
