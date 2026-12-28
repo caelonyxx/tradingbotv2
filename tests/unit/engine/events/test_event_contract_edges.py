@@ -558,3 +558,22 @@ def test_event_envelope_rejects_invalid_types_and_timestamp_relationships() -> N
         replace(base, idempotency_key=" ")
     with pytest.raises(ValueError, match="producer_category"):
         replace(base, producer_category=" ")
+
+
+def test_event_definition_rejects_fields_not_present_in_registered_schemas() -> None:
+    with pytest.raises(ValueError, match="not defined by the payload schema"):
+        EventDefinition(
+            EventType.BAR_CLOSE,
+            MarketDataReferencePayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "market-data",
+            ("not_a_payload_field",),
+        )
+    with pytest.raises(ValueError, match="not defined by EventEnvelope"):
+        EventDefinition(
+            EventType.BAR_CLOSE,
+            MarketDataReferencePayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "market-data",
+            required_envelope_fields=("not_an_envelope_field",),
+        )
