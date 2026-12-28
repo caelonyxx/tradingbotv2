@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
+from momentum_research_lab.domain.enums import MarketDataInterval
+
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.primitives import TimestampNs
 
@@ -21,6 +23,14 @@ class TimestampUnit(StrEnum):
     UNIX_MILLISECONDS = "ms"
     UNIX_MICROSECONDS = "us"
     UNIX_NANOSECONDS = "ns"
+
+
+class CloseTimeConvention(StrEnum):
+    """Meaning of the source close-time field, when supplied."""
+
+    UNSPECIFIED = "UNSPECIFIED"
+    INCLUSIVE = "INCLUSIVE"
+    EXCLUSIVE = "EXCLUSIVE"
 
 
 class ParsingStatus(StrEnum):
@@ -51,6 +61,8 @@ class ParsedBarCandidate:
     source_format: str
     original_timestamp: str
     original_timestamp_unit: TimestampUnit
+    interval: MarketDataInterval
+    close_time_convention: CloseTimeConvention
     bar_start_ns: TimestampNs
     open: Decimal
     high: Decimal
