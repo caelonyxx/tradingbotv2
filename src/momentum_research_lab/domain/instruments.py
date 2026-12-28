@@ -104,6 +104,7 @@ class InstrumentMetadataRecord:
     current_eligible: bool | None = None
     source_status: str | None = None
     unknown_source_fields: tuple[str, ...] = ()
+    validity_evidence_reference: str | None = None
 
     def __post_init__(self) -> None:
         if self.valid_to_ns is not None and self.valid_to_ns.value <= self.valid_from_ns.value:
