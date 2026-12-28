@@ -29,12 +29,12 @@ def canonical_event_id(
         ingest_sequence,
     )
     digest = sha256_canonical(
-        {
-            "run_id": str(run_id),
-            "ordering_key": ordering_key,
-            "event_type": event_type.value,
-            "instrument_id": str(instrument_id) if instrument_id is not None else None,
-        }
+        (
+            str(run_id),
+            ordering_key,
+            event_type.value,
+            str(instrument_id) if instrument_id is not None else None,
+        )
     )
     return EventId(f"evt-{digest}")
 
