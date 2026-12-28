@@ -114,11 +114,11 @@ class DailyBar:
                 not value.is_finite() or value < 0 or (total is not None and value > total)
             ):
                 raise ValueError(f"taker-buy {label} volume is outside total volume bounds")
-        for name, value in (
+        for name, text_value in (
             ("parser_version", self.parser_version),
             ("validator_version", self.validator_version),
         ):
-            if value is not None and not value.strip():
+            if text_value is not None and not text_value.strip():
                 raise ValueError(f"{name} must be nonempty when supplied")
 
     @property
