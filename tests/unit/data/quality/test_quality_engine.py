@@ -81,6 +81,7 @@ def test_invalid_price_is_quarantined_and_not_accepted() -> None:
     result = engine().validate([candidate(1, 0, open_price="0")])
     assert not result.accepted_candidates
     assert result.quarantined_candidates[0].anomaly_codes == (
+        QualityAnomalyCode.INVALID_OHLC_RELATIONSHIP.value,
         QualityAnomalyCode.INVALID_PRICE.value,
     )
     assert result.report.acceptance_status is AcceptanceStatus.REJECTED
