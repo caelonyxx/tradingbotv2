@@ -6,7 +6,12 @@ from momentum_research_lab.data.ingestion.csv_reader import (
     CSVReader,
     CSVSchemaError,
 )
-from momentum_research_lab.data.ingestion.format_registry import build_default_registry
+from momentum_research_lab.data.ingestion.format_registry import (
+    HEADER_ALIASES,
+    _canonical_header,
+    build_default_registry,
+    normalize_header,
+)
 
 
 def test_header_aliases_and_bom_are_normalized() -> None:
@@ -90,3 +95,21 @@ def test_headerless_binance_rejects_incorrect_field_count() -> None:
     profile = build_default_registry().get("binance_spot_kline_ms")
     rows = list(CSVReader().iter_rows(StringIO("1,2,3\n"), profile))
     assert rows[0].schema_error == "FIELD_COUNT_MISMATCH"
+
+
+
+def test_every_declared_header_alias_maps_to_its_canonical_field() -> None:
+    for canonical, aliases in HEADER_ALIASES.items():
+        assert _canonical_header(normalize_header(canonical)) == canonical
+        for alias in aliases:
+            assert _canonical_header(normalize_header(alias)) == canonical
+
+
+def test_incorrect_delimiter_is_not_guessed() -> None:
+    profile = build_default_registry().get("headered_ohlcv_iso8601")
+    stream = StringIO(
+        "date;open;high;low;close;volume\n"
+        "2024-01-01T00:00:00Z;10;12;9;11;100\n"
+    )
+    with pytest.raises(CSVSchemaError, match="missing required fields"):
+        list(CSVReader().iter_rows(stream, profile))
