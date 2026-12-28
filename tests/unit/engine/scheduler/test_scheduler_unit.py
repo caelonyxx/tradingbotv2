@@ -875,7 +875,12 @@ def test_scheduler_abort_and_requeue_failure_paths_are_explicit() -> None:
     from momentum_research_lab.engine.errors import SchedulerProcessingError
     from momentum_research_lab.engine.scheduler.event_queue import QueueInsertStatus
 
-    scheduler = make_scheduler()
+    scheduler = make_scheduler(
+        handler=HandlerRegistration(
+            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            lambda _: HandlerResult("record"),
+        )
+    )
     event = make_event("abort-error", 5, ingest_sequence=1)
     scheduler.schedule(event)
     scheduler.event_bus.abort = lambda _: (_ for _ in ()).throw(RuntimeError("abort"))  # type: ignore[method-assign]
@@ -915,7 +920,9 @@ def test_scheduler_barrier_failure_mismatch_and_terminal_recheck() -> None:
     with pytest.raises(BarrierStateError):
         scheduler.process_barrier("existing", TimestampNs(11), lambda _: None)
     scheduler.schedule(make_event("barrier-failure", 10, ingest_sequence=1))
-    with pytest.raises(RuntimeError, match="handler failure"):
+    from momentum_research_lab.engine.errors import HandlerExecutionError
+
+    with pytest.raises(HandlerExecutionError, match="handler raised"):
         scheduler.process_barrier("failed", TimestampNs(10), lambda _: None)
     assert scheduler.barriers.get("failed").status is BarrierStatus.FAILED
 
@@ -961,6 +968,7 @@ def test_scheduler_collects_sequence_and_clock_skew_anomalies() -> None:
 
 
 def test_timer_snapshot_duplicate_active_state_and_restore_requeues_missing_event() -> None:
+    from dataclasses import replace
     from momentum_research_lab.engine.scheduler.timers import (
         TimerManager,
         TimerSnapshot,
