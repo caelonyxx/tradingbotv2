@@ -42,6 +42,7 @@ from momentum_research_lab.engine.events import (
     MarketDataReferencePayload,
     ReplayStartedPayload,
     StateTransitionProposal,
+    TargetPortfolioProposedPayload,
     build_default_event_registry,
     canonical_event_id,
     decision_cycle_id,
@@ -119,6 +120,7 @@ def event(
         EventType.BAR_OPEN: EventPhase.BAR_OPEN,
         EventType.DATA_GAP: EventPhase.DATA_QUALITY,
         EventType.REPLAY_STARTED: EventPhase.CONFIG_AND_REPLAY,
+        EventType.TARGET_PORTFOLIO_PROPOSED: EventPhase.TARGET_PROPOSAL,
     }
     selected_phase = phase or phase_by_type[event_type]
     sequence = source_sequence
@@ -148,6 +150,10 @@ def event(
             )
         elif event_type is EventType.REPLAY_STARTED:
             payload = ReplayStartedPayload(RUN, 0)
+        elif event_type is EventType.TARGET_PORTFOLIO_PROPOSED:
+            payload = TargetPortfolioProposedPayload(
+                "proposal-1", ((INSTRUMENT, Decimal("0.4")),)
+            )
         else:
             raise ValueError(f"test helper has no default payload for {event_type}")
     category_by_type = {
@@ -155,6 +161,7 @@ def event(
         EventType.BAR_OPEN: "market-data",
         EventType.DATA_GAP: "data-quality",
         EventType.REPLAY_STARTED: "system",
+        EventType.TARGET_PORTFOLIO_PROPOSED: "allocator",
     }
     category = producer_category or category_by_type[event_type]
     is_market = event_type in {EventType.BAR_CLOSE, EventType.BAR_OPEN}
@@ -660,3 +667,12 @@ def test_event_bus_preserves_an_injected_empty_ledger() -> None:
     ledger = IdempotencyLedger()
     bus = EventBus(build_default_event_registry(), ledger)
     assert bus.ledger is ledger
+
+
+
+def test_event_registry_round_trips_nested_typed_tuples() -> None:
+    registry = build_default_event_registry()
+    original = event(event_type=EventType.TARGET_PORTFOLIO_PROPOSED)
+    restored = registry.deserialize(registry.serialize(original))
+    assert restored == original
+    assert restored.payload.weights == ((INSTRUMENT, Decimal("0.4")),)
