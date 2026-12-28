@@ -32,7 +32,6 @@ from momentum_research_lab.engine.replay.integrity import sha256_bytes, verify_s
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
-
 CONFIG_HASH = hashlib.sha256(b"test-config").hexdigest()
 DATASET_REVISIONS = ("dataset-revision-1",)
 COMPONENT_VERSIONS = (("scheduler", 1), ("state", 1))
@@ -1617,7 +1616,9 @@ def test_journal_detects_ordering_key_and_missing_key_integrity_failures(
     )
     second = replay.EventJournal(tmp_path / "missing-key.jsonl", registry)
     received = second.append(no_key, replay.JournalStatus.RECEIVED)
-    accepted = dataclasses.replace(received, status=replay.JournalStatus.ACCEPTED, record_hash="0" * 64)
+    accepted = dataclasses.replace(
+        received, status=replay.JournalStatus.ACCEPTED, record_hash="0" * 64
+    )
     accepted = dataclasses.replace(
         accepted,
         record_hash=hashlib.sha256(canonical_json_bytes(accepted.hash_payload())).hexdigest(),
