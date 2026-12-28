@@ -81,10 +81,7 @@ class ExchangeInfoClient:
             quote_asset=str(record.get("quoteAsset", "")),
             permissions=tuple(sorted(permissions)),
             filters_json=tuple(
-                sorted(
-                    json.dumps(item, sort_keys=True, separators=(",", ":"))
-                    for item in filters
-                )
+                sorted(json.dumps(item, sort_keys=True, separators=(",", ":")) for item in filters)
             ),
             retrieved_at_ns=self.clock.now_ns(),
             response_sha256=sha256_bytes(response.body),
