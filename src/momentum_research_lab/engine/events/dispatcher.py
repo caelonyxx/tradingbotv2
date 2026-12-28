@@ -45,11 +45,7 @@ class EventBus:
         self._handlers[registration.handler_id] = registration
 
     def handlers_for(self, event_type: EventType) -> tuple[HandlerRegistration, ...]:
-        matching = (
-            item
-            for item in self._handlers.values()
-            if event_type in item.event_types
-        )
+        matching = (item for item in self._handlers.values() if event_type in item.event_types)
         return tuple(
             sorted(matching, key=lambda item: (item.priority, item.handler_id))
         )
