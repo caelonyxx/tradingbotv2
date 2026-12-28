@@ -27,6 +27,7 @@ class InstrumentMetadataSnapshot:
     response_sha256: str
     raw_response: bytes
     source_documentation_commit: str
+    unknown_fields_json: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.symbol or not self.status or not self.base_asset or not self.quote_asset:
@@ -74,6 +75,34 @@ class ExchangeInfoClient:
             not isinstance(item, str) for item in permissions
         ):
             permissions = []
+        known_fields = {
+            "symbol",
+            "status",
+            "baseAsset",
+            "quoteAsset",
+            "permissions",
+            "filters",
+            "orderTypes",
+            "icebergAllowed",
+            "ocoAllowed",
+            "quoteOrderQtyMarketAllowed",
+            "allowTrailingStop",
+            "cancelReplaceAllowed",
+            "amendAllowed",
+            "pegInstructionsAllowed",
+            "defaultSelfTradePreventionMode",
+            "allowedSelfTradePreventionModes",
+            "isSpotTradingAllowed",
+            "isMarginTradingAllowed",
+            "permissionsSets",
+        }
+        unknown_fields = tuple(
+            sorted(
+                json.dumps({key: record[key]}, sort_keys=True, separators=(",", ":"))
+                for key in record
+                if key not in known_fields
+            )
+        )
         return InstrumentMetadataSnapshot(
             symbol=symbol,
             status=str(record.get("status", "")),
@@ -87,4 +116,5 @@ class ExchangeInfoClient:
             response_sha256=sha256_bytes(response.body),
             raw_response=response.body,
             source_documentation_commit=SPOT_REST_DOC_COMMIT,
+            unknown_fields_json=unknown_fields,
         )
