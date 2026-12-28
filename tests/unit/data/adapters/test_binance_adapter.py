@@ -361,9 +361,7 @@ def test_archive_checksum_mismatch_is_never_stored(tmp_path: Path) -> None:
         transport=FakeTransport(
             [
                 response(b"wrong-content"),
-                response(
-                    f"{'0' * 64}  BTCUSDT-1d-2025-01-01.zip\n".encode()
-                ),
+                response(f"{'0' * 64}  BTCUSDT-1d-2025-01-01.zip\n".encode()),
             ]
         ),
         retry_policy=RetryPolicy(max_attempts=1),
