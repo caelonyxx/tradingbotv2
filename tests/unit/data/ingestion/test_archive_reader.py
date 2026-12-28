@@ -68,3 +68,31 @@ def test_symlink_zip_member_is_rejected(tmp_path: Path) -> None:
         archive.writestr(info, "target.csv")
     with pytest.raises(ArchiveValidationError, match="non-regular"):
         list(ArchiveReader().iter_csv_members(path))
+
+
+
+def test_archive_member_count_and_total_size_limits_are_enforced(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "limits.zip"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("one.csv", "12345")
+        archive.writestr("two.csv", "67890")
+    with pytest.raises(ArchiveValidationError, match="member limit"):
+        list(
+            ArchiveReader(ArchiveLimits(max_members=1)).iter_csv_members(path)
+        )
+    with pytest.raises(ArchiveValidationError, match="total uncompressed"):
+        list(
+            ArchiveReader(
+                ArchiveLimits(max_total_uncompressed_bytes=5)
+            ).iter_csv_members(path)
+        )
+
+
+def test_non_csv_archive_members_are_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "unexpected.zip"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("notes.txt", "not market data")
+    with pytest.raises(ArchiveValidationError, match="unsupported ZIP member"):
+        list(ArchiveReader().iter_csv_members(path))
