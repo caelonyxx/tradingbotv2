@@ -128,7 +128,6 @@ class AvailabilityBasis(StrEnum):
     UNKNOWN = "UNKNOWN"
 
 
-
 class EventPhase(IntEnum):
     CONFIG_AND_REPLAY = 10
     INSTRUMENT_METADATA = 20
