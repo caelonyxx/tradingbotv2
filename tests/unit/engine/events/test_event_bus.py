@@ -585,7 +585,7 @@ def test_idempotency_key_reuse_with_different_content_is_an_integrity_conflict()
             event(
                 ingest_sequence=10,
                 idempotency_key=event().idempotency_key,
-                payload=bar_close_payload("revision-2"),
+                payload=replace(bar_close_payload(), close_price=Price(Decimal("106"))),
             )
         )
 
