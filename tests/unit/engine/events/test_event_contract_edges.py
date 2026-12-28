@@ -361,3 +361,115 @@ def test_dispatcher_commit_and_abort_require_pending_reservation() -> None:
     with pytest.raises(ValueError, match="no pending"):
         bus.commit(prepared)
     bus.abort(prepared)
+
+
+def test_event_definition_rejects_invalid_required_envelope_fields_and_serializer() -> None:
+    with pytest.raises(TypeError, match="serializer_id"):
+        EventDefinition(
+            EventType.BAR_CLOSE, MarketPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "market-data", serializer_id=None  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError, match="nonempty"):
+        EventDefinition(
+            EventType.BAR_CLOSE, MarketPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "market-data", serializer_id=""
+        )
+    with pytest.raises(ValueError, match="envelope field names"):
+        EventDefinition(
+            EventType.BAR_CLOSE,
+            MarketPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "market-data",
+            required_envelope_fields=("",),
+        )
+    with pytest.raises(ValueError, match="unique"):
+        EventDefinition(
+            EventType.BAR_CLOSE,
+            MarketPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "market-data",
+            required_envelope_fields=("barrier_ts_ns", "barrier_ts_ns"),
+        )
+    with pytest.raises(ValueError, match="unique"):
+        EventDefinition(
+            EventType.BAR_CLOSE,
+            MarketPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "market-data",
+            ("source_id", "source_id"),
+        )
+
+
+def test_registry_rejects_duplicate_snapshot_event_ids() -> None:
+    with pytest.raises(ValueError, match="duplicate identities"):
+        IdempotencySnapshot(
+            1,
+            (("same", None, "a" * 64), ("same", None, "b" * 64)),
+        )
+
+
+def test_result_contracts_reject_invalid_transition_and_dispatch_results() -> None:
+    with pytest.raises(ValueError, match="transition identity"):
+        StateTransitionProposal("", "UPDATE", None)
+    with pytest.raises(ValueError, match="transition identity"):
+        StateTransitionProposal("id", "", None)
+    with pytest.raises(ValueError, match="handler_id"):
+        HandlerResult("")
+    proposal = StateTransitionProposal("duplicate", "UPDATE", None)
+    with pytest.raises(ValueError, match="transition IDs"):
+        HandlerResult("handler", transitions=(proposal, proposal))
+    with pytest.raises(ValueError, match="duplicate dispatch result"):
+        Result(EventId("duplicate-result"), Status.DUPLICATE)
+    with pytest.raises(ValueError, match="prepared dispatch"):
+        Result(
+            EventId("prepared-result"),
+            Status.PREPARED,
+            duplicate_reason=DuplicateReason.EVENT_ID,
+        )
+
+
+def test_data_quality_payload_requires_severity() -> None:
+    with pytest.raises(ValueError, match="anomaly code"):
+        DataQualityPayload("GAP", "", "gap found")
+
+
+def test_derived_event_ids_must_be_unique_across_handlers() -> None:
+    parent = make_event("parent-duplicate-child", EventType.BAR_CLOSE, market_payload(), "market-data")
+    child = make_event("child-duplicate", EventType.REPLAY_STARTED, SystemPayload("replay"), "system")
+    child = EventEnvelope(
+        child.event_id,
+        child.event_type,
+        child.source_id,
+        child.ingest_ts_ns,
+        child.schema_version,
+        child.payload,
+        available_at_ns=child.available_at_ns,
+        barrier_ts_ns=child.barrier_ts_ns,
+        correlation_id=parent.event_id,
+        causation_id=parent.event_id,
+        producer_category="system",
+    )
+    bus = EventBus(build_default_event_registry())
+    for handler_id in ("first-child", "second-child"):
+        bus.register_handler(
+            HandlerRegistration(
+                handler_id,
+                frozenset({EventType.BAR_CLOSE}),
+                0 if handler_id == "first-child" else 1,
+                lambda _, identity=handler_id: HandlerResult(
+                    identity, derived_events=(child,)
+                ),
+            )
+        )
+    with pytest.raises(InvalidDerivedEventError, match="causal links"):
+        bus.dispatch(parent)
+
+
+def test_event_bus_commit_rejects_result_without_pending_dispatch() -> None:
+    bus = EventBus(build_default_event_registry())
+    result = Result(EventId("not-pending"), Status.PREPARED)
+    with pytest.raises(ValueError, match="no pending"):
+        bus.commit(result)
+
+
+def test_registry_rejects_invalid_event_definition_input_types() -> None:
+    with pytest.raises(UnsupportedEventError):
+        EventRegistry().definition("BAR_CLOSE")  # type: ignore[arg-type]
