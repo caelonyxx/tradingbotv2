@@ -66,7 +66,7 @@ def validate_candidate(
     dataset_id: DatasetId | None = None,
 ) -> tuple[QualityAnomaly, ...]:
     """Return every semantic anomaly; never mutate or silently repair a candidate."""
-    anomalies: list[QualityAnomaly] = ()
+    anomalies: list[QualityAnomaly] = []
     prices = (candidate.open, candidate.high, candidate.low, candidate.close)
     if any(not value.is_finite() or value <= 0 for value in prices):
         anomalies.append(
