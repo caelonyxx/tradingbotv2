@@ -34,7 +34,8 @@ def lookup_metadata_as_of(
     """Explain why no historical metadata is available instead of substituting current data."""
     records = registry.list_revisions(instrument_id)
     valid = [
-        item for item in records
+        item
+        for item in records
         if item.valid_from_ns.value <= valid_at_ns.value
         and (item.valid_to_ns is None or valid_at_ns.value < item.valid_to_ns.value)
     ]
