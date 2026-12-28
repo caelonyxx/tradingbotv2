@@ -117,6 +117,7 @@ class ReplayEngine:
         self.checkpoint_origin = checkpoint_origin
         self.snapshot_provider = snapshot_provider
         self._known_events: dict[str, EventEnvelope] = {}
+        self._admission_duplicate_count = 0
 
     def accept(
         self,
@@ -235,6 +236,7 @@ class ReplayEngine:
         if mode is ReplayMode.VERIFICATION and expected_state_sha256 is None:
             raise ValueError("verification replay requires an expected state digest")
         records = self.journal.accepted_records(after_journal_sequence=after_journal_sequence)
+        self._admission_duplicate_count = 0
         verification = self.journal.verify()
         manifest = ReplayManifest(
             schema_version=1,
@@ -265,7 +267,7 @@ class ReplayEngine:
                 )
                 raise
         processed: list[str] = []
-        duplicates = 0
+        duplicates = self._admission_duplicate_count
         failures = 0
         while True:
             next_event = self.scheduler.queue.peek()
@@ -332,8 +334,17 @@ class ReplayEngine:
                 raise ReplayEngineError("replayed timer identity does not match journal identity")
             self._known_events[str(recreated.event_id)] = recreated
             return
-        self.scheduler.schedule(event)
+        inserted = self.scheduler.schedule(event)
         self._known_events[str(event.event_id)] = event
+        if not inserted:
+            self._admission_duplicate_count += 1
+            self.journal.append(
+                event,
+                JournalStatus.COMMITTED,
+                processing_sequence=self.scheduler.clock.processed_event_count,
+                transition_metadata=(("duplicate", "true"),),
+                replay_id=str(self.replay_id),
+            )
 
     def _process_one(self) -> SchedulerStep | None:
         event = self.scheduler.queue.peek()
