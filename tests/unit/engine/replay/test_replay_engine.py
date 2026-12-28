@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -121,7 +122,11 @@ def test_journal_appends_lifecycle_records_and_verifies_hash_chain(tmp_path: Pat
     registry = build_default_event_registry()
     journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
     event = make_event("journal-event", 10)
-    journal.append(event, replay.JournalStatus.RECEIVED)
+    journal.append(
+        event,
+        replay.JournalStatus.RECEIVED,
+        source_provenance=(("feed", "fixture"),),
+    )
     journal.append(event, replay.JournalStatus.VALIDATED)
     journal.append(event, replay.JournalStatus.ACCEPTED)
     journal.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
@@ -131,6 +136,7 @@ def test_journal_appends_lifecycle_records_and_verifies_hash_chain(tmp_path: Pat
     assert verification.record_count == 5
     assert verification.last_sequence == 5
     assert journal.accepted_events() == (event,)
+    assert journal.read_records()[0].source_provenance == (("feed", "fixture"),)
 
 
 def test_journal_rejects_event_identity_reuse_with_changed_content(tmp_path: Path) -> None:
@@ -554,6 +560,7 @@ def test_recovery_falls_back_from_corrupt_latest_checkpoint(tmp_path: Path) -> N
     assert plan.checkpoint is not None
     assert plan.checkpoint.manifest.checkpoint_id == older_id
     assert plan.rejected_checkpoint_ids == (newer_id,)
+    assert "CheckpointError" in plan.rejected_checkpoint_reasons[0][1]
 
 
 def test_checkpoint_compatibility_rejects_missing_component_schema(tmp_path: Path) -> None:
@@ -633,3 +640,56 @@ def test_journal_allows_recovery_from_interrupted_dispatch_attempts(tmp_path: Pa
     journal.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
     journal.append(event, replay.JournalStatus.COMMITTED, processing_sequence=1)
     assert journal.read_records()[-1].status is replay.JournalStatus.COMMITTED
+
+
+def test_checkpoint_without_commit_marker_is_not_discoverable(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    store = make_store(tmp_path, registry)
+    bundle = store.create(
+        make_snapshot(scheduler),
+        run_id=RunId("marker-run"),
+        experiment_id=None,
+        last_committed_journal_sequence=0,
+        last_committed_event_id=None,
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        code_revision="abc123",
+        component_schema_versions=COMPONENT_VERSIONS,
+    )
+    marker = store.root / bundle.manifest.checkpoint_id / "COMMITTED"
+    marker.unlink()
+    assert store.checkpoint_ids() == ()
+    with pytest.raises(CheckpointError):
+        store.load(bundle.manifest.checkpoint_id)
+
+
+def test_state_snapshot_rejects_queue_timer_without_timer_state() -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    scheduler.schedule_timer("snapshot-timer", TimestampNs(10))
+    snapshot = make_snapshot(scheduler)
+    raw = json.loads(snapshot.to_bytes())
+    raw["scheduler"]["timers"]["states"] = []
+    invalid = canonical_json_bytes(raw)
+    with pytest.raises(ValueError):
+        replay.StateSnapshot.from_bytes(invalid, registry)
+
+
+def test_verification_replay_reports_state_digest_parity(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
+    initial_scheduler, _ = make_scheduler(registry)
+    initial_applied: list[str] = []
+    initial = make_engine(initial_scheduler, journal, initial_applied, "parity-source")
+    initial.accept(make_event("parity-event", 10))
+    expected = initial.run().final_state_sha256
+
+    verify_scheduler, _ = make_scheduler(registry)
+    verified = make_engine(verify_scheduler, journal, [], "parity-check")
+    report = verified.run(
+        mode=replay.ReplayMode.VERIFICATION,
+        expected_state_sha256=expected,
+    )
+    assert report.parity_passed is True
+    assert report.final_state_sha256 == expected
