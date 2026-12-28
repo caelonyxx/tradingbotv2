@@ -93,9 +93,7 @@ class ParsedBarCandidate:
             self.taker_buy_base_volume,
             self.taker_buy_quote_volume,
         )
-        if any(
-            value is not None and not value.is_finite() for value in numeric_values
-        ):
+        if any(value is not None and not value.is_finite() for value in numeric_values):
             raise ValueError("parsed candidate values must be finite")
         if self.trade_count is not None and self.trade_count < 0:
             raise ValueError("trade_count must be nonnegative")
