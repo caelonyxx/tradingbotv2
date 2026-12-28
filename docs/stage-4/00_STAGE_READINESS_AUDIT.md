@@ -108,3 +108,14 @@ For completed Stage 3 bars, logical availability is sourced from `DailyBar.as_of
 **READY_WITH_DOCUMENTED_CONTRACT_EVOLUTION.**
 
 Stages 1–3 are accepted with documented limitations and their required CI matrices passed. No mandatory Stage 4.1 dependency is missing. Proceed sequentially with chunk 4.1, evolving existing event domain contracts in place. Any later chunk blocked by a missing mandatory interface must document the dependency and stop only that dependent chunk.
+
+
+## 7. Implementation status update — 2026-12-28
+
+The readiness audit above records the pre-implementation decision. Subsequent implementation evidence is:
+
+- **4.1:** merged into the repository's Stage 4 integration line; event schema and synchronous bus are implemented.
+- **4.2:** deterministic scheduler implementation is complete and the Python 3.11, 3.12 and 3.13 quality matrix passed on its current branch head.
+- **4.3:** append-only journal, replay manifest/coordinator, explicit typed snapshots, atomic checkpoint bundle, compatibility policy and recovery selection are implemented on `stage-4/chunk-4.3-replay-checkpoint`. The dedicated test suite and full CI matrix remain the acceptance gate; this update does not claim 4.3 has passed before those checks complete.
+
+The 4.1 envelope was subsequently evolved from version 2 to version 3 by Stage 4.2 to add deterministic `derived_event_ordinal`; Stage 4.3 persists that current typed envelope and scheduler snapshot explicitly. The historical readiness statements above should be read as the pre-implementation baseline, not as a description of the current schema.
