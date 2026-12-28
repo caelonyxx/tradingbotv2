@@ -344,7 +344,7 @@ def test_handler_identity_must_be_unique() -> None:
 def test_idempotency_snapshot_restores_committed_keys_only() -> None:
     ledger = IdempotencyLedger(max_entries=3)
     ledger.mark_applied(EventId("one"), "key-one", sha256_canonical({"event": "one"}))
-    pending = ledger.begin(EventId("two"), "key-two")
+    pending = ledger.begin(EventId("two"), "key-two", sha256_canonical({"event": "two"}))
     assert pending is None
     restored = IdempotencyLedger.restore(ledger.snapshot(), max_entries=3)
     assert (
