@@ -69,6 +69,12 @@ class RingBuffer:
         result.flags.writeable = False
         return result
 
+    def validity_mask(self) -> np.ndarray:
+        """Read-only mask aligned to values(); accepted ring entries are all valid."""
+        result = np.ones(self._count, dtype=np.bool_)
+        result.flags.writeable = False
+        return result
+
     def timestamps(self) -> tuple[int | None, ...]:
         if self._count == 0:
             return ()

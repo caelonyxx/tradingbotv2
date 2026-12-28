@@ -32,3 +32,8 @@ class OperatorResult:
     @property
     def is_valid(self) -> bool:
         return self.status is OperatorStatus.VALID
+
+    @property
+    def validity_mask(self) -> bool:
+        """Scalar validity mask; false for warm-up, missing and unstable outputs."""
+        return self.status is OperatorStatus.VALID

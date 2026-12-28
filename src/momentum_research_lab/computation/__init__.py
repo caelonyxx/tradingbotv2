@@ -1,6 +1,10 @@
 """Deterministic stateful numerical computation primitives."""
 
-from momentum_research_lab.computation.buffers import RingBuffer, RingBufferSnapshot
+from momentum_research_lab.computation.buffers import (
+    RingBuffer,
+    RingBufferSnapshot,
+    TimeDurationWindowSpec,
+)
 from momentum_research_lab.computation.operators import (
     EmaSeedPolicy,
     EWMACovariance,
@@ -38,6 +42,7 @@ __all__ = [
     "OperatorStatus",
     "RingBuffer",
     "RingBufferSnapshot",
+    "TimeDurationWindowSpec",
     "RollingCovariance",
     "RollingMean",
     "RollingMinMax",

@@ -79,7 +79,7 @@ class ExponentialMovingAverage(BaseOperator):
     def current(self):
         if self._value is None:
             status = OperatorStatus.EMPTY if self.accepted_count == 0 else OperatorStatus.WARMING_UP
-            return self._result(None, status, self.seed_period, self.seed_period)
+            return self._result(None, status, None, self.seed_period)
         if not math.isfinite(self._value):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
         return self._result(self._value, OperatorStatus.VALID, self.seed_period, self.seed_period)

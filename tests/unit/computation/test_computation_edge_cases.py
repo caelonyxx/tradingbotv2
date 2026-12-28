@@ -23,6 +23,7 @@ from momentum_research_lab.computation import (
     WelfordAccumulator,
 )
 from momentum_research_lab.computation.base import BaseOperator, normalize_timestamp
+from momentum_research_lab.computation.buffers.time_window import TimeDurationWindowSpec
 from momentum_research_lab.infrastructure.errors import SerializationError
 
 
@@ -360,3 +361,33 @@ def test_operator_snapshot_rejects_schema_hash_and_shape_corruption() -> None:
             + b"0" * 64
             + b'"}'
         )
+
+
+
+def test_validity_masks_distinguish_empty_warmup_invalid_and_valid_outputs() -> None:
+    from momentum_research_lab.computation import RingBuffer
+
+    buffer = RingBuffer(2)
+    assert buffer.validity_mask().tolist() == []
+    buffer.append(1.0)
+    mask = buffer.validity_mask()
+    assert mask.tolist() == [True]
+    with pytest.raises(ValueError):
+        mask[0] = False
+
+    operator = RollingMean(2, InvalidInputPolicy.SKIP_INVALID)
+    assert operator.current().validity_mask is False
+    assert operator.update(1.0).validity_mask is False
+    assert operator.update(None).validity_mask is False
+    assert operator.update(3.0).validity_mask is True
+
+
+def test_time_duration_window_spec_is_explicit_but_not_yet_executed() -> None:
+    spec = TimeDurationWindowSpec(duration_ns=60_000_000_000)
+    assert spec.duration_ns == 60_000_000_000
+    assert spec.start_inclusive is True
+    assert spec.end_inclusive is False
+    with pytest.raises(ValueError):
+        TimeDurationWindowSpec(duration_ns=0)
+    with pytest.raises(ValueError):
+        TimeDurationWindowSpec(duration_ns=True)
