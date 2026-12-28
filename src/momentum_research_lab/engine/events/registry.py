@@ -24,6 +24,7 @@ class EventDefinition:
     schema_version: int
     producer_category: str
     required_fields: tuple[str, ...] = ()
+    required_envelope_fields: tuple[str, ...] = ("barrier_ts_ns",)
     serializer_id: str = "canonical-json-v1"
 
     def __post_init__(self) -> None:
@@ -39,6 +40,10 @@ class EventDefinition:
             raise ValueError("required field names must be nonempty")
         if len(self.required_fields) != len(set(self.required_fields)):
             raise ValueError("required field names must be unique")
+        if any(not name.strip() for name in self.required_envelope_fields):
+            raise ValueError("required envelope field names must be nonempty")
+        if len(self.required_envelope_fields) != len(set(self.required_envelope_fields)):
+            raise ValueError("required envelope field names must be unique")
 
 
 class EventRegistry:
@@ -90,6 +95,19 @@ class EventRegistry:
                     "event_type": event.event_type.value,
                     "expected_producer_category": definition.producer_category,
                     "actual_producer_category": event.producer_category,
+                },
+            )
+        missing_envelope_fields = [
+            name
+            for name in definition.required_envelope_fields
+            if getattr(event, name) is None
+        ]
+        if missing_envelope_fields:
+            raise EventSchemaError(
+                "event envelope is missing required fields",
+                context={
+                    "event_type": event.event_type.value,
+                    "missing_fields": missing_envelope_fields,
                 },
             )
         missing_fields = [
@@ -157,6 +175,7 @@ def build_default_event_registry() -> EventRegistry:
                 "event_kind",
                 "valid_from_ns",
             ),
+            ("barrier_ts_ns", "available_at_ns"),
         )
         for item in market_types
     )
