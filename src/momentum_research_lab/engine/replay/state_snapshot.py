@@ -42,7 +42,9 @@ class StateSnapshot:
             raise ValueError("unsupported state snapshot schema version")
         if not isinstance(self.scheduler, SchedulerSnapshot):
             raise TypeError("state snapshot requires a SchedulerSnapshot")
-        if not isinstance(self.application_state, dict) or not isinstance(self.operator_states, dict):
+        if not isinstance(self.application_state, dict) or not isinstance(
+            self.operator_states, dict
+        ):
             raise TypeError("application and operator state must be mappings")
         if any(not isinstance(key, str) or not key for key in self.application_state):
             raise ValueError("application state keys must be nonempty strings")
