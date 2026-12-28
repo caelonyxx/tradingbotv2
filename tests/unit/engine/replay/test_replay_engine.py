@@ -323,9 +323,7 @@ def test_full_replay_and_checkpoint_replay_produce_identical_logical_state(
         journal,
         applied_full,
         "full-run",
-        snapshot_provider=lambda: make_snapshot(
-            full_scheduler, {"applied": applied_full.copy()}
-        ),
+        snapshot_provider=lambda: make_snapshot(full_scheduler, {"applied": applied_full.copy()}),
     )
     full_report = full_engine.run(mode=replay.ReplayMode.FULL)
     assert full_report.processed_event_count == 2
@@ -555,9 +553,7 @@ def test_recovery_falls_back_from_corrupt_latest_checkpoint(tmp_path: Path) -> N
         code_revision="abc123",
         component_schema_versions=COMPONENT_VERSIONS,
     )
-    older_id, newer_id = sorted(
-        (first.manifest.checkpoint_id, second.manifest.checkpoint_id)
-    )
+    older_id, newer_id = sorted((first.manifest.checkpoint_id, second.manifest.checkpoint_id))
     corrupted_manifest = store.root / newer_id / "manifest.json"
     corrupted_manifest.write_bytes(corrupted_manifest.read_bytes() + b" ")
     plan = replay.RecoveryManager(store, journal).recover(make_compatibility())
@@ -633,9 +629,7 @@ def test_failed_timer_journal_append_leaves_scheduler_untouched(
 
 
 def test_journal_allows_recovery_from_interrupted_dispatch_attempts(tmp_path: Path) -> None:
-    journal = replay.EventJournal(
-        tmp_path / "events.jsonl", build_default_event_registry()
-    )
+    journal = replay.EventJournal(tmp_path / "events.jsonl", build_default_event_registry())
     event = make_event("interrupted-dispatch", 10)
     journal.append(event, replay.JournalStatus.ACCEPTED)
     journal.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
@@ -880,9 +874,7 @@ def test_replay_compatibility_rejects_invalid_policy(changes) -> None:
 
 
 def test_checkpoint_manifest_round_trip_and_invalid_bytes() -> None:
-    manifest = make_manifest(
-        experiment_id=ExperimentId("experiment-one")
-    )
+    manifest = make_manifest(experiment_id=ExperimentId("experiment-one"))
     assert replay.CheckpointManifest.from_bytes(manifest.to_bytes()) == manifest
     for content in (b"{", b"[]", b'{"schema_version":1}'):
         with pytest.raises(ValueError):
