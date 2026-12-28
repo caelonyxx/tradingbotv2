@@ -173,6 +173,8 @@ def build_default_registry() -> FormatRegistry:
                 timestamp_unit=TimestampUnit.UNIX_MICROSECONDS,
                 positional_fields=BINANCE_SPOT_KLINE_FIELDS,
                 expected_field_count=12,
+                interval=MarketDataInterval.ONE_DAY,
+                close_time_convention=CloseTimeConvention.INCLUSIVE,
             ),
         )
     )
