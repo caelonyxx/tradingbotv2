@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implementation candidate — pending final CI, coverage and integration audit.**
+**COMPLETE — implementation, integration tests, coverage gate and CI matrix passed on 2026-12-28.**
 
 ## Delivered
 
@@ -18,7 +18,7 @@
 
 ## Validation requirements
 
-The release gate is Python 3.11, 3.12 and 3.13 full test suites; at least 95% scheduler coverage; Ruff lint and formatting; strict mypy; and explicit tests for ordering, barriers, late events, timers, queue restore, transaction abort/retry and deterministic scheduling.
+Validation passed on Python 3.11, 3.12 and 3.13. The dedicated scheduler coverage gate (at least 95%), existing event-engine coverage gate, Ruff lint, Ruff formatting and strict mypy all passed. Tests cover ordering, processed-key persistence, barriers, watermark lateness, timers, scheduler/idempotency restore, derived-event conflicts, transaction abort/retry and restart-safe duplicate handling.
 
 ## Boundaries
 
