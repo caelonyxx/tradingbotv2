@@ -72,8 +72,7 @@ def map_binance_filters(filters_json: tuple[str, ...]) -> ConstraintMapping:
         (item for item in parsed_filters if item["filterType"] == "MARKET_LOT_SIZE"), None
     )
     notional_filters = [
-        item for item in parsed_filters
-        if item["filterType"] in {"MIN_NOTIONAL", "NOTIONAL"}
+        item for item in parsed_filters if item["filterType"] in {"MIN_NOTIONAL", "NOTIONAL"}
     ]
 
     tick_size = minimum_price = maximum_price = None
