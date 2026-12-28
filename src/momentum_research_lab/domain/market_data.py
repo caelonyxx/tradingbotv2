@@ -111,9 +111,7 @@ class DailyBar:
             (self.taker_buy_quote_volume, self.quote_volume, "quote"),
         ):
             if value is not None and (
-                not value.is_finite()
-                or value < 0
-                or (total is not None and value > total)
+                not value.is_finite() or value < 0 or (total is not None and value > total)
             ):
                 raise ValueError(f"taker-buy {label} volume is outside total volume bounds")
         for name, value in (
