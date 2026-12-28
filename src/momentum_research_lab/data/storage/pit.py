@@ -24,12 +24,15 @@ class PITCandidate(Generic[T]):
     as_of_ingest_ns: TimestampNs
     revision_seq: int
     retracted: bool = False
+    record_type: str = "BAR"
 
     def __post_init__(self) -> None:
         if self.valid_to_ns is not None and self.valid_to_ns.value <= self.valid_from_ns.value:
             raise ValueError("valid_to_ns must be greater than valid_from_ns")
         if self.revision_seq < 0:
             raise ValueError("revision_seq must be nonnegative")
+        if not self.record_type.strip():
+            raise ValueError("record_type must be nonempty")
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,10 +59,17 @@ class PointInTimeSelector:
         end_ns: TimestampNs | None = None,
     ) -> PITQueryResult[T]:
         allowed = {str(item) for item in instrument_ids}
-        selected: dict[tuple[str, str, int], PITCandidate[T]] = {}
+        selected: dict[tuple[str, str, str, int], PITCandidate[T]] = {}
         unknown = future = after_snapshot = 0
         for candidate in candidates:
             if allowed and str(candidate.instrument_id) not in allowed:
+                continue
+            if candidate.valid_from_ns.value > decision_ts_ns.value:
+                continue
+            if (
+                candidate.valid_to_ns is not None
+                and decision_ts_ns.value >= candidate.valid_to_ns.value
+            ):
                 continue
             if start_ns is not None and candidate.valid_from_ns.value < start_ns.value:
                 continue
@@ -75,6 +85,7 @@ class PointInTimeSelector:
                 after_snapshot += 1
                 continue
             key = (
+                candidate.record_type,
                 str(candidate.instrument_id),
                 str(candidate.source_id),
                 candidate.valid_from_ns.value,
