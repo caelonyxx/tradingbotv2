@@ -1,0 +1,71 @@
+application:
+  application_name: Momentum Research Lab
+  environment: development
+  application_version: 0.1.0
+  schema_version: 1
+
+paths:
+  project_root: .
+  data_root: data
+  dataset_root: data/datasets
+  experiment_root: experiments
+  log_root: logs
+  cache_root: .cache
+
+logging:
+  level: INFO
+  format: json
+  output: stderr
+  include_timestamp: true
+  include_run_id: true
+  redact_sensitive_fields: true
+  timezone: UTC
+
+reproducibility:
+  random_seed: null
+  deterministic_mode: true
+  configuration_hash_algorithm: sha256
+  record_software_versions: true
+
+market_data:
+  default_venue: binance_spot
+  default_interval: 1d
+  canonical_timezone: UTC
+  base_currency: USDT
+  missing_observation_policy: INVALIDATE_WINDOW
+  duplicate_observation_policy: FAIL
+
+strategy:
+  strategy_id: momentum_long_flat
+  strategy_version: 1.0.0
+  parameters:
+    lookback: 28
+  instruments: []
+  decision_interval: 1d
+
+portfolio:
+  initial_capital: "10000"
+  account_currency: USDT
+  allocation_policy: EQUAL_WEIGHT_ACTIVE
+  max_gross_exposure: "1"
+  max_net_exposure: "1"
+  allow_short: false
+  allow_leverage: false
+
+execution:
+  execution_model: NEXT_BAR_OPEN
+  commission_bps: "10"
+  slippage_bps: "5"
+  explicit_spread_bps: "0"
+  market_impact_model: NONE
+  funding_model: NOT_APPLICABLE_SPOT
+  execution_reference: NEXT_BAR_OPEN
+  cost_profile_id: illustrative_v1
+
+validation:
+  annualization_days: "365.25"
+  walk_forward_enabled: false
+  purge_enabled: false
+  embargo_enabled: false
+  strict_data_validation: true
+  leakage_tests_enabled: true
