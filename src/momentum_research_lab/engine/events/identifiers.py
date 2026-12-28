@@ -79,7 +79,9 @@ def event_content_digest(event: EventEnvelope) -> str:
             "available_at_ns": event.available_at_ns,
             "barrier_ts_ns": event.barrier_ts_ns,
             "payload": event.payload,
-            "correlation_id": event.correlation_id,
+            "correlation_id": (
+                None if event.correlation_id == event.event_id else event.correlation_id
+            ),
             "causation_id": event.causation_id,
         }
     )
