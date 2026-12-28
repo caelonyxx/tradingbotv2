@@ -68,6 +68,13 @@ class EventDefinition:
     phase: EventPhase | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.event_type, EventType):
+            raise TypeError("event definition event_type must be EventType")
+        if not isinstance(self.payload_type, type) or not is_dataclass(self.payload_type):
+            raise TypeError("event payload schemas must be dataclass types")
+        payload_params = getattr(self.payload_type, "__dataclass_params__", None)
+        if payload_params is None or not payload_params.frozen:
+            raise TypeError("event payload schemas must be frozen dataclasses")
         if (
             isinstance(self.schema_version, bool)
             or not isinstance(self.schema_version, int)
