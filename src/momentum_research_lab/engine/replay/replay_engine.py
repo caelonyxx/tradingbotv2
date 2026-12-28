@@ -44,8 +44,10 @@ class ReplayManifest:
     checkpoint_origin: str | None = None
 
     def __post_init__(self) -> None:
-        if self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or self.schema_version != 1:
             raise ValueError("unsupported replay manifest schema version")
+        if len(self.dataset_revision_ids) != len(set(self.dataset_revision_ids)):
+            raise ValueError("replay dataset revision IDs must be unique")
         if len(self.config_sha256) != 64 or any(
             char not in "0123456789abcdef" for char in self.config_sha256
         ):
