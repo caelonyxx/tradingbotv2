@@ -1,4 +1,5 @@
 """Canonical, versioned JSON-compatible representation for domain records."""
+
 from __future__ import annotations
 
 import json
@@ -13,11 +14,13 @@ from momentum_research_lab.domain.primitives import TimestampNs
 
 DOMAIN_SCHEMA_VERSION = 1
 
+
 def _decimal_text(value: Decimal) -> str:
     if not value.is_finite():
         raise ValueError("non-finite Decimal values cannot be serialized")
     normalized = value.normalize()
     return format(normalized, "f") if normalized else "0"
+
 
 def to_primitive(value: Any) -> Any:
     """Convert supported domain values to deterministic JSON-compatible primitives."""
@@ -48,20 +51,31 @@ def to_primitive(value: Any) -> Any:
         return [to_primitive(item) for item in value]
     raise TypeError(f"unsupported domain serialization type: {type(value).__name__}")
 
+
 def canonical_json_bytes(value: Any) -> bytes:
     """Serialize a domain value using stable UTF-8 JSON without float coercion."""
     try:
-        return json.dumps(to_primitive(value), ensure_ascii=False, allow_nan=False,
-                          sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return json.dumps(
+            to_primitive(value),
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise ValueError(f"domain serialization failed: {exc}") from exc
 
+
 def canonical_json_text(value: Any) -> str:
     return canonical_json_bytes(value).decode("utf-8")
+
 
 def versioned_domain_record(value: Any) -> dict[str, Any]:
     """Wrap a dataclass record with an explicit schema version and stable type name."""
     if not is_dataclass(value) or isinstance(value, type):
         raise TypeError("versioned domain records must be dataclass instances")
-    return {"schema_version": DOMAIN_SCHEMA_VERSION, "record_type": type(value).__name__,
-            "payload": to_primitive(value)}
+    return {
+        "schema_version": DOMAIN_SCHEMA_VERSION,
+        "record_type": type(value).__name__,
+        "payload": to_primitive(value),
+    }
