@@ -424,3 +424,16 @@ def test_abort_releases_reservation_for_retry() -> None:
 def test_stable_event_idempotency_key_helper() -> None:
     identity = EventId("event-identity")
     assert event_idempotency_key(identity) == "event:event-identity"
+
+
+def test_idempotency_key_reuse_with_different_content_is_an_integrity_conflict() -> None:
+    bus = EventBus(build_default_event_registry())
+    bus.register_handler(
+        HandlerRegistration(
+            "consumer", frozenset({EventType.BAR_CLOSE}), 0, lambda _: HandlerResult("consumer")
+        )
+    )
+    prepared = bus.dispatch(event())
+    bus.commit(prepared)
+    with pytest.raises(IdempotencyConflictError, match="idempotency key"):
+        bus.dispatch(event("event-with-changed-content", payload=market_payload("revision-2")))
