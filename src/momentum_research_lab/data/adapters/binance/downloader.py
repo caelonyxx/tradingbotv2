@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import tempfile
@@ -76,6 +75,7 @@ class ArchiveDownloader:
                 locator.url,
                 max_response_bytes=self.max_download_bytes,
                 allow_statuses=frozenset({404}),
+                request_weight=0,
             )
             if response.status_code == 404:
                 missing.append(locator.url)
@@ -88,6 +88,7 @@ class ArchiveDownloader:
                 locator.checksum_url,
                 max_response_bytes=16 * 1024,
                 allow_statuses=frozenset({404}),
+                request_weight=0,
             )
             expected_hash: str | None
             if checksum_response.status_code == 404:
@@ -158,6 +159,8 @@ class ArchiveDownloader:
 
     @staticmethod
     def _revision_path_if_needed(destination: Path, digest: str) -> Path:
+        if destination.is_symlink():
+            raise ArchiveDownloadError("refusing to follow an existing archive symlink")
         if not destination.exists():
             return destination
         if sha256_file(destination) == digest:
@@ -170,6 +173,8 @@ class ArchiveDownloader:
         if not parent.is_relative_to(root):
             raise ArchiveDownloadError("archive destination escaped configured storage root")
         parent.mkdir(parents=True, exist_ok=True)
+        if destination.is_symlink():
+            raise ArchiveDownloadError("refusing to overwrite an archive symlink")
         if destination.exists():
             if sha256_file(destination) == sha256_bytes(content):
                 return
