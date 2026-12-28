@@ -172,7 +172,10 @@ def test_handler_registration_validates_all_configuration_fields() -> None:
         HandlerRegistration("handler", frozenset({EventType.BAR_CLOSE}), True, callback)
     with pytest.raises(TypeError, match="callable"):
         HandlerRegistration(
-            "handler", frozenset({EventType.BAR_CLOSE}), 0, None
+            "handler",
+            frozenset({EventType.BAR_CLOSE}),
+            0,
+            None,
         )  # type: ignore[arg-type]
 
 
