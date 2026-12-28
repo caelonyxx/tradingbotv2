@@ -140,9 +140,7 @@ class BaseOperator:
         self.last_timestamp_ns = normalize_timestamp(timestamp)
         self.last_status = OperatorStatus(state["last_status"])
 
-    def _snapshot(
-        self, parameters: dict[str, Any], state: dict[str, Any]
-    ) -> OperatorSnapshot:
+    def _snapshot(self, parameters: dict[str, Any], state: dict[str, Any]) -> OperatorSnapshot:
         return OperatorSnapshot.create(self.operator_type, self.operator_version, parameters, state)
 
     def snapshot(self) -> Any:
