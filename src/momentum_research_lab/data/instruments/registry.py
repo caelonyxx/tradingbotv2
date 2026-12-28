@@ -129,7 +129,7 @@ class InstrumentRegistry:
                 item.metadata.revision_seq,
             ),
         )
-        return winner.identity
+        return None if winner.metadata.retracted else winner.identity
 
     def lookup(
         self,
