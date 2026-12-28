@@ -39,12 +39,17 @@ class SimulationClock:
 
     def __init__(self, snapshot: SimulationClockSnapshot | None = None) -> None:
         self._current_time_ns = (
-            None if snapshot is None else (
-                None if snapshot.current_time_ns is None else TimestampNs(snapshot.current_time_ns)
+            None
+            if snapshot is None
+            else (
+                None
+                if snapshot.current_time_ns is None
+                else TimestampNs(snapshot.current_time_ns)
             )
         )
         self._last_event_id = (
-            None if snapshot is None or snapshot.last_event_id is None
+            None
+            if snapshot is None or snapshot.last_event_id is None
             else EventId(snapshot.last_event_id)
         )
         self._processed_event_count = 0 if snapshot is None else snapshot.processed_event_count
@@ -88,9 +93,7 @@ class SimulationClock:
             current_time_ns=(
                 None if self._current_time_ns is None else self._current_time_ns.value
             ),
-            last_event_id=(
-                None if self._last_event_id is None else str(self._last_event_id)
-            ),
+            last_event_id=(None if self._last_event_id is None else str(self._last_event_id)),
             processed_event_count=self._processed_event_count,
         )
 
