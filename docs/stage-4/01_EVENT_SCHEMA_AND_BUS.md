@@ -22,7 +22,7 @@ Event ID, idempotency key, source record identity, content digest, correlation I
 
 ## Typed payloads and registry
 
-The explicit registry maps each supported EventType to a typed payload class, schema version and permitted producer category. The envelope declares its producer category and the registry enforces an exact match. Registration order is explicit and deterministic. A conflicting definition, unsupported event type, mismatched payload type, unapproved producer category or unsupported schema version fails with a structured event-engine error.
+The explicit registry maps each supported EventType to a typed payload class, schema version and permitted producer category. The envelope declares its producer category and the registry enforces an exact match. The registry also declares required envelope and payload fields and a serializer identity; every dispatchable event requires a barrier timestamp, and market-data events additionally require logical availability. Registration order is explicit and deterministic. A conflicting definition, unsupported event type, mismatched payload type, unapproved producer category or unsupported schema version fails with a structured event-engine error.
 
 Payload categories include immutable Stage 3 market-data references, timers, data-quality anomalies, downstream entity references and system events. Large market-data records are not copied into arbitrary payload dictionaries. Stage 4 taxonomy entries for trade/book or later strategy/portfolio/execution producers are schema reservations only; Stage 3 currently supplies daily OHLCV data and Stage 4 does not fabricate missing producers.
 
