@@ -703,7 +703,7 @@ def test_checkpoint_recovery_includes_pending_input_accepted_before_boundary(
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
     journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
-    pending = make_event("pending-before-boundary", 30)
+    pending = make_event("pending-before-boundary", 30, ingest_sequence=2)
     committed = make_event("committed-boundary", 20, ingest_sequence=1)
     journal.append(pending, replay.JournalStatus.ACCEPTED)
     journal.append(committed, replay.JournalStatus.RECEIVED)
