@@ -94,7 +94,6 @@ class ParquetStore:
                         write_statistics=True,
                     )
 
-
                 result = self.writer.write_generated(
                     relative_path,
                     generate,
