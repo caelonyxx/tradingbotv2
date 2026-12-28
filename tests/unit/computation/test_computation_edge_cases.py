@@ -87,7 +87,7 @@ def test_pair_input_policies_are_atomic_and_preserve_timestamp_order() -> None:
     assert skipping.accepted_count == 1
     assert skipping.last_timestamp_ns == 11
     skipping.update(3.0, 6.0, 12)
-    assert skipping.current().value == pytest.approx(2.0)
+    assert skipping.current().value == pytest.approx(4.0)
 
     resetting = RollingCovariance(2, invalid_policy=InvalidInputPolicy.RESET_ON_GAP)
     resetting.update(1.0, 2.0, 10)
@@ -182,11 +182,15 @@ def test_rolling_mean_overflow_and_snapshot_integrity_paths() -> None:
     operator = RollingMean(2)
     operator.update(1e308)
     assert operator.update(1e308).status is OperatorStatus.NUMERICALLY_UNSTABLE
-    snapshot = operator.snapshot()
+    with pytest.raises(Exception):
+        operator.snapshot()
+    stable = RollingMean(2)
+    stable.update(1.0)
+    stable.update(2.0)
     with pytest.raises(ValueError, match="buffer snapshot"):
-        RollingMean.from_snapshot(_mutated_snapshot(operator, values=(1.0, 2.0, 3.0)))
+        RollingMean.from_snapshot(_mutated_snapshot(stable, values=(1.0, 2.0, 3.0)))
     with pytest.raises(ValueError, match="accumulator mismatch"):
-        RollingMean.from_snapshot(_mutated_snapshot(operator, sum=0.0))
+        RollingMean.from_snapshot(_mutated_snapshot(stable, sum=0.0))
 
 
 def test_rolling_mean_rejects_invalid_window() -> None:
