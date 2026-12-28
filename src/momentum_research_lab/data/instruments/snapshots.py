@@ -134,14 +134,16 @@ def snapshot_from_bytes(content: bytes) -> InstrumentSnapshotDocument:
         minimum_quantity=quantity(constraints_data["minimum_quantity"]),
         minimum_notional=(
             Decimal(str(constraints_data["minimum_notional"]))
-            if constraints_data["minimum_notional"] is not None else None
+            if constraints_data["minimum_notional"] is not None
+            else None
         ),
         minimum_price=price(constraints_data["minimum_price"]),
         maximum_price=price(constraints_data["maximum_price"]),
         maximum_quantity=quantity(constraints_data["maximum_quantity"]),
         maximum_notional=(
             Decimal(str(constraints_data["maximum_notional"]))
-            if constraints_data["maximum_notional"] is not None else None
+            if constraints_data["maximum_notional"] is not None
+            else None
         ),
         market_quantity_step=quantity(constraints_data["market_quantity_step"]),
         market_minimum_quantity=quantity(constraints_data["market_minimum_quantity"]),
@@ -160,7 +162,8 @@ def snapshot_from_bytes(content: bytes) -> InstrumentSnapshotDocument:
         valid_from_ns=timestamp(metadata_data["valid_from_ns"]),
         valid_to_ns=(
             timestamp(metadata_data["valid_to_ns"])
-            if metadata_data["valid_to_ns"] is not None else None
+            if metadata_data["valid_to_ns"] is not None
+            else None
         ),
         as_of_ingest_ns=timestamp(metadata_data["as_of_ingest_ns"]),
         revision_id=metadata_data["revision_id"],
@@ -169,11 +172,13 @@ def snapshot_from_bytes(content: bytes) -> InstrumentSnapshotDocument:
         constraints=constraints,
         knowledge_ts_ns=(
             timestamp(metadata_data["knowledge_ts_ns"])
-            if metadata_data["knowledge_ts_ns"] is not None else None
+            if metadata_data["knowledge_ts_ns"] is not None
+            else None
         ),
         physical_ingested_at_ns=(
             timestamp(metadata_data["physical_ingested_at_ns"])
-            if metadata_data["physical_ingested_at_ns"] is not None else None
+            if metadata_data["physical_ingested_at_ns"] is not None
+            else None
         ),
         revision_seq=metadata_data["revision_seq"],
         response_sha256=metadata_data["response_sha256"],
