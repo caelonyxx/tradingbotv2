@@ -142,35 +142,51 @@ class EventEnvelope:
         if not isinstance(self.idempotency_key, str) or not self.idempotency_key.strip():
             raise ValueError("idempotency_key must be a nonempty string")
         self._validate_timestamp_basis(
-            "exchange_ts_ns", self.exchange_ts_ns, self.ts_basis.exchange,
+            "exchange_ts_ns",
+            self.exchange_ts_ns,
+            self.ts_basis.exchange,
             {TimestampBasis.SOURCE},
         )
         self._validate_timestamp_basis(
-            "recv_ts_ns", self.recv_ts_ns, self.ts_basis.receive,
+            "recv_ts_ns",
+            self.recv_ts_ns,
+            self.ts_basis.receive,
             {TimestampBasis.SYSTEM},
         )
         self._validate_timestamp_basis(
-            "ingest_ts_ns", self.ingest_ts_ns, self.ts_basis.ingest,
+            "ingest_ts_ns",
+            self.ingest_ts_ns,
+            self.ts_basis.ingest,
             {TimestampBasis.SYSTEM},
         )
         self._validate_timestamp_basis(
-            "available_at_ns", self.available_at_ns, self.ts_basis.availability,
+            "available_at_ns",
+            self.available_at_ns,
+            self.ts_basis.availability,
             {TimestampBasis.SOURCE, TimestampBasis.SIMULATED},
         )
         self._validate_timestamp_basis(
-            "barrier_ts_ns", self.barrier_ts_ns, self.ts_basis.barrier,
+            "barrier_ts_ns",
+            self.barrier_ts_ns,
+            self.ts_basis.barrier,
             {TimestampBasis.SIMULATED},
         )
         self._validate_timestamp_basis(
-            "decision_ts_ns", self.decision_ts_ns, self.ts_basis.decision,
+            "decision_ts_ns",
+            self.decision_ts_ns,
+            self.ts_basis.decision,
             {TimestampBasis.SIMULATED},
         )
         self._validate_timestamp_basis(
-            "send_ts_ns", self.send_ts_ns, self.ts_basis.send,
+            "send_ts_ns",
+            self.send_ts_ns,
+            self.ts_basis.send,
             {TimestampBasis.SIMULATED},
         )
         self._validate_timestamp_basis(
-            "ack_ts_ns", self.ack_ts_ns, self.ts_basis.acknowledgement,
+            "ack_ts_ns",
+            self.ack_ts_ns,
+            self.ts_basis.acknowledgement,
             {TimestampBasis.SIMULATED},
         )
         if self.recv_ts_ns is not None and self.exchange_ts_ns is not None:
@@ -206,10 +222,7 @@ class EventEnvelope:
             if basis is not TimestampBasis.UNAVAILABLE:
                 raise ValueError(f"{name} absent timestamp must use UNAVAILABLE basis")
         elif basis not in allowed:
-            allowed_names = sorted(item.value for item in allowed)
-            raise ValueError(
-                f"{name} timestamp basis must be one of {allowed_names}"
-            )
+            raise ValueError(f"{name} timestamp basis must be one of {sorted(item.value for item in allowed)}")
 
     @property
     def ordering_key(self) -> tuple[int, int, int, int]:
