@@ -53,9 +53,7 @@ def _parse_iso8601(value: str) -> TimestampNs:
     except ValueError as exc:
         raise TimestampParseError("INVALID_TIMESTAMP", str(exc)) from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise TimestampParseError(
-            "NAIVE_TIMESTAMP", "timezone-naive timestamps are not permitted"
-        )
+        raise TimestampParseError("NAIVE_TIMESTAMP", "timezone-naive timestamps are not permitted")
     utc_value = parsed.astimezone(UTC)
     delta = utc_value - datetime(1970, 1, 1, tzinfo=UTC)
     seconds = delta.days * 86_400 + delta.seconds
@@ -75,9 +73,7 @@ def parse_timestamp(
         raise TimestampParseError("INVALID_TIMESTAMP", "boolean is not a timestamp")
     if unit is TimestampUnit.ISO8601:
         if not isinstance(value, str):
-            raise TimestampParseError(
-                "INVALID_TIMESTAMP", "ISO-8601 timestamps must be strings"
-            )
+            raise TimestampParseError("INVALID_TIMESTAMP", "ISO-8601 timestamps must be strings")
         if timestamp_format is not None:
             try:
                 parsed = datetime.strptime(value, timestamp_format)
@@ -90,9 +86,8 @@ def parse_timestamp(
             utc_value = parsed.astimezone(UTC)
             delta = utc_value - datetime(1970, 1, 1, tzinfo=UTC)
             value_ns = (
-                (delta.days * 86_400 + delta.seconds) * 1_000_000_000
-                + delta.microseconds * 1_000
-            )
+                delta.days * 86_400 + delta.seconds
+            ) * 1_000_000_000 + delta.microseconds * 1_000
             return _check_range(value_ns)
         return _parse_iso8601(value)
 
