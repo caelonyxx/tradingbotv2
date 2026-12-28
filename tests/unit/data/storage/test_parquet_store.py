@@ -71,7 +71,6 @@ def test_parquet_store_rejects_tampered_file(tmp_path: Path) -> None:
         raise AssertionError("tampered Parquet file must be rejected")
 
 
-
 def test_revision_comparison_reports_changed_added_and_removed_bars() -> None:
     previous = make_bar()
     changed = replace(
