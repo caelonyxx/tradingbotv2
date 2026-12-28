@@ -90,6 +90,11 @@ def from_exchange_info(
         raw_response_path=raw_response_path,
         historical_evidence=False,
         supersedes_revision_id=supersedes_revision_id,
+        listing_at_ns=None,
+        delisted_at_ns=None,
+        current_eligible=snapshot.status.upper() == "TRADING",
+        source_status=snapshot.status,
+        unknown_source_fields=snapshot.unknown_fields_json,
     )
     return InstrumentSnapshotDocument(
         identity=identity,
@@ -193,6 +198,19 @@ def snapshot_from_bytes(content: bytes) -> InstrumentSnapshotDocument:
         historical_evidence=metadata_data["historical_evidence"],
         supersedes_revision_id=metadata_data["supersedes_revision_id"],
         retracted=metadata_data["retracted"],
+        listing_at_ns=(
+            timestamp(metadata_data["listing_at_ns"])
+            if metadata_data["listing_at_ns"] is not None
+            else None
+        ),
+        delisted_at_ns=(
+            timestamp(metadata_data["delisted_at_ns"])
+            if metadata_data["delisted_at_ns"] is not None
+            else None
+        ),
+        current_eligible=metadata_data["current_eligible"],
+        source_status=metadata_data["source_status"],
+        unknown_source_fields=tuple(metadata_data["unknown_source_fields"]),
     )
     return InstrumentSnapshotDocument(
         identity=identity,
