@@ -11,7 +11,10 @@ from momentum_research_lab.data.instruments.history import (
 )
 from momentum_research_lab.data.instruments.mappings import create_identity
 from momentum_research_lab.data.instruments.registry import InstrumentRegistry
-from momentum_research_lab.data.instruments.snapshots import snapshot_from_bytes
+from momentum_research_lab.data.instruments.snapshots import (
+    from_exchange_info,
+    snapshot_from_bytes,
+)
 from momentum_research_lab.data.storage.paths import StorageLayout
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.primitives import TimestampNs
@@ -204,18 +207,14 @@ def test_metadata_revisions_record_supersession_and_retraction(tmp_path) -> None
 
 def test_unknown_metadata_availability_is_explicit(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
-    document = registry.register_exchange_snapshot(
+    document = from_exchange_info(
         identity(),
         exchange_snapshot(100),
         source_id=SOURCE,
+        raw_response_path="raw/fixture.bin",
         revision_seq=1,
     )
-    unknown_record = replace(
-        document.metadata,
-        revision_id="meta-unknown-availability",
-        knowledge_ts_ns=None,
-        revision_seq=2,
-    )
+    unknown_record = replace(document.metadata, knowledge_ts_ns=None)
     registry.register_snapshot(replace(document, metadata=unknown_record))
     result = lookup_metadata_as_of(
         registry,
