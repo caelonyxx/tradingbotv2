@@ -1,19 +1,22 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError, dataclass
+from decimal import Decimal
 
 import pytest
 
-from momentum_research_lab.domain.enums import EventType
+from momentum_research_lab.domain.enums import AvailabilityBasis, EventType, MarketDataInterval
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
+    VenueId,
     EventId,
     InstrumentId,
     SourceId,
 )
-from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.domain.market_data import DailyBar
+from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.engine.errors import (
     EventSchemaError,
     HandlerExecutionError,
@@ -36,6 +39,7 @@ from momentum_research_lab.engine.events import (
     IdempotencySnapshot,
     MarketDataReferencePayload,
     SystemPayload,
+    bar_close_event,
     build_default_event_registry,
     derived_event_id,
     event_idempotency_key,
@@ -487,3 +491,54 @@ def test_registry_rejects_unknown_serializer_implementation() -> None:
     )
     with pytest.raises(EventSchemaError, match="serializer is unavailable"):
         registry.serialize(event())
+
+
+def test_stage3_daily_bar_factory_preserves_availability_and_pinned_revision() -> None:
+    bar_end = TimestampNs(200)
+    bar = DailyBar(
+        instrument_id=INSTRUMENT,
+        venue_id=VenueId("BINANCE"),
+        interval=MarketDataInterval.ONE_DAY,
+        bar_start_ns=TimestampNs(100),
+        bar_end_ns=bar_end,
+        available_at_ns=TimestampNs(250),
+        open=Price(Decimal("10")),
+        high=Price(Decimal("12")),
+        low=Price(Decimal("9")),
+        close=Price(Decimal("11")),
+        base_volume=Quantity(Decimal("100")),
+        source_id=SOURCE,
+        revision_id="source-revision-1",
+        physical_ingested_at_ns=TimestampNs(300),
+        source_published_at_ns=TimestampNs(250),
+        availability_basis=AvailabilityBasis.SOURCE,
+    )
+    first = bar_close_event(
+        bar,
+        dataset_id=DATASET,
+        dataset_revision_id=REVISION,
+        source_record_id="bar-open-100",
+        ingest_ts_ns=TimestampNs(300),
+        ingest_sequence=10,
+        source_record_ordinal=5,
+    )
+    repeated = bar_close_event(
+        bar,
+        dataset_id=DATASET,
+        dataset_revision_id=REVISION,
+        source_record_id="bar-open-100",
+        ingest_ts_ns=TimestampNs(300),
+        ingest_sequence=10,
+        source_record_ordinal=5,
+    )
+    assert first.event_id == repeated.event_id
+    assert first.event_type is EventType.BAR_CLOSE
+    assert first.exchange_ts_ns == bar_end
+    assert first.available_at_ns == TimestampNs(250)
+    assert first.barrier_ts_ns == TimestampNs(250)
+    assert first.ingest_ts_ns == TimestampNs(300)
+    assert first.recv_ts_ns is None
+    assert first.producer_category == "market-data"
+    assert isinstance(first.payload, MarketDataReferencePayload)
+    assert first.payload.dataset_revision_id == REVISION
+    assert first.payload.source_revision_id == "source-revision-1"
