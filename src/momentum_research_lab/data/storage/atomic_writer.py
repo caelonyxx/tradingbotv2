@@ -167,7 +167,8 @@ class AtomicFileWriter:
                 return AtomicWriteResult(str(relative_path), digest, byte_size, False)
             if not allow_replace:
                 raise ImmutableWriteConflict(
-                    f"immutable storage target already exists with different content: {relative_path}"
+                    "immutable storage target already exists with different content: "
+                    f"{relative_path}"
                 )
         os.replace(temporary, destination)
         if os.name != "nt":
