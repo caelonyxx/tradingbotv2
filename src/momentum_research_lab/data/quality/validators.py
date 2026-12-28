@@ -79,9 +79,11 @@ def validate_candidate(
             )
         )
 
-    if candidate.high < candidate.low or candidate.high < max(
-        candidate.open, candidate.close
-    ) or candidate.low > min(candidate.open, candidate.close):
+    if (
+        candidate.high < candidate.low
+        or candidate.high < max(candidate.open, candidate.close)
+        or candidate.low > min(candidate.open, candidate.close)
+    ):
         anomalies.append(
             _anomaly(
                 candidate,
@@ -126,11 +128,7 @@ def validate_candidate(
         )
         invalid_taker = any(
             taker is not None
-            and (
-                not taker.is_finite()
-                or taker < 0
-                or (total is not None and taker > total)
-            )
+            and (not taker.is_finite() or taker < 0 or (total is not None and taker > total))
             for taker, total in taker_values
         )
         if invalid_taker:
