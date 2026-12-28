@@ -28,6 +28,12 @@ class EventDefinition:
     serializer_id: str = "canonical-json-v1"
 
     def __post_init__(self) -> None:
+        if not isinstance(self.event_type, EventType):
+            raise TypeError("event_type must be an EventType")
+        if not isinstance(self.payload_type, type):
+            raise TypeError("payload_type must be a type")
+        if not isinstance(self.producer_category, str) or not isinstance(self.serializer_id, str):
+            raise TypeError("producer_category and serializer_id must be strings")
         if (
             isinstance(self.schema_version, bool)
             or not isinstance(self.schema_version, int)
@@ -36,12 +42,18 @@ class EventDefinition:
             raise ValueError("event schema version must be a positive integer")
         if not self.producer_category.strip() or not self.serializer_id.strip():
             raise ValueError("producer_category and serializer_id must be nonempty")
-        if any(not field_name.strip() for field_name in self.required_fields):
-            raise ValueError("required field names must be nonempty")
+        if any(
+            not isinstance(field_name, str) or not field_name.strip()
+            for field_name in self.required_fields
+        ):
+            raise ValueError("required field names must be nonempty strings")
         if len(self.required_fields) != len(set(self.required_fields)):
             raise ValueError("required field names must be unique")
-        if any(not name.strip() for name in self.required_envelope_fields):
-            raise ValueError("required envelope field names must be nonempty")
+        if any(
+            not isinstance(name, str) or not name.strip()
+            for name in self.required_envelope_fields
+        ):
+            raise ValueError("required envelope field names must be nonempty strings")
         if len(self.required_envelope_fields) != len(set(self.required_envelope_fields)):
             raise ValueError("required envelope field names must be unique")
 
@@ -60,6 +72,8 @@ class EventRegistry:
         self._definitions[definition.event_type] = definition
 
     def definition(self, event_type: EventType) -> EventDefinition:
+        if not isinstance(event_type, EventType):
+            raise UnsupportedEventError("event type is not a registered EventType")
         try:
             return self._definitions[event_type]
         except KeyError as exc:
@@ -69,6 +83,8 @@ class EventRegistry:
             ) from exc
 
     def validate(self, event: EventEnvelope) -> EventDefinition:
+        if not isinstance(event, EventEnvelope):
+            raise TypeError("event must be an EventEnvelope")
         definition = self.definition(event.event_type)
         if event.schema_version != definition.schema_version:
             raise EventSchemaError(
