@@ -112,7 +112,7 @@ class RingBuffer:
         if (
             len(snapshot.values) > snapshot.capacity
             or len(snapshot.values) != len(snapshot.timestamps_ns)
-        )
+        ):
             raise ValueError("invalid ring-buffer snapshot lengths")
         instance = cls(snapshot.capacity)
         for value, timestamp in zip(snapshot.values, snapshot.timestamps_ns, strict=True):
