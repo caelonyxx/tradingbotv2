@@ -94,9 +94,7 @@ class HistoricalFileReader:
                 elif rejection is not None:
                     rejected.append(rejection)
                 if len(candidates) + len(rejected) >= self.batch_size:
-                    yield IngestionBatch(
-                        batch_index, tuple(candidates), tuple(rejected)
-                    )
+                    yield IngestionBatch(batch_index, tuple(candidates), tuple(rejected))
                     batch_index += 1
                     candidates.clear()
                     rejected.clear()
@@ -153,9 +151,7 @@ class HistoricalFileReader:
             schema_version=INGESTION_SCHEMA_VERSION,
         )
 
-    def _iter_streams(
-        self, path: Path, profile: CSVFormatProfile
-    ) -> Iterator[tuple[str, TextIO]]:
+    def _iter_streams(self, path: Path, profile: CSVFormatProfile) -> Iterator[tuple[str, TextIO]]:
         if path.suffix.lower() == ".zip" or zipfile.is_zipfile(path):
             for member, stream in self.archive_reader.iter_csv_members(
                 path, encoding=profile.encoding
@@ -182,9 +178,7 @@ class HistoricalFileReader:
                 raise RowParseError(row.schema_error, row.schema_error)
             timestamp_text = fields.get("timestamp")
             if timestamp_text is None or not timestamp_text.strip():
-                raise RowParseError(
-                    "MISSING_TIMESTAMP", "mandatory bar timestamp is missing"
-                )
+                raise RowParseError("MISSING_TIMESTAMP", "mandatory bar timestamp is missing")
             bar_start = parse_timestamp(
                 timestamp_text,
                 profile.timestamp_unit,
@@ -200,24 +194,14 @@ class HistoricalFileReader:
                 if close_time_text and close_time_text.strip()
                 else None
             )
-            open_value = HistoricalFileReader._parse_decimal(
-                fields.get("open", ""), profile
-            )
-            high_value = HistoricalFileReader._parse_decimal(
-                fields.get("high", ""), profile
-            )
-            low_value = HistoricalFileReader._parse_decimal(
-                fields.get("low", ""), profile
-            )
-            close_value = HistoricalFileReader._parse_decimal(
-                fields.get("close", ""), profile
-            )
+            open_value = HistoricalFileReader._parse_decimal(fields.get("open", ""), profile)
+            high_value = HistoricalFileReader._parse_decimal(fields.get("high", ""), profile)
+            low_value = HistoricalFileReader._parse_decimal(fields.get("low", ""), profile)
+            close_value = HistoricalFileReader._parse_decimal(fields.get("close", ""), profile)
             base_volume = HistoricalFileReader._parse_decimal(
                 fields.get("base_volume", ""), profile
             )
-            quote_volume = HistoricalFileReader._optional_decimal(
-                fields, "quote_volume", profile
-            )
+            quote_volume = HistoricalFileReader._optional_decimal(fields, "quote_volume", profile)
             taker_buy_base = HistoricalFileReader._optional_decimal(
                 fields, "taker_buy_base_volume", profile
             )
