@@ -53,24 +53,51 @@ Stage 3 owns ingestion, data quality, source adapters, immutable dataset storage
 
 ## D-010 — Binance Spot public historical source contract (verified 2026-12-28)
 
-Official source documentation was inspected before Stage 3 implementation. The following upstream refs were current on the retrieval date:
+Official Binance repositories and current terms were inspected before implementing the Stage 3.3 adapter. Repository HEAD commits at verification time:
 
-- binance/binance-spot-api-docs/rest-api.md — commit d5b6f12700648889535c0908d1239244ea5b7a9a.
-- binance/binance-spot-api-docs/faqs/market_data_only.md — commit b76644e5e34dc800d148f133620ed5798333163d.
-- binance/binance-public-data/README.md — commit e01e34a0b0cd91d62386a5a237190a3167138bae.
-- binance/binance-public-data/python/download-kline.py — commit 1be67917f7e8b27d60f2ce3d58493cd927601a90.
-- binance/binance-public-data/python/utility.py — commit 588e459db1258a12d8dcc3aaa4921014bea752c9.
+- `binance/binance-spot-api-docs`: `0bdd70b9b4dc52631819a1cb57be5949602e0770` (2026-12-23).
+  - `rest-api.md` blob: `d5b6f12700648889535c0908d1239244ea5b7a9a`.
+  - `faqs/market_data_only.md` blob: `b76644e5e34dc800d148f133620ed5798333163d`.
+- `binance/binance-public-data`: `65789b9bdaf74e065f9db6540296b148be0eac0a` (2026-12-21).
+  - `python/download-kline.py` blob: `1be67917f7e8b27d60f2ce3d58493cd927601a90`.
+  - `python/utility.py` blob: `588e459db1258a12d8dcc3aaa4921014bea752c9`.
+  - `TERMS_AND_CONDITIONS.md` blob: `7c096b212bb100f5a57e9ff3020ad40e560293e1`.
 
-Verified contracts:
+Verified REST contracts:
 
-1. The Spot REST kline endpoint is GET /api/v3/klines. It requires symbol and interval; startTime/endTime are optional; timeZone defaults to UTC; documented limit defaults to 500 and maximum is 1000; endpoint weight is 2; source is Database.
-2. REST timestamp fields default to milliseconds. X-MBX-TIME-UNIT:MICROSECOND requests microsecond response timestamps; time parameters accept milliseconds or microseconds.
-3. Public market-data REST calls use https://data-api.binance.vision. The Market Data Only FAQ states that these endpoints do not require authentication or an API key.
-4. The kline response contains open time, OHLC, base volume, close time, quote volume, trade count, taker-buy base volume, taker-buy quote volume and Ignore. Preserve all useful fields; Ignore may be excluded only after validating the declared schema.
-5. Binance Public Data Spot archive timestamps from 2025-01-01 onward are microseconds. The archive README describes daily and monthly files; daily data becomes available the next day and monthly data at the first Monday of the month.
-6. The official downloader confirms archive paths under data/spot/{daily|monthly}/klines/{SYMBOL}/{interval}/. Monthly filenames use SYMBOL-interval-YYYY-MM.zip; daily filenames use SYMBOL-interval-YYYY-MM-DD.zip.
-7. Each archive ZIP has a sibling .CHECKSUM file. The documented verification uses sha256sum -c / shasum -a 256 -c; calculate SHA-256 over the exact downloaded ZIP bytes before extraction.
-8. The Public Data README explicitly notes that archived files may be updated later when issues are discovered. Preserve downloaded archive revisions and their checksums; never overwrite a previously verified revision.
-9. REST rate governance must monitor X-MBX-USED-WEIGHT headers. HTTP 429 requires backoff; repeated violations can produce HTTP 418 IP bans. Retry-After is expressed in seconds. Do not retry all HTTP errors indiscriminately.
+1. The Spot kline endpoint is `GET /api/v3/klines`. `symbol` and `interval` are required; `startTime`, `endTime`, and `timeZone` are optional. The documented default limit is 500, maximum is 1000, endpoint weight is 2, and data source is Database.
+2. Klines are uniquely identified by open time. The response contains 12 positional fields: open time, OHLC, base volume, close time, quote volume, trade count, taker-buy base volume, taker-buy quote volume, and Ignore.
+3. Public market-data REST calls use `https://data-api.binance.vision`; the Market Data Only FAQ states these endpoints do not require authentication or an API key.
+4. Response timestamps default to milliseconds. The `X-MBX-TIME-UNIT:MICROSECOND` header requests microsecond response timestamps; timestamp parameters accept milliseconds or microseconds. The adapter uses the header and an explicit microsecond profile, never magnitude guessing.
+5. REST data is returned chronologically. Requests use UTC `timeZone=0`, bounded pages, and non-overlapping pagination. The current incomplete daily candle is excluded.
+6. HTTP 429 requires backoff; repeated rate-limit violations can produce HTTP 418 IP bans. `Retry-After` supplies the required wait in seconds. The client monitors `X-MBX-USED-WEIGHT-*` headers and enforces a configurable safety margin against `REQUEST_WEIGHT` limits learned from `exchangeInfo`. It does not retry arbitrary 4xx responses.
 
-Implementation consequences: use explicit source timestamp units (REST request header and archive-era profile), do not use magnitude guessing, preserve exact ZIP bytes, treat missing checksums as UNVERIFIED, and do not infer historical instrument listing/eligibility from current exchangeInfo snapshots.
+Verified archive contracts:
+
+1. Spot archive URLs use `https://data.binance.vision/data/spot/{daily|monthly}/klines/{SYMBOL}/{INTERVAL}/`.
+2. Daily filenames are `SYMBOL-INTERVAL-YYYY-MM-DD.zip`; monthly filenames are `SYMBOL-INTERVAL-YYYY-MM.zip`. The official downloader confirms these paths and filename formats.
+3. Spot archive timestamps from 2025-01-01 onward are microseconds; earlier Spot archive timestamps use milliseconds. Archive manifests record the selected ingestion profile.
+4. Each ZIP has a sibling `.CHECKSUM` file. Verify SHA-256 against the exact downloaded ZIP bytes before extraction. Missing checksum means `UNVERIFIED`, not `VERIFIED`.
+5. Binance states archived files may later be updated to correct issues. Store each verified revision by digest and never overwrite an earlier archive revision. Missing archive dates are reported; no synthetic data is created.
+6. The adapter supports only explicit Spot `1d` requests in this chunk. It does not enumerate every symbol, download Futures/Options data, or infer historical listing status from current `exchangeInfo`.
+
+## D-011 — Binance data licensing and permitted research scope (verified 2026-12-28)
+
+The two public-source routes are governed by separate documents and must not be conflated:
+
+- Historical archives from `data.binance.vision`: Binance Vision Dataset Terms v1.1, last updated 2026-12-21, under CC BY-NC-SA 4.0 plus supplemental terms.
+- Public REST data from the Binance Developer API: Binance API Market Data Terms v1.0, last updated 2026-12-04, under CC BY-NC-SA 4.0 plus supplemental terms.
+
+The terms expressly permit non-commercial research and algorithmic historical backtesting for purely personal, non-production research. The Vision Dataset Terms additionally state a limited personal-trading permission using only the user's own funds and for the user's own benefit. That permission does not authorize client/third-party trading, selling signals or analytics, commercial customer-facing software, or redistribution/hosting of datasets. The API Market Data Terms do not contain that same personal-trading exception and prohibit commercial use, third-party live trading, automated commercial order generation, and redistribution/hosting.
+
+Implementation boundary:
+
+- This repository remains a non-production research and backtesting system. The Binance adapter is read-only and exposes no private endpoints, credentials, order methods, or execution operations.
+- Do not distribute Binance source datasets or derivative raw feeds from this repository. Preserve required attribution and applicable CC BY-NC-SA 4.0 obligations for any permitted redistributed derivative work.
+- Any future commercial product, customer-facing service, third-party strategy operation, or use outside the stated non-commercial research scope is blocked pending a separate written Binance enterprise data licence and legal review.
+- This engineering decision is not legal advice. Re-check the live terms before each new source integration or any scope change.
+
+Source documents:
+- Binance Vision Dataset Terms v1.1: https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md
+- Binance Vision Dataset FAQ (2026-12-21): https://github.com/binance/binance-public-data/blob/master/FAQ.md
+- Binance API Market Data Terms v1.0 (2026-12-04): https://bin.bnbstatic.com/static/cms/cg08ou2ak0tn7mcplvfg/file/357e770240217327e18cb0709bffb5012253c00efaa7b52eb96add4d2fdb99c9.pdf
