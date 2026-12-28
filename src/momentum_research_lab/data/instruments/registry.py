@@ -234,23 +234,29 @@ class InstrumentRegistry:
     def _validate_identity_collision(self, candidate: InstrumentSnapshotDocument) -> None:
         new_identity = candidate.identity
         new_record = candidate.metadata
+        latest_by_identity: dict[InstrumentIdentity, InstrumentSnapshotDocument] = {}
         for existing in self.list_snapshots():
+            prior = latest_by_identity.get(existing.identity)
+            if prior is None or existing.metadata.revision_seq > prior.metadata.revision_seq:
+                latest_by_identity[existing.identity] = existing
+        for existing in latest_by_identity.values():
             identity = existing.identity
             record = existing.metadata
-            if identity.instrument_id == new_identity.instrument_id:
-                if identity != new_identity:
-                    raise ValueError("canonical InstrumentId is already bound to another identity")
-            if identity.venue_id != new_identity.venue_id:
+            if identity == new_identity:
                 continue
-            if identity.venue_symbol != new_identity.venue_symbol:
-                continue
-            if identity.instrument_id == new_identity.instrument_id:
-                continue
-            if self._intervals_overlap(
+            overlaps = self._intervals_overlap(
                 record.valid_from_ns,
                 record.valid_to_ns,
                 new_record.valid_from_ns,
                 new_record.valid_to_ns,
+            )
+            if identity.instrument_id == new_identity.instrument_id and overlaps:
+                raise ValueError("canonical instrument identity mappings overlap")
+            if (
+                identity.venue_id == new_identity.venue_id
+                and identity.venue_symbol == new_identity.venue_symbol
+                and identity.instrument_id != new_identity.instrument_id
+                and overlaps
             ):
                 raise ValueError("venue symbol collision across overlapping instrument identities")
 
