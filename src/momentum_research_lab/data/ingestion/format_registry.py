@@ -6,7 +6,11 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from momentum_research_lab.data.ingestion.records import TimestampUnit
+from momentum_research_lab.data.ingestion.records import (
+    CloseTimeConvention,
+    TimestampUnit,
+)
+from momentum_research_lab.domain.enums import MarketDataInterval
 
 HEADER_ALIASES: Mapping[str, frozenset[str]] = {
     "timestamp": frozenset({"date", "timestamp", "time", "datetime", "open time", "opentime"}),
@@ -55,6 +59,8 @@ class CSVFormatProfile:
     name: str
     has_header: bool
     timestamp_unit: TimestampUnit
+    interval: MarketDataInterval
+    close_time_convention: CloseTimeConvention = CloseTimeConvention.UNSPECIFIED
     delimiter: str = ","
     encoding: str = "utf-8-sig"
     positional_fields: tuple[str, ...] = ()
@@ -126,26 +132,31 @@ def build_default_registry() -> FormatRegistry:
                 name="headered_ohlcv_iso8601",
                 has_header=True,
                 timestamp_unit=TimestampUnit.ISO8601,
+                interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
                 name="headered_ohlcv_unix_s",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_SECONDS,
+                interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
                 name="headered_ohlcv_unix_ms",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_MILLISECONDS,
+                interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
                 name="headered_ohlcv_unix_us",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_MICROSECONDS,
+                interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
                 name="headered_ohlcv_unix_ns",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_NANOSECONDS,
+                interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
                 name="binance_spot_kline_ms",
@@ -153,6 +164,8 @@ def build_default_registry() -> FormatRegistry:
                 timestamp_unit=TimestampUnit.UNIX_MILLISECONDS,
                 positional_fields=BINANCE_SPOT_KLINE_FIELDS,
                 expected_field_count=12,
+                interval=MarketDataInterval.ONE_DAY,
+                close_time_convention=CloseTimeConvention.INCLUSIVE,
             ),
             CSVFormatProfile(
                 name="binance_spot_kline_us",
