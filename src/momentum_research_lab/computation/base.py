@@ -60,9 +60,11 @@ class BaseOperator:
         self, value: float | int | None, timestamp_ns: int | TimestampNs | None
     ) -> float | None:
         timestamp = self._check_timestamp(timestamp_ns)
-        invalid = value is None or isinstance(value, bool) or not isinstance(value, Real)
-        numeric = None if invalid else float(value)
-        invalid = invalid or numeric is None or not math.isfinite(numeric)
+        if value is None or isinstance(value, bool) or not isinstance(value, Real):
+            numeric = None
+        else:
+            numeric = float(value)
+        invalid = numeric is None or not math.isfinite(numeric)
         if invalid:
             if self.invalid_policy is InvalidInputPolicy.REJECT:
                 raise ValueError("observation must be a finite numeric value")
