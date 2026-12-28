@@ -9,9 +9,7 @@ from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, E
 from momentum_research_lab.domain.identifiers import EventId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import TimerError
-from momentum_research_lab.engine.events.identifiers import event_idempotency_key
 from momentum_research_lab.engine.events.payloads import TimerPayload
-from momentum_research_lab.engine.events.registry import EventRegistry
 from momentum_research_lab.engine.scheduler.event_queue import EventQueue
 from momentum_research_lab.infrastructure.hashing import sha256_canonical
 
