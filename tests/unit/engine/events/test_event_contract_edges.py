@@ -219,7 +219,11 @@ def test_idempotency_snapshot_and_ledger_reject_invalid_state() -> None:
         IdempotencyLedger(
             max_entries=1,
             snapshot=IdempotencySnapshot(
-                1, (("event-1", None, "a" * 64), ("event-2", None, "b" * 64))
+                1,
+                (
+                    ("event-1", None, "a" * 64),
+                    ("event-2", None, "b" * 64),
+                ),
             ),
         )
 
