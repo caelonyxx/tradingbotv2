@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from importlib import import_module
+import momentum_research_lab.engine.replay as replay
 from pathlib import Path
 
 import pytest
@@ -29,8 +29,6 @@ from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
-
-replay = import_module("momentum_research_lab.engine.replay")
 
 CONFIG_HASH = hashlib.sha256(b"test-config").hexdigest()
 DATASET_REVISIONS = ("dataset-revision-1",)
