@@ -55,7 +55,10 @@ class EWMAVariance(BaseOperator):
                 else observation * observation
             )
         elif self.mean_treatment is EWMAMeanTreatment.ZERO_MEAN:
-            self._variance = self.decay * self._variance + (1.0 - self.decay) * observation * observation
+            self._variance = (
+                self.decay * self._variance
+                + (1.0 - self.decay) * observation * observation
+            )
         else:
             delta = observation - self._mean
             self._variance = self.decay * self._variance + (1.0 - self.decay) * delta * delta
@@ -154,7 +157,11 @@ class EWMACovariance(BaseOperator):
 
     def snapshot(self):
         return self._snapshot(
-            {"decay": self.decay, "mean_treatment": self.mean_treatment.value, "invalid_policy": self.invalid_policy.value},
+            {
+                "decay": self.decay,
+                "mean_treatment": self.mean_treatment.value,
+                "invalid_policy": self.invalid_policy.value,
+            },
             {
                 **self._base_state(),
                 "mean_x": self._mean_x,
