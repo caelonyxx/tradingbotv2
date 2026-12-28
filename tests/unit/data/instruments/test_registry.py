@@ -199,3 +199,60 @@ def test_metadata_revisions_record_supersession_and_retraction(tmp_path) -> None
     )
     assert result.status is MetadataLookupStatus.RETRACTED
     assert result.record is None
+
+
+
+def test_unknown_metadata_availability_is_explicit(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    document = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    unknown_record = replace(
+        document.metadata,
+        revision_id="meta-unknown-availability",
+        knowledge_ts_ns=None,
+        revision_seq=2,
+    )
+    registry.register_snapshot(replace(document, metadata=unknown_record))
+    result = lookup_metadata_as_of(
+        registry,
+        INSTRUMENT,
+        valid_at_ns=TimestampNs(150),
+        decision_ts_ns=TimestampNs(150),
+        snapshot_cutoff_ns=TimestampNs(150),
+    )
+    assert result.status is MetadataLookupStatus.UNKNOWN_AVAILABILITY
+    assert result.record is None
+
+
+def test_metadata_outside_snapshot_is_not_visible(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    result = lookup_metadata_as_of(
+        registry,
+        INSTRUMENT,
+        valid_at_ns=TimestampNs(150),
+        decision_ts_ns=TimestampNs(150),
+        snapshot_cutoff_ns=TimestampNs(99),
+    )
+    assert result.status is MetadataLookupStatus.OUTSIDE_SNAPSHOT
+
+
+def test_explicit_identity_rejects_base_quote_collision() -> None:
+    with pytest.raises(ValueError, match="base and quote currencies must differ"):
+        create_identity(
+            instrument_id=INSTRUMENT,
+            venue_id=VENUE,
+            canonical_symbol="BTC/BTC",
+            venue_symbol="BTCBTC",
+            base_asset="BTC",
+            quote_asset="BTC",
+        )
