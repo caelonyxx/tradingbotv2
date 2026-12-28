@@ -17,7 +17,6 @@ from momentum_research_lab.domain.identifiers import (
     SourceId,
 )
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.engine.events.identifiers import event_content_digest
 from momentum_research_lab.engine.events.payloads import (
     DataQualityPayload,
     EntityReferencePayload,
@@ -127,30 +126,6 @@ def event_from_primitive(
         )
         if validate:
             registry.validate(event)
-        if event_content_digest(event) != event_content_digest(
-            EventEnvelope(
-                event_id=event.event_id,
-                event_type=event.event_type,
-                source_id=event.source_id,
-                ingest_ts_ns=event.ingest_ts_ns,
-                schema_version=event.schema_version,
-                payload=payload,
-                source_sequence=event.source_sequence,
-                exchange_ts_ns=event.exchange_ts_ns,
-                recv_ts_ns=event.recv_ts_ns,
-                source_priority=event.source_priority,
-                source_record_ordinal=event.source_record_ordinal,
-                ingest_sequence=event.ingest_sequence,
-                derived_event_ordinal=event.derived_event_ordinal,
-                available_at_ns=event.available_at_ns,
-                barrier_ts_ns=event.barrier_ts_ns,
-                idempotency_key=event.idempotency_key,
-                correlation_id=event.correlation_id,
-                causation_id=event.causation_id,
-                producer_category=event.producer_category,
-            )
-        ):
-            raise ValueError("event reconstruction changed semantic content")
         return event
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("invalid or unsupported journal event envelope") from exc
