@@ -92,18 +92,16 @@ class PointInTimeSelector:
                 candidate.valid_from_ns.value,
             )
             current = selected.get(key)
-            if current is None or (candidate.knowledge_ts_ns.value, candidate.revision_seq) > (
-                current.knowledge_ts_ns.value if current.knowledge_ts_ns is not None else -1,
-                current.revision_seq,
-            ):
+            if current is None:
                 selected[key] = candidate
-            elif (
-                knowledge_ts_ns.value,
-                candidate.revision_seq,
-            ) == (
-                current.knowledge_ts_ns.value,
-                current.revision_seq,
-            ) and candidate != current:
+                continue
+            current_knowledge_ts_ns = current.knowledge_ts_ns
+            assert current_knowledge_ts_ns is not None
+            candidate_order = (knowledge_ts_ns.value, candidate.revision_seq)
+            current_order = (current_knowledge_ts_ns.value, current.revision_seq)
+            if candidate_order > current_order:
+                selected[key] = candidate
+            elif candidate_order == current_order and candidate != current:
                 raise ValueError("ambiguous PIT candidates share the same revision tie-break key")
         visible = [item for item in selected.values() if not item.retracted]
         visible.sort(
