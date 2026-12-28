@@ -1,0 +1,29 @@
+name: Resolve Stage 2 dependency lock
+
+on:
+  push:
+    branches:
+      - "stage-2/lock-generation"
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Resolve supported dependency set
+        run: uv lock
+      - name: Upload resolved lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: mrl-uv-lock
+          path: uv.lock
+          if-no-files-found: error
+          retention-days: 1
