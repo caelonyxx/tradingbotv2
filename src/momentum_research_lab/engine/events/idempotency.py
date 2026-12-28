@@ -28,8 +28,10 @@ class IdempotencySnapshot:
             raise ValueError("idempotency snapshot event IDs must be nonempty")
         if any(key is not None and not key.strip() for _, key, _ in self.entries):
             raise ValueError("idempotency snapshot keys must be nonempty when supplied")
-        if any(len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest)
-               for _, _, digest in self.entries):
+        if any(
+            len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest)
+            for _, _, digest in self.entries
+        ):
             raise ValueError("idempotency snapshot digests must be lowercase SHA-256")
         if len(event_ids) != len(set(event_ids)) or len(keys) != len(set(keys)):
             raise ValueError("idempotency snapshot contains duplicate identities")
