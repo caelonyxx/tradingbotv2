@@ -48,9 +48,7 @@ def parse_decimal(
                 )
             original = original.replace(thousands_separator, "")
         elif "," in original:
-            raise NumericParseError(
-                "INVALID_NUMERIC", "thousands separator is not configured"
-            )
+            raise NumericParseError("INVALID_NUMERIC", "thousands separator is not configured")
         if not allow_scientific_notation and ("e" in original.lower()):
             raise NumericParseError(
                 "SCIENTIFIC_NOTATION_NOT_ALLOWED",
