@@ -52,15 +52,6 @@ class InstrumentRegistry:
             source_url=f"https://api.binance.com/api/v3/exchangeInfo?symbol={snapshot.symbol}",
             metadata=(("source_documentation_commit", snapshot.source_documentation_commit),),
         )
-        existing = self.list_snapshots(identity.instrument_id)
-        if supersedes_revision_id is None and existing:
-            same_revision = any(
-                item.metadata.revision_id == f"meta-{snapshot.response_sha256}"
-                for item in existing
-            )
-            if not same_revision:
-                latest = max(existing, key=lambda item: item.metadata.revision_seq)
-                supersedes_revision_id = latest.metadata.revision_id
         document = from_exchange_info(
             identity,
             snapshot,
@@ -69,6 +60,23 @@ class InstrumentRegistry:
             revision_seq=revision_seq,
             supersedes_revision_id=supersedes_revision_id,
         )
+        existing = self.list_snapshots(identity.instrument_id)
+        if (
+            supersedes_revision_id is None
+            and existing
+            and not any(
+                item.metadata.revision_id == document.metadata.revision_id
+                for item in existing
+            )
+        ):
+            latest = max(existing, key=lambda item: item.metadata.revision_seq)
+            document = replace(
+                document,
+                metadata=replace(
+                    document.metadata,
+                    supersedes_revision_id=latest.metadata.revision_id,
+                ),
+            )
         self.register_snapshot(document)
         return document
 
