@@ -6,8 +6,13 @@ from collections import deque
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
-from momentum_research_lab.computation.states import InvalidInputPolicy, OperatorStatus
+from momentum_research_lab.computation.states import (
+    InvalidInputPolicy,
+    OperatorResult,
+    OperatorStatus,
+)
 
 
 class RollingMinMax(BaseOperator):
@@ -31,7 +36,9 @@ class RollingMinMax(BaseOperator):
         self._minimum.clear()
         self._maximum.clear()
 
-    def update(self, value: float | int | None, timestamp_ns: int | None = None):
+    def update(
+        self, value: float | int | None, timestamp_ns: int | None = None
+    ) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(
@@ -52,7 +59,7 @@ class RollingMinMax(BaseOperator):
         self._maximum.append((index, observation))
         return self.current()
 
-    def current(self):
+    def current(self) -> OperatorResult:
         count = len(self._buffer)
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
@@ -65,7 +72,7 @@ class RollingMinMax(BaseOperator):
             self.window_size,
         )
 
-    def snapshot(self):
+    def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
             {"window_size": self.window_size, "invalid_policy": self.invalid_policy.value},
             {
