@@ -155,7 +155,7 @@ def test_journal_detects_hash_mismatch_and_truncated_tail(tmp_path: Path) -> Non
     journal = replay.EventJournal(tmp_path / "events.jsonl", build_default_event_registry())
     journal.append(make_event("integrity-event", 10), replay.JournalStatus.ACCEPTED)
     content = journal.path.read_bytes()
-    journal.path.write_bytes(content.dataclasses.replace(b'"status":"ACCEPTED"', b'"status":"REJECTED"', 1))
+    journal.path.write_bytes(content.replace(b'"status":"ACCEPTED"', b'"status":"REJECTED"', 1))
     with pytest.raises(JournalIntegrityError):
         journal.verify()
     journal.path.write_bytes(content + b'{"partial":')
