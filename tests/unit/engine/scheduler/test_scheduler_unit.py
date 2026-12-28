@@ -422,6 +422,7 @@ def test_queue_batch_idempotency_conflict_capacity_pop_and_remove() -> None:
         IdempotencyConflictError,
         QueueCapacityExceededError,
     )
+    from momentum_research_lab.engine.scheduler.event_queue import QueueInsertStatus
 
     queue = EventQueue(REGISTRY, max_pending=2)
     first = make_event("batch-a", 10, ingest_sequence=1)
@@ -925,7 +926,6 @@ def test_scheduler_rejects_corrupt_queued_late_and_missing_barrier_events() -> N
 
 def test_scheduler_abort_and_requeue_failure_paths_are_explicit() -> None:
     from momentum_research_lab.engine.errors import SchedulerProcessingError
-    from momentum_research_lab.engine.scheduler.event_queue import QueueInsertStatus
 
     scheduler = make_scheduler(
         handler=HandlerRegistration(
