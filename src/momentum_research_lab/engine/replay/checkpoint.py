@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
 
 from momentum_research_lab.domain.identifiers import EventId, ExperimentId, RunId
 from momentum_research_lab.engine.replay.state_snapshot import StateSnapshot
@@ -61,7 +59,11 @@ class CheckpointManifest:
             self.config_sha256
         ):
             raise ValueError("checkpoint hashes must be lowercase SHA-256")
-        if not self.snapshot_path or self.snapshot_path.startswith("/") or ".." in self.snapshot_path:
+        if (
+            not self.snapshot_path
+            or self.snapshot_path.startswith("/")
+            or ".." in self.snapshot_path
+        ):
             raise ValueError("snapshot path must be a safe relative path")
         if not self.code_revision.strip():
             raise ValueError("checkpoint code revision must be nonempty")
