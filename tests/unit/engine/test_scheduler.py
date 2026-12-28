@@ -443,3 +443,27 @@ def test_scheduler_snapshot_restores_queue_clock_timers_and_watermarks() -> None
     assert restored.watermarks.snapshot() == scheduler.watermarks.snapshot()
     assert restored._next_ingest_sequence == scheduler._next_ingest_sequence
     assert restored.max_derived_events_per_dispatch == 20
+
+
+def test_scheduler_enforces_per_dispatch_derived_event_limit() -> None:
+    parent = market_event("cascade-parent", 100, ingest_sequence=1)
+    first = system_event(
+        "cascade-child-1", 110, causation_id=parent.event_id, correlation_id=parent.event_id
+    )
+    second = system_event(
+        "cascade-child-2", 120, causation_id=parent.event_id, correlation_id=parent.event_id
+    )
+    registry = build_default_event_registry()
+    bus = make_bus(
+        registry,
+        handler=lambda _: HandlerResult(
+            "market-handler", derived_events=(first, second)
+        ),
+    )
+    queue = EventQueue(registry)
+    scheduler = EventScheduler(bus, queue, max_derived_events_per_dispatch=1)
+    scheduler.schedule(parent)
+    with pytest.raises(EventCascadeLimitError):
+        scheduler.process_next(lambda _: None)
+    assert queue.peek() == parent
+    assert len(bus.ledger) == 0
