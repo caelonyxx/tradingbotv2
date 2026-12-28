@@ -92,7 +92,10 @@ class WatermarkTracker:
         if current is not None and boundary.value < current.value:
             raise WatermarkError(
                 "materialized dataset completeness boundary cannot move backwards",
-                context={"previous_boundary_ns": current.value, "candidate_boundary_ns": boundary.value},
+                context={
+                    "previous_boundary_ns": current.value,
+                    "candidate_boundary_ns": boundary.value,
+                },
             )
         self._dataset_complete_through_ns = boundary
 
