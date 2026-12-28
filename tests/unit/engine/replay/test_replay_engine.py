@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
@@ -155,7 +155,7 @@ def test_journal_detects_hash_mismatch_and_truncated_tail(tmp_path: Path) -> Non
     journal = replay.EventJournal(tmp_path / "events.jsonl", build_default_event_registry())
     journal.append(make_event("integrity-event", 10), replay.JournalStatus.ACCEPTED)
     content = journal.path.read_bytes()
-    journal.path.write_bytes(content.replace(b'"status":"ACCEPTED"', b'"status":"REJECTED"', 1))
+    journal.path.write_bytes(content.dataclasses.replace(b'"status":"ACCEPTED"', b'"status":"REJECTED"', 1))
     with pytest.raises(JournalIntegrityError):
         journal.verify()
     journal.path.write_bytes(content + b'{"partial":')
@@ -1591,12 +1591,12 @@ def test_journal_detects_ordering_key_and_missing_key_integrity_failures(
     journal = replay.EventJournal(tmp_path / "ordering-integrity.jsonl", registry)
     event = make_event("ordering-integrity", 10)
     record = journal.append(event, replay.JournalStatus.ACCEPTED)
-    wrong_key = replace(
+    wrong_key = dataclasses.replace(
         record.ordering_key,
         barrier_ts_ns=record.ordering_key.barrier_ts_ns + 1,
     )
-    candidate = replace(record, ordering_key=wrong_key, record_hash="0" * 64)
-    candidate = replace(
+    candidate = dataclasses.replace(record, ordering_key=wrong_key, record_hash="0" * 64)
+    candidate = dataclasses.replace(
         candidate,
         record_hash=hashlib.sha256(canonical_json_bytes(candidate.hash_payload())).hexdigest(),
     )
@@ -1617,8 +1617,8 @@ def test_journal_detects_ordering_key_and_missing_key_integrity_failures(
     )
     second = replay.EventJournal(tmp_path / "missing-key.jsonl", registry)
     received = second.append(no_key, replay.JournalStatus.RECEIVED)
-    accepted = replace(received, status=replay.JournalStatus.ACCEPTED, record_hash="0" * 64)
-    accepted = replace(
+    accepted = dataclasses.replace(received, status=replay.JournalStatus.ACCEPTED, record_hash="0" * 64)
+    accepted = dataclasses.replace(
         accepted,
         record_hash=hashlib.sha256(canonical_json_bytes(accepted.hash_payload())).hexdigest(),
     )
