@@ -68,7 +68,9 @@ class CheckpointStore:
         try:
             round_trip = StateSnapshot.from_bytes(snapshot_bytes, self.registry)
         except Exception as exc:
-            raise CheckpointError("checkpoint state is not supported by the typed decoder") from exc
+            raise CheckpointError(
+                "checkpoint state is not supported by the typed decoder"
+            ) from exc
         if round_trip != snapshot:
             raise CheckpointError("checkpoint state changed during typed serialization")
         snapshot_hash = hashlib.sha256(snapshot_bytes).hexdigest()
