@@ -231,7 +231,6 @@ class EventScheduler:
         """Replay insertion is allowed only on a scheduler restored before the event."""
         return self.schedule(event)
 
-
     def schedule_timer(
         self,
         timer_id: str,
