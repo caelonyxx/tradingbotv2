@@ -165,11 +165,12 @@ class DatasetCatalog:
             not isinstance(item, str) for item in raw_instruments
         ):
             raise ValueError("catalog instrument_ids must be a list of strings")
-        if any(
-            isinstance(value, bool) or not isinstance(value, int)
-            for value in (raw_start, raw_end, raw_count)
-        ):
-            raise ValueError("catalog timestamps and record_count must be integers")
+        if isinstance(raw_start, bool) or not isinstance(raw_start, int):
+            raise ValueError("catalog start_ns must be an integer")
+        if isinstance(raw_end, bool) or not isinstance(raw_end, int):
+            raise ValueError("catalog end_ns must be an integer")
+        if isinstance(raw_count, bool) or not isinstance(raw_count, int):
+            raise ValueError("catalog record_count must be an integer")
         return DatasetCatalogEntry(
             dataset_id=DatasetId(str(data["dataset_id"])),
             revision_id=DatasetRevisionId(str(data["revision_id"])),
