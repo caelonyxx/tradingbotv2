@@ -422,7 +422,6 @@ def test_queue_batch_idempotency_conflict_capacity_pop_and_remove() -> None:
         IdempotencyConflictError,
         QueueCapacityExceededError,
     )
-    from momentum_research_lab.engine.scheduler.event_queue import QueueInsertStatus
 
     queue = EventQueue(REGISTRY, max_pending=2)
     first = make_event("batch-a", 10, ingest_sequence=1)
@@ -623,13 +622,57 @@ def test_timer_validation_cancel_and_snapshot_restore() -> None:
     )
 
     with pytest.raises(ValueError):
-        TimerState("", EventId("timer"), TimestampNs(1), None, 0, 0, 0, 0, EventId("timer"), None)
+        TimerState(
+            "",
+            EventId("timer"),
+            TimestampNs(1),
+            None,
+            0,
+            0,
+            0,
+            0,
+            EventId("timer"),
+            None,
+        )
     with pytest.raises(ValueError):
-        TimerState("bad-interval", EventId("timer"), TimestampNs(1), 0, 0, 0, 0, 0, EventId("timer"), None)
+        TimerState(
+            "bad-interval",
+            EventId("timer"),
+            TimestampNs(1),
+            0,
+            0,
+            0,
+            0,
+            0,
+            EventId("timer"),
+            None,
+        )
     with pytest.raises(ValueError):
-        TimerState("bad-count", EventId("timer"), TimestampNs(1), None, 1, 0, 0, 0, EventId("timer"), None)
+        TimerState(
+            "bad-count",
+            EventId("timer"),
+            TimestampNs(1),
+            None,
+            1,
+            0,
+            0,
+            0,
+            EventId("timer"),
+            None,
+        )
     with pytest.raises(ValueError):
-        TimerState("bad-index", EventId("timer"), TimestampNs(1), None, 0, -1, 0, 0, EventId("timer"), None)
+        TimerState(
+            "bad-index",
+            EventId("timer"),
+            TimestampNs(1),
+            None,
+            0,
+            -1,
+            0,
+            0,
+            EventId("timer"),
+            None,
+        )
     with pytest.raises(ValueError):
         TimerSnapshot(2, (), ())
     with pytest.raises(ValueError):
