@@ -890,7 +890,13 @@ def test_scheduler_abort_and_requeue_failure_paths_are_explicit() -> None:
         )
     assert scheduler.queue.contains(event.event_id)
 
-    full = make_scheduler(max_pending=1)
+    full = make_scheduler(
+        max_pending=1,
+        handler=HandlerRegistration(
+            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            lambda _: HandlerResult("record"),
+        ),
+    )
     original = make_event("requeue-original", 10, ingest_sequence=1)
     filler = make_event("requeue-filler", 20, ingest_sequence=2)
     full.schedule(original)
