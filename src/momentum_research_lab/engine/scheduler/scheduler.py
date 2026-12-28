@@ -257,6 +257,15 @@ class EventScheduler:
                     context={"event_id": str(event.event_id)},
                 )
             if current is not None and event.barrier_ts_ns.value < current.value:
+                self._anomalies.append(
+                    SchedulerAnomaly(
+                        SchedulerAnomalyCode.LATE_EVENT,
+                        "queued event is earlier than the committed simulation position",
+                        event.event_id,
+                        event.source_id,
+                        observed_at_ns=event.barrier_ts_ns,
+                    )
+                )
                 raise LateEventError(
                     "queued event is earlier than the committed simulation position",
                     context={"event_id": str(event.event_id)},
@@ -440,9 +449,6 @@ class EventScheduler:
         snapshot: SchedulerSnapshot,
         event_bus: EventBus,
         queue: EventQueue,
-        *,
-        max_derived_events_per_dispatch: int = 1_000,
-        max_cascade_depth: int = 100,
     ) -> EventScheduler:
         if not isinstance(snapshot, SchedulerSnapshot):
             raise TypeError("snapshot must be a SchedulerSnapshot")
