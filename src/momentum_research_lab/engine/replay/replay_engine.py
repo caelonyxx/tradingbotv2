@@ -151,20 +151,26 @@ class ReplayEngine:
         )
         try:
             self.scheduler.queue.registry.validate(assigned)
-            self.journal.append(
-                assigned, JournalStatus.VALIDATED, source_provenance=source_provenance
-            )
-            self.journal.append(
-                assigned, JournalStatus.ACCEPTED, source_provenance=source_provenance
-            )
-            self.scheduler.schedule(assigned)
-            self._known_events[str(assigned.event_id)] = assigned
-            return assigned
         except Exception:
             self.journal.append(
                 assigned, JournalStatus.REJECTED, source_provenance=source_provenance
             )
             raise
+        self.journal.append(
+            assigned, JournalStatus.VALIDATED, source_provenance=source_provenance
+        )
+        self.journal.append(
+            assigned, JournalStatus.ACCEPTED, source_provenance=source_provenance
+        )
+        try:
+            self.scheduler.schedule(assigned)
+        except Exception:
+            self.journal.append(
+                assigned, JournalStatus.FAILED, source_provenance=source_provenance
+            )
+            raise
+        self._known_events[str(assigned.event_id)] = assigned
+        return assigned
 
     def schedule_timer(
         self,
