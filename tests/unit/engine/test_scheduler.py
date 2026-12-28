@@ -192,7 +192,7 @@ def test_queue_rejects_ambiguous_keys_and_duplicate_snapshot_ids() -> None:
             )
         )
     with pytest.raises(ValueError, match="duplicate event IDs"):
-        EventQueueSnapshot(1, (market_event("same", 100), market_event("same", 100)))
+        EventQueueSnapshot(2, (market_event("same", 100), market_event("same", 100)))
 
 
 def test_simulation_clock_is_monotonic_and_snapshotable() -> None:
