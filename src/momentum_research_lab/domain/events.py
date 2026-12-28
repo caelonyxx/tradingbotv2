@@ -89,5 +89,7 @@ class EventEnvelope:
             and self.barrier_ts_ns.value < self.available_at_ns.value
         ):
             raise ValueError("event barrier cannot precede logical availability")
-        if self.idempotency_key is not None and not self.idempotency_key.strip():
-            raise ValueError("idempotency_key must be nonempty when supplied")
+        if self.idempotency_key is not None and (
+            not isinstance(self.idempotency_key, str) or not self.idempotency_key.strip()
+        ):
+            raise ValueError("idempotency_key must be a nonempty string when supplied")
