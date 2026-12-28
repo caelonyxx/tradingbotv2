@@ -254,7 +254,11 @@ def build_default_event_registry() -> EventRegistry:
     )
     definitions.extend(
         EventDefinition(
-            item, SystemPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "system", ("action",)
+            item,
+            SystemPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "system",
+            ("action",),
         )
         for item in (
             EventType.CONFIG_CHANGED,
