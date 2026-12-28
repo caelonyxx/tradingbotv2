@@ -32,6 +32,6 @@ class HandlerRegistration:
         if not callable(self.callback):
             raise TypeError("handler callback must be callable")
         if inspect.iscoroutinefunction(self.callback) or inspect.iscoroutinefunction(
-            getattr(self.callback, "__call__", None)
+            type(self.callback).__call__
         ):
             raise TypeError("event handlers must be synchronous")
