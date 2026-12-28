@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import TextIO
 
 from momentum_research_lab.data.ingestion.archive_reader import (
-    ArchiveMember,
     ArchiveReader,
 )
 from momentum_research_lab.data.ingestion.csv_reader import CSVReader, RawSourceRow
