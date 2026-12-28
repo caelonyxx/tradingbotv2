@@ -6,6 +6,8 @@ import math
 from numbers import Real
 from typing import Any, Self
 
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
+
 from momentum_research_lab.computation.states import (
     InvalidInputPolicy,
     OperatorResult,
@@ -139,11 +141,9 @@ class BaseOperator:
         self.last_timestamp_ns = normalize_timestamp(timestamp)
         self.last_status = OperatorStatus(state["last_status"])
 
-    def _snapshot(self, parameters: dict[str, Any], state: dict[str, Any]) -> Any:
-        from momentum_research_lab.computation.snapshots.operator_snapshot import (
-            OperatorSnapshot,
-        )
-
+    def _snapshot(
+        self, parameters: dict[str, Any], state: dict[str, Any]
+    ) -> OperatorSnapshot:
         return OperatorSnapshot.create(self.operator_type, self.operator_version, parameters, state)
 
     def snapshot(self) -> Any:
