@@ -65,6 +65,7 @@ class WatermarkTracker:
             raise ValueError("allowed_lateness_ns must be a nonnegative integer")
         self.expected_sources = sources
         self.allowed_lateness_ns = allowed_lateness_ns
+
     def advance(self, source_id: SourceId, observed_event_time: TimestampNs) -> TimestampNs:
         if source_id not in self.expected_sources:
             raise WatermarkError(
