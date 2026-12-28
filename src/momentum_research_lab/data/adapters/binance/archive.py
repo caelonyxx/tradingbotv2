@@ -94,9 +94,7 @@ def build_archive_locators(
             else archive_date.strftime("%Y-%m")
         )
         filename = f"{request.symbol}-{request.interval}-{date_suffix}.zip"
-        path = (
-            f"/data/spot/{request.period.value}/klines/{symbol}/{interval}/{filename}"
-        )
+        path = f"/data/spot/{request.period.value}/klines/{symbol}/{interval}/{filename}"
         url = f"{base_url.rstrip('/')}{path}"
         locators.append(
             ArchiveLocator(
