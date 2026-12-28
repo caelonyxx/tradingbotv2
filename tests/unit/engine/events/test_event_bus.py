@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, dataclass
 
 import pytest
 
@@ -448,3 +448,42 @@ def test_registry_rejects_unapproved_producer_category() -> None:
     registry = build_default_event_registry()
     with pytest.raises(EventSchemaError, match="producer category"):
         registry.validate(event(producer_category="untrusted-producer"))
+
+
+
+@dataclass(frozen=True, slots=True)
+class OptionalPayload:
+    required_value: str | None
+
+
+def test_registry_checks_required_payload_fields_and_serializes_canonically() -> None:
+    registry = EventRegistry()
+    registry.register(
+        EventDefinition(
+            EventType.BAR_CLOSE,
+            OptionalPayload,
+            1,
+            "market-data",
+            ("required_value",),
+        )
+    )
+    invalid = event(payload=OptionalPayload(None))
+    with pytest.raises(EventSchemaError, match="required fields"):
+        registry.validate(invalid)
+    valid = event(payload=OptionalPayload("present"))
+    assert registry.serialize(valid) == registry.serialize(valid)
+
+
+def test_registry_rejects_unknown_serializer_implementation() -> None:
+    registry = EventRegistry()
+    registry.register(
+        EventDefinition(
+            EventType.BAR_CLOSE,
+            MarketDataReferencePayload,
+            1,
+            "market-data",
+            serializer_id="unsupported-serializer",
+        )
+    )
+    with pytest.raises(EventSchemaError, match="serializer is unavailable"):
+        registry.serialize(event())
