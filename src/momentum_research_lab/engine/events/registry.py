@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from momentum_research_lab.domain.enums import EventPhase, EventType
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.engine.errors import EventSchemaError, UnsupportedEventError
+from momentum_research_lab.engine.events.identifiers import canonical_event_id
 from momentum_research_lab.engine.events.payloads import (
     BarClosePayload,
     BarOpenPayload,
@@ -18,9 +19,7 @@ from momentum_research_lab.engine.events.payloads import (
     ClockAnomalyPayload,
     ConfigChangedPayload,
     DataGapPayload,
-    DataQualityPayload,
     DuplicateObservationPayload,
-    EntityReferencePayload,
     FeatureInvalidatedPayload,
     FeatureUpdatedPayload,
     InstrumentStatusChangedPayload,
@@ -42,7 +41,6 @@ from momentum_research_lab.engine.events.payloads import (
     SequenceGapPayload,
     SignalGeneratedPayload,
     StaleDataPayload,
-    SystemPayload,
     TargetDecisionPayload,
     TargetPortfolioProposedPayload,
     TimerPayload,
@@ -95,6 +93,20 @@ class EventRegistry:
             ) from exc
 
     def validate(self, event: EventEnvelope) -> EventDefinition:
+        expected_event_id = canonical_event_id(
+            run_id=event.run_id,
+            barrier_ts_ns=event.barrier_ts_ns,
+            source_priority=event.source_priority,
+            source_sequence=event.source_sequence,
+            ingest_sequence=event.ingest_sequence,
+            event_type=event.event_type,
+            instrument_id=event.instrument_id,
+        )
+        if event.event_id != expected_event_id:
+            raise EventSchemaError(
+                "event ID does not match the canonical run/order identity",
+                context={"event_id": str(event.event_id), "expected_event_id": str(expected_event_id)},
+            )
         definition = self.definition(event.event_type)
         if event.schema_version != definition.schema_version:
             raise EventSchemaError(
