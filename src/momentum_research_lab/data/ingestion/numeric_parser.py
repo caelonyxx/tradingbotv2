@@ -28,10 +28,8 @@ def parse_decimal(
         )
     if isinstance(value, Decimal):
         result = value
-        original = str(value)
     elif isinstance(value, int):
         result = Decimal(value)
-        original = str(value)
     else:
         original = value.strip()
         if not original:
