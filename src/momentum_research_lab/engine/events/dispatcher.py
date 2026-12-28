@@ -45,16 +45,10 @@ class EventBus:
         self._handlers[registration.handler_id] = registration
 
     def handlers_for(self, event_type: EventType) -> tuple[HandlerRegistration, ...]:
-        return tuple(
-            sorted(
-                (
-                    item
-                    for item in self._handlers.values()
-                    if event_type in item.event_types
-                ),
-                key=lambda item: (item.priority, item.handler_id),
-            )
+        matching = (
+            item for item in self._handlers.values() if event_type in item.event_types
         )
+        return tuple(sorted(matching, key=lambda item: (item.priority, item.handler_id)))
 
     def dispatch(self, event: EventEnvelope) -> DispatchResult:
         self.registry.validate(event)
