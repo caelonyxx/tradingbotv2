@@ -216,7 +216,9 @@ class ReplayEngine:
         if mode is ReplayMode.CHECKPOINT and (
             after_journal_sequence < 1 or self.checkpoint_origin is None
         ):
-            raise ValueError("checkpoint replay requires a committed boundary and checkpoint origin")
+            raise ValueError(
+                "checkpoint replay requires a committed boundary and checkpoint origin"
+            )
         if mode is ReplayMode.PARTIAL_DIAGNOSTIC:
             if max_events is None and through_timestamp_ns is None:
                 raise ValueError("partial diagnostic replay requires an explicit boundary or limit")
