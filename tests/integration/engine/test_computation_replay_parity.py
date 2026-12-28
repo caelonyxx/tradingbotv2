@@ -215,6 +215,7 @@ def test_operator_states_survive_checkpoint_restart_and_match_full_replay(
         journal=journal,
     )
 
+    engine.checkpoint_origin = bundle.manifest.checkpoint_id
     for event in events[3:]:
         engine.accept(event)
     continuation = engine.run(
