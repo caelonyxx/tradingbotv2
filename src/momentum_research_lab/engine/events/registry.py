@@ -58,7 +58,9 @@ class EventDefinition:
             for name in self.required_envelope_fields
         ):
             raise ValueError("required envelope field names must be nonempty strings")
-        if len(self.required_envelope_fields) != len(set(self.required_envelope_fields)):
+        if len(self.required_envelope_fields) != len(
+            set(self.required_envelope_fields)
+        ):
             raise ValueError("required envelope field names must be unique")
 
 
