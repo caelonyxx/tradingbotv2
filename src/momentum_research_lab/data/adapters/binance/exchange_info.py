@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 
 from momentum_research_lab.data.adapters.binance.rest import (
@@ -47,7 +48,7 @@ class ExchangeInfoClient:
         self.clock = clock or SystemClock()
 
     def fetch_symbol(self, symbol: str) -> InstrumentMetadataSnapshot:
-        if not symbol or symbol != symbol.upper() or not symbol.isalnum():
+        if not re.fullmatch(r"[A-Z0-9]{3,20}", symbol):
             raise ValueError("symbol must be an explicit uppercase alphanumeric exchange symbol")
         payload, response = self.client.get_json(
             "/api/v3/exchangeInfo",
