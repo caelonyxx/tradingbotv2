@@ -37,3 +37,31 @@ def test_current_package_modules_have_no_forbidden_imports() -> None:
             assert roots.isdisjoint(forbidden_roots), (
                 f"Forbidden import in {module_path.relative_to(PROJECT_ROOT)}: {roots}"
             )
+
+
+def test_core_layer_import_boundaries_are_enforced() -> None:
+    """Configuration and domain remain independent of infrastructure."""
+    boundaries = {
+        "config": {"momentum_research_lab.domain", "momentum_research_lab.infrastructure"},
+        "domain": {"momentum_research_lab.config", "momentum_research_lab.infrastructure"},
+        "infrastructure": {"momentum_research_lab.config"},
+    }
+    for package, forbidden in boundaries.items():
+        package_root = SOURCE_ROOT / package
+        for module_path in package_root.rglob("*.py"):
+            tree = ast.parse(module_path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    imported = {alias.name for alias in node.names}
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    imported = {node.module}
+                else:
+                    continue
+                assert not any(
+                    name == blocked or name.startswith(blocked + ".")
+                    for name in imported
+                    for blocked in forbidden
+                ), (
+                    f"Forbidden core dependency in {module_path.relative_to(PROJECT_ROOT)}: "
+                    f"{imported}"
+                )
