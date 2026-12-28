@@ -1428,8 +1428,8 @@ def test_replay_engine_replays_queue_duplicate_as_idempotent(tmp_path: Path) -> 
 
 def test_integrity_helpers_reject_wrong_input_and_malformed_digest() -> None:
     with pytest.raises(TypeError):
-        replay.sha256_bytes("not-bytes")
-    assert replay.verify_sha256(b"content", "short") is False
+        sha256_bytes("not-bytes")
+    assert verify_sha256(b"content", "short") is False
     assert replay.verify_sha256(b"content", "G" * 64) is False
 
 
@@ -1717,6 +1717,8 @@ def test_recovery_rejects_checkpoint_whose_journal_boundary_is_not_committed(
     )
     replacement = replay.EventJournal(tmp_path / "replacement.jsonl", registry)
     replacement.append(event, replay.JournalStatus.ACCEPTED)
+    replacement.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
+    replacement.append(event, replay.JournalStatus.FAILED, processing_sequence=1)
     journal.path.write_bytes(replacement.path.read_bytes())
     with pytest.raises(RecoveryError, match="committed journal boundary"):
         replay.RecoveryManager(store, journal).recover(make_compatibility())
