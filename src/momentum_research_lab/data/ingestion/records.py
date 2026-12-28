@@ -25,6 +25,12 @@ class TimestampUnit(StrEnum):
     UNIX_NANOSECONDS = "ns"
 
 
+class TimestampRole(StrEnum):
+    """Role of the declared source timestamp field."""
+
+    BAR_OPEN = "BAR_OPEN"
+
+
 class CloseTimeConvention(StrEnum):
     """Meaning of the source close-time field, when supplied."""
 
@@ -61,6 +67,7 @@ class ParsedBarCandidate:
     source_format: str
     original_timestamp: str
     original_timestamp_unit: TimestampUnit
+    timestamp_role: TimestampRole
     interval: MarketDataInterval
     close_time_convention: CloseTimeConvention
     bar_start_ns: TimestampNs
