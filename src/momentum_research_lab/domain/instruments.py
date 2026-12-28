@@ -107,6 +107,10 @@ class InstrumentMetadataRecord:
             raise ValueError("revision_id must be nonempty")
         if self.revision_seq < 0:
             raise ValueError("revision_seq must be nonnegative")
+        if self.supersedes_revision_id == self.revision_id:
+            raise ValueError("a metadata revision cannot supersede itself")
+        if self.supersedes_revision_id is not None and not self.supersedes_revision_id.strip():
+            raise ValueError("supersedes_revision_id must be nonempty when supplied")
         if self.metadata_schema_version != 1:
             raise ValueError("unsupported instrument metadata schema version")
         if self.response_sha256 is not None and not re.fullmatch(
