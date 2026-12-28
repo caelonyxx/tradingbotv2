@@ -110,9 +110,7 @@ class CSVReader:
                 for index, value in enumerate(values)
             )
             if not values:
-                yield RawSourceRow(
-                    row_number, (), raw_fields, schema_error="EMPTY_ROW"
-                )
+                yield RawSourceRow(row_number, (), raw_fields, schema_error="EMPTY_ROW")
                 continue
             if len(values) != expected:
                 yield RawSourceRow(
@@ -127,9 +125,7 @@ class CSVReader:
                     _canonical_header(normalize_header(name)),
                     value,
                 )
-                for name, value in zip(
-                    profile.positional_fields, values, strict=True
-                )
+                for name, value in zip(profile.positional_fields, values, strict=True)
             )
             ignored = tuple(
                 (name, value) for name, value in fields if name in profile.ignored_field_names
