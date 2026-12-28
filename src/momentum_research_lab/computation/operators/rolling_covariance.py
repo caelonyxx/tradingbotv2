@@ -21,11 +21,7 @@ class RollingCovariance(BaseOperator):
         invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT,
     ) -> None:
         super().__init__(invalid_policy)
-        if (
-            isinstance(window_size, bool)
-            or not isinstance(window_size, int)
-            or window_size <= 0
-        ):
+        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size <= 0:
             raise ValueError("window_size must be a positive integer")
         if isinstance(ddof, bool) or ddof not in (0, 1) or window_size <= ddof:
             raise ValueError("ddof must be zero or one and smaller than window_size")
@@ -85,15 +81,9 @@ class RollingCovariance(BaseOperator):
                         raise RuntimeError("rolling covariance origins missing")
                     delta_x = old_x - self._origin_x
                     delta_y = old_y - self._origin_y
-                    new_mean_x = (
-                        len(self._x) * self._mean_x_delta - delta_x
-                    ) / new_count
-                    new_mean_y = (
-                        len(self._y) * self._mean_y_delta - delta_y
-                    ) / new_count
-                    self._co_moment -= (delta_x - self._mean_x_delta) * (
-                        delta_y - new_mean_y
-                    )
+                    new_mean_x = (len(self._x) * self._mean_x_delta - delta_x) / new_count
+                    new_mean_y = (len(self._y) * self._mean_y_delta - delta_y) / new_count
+                    self._co_moment -= (delta_x - self._mean_x_delta) * (delta_y - new_mean_y)
                     self._mean_x_delta, self._mean_y_delta = new_mean_x, new_mean_y
         if self._origin_x is None or self._origin_y is None:
             self._origin_x, self._origin_y = value_x, value_y
@@ -104,9 +94,7 @@ class RollingCovariance(BaseOperator):
         delta_y = (value_y - self._origin_y) - self._mean_y_delta
         self._mean_x_delta += delta_x / count
         self._mean_y_delta += delta_y / count
-        self._co_moment += delta_x * (
-            (value_y - self._origin_y) - self._mean_y_delta
-        )
+        self._co_moment += delta_x * ((value_y - self._origin_y) - self._mean_y_delta)
         if self.accepted_count % self.REBASE_INTERVAL == 0:
             self._recompute()
         if not all(
@@ -130,9 +118,7 @@ class RollingCovariance(BaseOperator):
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
         if count < self.window_size:
-            return self._result(
-                None, OperatorStatus.WARMING_UP, self.window_size, self.window_size
-            )
+            return self._result(None, OperatorStatus.WARMING_UP, self.window_size, self.window_size)
         value = self._co_moment / (count - self.ddof)
         if not math.isfinite(value):
             return self._result(
@@ -179,10 +165,7 @@ class RollingCovariance(BaseOperator):
         self._mean_y_delta = float(state["mean_y_delta"])
         self._co_moment = float(state["co_moment"])
         if not xs:
-            if any(
-                value is not None
-                for value in (self._origin_x, self._origin_y)
-            ) or any(
+            if any(value is not None for value in (self._origin_x, self._origin_y)) or any(
                 value != 0
                 for value in (
                     self._mean_x_delta,
@@ -199,8 +182,7 @@ class RollingCovariance(BaseOperator):
         expected_x = math.fsum(x_deltas) / len(xs)
         expected_y = math.fsum(y_deltas) / len(ys)
         expected_c = math.fsum(
-            (x - expected_x) * (y - expected_y)
-            for x, y in zip(x_deltas, y_deltas, strict=True)
+            (x - expected_x) * (y - expected_y) for x, y in zip(x_deltas, y_deltas, strict=True)
         )
         if not math.isclose(self._mean_x_delta, expected_x, rel_tol=1e-12, abs_tol=1e-12):
             raise ValueError("rolling-covariance x mean mismatch")
