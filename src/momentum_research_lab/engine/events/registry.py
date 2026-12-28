@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 
 from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
@@ -34,8 +34,8 @@ class EventDefinition:
     def __post_init__(self) -> None:
         if not isinstance(self.event_type, EventType):
             raise TypeError("event_type must be an EventType")
-        if not isinstance(self.payload_type, type):
-            raise TypeError("payload_type must be a type")
+        if not isinstance(self.payload_type, type) or not is_dataclass(self.payload_type):
+            raise TypeError("payload_type must be a dataclass type")
         if not isinstance(self.producer_category, str) or not isinstance(self.serializer_id, str):
             raise TypeError("producer_category and serializer_id must be strings")
         if (
@@ -59,6 +59,12 @@ class EventDefinition:
             raise ValueError("required envelope field names must be nonempty strings")
         if len(self.required_envelope_fields) != len(set(self.required_envelope_fields)):
             raise ValueError("required envelope field names must be unique")
+        payload_field_names = {item.name for item in fields(self.payload_type)}
+        envelope_field_names = {item.name for item in fields(EventEnvelope)}
+        if not set(self.required_fields).issubset(payload_field_names):
+            raise ValueError("required payload field is not defined by the payload schema")
+        if not set(self.required_envelope_fields).issubset(envelope_field_names):
+            raise ValueError("required envelope field is not defined by EventEnvelope")
 
 
 class EventRegistry:
