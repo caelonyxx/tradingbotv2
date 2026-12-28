@@ -83,3 +83,28 @@ class EventCascadeLimitError(SchedulerError):
 
 class SchedulerProcessingError(SchedulerError):
     default_code = "MRL-SCHEDULER-PROCESSING"
+
+
+class ReplayEngineError(EventEngineError):
+    default_code = "MRL-REPLAY"
+    default_subsystem = "replay"
+
+
+class JournalError(ReplayEngineError):
+    default_code = "MRL-REPLAY-JOURNAL"
+
+
+class JournalIntegrityError(JournalError):
+    default_code = "MRL-REPLAY-JOURNAL-INTEGRITY"
+
+
+class CheckpointError(ReplayEngineError):
+    default_code = "MRL-REPLAY-CHECKPOINT"
+
+
+class CheckpointCompatibilityError(CheckpointError):
+    default_code = "MRL-REPLAY-CHECKPOINT-COMPATIBILITY"
+
+
+class RecoveryError(ReplayEngineError):
+    default_code = "MRL-REPLAY-RECOVERY"
