@@ -95,7 +95,7 @@ def test_payload_contracts_reject_invalid_required_values() -> None:
             base.valid_from_ns,
         )
     with pytest.raises(ValueError, match="source record"):
-        MarketPayload(
+        MarketDataReferencePayload(
             base.dataset_id,
             base.dataset_revision_id,
             base.instrument_id,
@@ -106,7 +106,7 @@ def test_payload_contracts_reject_invalid_required_values() -> None:
             base.valid_from_ns,
         )
     with pytest.raises(ValueError, match="event kind"):
-        MarketPayload(
+        MarketDataReferencePayload(
             base.dataset_id,
             base.dataset_revision_id,
             base.instrument_id,
@@ -117,7 +117,7 @@ def test_payload_contracts_reject_invalid_required_values() -> None:
             base.valid_from_ns,
         )
     with pytest.raises(ValueError, match="valid-to"):
-        MarketPayload(
+        MarketDataReferencePayload(
             base.dataset_id,
             base.dataset_revision_id,
             base.instrument_id,
@@ -159,13 +159,13 @@ def test_handler_registration_validates_all_configuration_fields() -> None:
     with pytest.raises(ValueError, match="handler_id"):
         HandlerRegistration("", frozenset({EventType.BAR_CLOSE}), 0, callback)
     with pytest.raises(ValueError, match="subscribe"):
-        Registration("handler", frozenset(), 0, callback)
+        HandlerRegistration("handler", frozenset(), 0, callback)
     with pytest.raises(TypeError, match="EventType"):
-        Registration("handler", frozenset({"BAR_CLOSE"}), 0, callback)  # type: ignore[arg-type]
+        HandlerRegistration("handler", frozenset({"BAR_CLOSE"}), 0, callback)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="priority"):
-        Registration("handler", frozenset({EventType.BAR_CLOSE}), True, callback)
+        HandlerRegistration("handler", frozenset({EventType.BAR_CLOSE}), True, callback)
     with pytest.raises(TypeError, match="callable"):
-        Registration("handler", frozenset({EventType.BAR_CLOSE}), 0, None)  # type: ignore[arg-type]
+        HandlerRegistration("handler", frozenset({EventType.BAR_CLOSE}), 0, None)  # type: ignore[arg-type]
 
 
 def test_identity_helpers_reject_missing_identity_parts() -> None:
@@ -237,24 +237,24 @@ def test_idempotency_ledger_detects_conflicting_pending_and_committed_keys() -> 
 
 def test_event_definition_rejects_invalid_schema_contracts() -> None:
     with pytest.raises(TypeError, match="EventType"):
-        EventDefinition("BAR_CLOSE", MarketPayload, 2, "market-data")  # type: ignore[arg-type]
+        EventDefinition("BAR_CLOSE", MarketDataReferencePayload, 2, "market-data")  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="payload_type"):
         EventDefinition(
             EventType.BAR_CLOSE, "not-a-type", 2, "market-data"
         )  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="producer_category"):
-        EventDefinition(EventType.BAR_CLOSE, MarketPayload, 2, None)  # type: ignore[arg-type]
+        EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, 2, None)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="schema version"):
-        EventDefinition(EventType.BAR_CLOSE, MarketPayload, True, "market-data")
+        EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, True, "market-data")
     with pytest.raises(ValueError, match="nonempty"):
-        EventDefinition(EventType.BAR_CLOSE, MarketPayload, 2, "")
+        EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, 2, "")
     with pytest.raises(ValueError, match="field names"):
         EventDefinition(
-            EventType.BAR_CLOSE, MarketPayload, 2, "market-data", (1,)
+            EventType.BAR_CLOSE, MarketDataReferencePayload, 2, "market-data", (1,)
         )  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="unique"):
         EventDefinition(
-            EventType.BAR_CLOSE, MarketPayload, 2, "market-data", ("source_id", "source_id")
+            EventType.BAR_CLOSE, MarketDataReferencePayload, 2, "market-data", ("source_id", "source_id")
         )
 
 
@@ -375,7 +375,7 @@ def test_event_definition_rejects_invalid_required_envelope_fields_and_serialize
     with pytest.raises(TypeError, match="serializer_id"):
         EventDefinition(
             EventType.BAR_CLOSE,
-            MarketPayload,
+            MarketDataReferencePayload,
             EVENT_ENVELOPE_SCHEMA_VERSION,
             "market-data",
             serializer_id=None,  # type: ignore[arg-type]
@@ -383,7 +383,7 @@ def test_event_definition_rejects_invalid_required_envelope_fields_and_serialize
     with pytest.raises(ValueError, match="nonempty"):
         EventDefinition(
             EventType.BAR_CLOSE,
-            MarketPayload,
+            MarketDataReferencePayload,
             EVENT_ENVELOPE_SCHEMA_VERSION,
             "market-data",
             serializer_id="",
@@ -391,7 +391,7 @@ def test_event_definition_rejects_invalid_required_envelope_fields_and_serialize
     with pytest.raises(ValueError, match="envelope field names"):
         EventDefinition(
             EventType.BAR_CLOSE,
-            MarketPayload,
+            MarketDataReferencePayload,
             EVENT_ENVELOPE_SCHEMA_VERSION,
             "market-data",
             required_envelope_fields=("",),
@@ -399,7 +399,7 @@ def test_event_definition_rejects_invalid_required_envelope_fields_and_serialize
     with pytest.raises(ValueError, match="unique"):
         EventDefinition(
             EventType.BAR_CLOSE,
-            MarketPayload,
+            MarketDataReferencePayload,
             EVENT_ENVELOPE_SCHEMA_VERSION,
             "market-data",
             required_envelope_fields=("barrier_ts_ns", "barrier_ts_ns"),
@@ -407,7 +407,7 @@ def test_event_definition_rejects_invalid_required_envelope_fields_and_serialize
     with pytest.raises(ValueError, match="unique"):
         EventDefinition(
             EventType.BAR_CLOSE,
-            MarketPayload,
+            MarketDataReferencePayload,
             EVENT_ENVELOPE_SCHEMA_VERSION,
             "market-data",
             ("source_id", "source_id"),
