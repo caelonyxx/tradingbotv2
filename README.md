@@ -9,17 +9,17 @@ Requires Python 3.11, 3.12, or 3.13.
 ```bash
 python -m venv .venv
 # Activate the environment using the command for your operating system.
-python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
+python -m pip install uv==0.10.0
+uv sync --locked --extra dev
 ```
 
 Run quality checks:
 
 ```bash
-python -m pytest
-python -m ruff check .
-python -m ruff format --check .
-python -m mypy
+uv run --locked python -m pytest
+uv run --locked python -m ruff check .
+uv run --locked python -m ruff format --check .
+uv run --locked python -m mypy
 ```
 
 ## Architecture
