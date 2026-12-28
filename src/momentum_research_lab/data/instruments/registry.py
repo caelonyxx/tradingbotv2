@@ -128,8 +128,7 @@ class InstrumentRegistry:
         self._validate_identity_collision(document)
         existing = self.list_snapshots(document.identity.instrument_id)
         same_revision = [
-            item for item in existing
-            if item.metadata.revision_id == document.metadata.revision_id
+            item for item in existing if item.metadata.revision_id == document.metadata.revision_id
         ]
         if same_revision:
             if same_revision[0] != document:
@@ -239,8 +238,7 @@ class InstrumentRegistry:
                 decision_ts_ns=decision_ts_ns,
                 snapshot_cutoff_ns=snapshot_cutoff_ns,
             )
-            if item.identity.venue_id == venue_id
-            and item.identity.venue_symbol == venue_symbol
+            if item.identity.venue_id == venue_id and item.identity.venue_symbol == venue_symbol
         ]
         if not matches:
             return None
