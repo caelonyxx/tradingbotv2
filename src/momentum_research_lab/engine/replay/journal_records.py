@@ -48,7 +48,9 @@ def event_to_primitive(event: EventEnvelope) -> dict[str, Any]:
     return value
 
 
-def event_from_primitive(value: dict[str, Any], registry: EventRegistry) -> EventEnvelope:
+def event_from_primitive(
+    value: dict[str, Any], registry: EventRegistry, *, validate: bool = True
+) -> EventEnvelope:
     """Reconstruct only explicitly registered payload types; never import arbitrary classes."""
     try:
         event_type = EventType(value["event_type"])
@@ -123,7 +125,8 @@ def event_from_primitive(value: dict[str, Any], registry: EventRegistry) -> Even
             ),
             producer_category=value["producer_category"],
         )
-        registry.validate(event)
+        if validate:
+            registry.validate(event)
         if event_content_digest(event) != event_content_digest(
             EventEnvelope(
                 event_id=event.event_id,
@@ -220,11 +223,16 @@ class JournalRecord:
             if len(raw_key) != 9:
                 raise ValueError("journal ordering key has an invalid shape")
             key = EventOrderingKey(*raw_key)
+        status = JournalStatus(value["status"])
         return cls(
             schema_version=value["schema_version"],
             journal_sequence=value["journal_sequence"],
-            status=JournalStatus(value["status"]),
-            event=event_from_primitive(value["event"], registry),
+            status=status,
+            event=event_from_primitive(
+                value["event"],
+                registry,
+                validate=status not in {JournalStatus.RECEIVED, JournalStatus.REJECTED},
+            ),
             ordering_key=key,
             processing_sequence=value["processing_sequence"],
             source_provenance=tuple((str(k), str(v)) for k, v in value["source_provenance"]),
