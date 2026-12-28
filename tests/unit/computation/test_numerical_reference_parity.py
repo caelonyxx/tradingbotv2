@@ -77,9 +77,7 @@ def test_rolling_covariance_matches_independent_two_pass_reference(
         ys = [item[1] for item in current]
         mean_x = math.fsum(xs) / window
         mean_y = math.fsum(ys) / window
-        reference = math.fsum(
-            (x - mean_x) * (y - mean_y) for x, y in current
-        ) / (window - 1)
+        reference = math.fsum((x - mean_x) * (y - mean_y) for x, y in current) / (window - 1)
         assert result.value == pytest.approx(reference, rel=1e-9, abs=2e-8)
 
 
@@ -126,19 +124,13 @@ def test_ewma_variance_matches_independent_recurrence(
             else:
                 reference_variance = value * value
         elif mean_treatment is EWMAMeanTreatment.ZERO_MEAN:
-            reference_variance = (
-                decay * reference_variance + (1.0 - decay) * value * value
-            )
+            reference_variance = decay * reference_variance + (1.0 - decay) * value * value
         else:
             delta = value - reference_mean
-            reference_variance = (
-                decay * reference_variance + (1.0 - decay) * delta * delta
-            )
+            reference_variance = decay * reference_variance + (1.0 - decay) * delta * delta
             reference_mean = decay * reference_mean + (1.0 - decay) * value
         result = operator.update(value)
-        assert result.value == pytest.approx(
-            reference_variance, rel=1e-10, abs=1e-10
-        )
+        assert result.value == pytest.approx(reference_variance, rel=1e-10, abs=1e-10)
         assert operator.mean == pytest.approx(reference_mean, rel=1e-12, abs=1e-10)
 
 
