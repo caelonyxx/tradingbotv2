@@ -25,13 +25,13 @@ class RollingQuantile(BaseOperator):
             isinstance(window_size, bool)
             or not isinstance(window_size, int)
             or window_size <= 0
-        )
+        ):
             raise ValueError("window_size must be a positive integer")
         if (
             isinstance(quantile, bool)
             or not isinstance(quantile, (int, float))
             or not 0 <= quantile <= 1
-        )
+        ):
             raise ValueError("quantile must be in [0, 1]")
         self.window_size = window_size
         self.quantile = float(quantile)

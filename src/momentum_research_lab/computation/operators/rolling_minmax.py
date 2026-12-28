@@ -23,7 +23,7 @@ class RollingMinMax(BaseOperator):
             isinstance(window_size, bool)
             or not isinstance(window_size, int)
             or window_size <= 0
-        )
+        ):
             raise ValueError("window_size must be a positive integer")
         self.window_size = window_size
         self._buffer = RingBuffer(window_size)

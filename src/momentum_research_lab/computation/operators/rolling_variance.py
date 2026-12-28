@@ -25,7 +25,7 @@ class RollingVariance(BaseOperator):
             isinstance(window_size, bool)
             or not isinstance(window_size, int)
             or window_size <= 0
-        )
+        ):
             raise ValueError("window_size must be a positive integer")
         if ddof not in (0, 1) or window_size <= ddof:
             raise ValueError("ddof must be zero or one and smaller than window_size")

@@ -30,7 +30,7 @@ class ExponentialMovingAverage(BaseOperator):
             isinstance(alpha, bool)
             or not isinstance(alpha, (int, float))
             or not 0 < alpha <= 1
-        )
+        ):
             raise ValueError("alpha must be in (0, 1]")
         self.alpha = float(alpha)
         self.seed_policy = EmaSeedPolicy(seed_policy)
@@ -39,7 +39,7 @@ class ExponentialMovingAverage(BaseOperator):
                 isinstance(seed_period, bool)
                 or not isinstance(seed_period, int)
                 or seed_period <= 0
-            )
+            ):
                 raise ValueError("INITIAL_SMA requires a positive seed_period")
         elif seed_period not in (None, 1):
             raise ValueError("FIRST_VALID uses seed_period=None or 1")

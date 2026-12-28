@@ -29,7 +29,7 @@ class EWMAVariance(BaseOperator):
             isinstance(decay, bool)
             or not isinstance(decay, (int, float))
             or not 0 <= decay < 1
-        )
+        ):
             raise ValueError("decay must be in [0, 1)")
         self.decay = float(decay)
         self.mean_treatment = EWMAMeanTreatment(mean_treatment)
@@ -94,7 +94,7 @@ class EWMAVariance(BaseOperator):
             not math.isfinite(self._mean)
             or not math.isfinite(self._variance)
             or self._variance < 0
-        )
+        ):
             raise ValueError("invalid EWMA variance snapshot")
 
 
