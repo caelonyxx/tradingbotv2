@@ -70,9 +70,7 @@ class CheckpointStore:
         try:
             round_trip = StateSnapshot.from_bytes(snapshot_bytes, self.registry)
         except Exception as exc:
-            raise CheckpointError(
-                "checkpoint state is not supported by the typed decoder"
-            ) from exc
+            raise CheckpointError("checkpoint state is not supported by the typed decoder") from exc
         if round_trip != snapshot:
             raise CheckpointError("checkpoint state changed during typed serialization")
         snapshot_hash = sha256_bytes(snapshot_bytes)
@@ -112,9 +110,7 @@ class CheckpointStore:
         manifest_hash = sha256_bytes(manifest_bytes)
         try:
             self.writer.write_bytes(relative_snapshot, snapshot_bytes)
-            self.writer.write_bytes(
-                f"checkpoints/{checkpoint_id}/manifest.json", manifest_bytes
-            )
+            self.writer.write_bytes(f"checkpoints/{checkpoint_id}/manifest.json", manifest_bytes)
             self.writer.write_bytes(
                 f"checkpoints/{checkpoint_id}/COMMITTED", (manifest_hash + "\n").encode("ascii")
             )
@@ -126,11 +122,7 @@ class CheckpointStore:
         if not self.root.exists():
             return ()
         return tuple(
-            sorted(
-                path.parent.name
-                for path in self.root.glob("*/COMMITTED")
-                if path.is_file()
-            )
+            sorted(path.parent.name for path in self.root.glob("*/COMMITTED") if path.is_file())
         )
 
     def load(self, checkpoint_id: str) -> CheckpointBundle:
