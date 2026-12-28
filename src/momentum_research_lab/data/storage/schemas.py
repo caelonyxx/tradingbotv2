@@ -109,9 +109,7 @@ def daily_bar_to_row(bar: DailyBar) -> dict[str, Any]:
         "as_of_ingest_ns": bar.as_of_ingest_ns.value,
         "physical_ingested_at_ns": bar.physical_ingested_at_ns.value,
         "source_published_at_ns": (
-            bar.source_published_at_ns.value
-            if bar.source_published_at_ns is not None
-            else None
+            bar.source_published_at_ns.value if bar.source_published_at_ns is not None else None
         ),
         "open": bar.open.amount,
         "high": bar.high.amount,
