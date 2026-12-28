@@ -27,14 +27,14 @@ from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.replay import (
     CheckpointStore,
     EventJournal,
-    event_from_primitive,
-    event_to_primitive,
     JournalStatus,
     RecoveryManager,
     ReplayCompatibility,
     ReplayEngine,
     ReplayMode,
     StateSnapshot,
+    event_from_primitive,
+    event_to_primitive,
     validate_checkpoint_compatibility,
 )
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
