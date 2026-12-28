@@ -71,7 +71,7 @@ def log_context(**values: Any) -> Iterator[None]:
         _LOG_CONTEXT.reset(token)
 
 
-class ContextualLoggerAdapter(logging.LoggerAdapter):
+class ContextualLoggerAdapter(logging.LoggerAdapter[logging.Logger]):
     """Logger adapter that adds explicit fields without mutating global state."""
 
     def process(
@@ -79,7 +79,8 @@ class ContextualLoggerAdapter(logging.LoggerAdapter):
     ) -> tuple[Any, MutableMapping[str, Any]]:
         extra = dict(kwargs.get("extra") or {})
         context = dict(extra.get("mrl_context") or {})
-        context.update(self.extra)
+        if self.extra is not None:
+            context.update(self.extra)
         extra["mrl_context"] = context
         kwargs["extra"] = extra
         return msg, kwargs
