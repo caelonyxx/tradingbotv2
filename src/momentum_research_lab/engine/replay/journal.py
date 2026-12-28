@@ -79,7 +79,11 @@ class EventJournal:
                     JournalStatus.REJECTED, JournalStatus.FAILED,
                 },
                 JournalStatus.DISPATCHED: {JournalStatus.COMMITTED, JournalStatus.FAILED},
-                JournalStatus.FAILED: {JournalStatus.DISPATCHED, JournalStatus.FAILED},
+                JournalStatus.FAILED: {
+                    JournalStatus.DISPATCHED,
+                    JournalStatus.COMMITTED,
+                    JournalStatus.FAILED,
+                },
                 JournalStatus.COMMITTED: {
                     JournalStatus.RECEIVED, JournalStatus.DISPATCHED, JournalStatus.COMMITTED,
                 },
