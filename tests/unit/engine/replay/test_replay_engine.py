@@ -12,10 +12,10 @@ from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, E
 from momentum_research_lab.domain.identifiers import EventId, RunId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import (
-    RecoveryError,
     CheckpointError,
     JournalError,
     JournalIntegrityError,
+    RecoveryError,
 )
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
