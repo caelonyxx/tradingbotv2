@@ -7,8 +7,13 @@ import math
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
-from momentum_research_lab.computation.states import InvalidInputPolicy, OperatorStatus
+from momentum_research_lab.computation.states import (
+    InvalidInputPolicy,
+    OperatorResult,
+    OperatorStatus,
+)
 
 
 class RollingQuantile(BaseOperator):
@@ -39,7 +44,9 @@ class RollingQuantile(BaseOperator):
         self._buffer.clear()
         self._sorted.clear()
 
-    def update(self, value: float | int | None, timestamp_ns: int | None = None):
+    def update(
+        self, value: float | int | None, timestamp_ns: int | None = None
+    ) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(
@@ -61,7 +68,7 @@ class RollingQuantile(BaseOperator):
         bisect.insort(self._sorted, observation)
         return self.current()
 
-    def current(self):
+    def current(self) -> OperatorResult:
         count = len(self._sorted)
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
@@ -74,7 +81,7 @@ class RollingQuantile(BaseOperator):
         value = self._sorted[lower] * (1.0 - fraction) + self._sorted[upper] * fraction
         return self._result(value, OperatorStatus.VALID, self.window_size, self.window_size)
 
-    def snapshot(self):
+    def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
             {
                 "window_size": self.window_size,
