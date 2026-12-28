@@ -99,6 +99,11 @@ class InstrumentMetadataRecord:
     historical_evidence: bool = False
     supersedes_revision_id: str | None = None
     retracted: bool = False
+    listing_at_ns: TimestampNs | None = None
+    delisted_at_ns: TimestampNs | None = None
+    current_eligible: bool | None = None
+    source_status: str | None = None
+    unknown_source_fields: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.valid_to_ns is not None and self.valid_to_ns.value <= self.valid_from_ns.value:
