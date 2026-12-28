@@ -23,7 +23,7 @@ All source filters are retained verbatim. Unrecognized filter types are separate
 
 ## Immutable snapshots and revisions
 
-A snapshot revision is content-addressed by the source response SHA-256. It is written under the instrument's immutable revision path. Re-registering identical content is idempotent; attempting to replace an existing revision with different content fails. Prior snapshots remain available.
+A raw response object is content-addressed by its SHA-256. A metadata snapshot revision additionally identifies the retrieval observation and schema context, so identical response bytes retrieved at a later time may create a distinct metadata revision with a later knowledge/availability timestamp. Exact re-ingestion of the same observation is idempotent; attempting to replace an existing revision ID with different content fails. Prior snapshots remain available.
 
 `InstrumentMetadataRecord` records valid time, logical availability, physical retrieval time, revision sequence, response hash, schema version, normalized constraints, original filters, unknown filters and raw response path.
 
