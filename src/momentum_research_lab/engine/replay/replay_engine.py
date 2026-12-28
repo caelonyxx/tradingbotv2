@@ -184,28 +184,45 @@ class ReplayEngine:
         recurrence_interval_ns: int | None = None,
         recurrence_count: int = 0,
     ) -> EventEnvelope:
-        """Schedule and journal a timer creation command for deterministic full replay."""
-        event = self.scheduler.schedule_timer(
-            timer_id,
-            scheduled_at_ns,
-            source_priority=source_priority,
-            recurrence_interval_ns=recurrence_interval_ns,
-            recurrence_count=recurrence_count,
-        )
-        self.journal.append(
-            event,
-            JournalStatus.ACCEPTED,
-            transition_metadata=(
-                ("timer_id", timer_id),
-                ("scheduled_at_ns", str(scheduled_at_ns.value)),
-                ("source_priority", str(source_priority)),
-                (
-                    "recurrence_interval_ns",
-                    "" if recurrence_interval_ns is None else str(recurrence_interval_ns),
-                ),
-                ("recurrence_count", str(recurrence_count)),
+        """Durably accept a timer before mutating queue or timer-manager state."""
+        metadata = (
+            ("timer_id", timer_id),
+            ("scheduled_at_ns", str(scheduled_at_ns.value)),
+            ("source_priority", str(source_priority)),
+            (
+                "recurrence_interval_ns",
+                "" if recurrence_interval_ns is None else str(recurrence_interval_ns),
             ),
+            ("recurrence_count", str(recurrence_count)),
         )
+        accepted: list[EventEnvelope] = []
+
+        def journal_accept(event: EventEnvelope) -> None:
+            self.journal.append(
+                event,
+                JournalStatus.ACCEPTED,
+                transition_metadata=metadata,
+            )
+            accepted.append(event)
+
+        try:
+            event = self.scheduler.schedule_timer(
+                timer_id,
+                scheduled_at_ns,
+                source_priority=source_priority,
+                recurrence_interval_ns=recurrence_interval_ns,
+                recurrence_count=recurrence_count,
+                before_commit=journal_accept,
+            )
+        except Exception:
+            if accepted:
+                self.journal.append(
+                    accepted[0],
+                    JournalStatus.FAILED,
+                    transition_metadata=metadata,
+                    replay_id=str(self.replay_id),
+                )
+            raise
         self._known_events[str(event.event_id)] = event
         return event
 
