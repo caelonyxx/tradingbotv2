@@ -6,8 +6,8 @@ import math
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
-from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.computation.states import (
     InvalidInputPolicy,
     OperatorResult,
