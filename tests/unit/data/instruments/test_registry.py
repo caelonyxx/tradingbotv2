@@ -393,3 +393,51 @@ def test_symbol_change_closes_prior_mapping_without_backdating(tmp_path) -> None
     )
     assert old_identity == original.identity
     assert new_identity == renamed.identity
+
+def test_symbol_reuse_requires_evidence_backed_prior_mapping_closure(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    first = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    with pytest.raises(ValueError, match="symbol collision"):
+        registry.register_exchange_snapshot(
+            identity(InstrumentId("binance:other-id")),
+            exchange_snapshot(300),
+            source_id=SOURCE,
+            revision_seq=1,
+        )
+    closure = registry.close_identity_mapping(
+        INSTRUMENT,
+        valid_to_ns=TimestampNs(200),
+        observed_at_ns=TimestampNs(250),
+        revision_seq=2,
+        evidence_reference="official-historical-listing-record",
+        delisted=True,
+    )
+    second_identity = identity(InstrumentId("binance:reused-symbol"))
+    second = registry.register_exchange_snapshot(
+        second_identity,
+        exchange_snapshot(300),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    assert closure.metadata.valid_to_ns == TimestampNs(200)
+    assert closure.metadata.validity_evidence_reference == "official-historical-listing-record"
+    assert closure.metadata.delisted_at_ns == TimestampNs(200)
+    assert registry.resolve_identity(
+        VENUE,
+        "BTCUSDT",
+        valid_at_ns=TimestampNs(150),
+        decision_ts_ns=TimestampNs(250),
+        snapshot_cutoff_ns=TimestampNs(250),
+    ) == first.identity
+    assert registry.resolve_identity(
+        VENUE,
+        "BTCUSDT",
+        valid_at_ns=TimestampNs(300),
+        decision_ts_ns=TimestampNs(300),
+        snapshot_cutoff_ns=TimestampNs(300),
+    ) == second.identity
