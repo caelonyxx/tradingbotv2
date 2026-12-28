@@ -15,6 +15,7 @@ from momentum_research_lab.engine.errors import ReplayEngineError
 from momentum_research_lab.engine.events.results import DispatchResult, DispatchStatus
 from momentum_research_lab.engine.replay.journal import EventJournal
 from momentum_research_lab.engine.replay.journal_records import JournalRecord, JournalStatus
+from momentum_research_lab.engine.replay.state_snapshot import StateSnapshot
 from momentum_research_lab.engine.scheduler.scheduler import EventScheduler, SchedulerStep
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
@@ -98,6 +99,7 @@ class ReplayEngine:
         random_seed: int | None = None,
         operator_versions: tuple[tuple[str, str], ...] = (),
         checkpoint_origin: str | None = None,
+        snapshot_provider: Callable[[], StateSnapshot] | None = None,
     ) -> None:
         self.scheduler = scheduler
         self.journal = journal
@@ -111,6 +113,7 @@ class ReplayEngine:
         self.random_seed = random_seed
         self.operator_versions = operator_versions
         self.checkpoint_origin = checkpoint_origin
+        self.snapshot_provider = snapshot_provider
         self._known_events: dict[str, EventEnvelope] = {}
 
     def accept(
@@ -208,12 +211,17 @@ class ReplayEngine:
     ) -> ReplayReport:
         if isinstance(max_events, bool) or (max_events is not None and max_events < 1):
             raise ValueError("max_events must be positive when supplied")
-        if (
-            mode is ReplayMode.PARTIAL_DIAGNOSTIC
-            and max_events is None
-            and through_timestamp_ns is None
+        if mode is ReplayMode.FULL and after_journal_sequence != 0:
+            raise ValueError("full replay must start at journal sequence zero")
+        if mode is ReplayMode.CHECKPOINT and (
+            after_journal_sequence < 1 or self.checkpoint_origin is None
         ):
-            raise ValueError("partial diagnostic replay requires an explicit boundary or limit")
+            raise ValueError("checkpoint replay requires a committed boundary and checkpoint origin")
+        if mode is ReplayMode.PARTIAL_DIAGNOSTIC:
+            if max_events is None and through_timestamp_ns is None:
+                raise ValueError("partial diagnostic replay requires an explicit boundary or limit")
+        elif max_events is not None or through_timestamp_ns is not None:
+            raise ValueError("bounded replay must use PARTIAL_DIAGNOSTIC mode")
         if mode is ReplayMode.VERIFICATION and expected_state_sha256 is None:
             raise ValueError("verification replay requires an expected state digest")
         records = self.journal.accepted_records(after_journal_sequence=after_journal_sequence)
@@ -263,7 +271,14 @@ class ReplayEngine:
                 duplicates += 1
             if max_events is not None and len(processed) >= max_events:
                 break
-        final_digest = hashlib.sha256(canonical_json_bytes(self.scheduler.snapshot())).hexdigest()
+        state_snapshot = (
+            self.snapshot_provider()
+            if self.snapshot_provider is not None
+            else StateSnapshot(1, self.scheduler.snapshot(), {}, {})
+        )
+        if state_snapshot.scheduler != self.scheduler.snapshot():
+            raise ReplayEngineError("snapshot provider returned a stale scheduler snapshot")
+        final_digest = hashlib.sha256(state_snapshot.to_bytes()).hexdigest()
         complete = self.scheduler.queue.peek() is None
         parity = None if expected_state_sha256 is None else final_digest == expected_state_sha256
         return ReplayReport(
