@@ -1,0 +1,4 @@
+application:
+  environment: research
+logging:
+  level: INFO

@@ -1,0 +1,4 @@
+application:
+  environment: development
+logging:
+  level: DEBUG

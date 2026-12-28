@@ -1,0 +1,7 @@
+application:
+  environment: testing
+logging:
+  level: WARNING
+reproducibility:
+  random_seed: 7
+  deterministic_mode: true
