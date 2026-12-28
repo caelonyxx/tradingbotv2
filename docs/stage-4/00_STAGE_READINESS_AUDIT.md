@@ -116,6 +116,6 @@ The readiness audit above records the pre-implementation decision. Subsequent im
 
 - **4.1:** merged into the repository's Stage 4 integration line; event schema and synchronous bus are implemented.
 - **4.2:** deterministic scheduler implementation is complete and the Python 3.11, 3.12 and 3.13 quality matrix passed on its current branch head.
-- **4.3:** append-only journal, replay manifest/coordinator, explicit typed snapshots, atomic checkpoint bundle, compatibility policy and recovery selection are implemented on `stage-4/chunk-4.3-replay-checkpoint`. The dedicated test suite and full CI matrix remain the acceptance gate; this update does not claim 4.3 has passed before those checks complete.
+- **4.3:** PASS_WITH_DOCUMENTED_LIMITATIONS. The append-only journal, replay manifest/coordinator, explicit typed snapshots, atomic checkpoint bundle, compatibility policy and recovery selection are integrated in PR #14. The final Python 3.11/3.12/3.13 matrix passed: 460 full-suite tests per version, 136 replay/checkpoint tests per version, 97.74% replay/checkpoint coverage, Ruff lint/format and strict mypy. Evidence: `docs/stage-4/STAGE_4_3_COMPLETION_REPORT.md`.
 
 The 4.1 envelope was subsequently evolved from version 2 to version 3 by Stage 4.2 to add deterministic `derived_event_ordinal`; Stage 4.3 persists that current typed envelope and scheduler snapshot explicitly. The historical readiness statements above should be read as the pre-implementation baseline, not as a description of the current schema.
