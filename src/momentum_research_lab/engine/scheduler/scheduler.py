@@ -357,7 +357,10 @@ class EventScheduler:
                     next_ingest_sequence += 1
                     children.append(child)
             timer_next_event: EventEnvelope | None = None
-            if event.event_type is EventType.TIMER_FIRED and isinstance(event.payload, TimerPayload):
+            if (
+                event.event_type is EventType.TIMER_FIRED
+                and isinstance(event.payload, TimerPayload)
+            ):
                 timer_next_event = self.timers.plan_next(
                     event, next_ingest_sequence=next_ingest_sequence
                 )
@@ -506,7 +509,11 @@ class EventScheduler:
         if not active_timer_ids.issubset(queued_ids):
             raise SchedulerProcessingError(
                 "scheduler snapshot has active timers missing from its event queue",
-                context={"missing_timer_events": sorted(str(item) for item in active_timer_ids - queued_ids)},
+                context={
+                    "missing_timer_events": sorted(
+                        str(item) for item in active_timer_ids - queued_ids
+                    )
+                },
             )
         restored_bus = EventBus(
             event_bus.registry, IdempotencyLedger.restore(snapshot.idempotency)
