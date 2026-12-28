@@ -45,7 +45,7 @@ class BaseOperator:
     def _reset_state(self) -> None:
         pass
 
-    def _prepare_timestamp(self, timestamp_ns: int | TimestampNs | None) -> int | None:
+    def _check_timestamp(self, timestamp_ns: int | TimestampNs | None) -> int | None:
         timestamp = normalize_timestamp(timestamp_ns)
         if (
             timestamp is not None
@@ -53,25 +53,26 @@ class BaseOperator:
             and timestamp < self.last_timestamp_ns
         ):
             raise ValueError("operator timestamps must be nondecreasing")
-        if timestamp is not None:
-            self.last_timestamp_ns = timestamp
         return timestamp
 
     def _prepare(self, value: float | int | None, timestamp_ns: int | TimestampNs | None) -> float | None:
-        timestamp = self._prepare_timestamp(timestamp_ns)
+        timestamp = self._check_timestamp(timestamp_ns)
         invalid = value is None or isinstance(value, bool) or not isinstance(value, (int, float))
         numeric = None if invalid else float(value)
         invalid = invalid or numeric is None or not math.isfinite(numeric)
         if invalid:
-            self.invalid_input_count += 1
             if self.invalid_policy is InvalidInputPolicy.REJECT:
                 raise ValueError("observation must be a finite numeric value")
+            self.invalid_input_count += 1
             if self.invalid_policy is InvalidInputPolicy.RESET_ON_GAP:
                 self.reset()
-                self.last_timestamp_ns = timestamp
                 self.invalid_input_count = 1
+            if timestamp is not None:
+                self.last_timestamp_ns = timestamp
             self.last_status = OperatorStatus.INVALID_INPUT
             return None
+        if timestamp is not None:
+            self.last_timestamp_ns = timestamp
         self.accepted_count += 1
         return numeric
 
@@ -81,7 +82,7 @@ class BaseOperator:
         y: float | int | None,
         timestamp_ns: int | TimestampNs | None,
     ) -> tuple[float, float] | None:
-        timestamp = self._prepare_timestamp(timestamp_ns)
+        timestamp = self._check_timestamp(timestamp_ns)
         values = (x, y)
         invalid = any(
             value is None
@@ -91,15 +92,18 @@ class BaseOperator:
             for value in values
         )
         if invalid:
-            self.invalid_input_count += 1
             if self.invalid_policy is InvalidInputPolicy.REJECT:
                 raise ValueError("both paired observations must be finite numeric values")
+            self.invalid_input_count += 1
             if self.invalid_policy is InvalidInputPolicy.RESET_ON_GAP:
                 self.reset()
-                self.last_timestamp_ns = timestamp
                 self.invalid_input_count = 1
+            if timestamp is not None:
+                self.last_timestamp_ns = timestamp
             self.last_status = OperatorStatus.INVALID_INPUT
             return None
+        if timestamp is not None:
+            self.last_timestamp_ns = timestamp
         self.accepted_count += 1
         return float(x), float(y)
 
