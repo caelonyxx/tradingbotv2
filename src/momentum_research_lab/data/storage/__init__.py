@@ -15,7 +15,12 @@ from momentum_research_lab.data.storage.pit import (
 from momentum_research_lab.data.storage.quarantine import QuarantineStore
 from momentum_research_lab.data.storage.query import DatasetQuery, MarketDataQueryService
 from momentum_research_lab.data.storage.raw_store import RawStore
-from momentum_research_lab.data.storage.revisions import RevisionInputs, create_revision_id
+from momentum_research_lab.data.storage.revisions import (
+    RevisionComparison,
+    RevisionInputs,
+    compare_bar_revisions,
+    create_revision_id,
+)
 
 __all__ = [
     "DatasetCatalog",
@@ -31,6 +36,8 @@ __all__ = [
     "QuarantineStore",
     "RawObjectReference",
     "RawStore",
+    "RevisionComparison",
     "RevisionInputs",
+    "compare_bar_revisions",
     "create_revision_id",
 ]
