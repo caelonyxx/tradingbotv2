@@ -107,6 +107,7 @@ class BaseOperator:
             return None
         if timestamp is not None:
             self.last_timestamp_ns = timestamp
+        assert x is not None and y is not None
         self.accepted_count += 1
         return float(x), float(y)
 
