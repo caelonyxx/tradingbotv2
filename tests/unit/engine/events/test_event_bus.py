@@ -38,6 +38,7 @@ from momentum_research_lab.engine.events import (
     IdempotencyLedger,
     IdempotencySnapshot,
     MarketDataReferencePayload,
+    StateTransitionProposal,
     SystemPayload,
     bar_close_event,
     build_default_event_registry,
@@ -558,3 +559,31 @@ def test_root_events_receive_stable_default_idempotency_and_correlation_keys() -
     assert item.correlation_id == EventId("root-event")
     assert item.causation_id is None
     assert build_default_event_registry().validate(item).event_type is EventType.BAR_CLOSE
+
+
+def test_handler_failure_prevents_any_transition_commit_proposal_from_being_returned() -> None:
+    committed: list[str] = []
+    bus = EventBus(build_default_event_registry())
+    bus.register_handler(
+        HandlerRegistration(
+            "first",
+            frozenset({EventType.BAR_CLOSE}),
+            0,
+            lambda _: HandlerResult(
+                "first",
+                transitions=(StateTransitionProposal("transition-1", "TEST", {"value": 1}),),
+            ),
+        )
+    )
+
+    def fail(_: EventEnvelope) -> HandlerResult:
+        raise RuntimeError("second handler failed")
+
+    bus.register_handler(
+        HandlerRegistration("second", frozenset({EventType.BAR_CLOSE}), 1, fail)
+    )
+    with pytest.raises(HandlerExecutionError):
+        result = bus.dispatch(event())
+        committed.extend(item.transition_id for item in result.handler_results[0].transitions)
+    assert committed == []
+    assert len(bus.ledger) == 0
