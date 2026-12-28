@@ -7,6 +7,8 @@ from dataclasses import replace
 
 import pytest
 
+from momentum_research_lab.infrastructure.errors import SerializationError
+
 from momentum_research_lab.computation import (
     EmaSeedPolicy,
     EWMACovariance,
@@ -59,7 +61,12 @@ def test_base_operator_snapshot_type_version_and_counter_validation() -> None:
     snapshot = operator.snapshot()
     with pytest.raises(ValueError, match="type mismatch"):
         RollingMean.from_snapshot(
-            OperatorSnapshot.create("different", "1.0.0", dict(snapshot.parameters), dict(snapshot.state))
+            OperatorSnapshot.create(
+                "different",
+                "1.0.0",
+                dict(snapshot.parameters),
+                dict(snapshot.state),
+            )
         )
     wrong_version = OperatorSnapshot.create(
         "rolling_mean", "2.0.0", dict(snapshot.parameters), dict(snapshot.state)
@@ -186,7 +193,7 @@ def test_rolling_mean_overflow_and_snapshot_integrity_paths() -> None:
     operator = RollingMean(2)
     operator.update(1e308)
     assert operator.update(1e308).status is OperatorStatus.NUMERICALLY_UNSTABLE
-    with pytest.raises(Exception):
+    with pytest.raises(SerializationError):
         operator.snapshot()
     stable = RollingMean(2)
     stable.update(1.0)
