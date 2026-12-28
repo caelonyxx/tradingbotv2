@@ -44,18 +44,14 @@ def _canonical_header(value: str) -> str:
 class CSVReader:
     """Iterate rows without loading the source file into memory."""
 
-    def iter_rows(
-        self, stream: TextIO, profile: CSVFormatProfile
-    ) -> Iterator[RawSourceRow]:
+    def iter_rows(self, stream: TextIO, profile: CSVFormatProfile) -> Iterator[RawSourceRow]:
         reader = csv.reader(stream, delimiter=profile.delimiter)
         if profile.has_header:
             yield from self._iter_headered(reader)
         else:
             yield from self._iter_positional(reader, profile)
 
-    def _iter_headered(
-        self, reader: Iterator[list[str]]
-    ) -> Iterator[RawSourceRow]:
+    def _iter_headered(self, reader: Iterator[list[str]]) -> Iterator[RawSourceRow]:
         header = next(reader, None)
         if header is None:
             raise CSVSchemaError("EMPTY_CSV", "CSV file contains no header")
@@ -81,9 +77,7 @@ class CSVReader:
                 for index, value in enumerate(values)
             )
             if not values:
-                yield RawSourceRow(
-                    row_number, (), raw_fields, schema_error="EMPTY_ROW"
-                )
+                yield RawSourceRow(row_number, (), raw_fields, schema_error="EMPTY_ROW")
                 continue
             if len(values) != len(header):
                 yield RawSourceRow(
@@ -130,8 +124,6 @@ class CSVReader:
                 continue
             fields = tuple(zip(profile.positional_fields, values, strict=True))
             ignored = tuple(
-                (name, value)
-                for name, value in fields
-                if name in profile.ignored_field_names
+                (name, value) for name, value in fields if name in profile.ignored_field_names
             )
             yield RawSourceRow(row_number, fields, raw_fields, ignored)
