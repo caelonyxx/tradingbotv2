@@ -127,6 +127,7 @@ def event_content_digest(event: EventEnvelope) -> str:
             "schema_version": event.schema_version,
             "phase": event.phase.value,
             "source_id": str(event.source_id),
+            "producer_category": event.producer_category,
             "exchange_ts_ns": event.exchange_ts_ns,
             "recv_ts_ns": event.recv_ts_ns,
             "available_at_ns": event.available_at_ns,
