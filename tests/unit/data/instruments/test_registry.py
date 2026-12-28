@@ -288,7 +288,6 @@ def test_exchange_info_currency_mismatch_is_rejected(tmp_path) -> None:
             revision_seq=1,
         )
 
-
 def test_metadata_revision_path_is_immutable(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
     document = registry.register_exchange_snapshot(
@@ -304,7 +303,6 @@ def test_metadata_revision_path_is_immutable(tmp_path) -> None:
     with pytest.raises(ImmutableWriteConflict):
         registry.register_snapshot(altered)
 
-
 def test_invalid_metadata_validity_range_is_rejected(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
     document = registry.register_exchange_snapshot(
@@ -315,7 +313,6 @@ def test_invalid_metadata_validity_range_is_rejected(tmp_path) -> None:
     )
     with pytest.raises(ValueError, match="valid_to_ns"):
         replace(document.metadata, valid_to_ns=document.metadata.valid_from_ns)
-
 
 def test_unknown_exchange_status_does_not_claim_current_eligibility(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
