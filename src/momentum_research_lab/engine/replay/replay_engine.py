@@ -46,14 +46,27 @@ class ReplayManifest:
     def __post_init__(self) -> None:
         if isinstance(self.schema_version, bool) or self.schema_version != 1:
             raise ValueError("unsupported replay manifest schema version")
+        if any(not isinstance(item, str) or not item for item in self.dataset_revision_ids):
+            raise ValueError("replay dataset revision IDs must be nonempty strings")
         if len(self.dataset_revision_ids) != len(set(self.dataset_revision_ids)):
             raise ValueError("replay dataset revision IDs must be unique")
         if len(self.config_sha256) != 64 or any(
             char not in "0123456789abcdef" for char in self.config_sha256
         ):
             raise ValueError("replay configuration hash must be lowercase SHA-256")
-        if not self.journal_identity:
-            raise ValueError("replay journal identity must be nonempty")
+        if len(self.journal_identity) != 64 or any(
+            char not in "0123456789abcdef" for char in self.journal_identity
+        ):
+            raise ValueError("replay journal identity must be lowercase SHA-256")
+        for version_group in (
+            self.numerical_library_versions,
+            self.operator_versions,
+        ):
+            names = [name for name, _ in version_group]
+            if any(not name or not version for name, version in version_group):
+                raise ValueError("replay version names and values must be nonempty")
+            if len(names) != len(set(names)):
+                raise ValueError("replay version names must be unique")
         if not self.event_ordering_policy.strip() or not self.scheduler_version.strip():
             raise ValueError("replay ordering and scheduler versions must be nonempty")
         if not self.software_version.strip() or not self.code_revision.strip():
