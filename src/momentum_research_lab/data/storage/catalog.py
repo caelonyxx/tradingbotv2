@@ -157,15 +157,28 @@ class DatasetCatalog:
 
     @staticmethod
     def _from_dict(data: dict[str, object]) -> DatasetCatalogEntry:
+        raw_instruments = data["instrument_ids"]
+        raw_start = data["start_ns"]
+        raw_end = data["end_ns"]
+        raw_count = data["record_count"]
+        if not isinstance(raw_instruments, list) or any(
+            not isinstance(item, str) for item in raw_instruments
+        ):
+            raise ValueError("catalog instrument_ids must be a list of strings")
+        if any(
+            isinstance(value, bool) or not isinstance(value, int)
+            for value in (raw_start, raw_end, raw_count)
+        ):
+            raise ValueError("catalog timestamps and record_count must be integers")
         return DatasetCatalogEntry(
             dataset_id=DatasetId(str(data["dataset_id"])),
             revision_id=DatasetRevisionId(str(data["revision_id"])),
             manifest_path=str(data["manifest_path"]),
             manifest_sha256=str(data["manifest_sha256"]),
-            instrument_ids=tuple(InstrumentId(str(item)) for item in data["instrument_ids"]),  # type: ignore[union-attr]
+            instrument_ids=tuple(InstrumentId(item) for item in raw_instruments),
             interval=MarketDataInterval(str(data["interval"])),
-            start_ns=int(data["start_ns"]),
-            end_ns=int(data["end_ns"]),
+            start_ns=raw_start,
+            end_ns=raw_end,
             status=DatasetStatus(str(data["status"])),
-            record_count=int(data["record_count"]),
+            record_count=raw_count,
         )
