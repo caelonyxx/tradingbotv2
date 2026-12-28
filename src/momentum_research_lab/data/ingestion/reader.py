@@ -238,6 +238,8 @@ class HistoricalFileReader:
                     source_format=profile.name,
                     original_timestamp=timestamp_text,
                     original_timestamp_unit=profile.timestamp_unit,
+                    interval=profile.interval,
+                    close_time_convention=profile.close_time_convention,
                     bar_start_ns=bar_start,
                     open=open_value,
                     high=high_value,
