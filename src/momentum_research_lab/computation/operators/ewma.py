@@ -55,7 +55,7 @@ class EWMAVariance(BaseOperator):
                 else observation * observation
             )
         elif self.mean_treatment is EWMAMeanTreatment.ZERO_MEAN:
-            self._variance = self.decay * self._variance + (1.0 - self.decay) * observation**2
+            self._variance = self.decay * self._variance + (1.0 - self.decay) * observation * observation
         else:
             delta = observation - self._mean
             self._variance = self.decay * self._variance + (1.0 - self.decay) * delta * delta
