@@ -19,13 +19,10 @@ from momentum_research_lab.engine.errors import (
     HandlerExecutionError,
     IdempotencyConflictError,
     InvalidDerivedEventError,
+    UnsupportedEventError,
 )
 from momentum_research_lab.engine.events import (
-    DataQualityPayload,
-    DispatchResult,
-    DispatchStatus,
     DuplicateReason,
-    EntityReferencePayload,
     EventBus,
     EventDefinition,
     EventRegistry,
@@ -219,6 +216,7 @@ def test_idempotency_snapshot_and_ledger_reject_invalid_state() -> None:
     ledger = IdempotencyLedger()
     with pytest.raises(ValueError, match="no pending"):
         ledger.commit(EventId("missing"))
+    ledger.mark_applied(EventId("event"), None, "a" * 64)
     with pytest.raises(ValueError, match="duplicate event"):
         ledger.mark_applied(EventId("event"), None, "a" * 64)
     ledger.abort(EventId("not-pending"))
@@ -285,7 +283,7 @@ def test_event_registry_rejects_unserializable_payload_and_invalid_inputs() -> N
         registry.validate(event)
     with pytest.raises(TypeError, match="EventEnvelope"):
         registry.validate(object())  # type: ignore[arg-type]
-    with pytest.raises(Exception):
+    with pytest.raises(UnsupportedEventError):
         registry.definition("BAR_CLOSE")  # type: ignore[arg-type]
 
 
