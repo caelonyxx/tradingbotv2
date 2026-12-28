@@ -7,7 +7,12 @@ from enum import StrEnum
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
-from momentum_research_lab.computation.states import InvalidInputPolicy, OperatorStatus
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
+from momentum_research_lab.computation.states import (
+    InvalidInputPolicy,
+    OperatorResult,
+    OperatorStatus,
+)
 
 
 class EWMAMeanTreatment(StrEnum):
@@ -35,7 +40,9 @@ class EWMAVariance(BaseOperator):
     def _reset_state(self) -> None:
         self._mean = self._variance = 0.0
 
-    def update(self, value: float | int | None, timestamp_ns: int | None = None):
+    def update(
+        self, value: float | int | None, timestamp_ns: int | None = None
+    ) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(None, OperatorStatus.INVALID_INPUT)
@@ -58,7 +65,7 @@ class EWMAVariance(BaseOperator):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
         return self.current()
 
-    def current(self):
+    def current(self) -> OperatorResult:
         if self.accepted_count == 0:
             return self._result(None, OperatorStatus.EMPTY)
         if not math.isfinite(self._mean) or not math.isfinite(self._variance):
@@ -73,7 +80,7 @@ class EWMAVariance(BaseOperator):
     def mean(self) -> float | None:
         return None if self.accepted_count == 0 else self._mean
 
-    def snapshot(self):
+    def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
             {
                 "decay": self.decay,
@@ -114,7 +121,7 @@ class EWMACovariance(BaseOperator):
         x: float | int | None,
         y: float | int | None,
         timestamp_ns: int | None = None,
-    ):
+    ) -> OperatorResult:
         pair = self._prepare_pair(x, y, timestamp_ns)
         if pair is None:
             return self._result(None, OperatorStatus.INVALID_INPUT)
@@ -137,7 +144,7 @@ class EWMACovariance(BaseOperator):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
         return self.current()
 
-    def current(self):
+    def current(self) -> OperatorResult:
         if self.accepted_count == 0:
             return self._result(None, OperatorStatus.EMPTY)
         if not all(
@@ -146,7 +153,7 @@ class EWMACovariance(BaseOperator):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
         return self._result(self._covariance, OperatorStatus.VALID)
 
-    def snapshot(self):
+    def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
             {
                 "decay": self.decay,
