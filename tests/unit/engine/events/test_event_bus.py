@@ -58,7 +58,9 @@ RUN = RunId("run-1")
 BARRIER = TimestampNs(250)
 
 
-def market_payload(revision: str = "bar-revision-1") -> MarketDataReferencePayload:
+def market_payload(
+    revision: str = "bar-revision-1", *, event_kind: str = "BAR_CLOSE"
+) -> MarketDataReferencePayload:
     return MarketDataReferencePayload(
         dataset_id=DATASET,
         dataset_revision_id=REVISION,
@@ -66,7 +68,8 @@ def market_payload(revision: str = "bar-revision-1") -> MarketDataReferencePaylo
         source_id=SOURCE,
         source_record_id="bar-open-100",
         source_revision_id=revision,
-        event_kind="BAR_CLOSE",
+        interval="1d",
+        event_kind=event_kind,
         valid_from_ns=TimestampNs(100),
         valid_to_ns=TimestampNs(200),
     )
@@ -131,7 +134,7 @@ def event(
         if event_type is EventType.BAR_CLOSE:
             payload = bar_close_payload()
         elif event_type is EventType.BAR_OPEN:
-            payload = BarOpenPayload(market_payload(), Price(Decimal("100")))
+            payload = BarOpenPayload(market_payload(event_kind="BAR_OPEN"), Price(Decimal("100")))
         elif event_type is EventType.DATA_GAP:
             payload = DataGapPayload(
                 SOURCE,
