@@ -136,7 +136,9 @@ class ArchiveDownloader:
             raise ArchiveDownloadError("checksum file must be ASCII") from exc
         match = _CHECKSUM_LINE.fullmatch(text)
         if match is None:
-            raise ArchiveDownloadError("checksum file did not match the documented sha256sum format")
+            raise ArchiveDownloadError(
+                "checksum file did not match the documented sha256sum format"
+            )
         named_file = match.group(2)
         if named_file is not None and Path(named_file.strip()).name != expected_filename:
             raise ArchiveDownloadError("checksum file names a different archive")
