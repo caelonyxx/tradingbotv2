@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
-from typing import Sequence
 
 from momentum_research_lab.data.adapters.base import HistoricalBarsRequest
 from momentum_research_lab.data.ingestion.records import (
