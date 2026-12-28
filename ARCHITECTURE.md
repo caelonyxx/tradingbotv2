@@ -84,3 +84,14 @@ Stage 2 provides the foundational package/config/domain/infrastructure contracts
 ## Stage 4.2 — Deterministic scheduler
 
 The Stage 4.2 scheduler builds on the Stage 4.1 canonical event envelope and registry. It provides a registry-validated bounded heap queue, explicit monotonic simulation clock, processing barriers gated by source/dataset completeness, simulation-time timers, sequence and clock-skew anomaly monitors, and a serial scheduler coordinator. Queue and scheduler snapshots are typed in-memory structures; durable journal/checkpoint persistence remains Stage 4.3.
+
+
+## Stage 4.3 — Journal, replay and checkpoint persistence
+
+The replay subsystem persists accepted event history in a single-writer local JSONL journal. Every record has a monotonic sequence, typed envelope, lifecycle status, semantic content digest and SHA-256 linkage to the previous record. Append operations fsync before success; complete-chain verification is mandatory before replay or recovery. A trailing partial line is a hard failure unless explicitly truncated through the documented repair operation.
+
+Replay uses the Stage 4.2 scheduler as the only ordering authority. Accepted root inputs and timer-schedule commands are journaled; derived events are regenerated deterministically by their handlers and timer manager. Replay manifests pin dataset revisions, journal identity, ordering policy, configuration hash, software/code revisions, numerical-library versions, scheduler version and operator-version registry.
+
+Checkpoint bundles use explicit typed JSON state snapshots, a versioned manifest, checksums and an immutable COMMITTED marker. Publication uses Stage 3's AtomicFileWriter. Recovery validates the entire journal, snapshot checksum, schema and experiment compatibility before selecting the newest valid checkpoint. Queue contents, processed ordering keys, idempotency ledger, timers, watermarks and clock state are restored together.
+
+The replay callback and the local journal cannot share an arbitrary external state-store transaction. The callback must therefore be atomic and idempotent by event identity; after a crash between state commit and durable journal COMMITTED status, the callback may be retried. The engine does not claim cross-store exactly-once delivery.
