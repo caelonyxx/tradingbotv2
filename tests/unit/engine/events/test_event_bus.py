@@ -23,7 +23,6 @@ from momentum_research_lab.engine.errors import (
     UnhandledEventError,
     UnsupportedEventError,
 )
-from momentum_research_lab.infrastructure.hashing import sha256_canonical
 from momentum_research_lab.engine.events import (
     DataQualityPayload,
     DispatchStatus,
@@ -42,6 +41,7 @@ from momentum_research_lab.engine.events import (
     event_idempotency_key,
     market_data_event_id,
 )
+from momentum_research_lab.infrastructure.hashing import sha256_canonical
 
 SOURCE = SourceId("stage4-test-source")
 INSTRUMENT = InstrumentId("BINANCE:BTCUSDT")
