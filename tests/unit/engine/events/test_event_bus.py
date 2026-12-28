@@ -57,6 +57,10 @@ DATASET = DatasetId("daily-bars")
 REVISION = DatasetRevisionId("dataset-revision-1")
 RUN = RunId("run-1")
 BARRIER = TimestampNs(250)
+INGEST_TIME = TimestampNs(300)
+EXCHANGE_TIME = TimestampNs(100)
+RECEIVE_TIME = TimestampNs(200)
+AVAILABLE_TIME = TimestampNs(250)
 
 
 def market_payload(
@@ -99,10 +103,10 @@ def event(
     producer_category: str | None = None,
     idempotency_key: str | None = None,
     barrier_ts_ns: TimestampNs = BARRIER,
-    ingest_ts_ns: TimestampNs = TimestampNs(300),
-    exchange_ts_ns: TimestampNs | None = TimestampNs(100),
-    recv_ts_ns: TimestampNs | None = TimestampNs(200),
-    available_at_ns: TimestampNs | None = TimestampNs(250),
+    ingest_ts_ns: TimestampNs = INGEST_TIME,
+    exchange_ts_ns: TimestampNs | None = EXCHANGE_TIME,
+    recv_ts_ns: TimestampNs | None = RECEIVE_TIME,
+    available_at_ns: TimestampNs | None = AVAILABLE_TIME,
     instrument_id: InstrumentId | None = INSTRUMENT,
     source_record_ordinal: int | None = 3,
     correlation_id: EventId | None = None,
