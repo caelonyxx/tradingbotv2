@@ -33,9 +33,7 @@ def detect_missing_intervals(
     expected_end_ns: TimestampNs | None = None,
 ) -> tuple[MissingInterval, ...]:
     """Find absent daily bar starts; never synthesize or forward-fill observations."""
-    groups: dict[
-        tuple[VenueId, InstrumentId, MarketDataInterval], set[int]
-    ] = {}
+    groups: dict[tuple[VenueId, InstrumentId, MarketDataInterval], set[int]] = {}
     for candidate in candidates:
         key = (candidate.venue_id, candidate.instrument_id, candidate.interval)
         groups.setdefault(key, set()).add(candidate.bar_start_ns.value)
