@@ -269,9 +269,7 @@ def test_event_bus_handler_failure_releases_pending_idempotency_reservation() ->
     def fail(_: EventEnvelope) -> HandlerResult:
         raise RuntimeError("handler failed")
 
-    bus.register_handler(
-        HandlerRegistration("failing", frozenset({EventType.BAR_CLOSE}), 0, fail)
-    )
+    bus.register_handler(HandlerRegistration("failing", frozenset({EventType.BAR_CLOSE}), 0, fail))
     with pytest.raises(HandlerExecutionError):
         bus.dispatch(event())
     assert len(bus.ledger) == 0
