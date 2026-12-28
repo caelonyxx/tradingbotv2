@@ -7,7 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
 
-import pyarrow.parquet as pq
+import pyarrow as pa  # type: ignore[import-untyped]
+import pyarrow.parquet as pq  # type: ignore[import-untyped]
 
 from momentum_research_lab.data.storage.atomic_writer import AtomicFileWriter
 from momentum_research_lab.data.storage.manifests import ParquetFileReference
