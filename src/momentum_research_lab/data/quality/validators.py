@@ -138,7 +138,8 @@ def validate_candidate(
                 _anomaly(
                     candidate,
                     QualityAnomalyCode.INVALID_TAKER_BUY_VOLUME,
-                    "Taker-buy volume must be finite, nonnegative and no greater than total volume.",
+                    "Taker-buy volume must be finite, nonnegative and no greater "
+                    "than total volume.",
                     detected_at,
                     dataset_id,
                 )
