@@ -101,7 +101,7 @@ def from_exchange_info(
         supersedes_revision_id=supersedes_revision_id,
         listing_at_ns=None,
         delisted_at_ns=None,
-        current_eligible=snapshot.status.upper() == "TRADING",
+        current_eligible=_current_eligibility(snapshot.status),
         source_status=snapshot.status,
         unknown_source_fields=snapshot.unknown_fields_json,
     )
