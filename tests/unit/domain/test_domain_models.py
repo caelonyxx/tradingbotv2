@@ -71,12 +71,14 @@ STRATEGY = StrategyId("momentum-28")
 SOURCE = SourceId("historical-bars")
 
 
+
 def test_identifier_validation_and_identity() -> None:
     assert InstrumentId(" BTC-USD ") == "BTC-USD"
     with pytest.raises(ValueError):
         InstrumentId("../btc")
     assert type(InstrumentId("BTC")) is InstrumentId
     assert type(VenueId("BTC")) is VenueId
+
 
 def test_exact_primitives_and_currency_arithmetic() -> None:
     assert BasisPoints(Decimal("12.5")).as_rate() == Decimal("0.00125")
@@ -90,14 +92,17 @@ def test_exact_primitives_and_currency_arithmetic() -> None:
     with pytest.raises(ValueError):
         PortfolioWeight(Decimal("1.01"))
 
+
 def test_timestamp_conversion_rejects_naive_datetime() -> None:
     with pytest.raises(ValueError):
         datetime_to_timestamp_ns(datetime(2025, 1, 1))
     assert datetime_to_timestamp_ns(datetime(1970, 1, 1, tzinfo=UTC)) == TimestampNs(0)
 
+
 @given(st.integers(min_value=0, max_value=10**18))
 def test_timestamp_primitive_preserves_integer(ns: int) -> None:
     assert int(TimestampNs(ns)) == ns
+
 
 def test_instrument_metadata_and_constraints() -> None:
     constraints = InstrumentConstraints(
@@ -106,9 +111,7 @@ def test_instrument_metadata_and_constraints() -> None:
         Quantity(Decimal("0.001")),
         Decimal("5"),
     )
-    identity = InstrumentIdentity(
-        IID, VENUE, "BTC/USDT", Currency("BTC"), USDT, "BTCUSDT"
-    )
+    identity = InstrumentIdentity(IID, VENUE, "BTC/USDT", Currency("BTC"), USDT, "BTCUSDT")
     record = InstrumentMetadataRecord(
         IID,
         TimestampNs(10),
@@ -131,6 +134,7 @@ def test_instrument_metadata_and_constraints() -> None:
             SOURCE,
             constraints,
         )
+
 
 def test_daily_bar_ohlc_and_availability_contract() -> None:
     bar = DailyBar(
@@ -182,6 +186,7 @@ def test_daily_bar_ohlc_and_availability_contract() -> None:
             "r1",
         )
 
+
 def test_signal_target_uniqueness_and_immutability() -> None:
     ts = TimestampNs(100)
     signal = StrategySignal(STRATEGY, "1.0", IID, ts, SignalDirection.LONG, True, Decimal("0.2"))
@@ -192,6 +197,7 @@ def test_signal_target_uniqueness_and_immutability() -> None:
         signal.valid = False  # type: ignore[misc]
     with pytest.raises(ValueError):
         TargetPortfolio((target, target), ts, "1.0", USDT, "paper-account")
+
 
 def test_portfolio_snapshot_structure() -> None:
     cash = CashBalance(USDT, Money(Decimal("100"), USDT), Money(Decimal("0"), USDT))
@@ -214,6 +220,7 @@ def test_portfolio_snapshot_structure() -> None:
         USDT,
     )
     assert snap.net_asset_value.amount == Decimal("110")
+
 
 def test_order_fill_and_execution_report_invariants() -> None:
     intent = OrderIntent(
@@ -271,6 +278,7 @@ def test_order_fill_and_execution_report_invariants() -> None:
             TimestampNs(11),
         )
 
+
 def test_experiment_manifest_and_event_envelope() -> None:
     manifest = ExperimentManifest(
         ExperimentId("exp1"),
@@ -309,6 +317,7 @@ def test_experiment_manifest_and_event_envelope() -> None:
             {},
             exchange_ts_ns=TimestampNs(2),
         )
+
 
 def test_versioned_canonical_serialization_is_stable() -> None:
     signal = StrategySignal(
