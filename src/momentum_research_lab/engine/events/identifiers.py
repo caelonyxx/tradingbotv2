@@ -72,6 +72,7 @@ def event_content_digest(event: EventEnvelope) -> str:
             "source_sequence": event.source_sequence,
             "source_record_ordinal": event.source_record_ordinal,
             "ingest_sequence": event.ingest_sequence,
+            "derived_event_ordinal": event.derived_event_ordinal,
             "exchange_ts_ns": event.exchange_ts_ns,
             "recv_ts_ns": event.recv_ts_ns,
             "ingest_ts_ns": event.ingest_ts_ns,
