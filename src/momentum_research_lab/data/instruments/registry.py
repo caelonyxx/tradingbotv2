@@ -138,7 +138,8 @@ class InstrumentRegistry:
         snapshot_cutoff_ns: TimestampNs,
     ) -> InstrumentMetadataRecord | None:
         candidates = [
-            item.metadata for item in self.list_snapshots(instrument_id)
+            item.metadata
+            for item in self.list_snapshots(instrument_id)
             if self._eligible(
                 item.metadata,
                 valid_at_ns=valid_at_ns,
