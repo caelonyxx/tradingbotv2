@@ -1,6 +1,6 @@
 """Stable serialized domain enumerations."""
 
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 
 
 class InstrumentStatus(StrEnum):
@@ -121,3 +121,27 @@ class AvailabilityBasis(StrEnum):
     SOURCE = "SOURCE"
     MODELED = "MODELED"
     UNKNOWN = "UNKNOWN"
+
+
+
+class EventPhase(IntEnum):
+    CONFIG_AND_REPLAY = 10
+    INSTRUMENT_METADATA = 20
+    BAR_CLOSE = 30
+    DATA_QUALITY = 40
+    FEATURE = 50
+    SIGNAL = 60
+    TARGET_PROPOSAL = 70
+    RISK = 80
+    BAR_OPEN = 90
+    PRE_TRADE_VALUATION = 100
+    EXECUTION_AND_LEDGER = 110
+    POST_TRADE_VALUATION = 120
+    CHECKPOINT = 130
+
+
+class TimestampBasis(StrEnum):
+    SOURCE = "SOURCE"
+    SYSTEM = "SYSTEM"
+    SIMULATED = "SIMULATED"
+    UNAVAILABLE = "UNAVAILABLE"
