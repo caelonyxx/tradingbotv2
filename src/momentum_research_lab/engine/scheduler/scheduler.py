@@ -55,6 +55,7 @@ class SchedulerSnapshot:
     barriers: BarrierCoordinatorSnapshot
     watermarks: WatermarkSnapshot
     sequences: SequenceMonitorSnapshot
+    idempotency: IdempotencySnapshot
     next_ingest_sequence: int
     cascade_depths: tuple[tuple[EventId, int], ...]
     anomalies: tuple[SchedulerAnomaly, ...] = ()
@@ -65,6 +66,8 @@ class SchedulerSnapshot:
     def __post_init__(self) -> None:
         if self.schema_version != 1:
             raise ValueError("unsupported scheduler snapshot schema version")
+        if not isinstance(self.idempotency, IdempotencySnapshot):
+            raise TypeError("scheduler snapshot requires an idempotency ledger snapshot")
         if (
             isinstance(self.next_ingest_sequence, bool)
             or not isinstance(self.next_ingest_sequence, int)
