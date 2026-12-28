@@ -47,6 +47,7 @@ def map_binance_filters(filters_json: tuple[str, ...]) -> ConstraintMapping:
     """Map documented filter fields; preserve all raw filters and unknown types."""
     parsed_filters: list[dict[str, object]] = []
     unknown: list[str] = []
+    seen_types: set[str] = set()
     for raw in filters_json:
         try:
             value = json.loads(raw)
@@ -54,8 +55,12 @@ def map_binance_filters(filters_json: tuple[str, ...]) -> ConstraintMapping:
             raise InstrumentFilterError("source filter is not valid JSON") from exc
         if not isinstance(value, dict) or not isinstance(value.get("filterType"), str):
             raise InstrumentFilterError("source filter must be an object with filterType")
+        filter_type = value["filterType"]
+        if filter_type in seen_types:
+            raise InstrumentFilterError(f"duplicate source filter type: {filter_type}")
+        seen_types.add(filter_type)
         parsed_filters.append(value)
-        if value["filterType"] not in {
+        if filter_type not in {
             "PRICE_FILTER",
             "LOT_SIZE",
             "MARKET_LOT_SIZE",
