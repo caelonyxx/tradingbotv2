@@ -7,7 +7,6 @@ from numbers import Real
 from typing import Any, Self
 
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
-
 from momentum_research_lab.computation.states import (
     InvalidInputPolicy,
     OperatorResult,
