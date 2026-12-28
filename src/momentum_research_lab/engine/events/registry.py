@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.engine.errors import EventSchemaError, UnsupportedEventError
-from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.engine.events.payloads import (
     DataQualityPayload,
     EntityReferencePayload,
@@ -15,6 +14,7 @@ from momentum_research_lab.engine.events.payloads import (
     SystemPayload,
     TimerPayload,
 )
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
 @dataclass(frozen=True, slots=True)
