@@ -154,12 +154,12 @@ def event(
     category = producer_category or category_by_type[event_type]
     is_market = event_type in {EventType.BAR_CLOSE, EventType.BAR_OPEN}
     if idempotency_key is None:
-        if is_market:
+        if is_market and isinstance(payload, (BarOpenPayload, BarClosePayload)):
             reference = payload.reference
             idempotency_key = market_data_idempotency_key(
                 source_id=reference.source_id,
                 instrument_id=reference.instrument_id,
-                interval="1d",
+                interval=reference.interval,
                 source_record_id=reference.source_record_id,
                 source_revision_id=reference.source_revision_id,
             )
