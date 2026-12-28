@@ -18,6 +18,7 @@ from momentum_research_lab.engine.errors import (
 )
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.idempotency import IdempotencyLedger, IdempotencySnapshot
+from momentum_research_lab.engine.events.identifiers import event_content_digest
 from momentum_research_lab.engine.events.payloads import TimerPayload
 from momentum_research_lab.engine.events.results import DispatchResult, DispatchStatus
 from momentum_research_lab.engine.scheduler.anomalies import (
@@ -187,6 +188,33 @@ class EventScheduler:
                     "simulation_time_ns": current.value,
                 },
             )
+        if self.watermarks.is_complete_through(event.barrier_ts_ns):
+            already_pending = self.queue.contains(event.event_id)
+            already_committed = (
+                self.event_bus.ledger.duplicate_reason(
+                    event.event_id,
+                    event.idempotency_key,
+                    event_content_digest(event),
+                )
+                is not None
+            )
+            if not already_pending and not already_committed:
+                self._anomalies.append(
+                    SchedulerAnomaly(
+                        SchedulerAnomalyCode.LATE_EVENT,
+                        "event arrived at or before a proven completeness boundary",
+                        event.event_id,
+                        event.source_id,
+                        observed_at_ns=event.barrier_ts_ns,
+                    )
+                )
+                raise LateEventError(
+                    "event is late relative to a proven source or dataset watermark",
+                    context={
+                        "event_id": str(event.event_id),
+                        "barrier_ts_ns": event.barrier_ts_ns.value,
+                    },
+                )
         assigned = (
             event
             if event.ingest_sequence is not None
@@ -226,6 +254,19 @@ class EventScheduler:
             )
             raise LateEventError(
                 "timer cannot be scheduled before the committed simulation position",
+                context={"timer_id": timer_id, "scheduled_at_ns": scheduled_at_ns.value},
+            )
+        if self.watermarks.is_complete_through(scheduled_at_ns):
+            self._anomalies.append(
+                SchedulerAnomaly(
+                    SchedulerAnomalyCode.LATE_EVENT,
+                    "timer was scheduled at or before a proven completeness boundary",
+                    source_id=self.timers.source_id,
+                    observed_at_ns=scheduled_at_ns,
+                )
+            )
+            raise LateEventError(
+                "timer cannot be scheduled at or before a proven completeness boundary",
                 context={"timer_id": timer_id, "scheduled_at_ns": scheduled_at_ns.value},
             )
         event = self.timers.schedule(
