@@ -122,7 +122,8 @@ class InstrumentRegistry:
             matches,
             key=lambda item: (
                 item.metadata.knowledge_ts_ns.value
-                if item.metadata.knowledge_ts_ns is not None else -1,
+                if item.metadata.knowledge_ts_ns is not None
+                else -1,
                 item.metadata.revision_seq,
             ),
         )
