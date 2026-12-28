@@ -12,7 +12,9 @@ from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, E
 from momentum_research_lab.domain.identifiers import EventId, RunId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import (
+    CheckpointCompatibilityError,
     CheckpointError,
+    EventSchemaError,
     JournalError,
     JournalIntegrityError,
     RecoveryError,
@@ -31,6 +33,7 @@ from momentum_research_lab.engine.replay import (
     ReplayEngine,
     ReplayMode,
     StateSnapshot,
+    validate_checkpoint_compatibility,
 )
 from momentum_research_lab.engine.replay.journal_records import (
     event_from_primitive,
@@ -333,6 +336,7 @@ def test_full_replay_and_checkpoint_replay_produce_identical_logical_state(
     assert full_report.processed_event_count == 2
     assert applied_full == applied_resumed
     assert full_scheduler.snapshot() == restored_scheduler.snapshot()
+    assert full_report.final_state_sha256 == resumed_report.final_state_sha256
 
 
 def test_recovery_rejects_incompatible_configuration_and_can_full_replay(
@@ -486,3 +490,106 @@ def test_checkpoint_restores_pending_timer_state_and_queue(tmp_path: Path) -> No
     assert report.processed_event_count == 2
     assert len(resumed_applied) == 2
     assert restored.timers.snapshot().states == ()
+
+
+def test_invalid_event_schema_is_journaled_as_rejected_not_dispatched(
+    tmp_path: Path,
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    engine = make_engine(scheduler, journal, [], "reject-run")
+    invalid = EventEnvelope(
+        event_id=EventId("invalid-schema"),
+        event_type=EventType.REPLAY_STARTED,
+        source_id=SourceId("replay-tests"),
+        ingest_ts_ns=TimestampNs(10),
+        schema_version=999,
+        payload=SystemPayload("replay"),
+        ingest_sequence=0,
+        available_at_ns=TimestampNs(10),
+        barrier_ts_ns=TimestampNs(10),
+        producer_category="system",
+    )
+    with pytest.raises(EventSchemaError):
+        engine.accept(invalid)
+    assert [item.status for item in journal.read_records()] == [
+        JournalStatus.RECEIVED,
+        JournalStatus.REJECTED,
+    ]
+    assert journal.accepted_events() == ()
+
+
+def test_journal_detects_external_writer_and_refreshes_cached_tail(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    first = EventJournal(tmp_path / "events.jsonl", registry)
+    second = EventJournal(tmp_path / "events.jsonl", registry)
+    first.append(make_event("external-one", 10), JournalStatus.ACCEPTED)
+    second.append(make_event("external-two", 20, ingest_sequence=1), JournalStatus.ACCEPTED)
+    third = first.append(
+        make_event("external-three", 30, ingest_sequence=2), JournalStatus.ACCEPTED
+    )
+    assert third.journal_sequence == 3
+    assert first.verify().record_count == 3
+
+
+def test_recovery_falls_back_from_corrupt_latest_checkpoint(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    store = make_store(tmp_path, registry)
+    first = store.create(
+        make_snapshot(scheduler, {"checkpoint": "first"}),
+        run_id=RunId("fallback-run"),
+        experiment_id=None,
+        last_committed_journal_sequence=0,
+        last_committed_event_id=None,
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        code_revision="abc123",
+        component_schema_versions=COMPONENT_VERSIONS,
+    )
+    second = store.create(
+        make_snapshot(scheduler, {"checkpoint": "second"}),
+        run_id=RunId("fallback-run"),
+        experiment_id=None,
+        last_committed_journal_sequence=0,
+        last_committed_event_id=None,
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        code_revision="abc123",
+        component_schema_versions=COMPONENT_VERSIONS,
+    )
+    older_id, newer_id = sorted(
+        (first.manifest.checkpoint_id, second.manifest.checkpoint_id)
+    )
+    corrupted_manifest = store.root / newer_id / "manifest.json"
+    corrupted_manifest.write_bytes(corrupted_manifest.read_bytes() + b" ")
+    plan = RecoveryManager(store, journal).recover(make_compatibility())
+    assert plan.checkpoint is not None
+    assert plan.checkpoint.manifest.checkpoint_id == older_id
+    assert plan.rejected_checkpoint_ids == (newer_id,)
+
+
+def test_checkpoint_compatibility_rejects_missing_component_schema(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    store = make_store(tmp_path, registry)
+    bundle = store.create(
+        make_snapshot(scheduler),
+        run_id=RunId("schema-run"),
+        experiment_id=None,
+        last_committed_journal_sequence=0,
+        last_committed_event_id=None,
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        code_revision="abc123",
+        component_schema_versions=COMPONENT_VERSIONS,
+    )
+    incompatible = ReplayCompatibility(
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        supported_component_schema_versions=(("scheduler", 1),),
+    )
+    with pytest.raises(CheckpointCompatibilityError):
+        validate_checkpoint_compatibility(bundle.manifest, incompatible)
