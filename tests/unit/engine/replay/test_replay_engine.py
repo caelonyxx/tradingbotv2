@@ -40,6 +40,10 @@ from momentum_research_lab.engine.replay import (
     ReplayMode,
     StateSnapshot,
 )
+from momentum_research_lab.engine.replay.journal_records import (
+    event_from_primitive,
+    event_to_primitive,
+)
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 
 
