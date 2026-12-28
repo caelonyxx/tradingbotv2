@@ -230,6 +230,7 @@ def snapshot_from_bytes(content: bytes) -> InstrumentSnapshotDocument:
         current_eligible=metadata_data["current_eligible"],
         source_status=metadata_data["source_status"],
         unknown_source_fields=tuple(metadata_data["unknown_source_fields"]),
+        validity_evidence_reference=metadata_data["validity_evidence_reference"],
     )
     return InstrumentSnapshotDocument(
         identity=identity,
