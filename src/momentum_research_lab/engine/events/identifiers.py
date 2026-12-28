@@ -60,7 +60,6 @@ def event_idempotency_key(event_id: EventId) -> str:
     return f"event:{event_id}"
 
 
-
 def event_content_digest(event: EventEnvelope) -> str:
     """Hash semantic envelope content while excluding delivery/event identity keys."""
     return sha256_canonical(
