@@ -381,9 +381,7 @@ def test_default_registry_restores_all_operator_types_and_rejects_unknown() -> N
         assert type(restored) is type(operator)
         assert restored.snapshot() == operator.snapshot()
     with pytest.raises(ValueError):
-        registry.restore(
-            OperatorSnapshot.create("unknown", "1", {}, {})
-        )
+        registry.restore(OperatorSnapshot.create("unknown", "1", {}, {}))
 
 
 def test_registry_rejects_duplicate_and_empty_registration() -> None:
@@ -554,8 +552,12 @@ def test_timestamp_normalization_and_base_restore_rejections() -> None:
             normalize_timestamp(timestamp)
     operator = RollingMean(2)
     snapshot = operator.snapshot()
-    for field, value in (("accepted_count", -1), ("accepted_count", True),
-                         ("invalid_input_count", -1), ("invalid_input_count", False)):
+    for field, value in (
+        ("accepted_count", -1),
+        ("accepted_count", True),
+        ("invalid_input_count", -1),
+        ("invalid_input_count", False),
+    ):
         state = dict(snapshot.state)
         state[field] = value
         with pytest.raises(ValueError):
@@ -653,9 +655,13 @@ def test_rolling_covariance_snapshot_invariants_and_reset() -> None:
     operator = RollingCovariance(3)
     operator.update(1.0, 2.0)
     snapshot = operator.snapshot()
-    for field, value in (("origin_x", None), ("origin_y", None),
-                         ("mean_x_delta", 100.0), ("mean_y_delta", 100.0),
-                         ("co_moment", 100.0)):
+    for field, value in (
+        ("origin_x", None),
+        ("origin_y", None),
+        ("mean_x_delta", 100.0),
+        ("mean_y_delta", 100.0),
+        ("co_moment", 100.0),
+    ):
         state = dict(snapshot.state)
         state[field] = value
         with pytest.raises(ValueError):
@@ -763,14 +769,23 @@ def test_operator_snapshot_schema_hash_and_required_fields() -> None:
     snapshot = RollingMean(2).snapshot()
     with pytest.raises(ValueError):
         OperatorSnapshot(
-            2, snapshot.operator_type, snapshot.operator_version,
-            snapshot.parameters, snapshot.state,
-            snapshot.parameter_sha256, snapshot.state_sha256,
+            2,
+            snapshot.operator_type,
+            snapshot.operator_version,
+            snapshot.parameters,
+            snapshot.state,
+            snapshot.parameter_sha256,
+            snapshot.state_sha256,
         )
     with pytest.raises(ValueError):
         OperatorSnapshot(
-            1, "", snapshot.operator_version, snapshot.parameters, snapshot.state,
-            snapshot.parameter_sha256, snapshot.state_sha256,
+            1,
+            "",
+            snapshot.operator_version,
+            snapshot.parameters,
+            snapshot.state,
+            snapshot.parameter_sha256,
+            snapshot.state_sha256,
         )
     payload = json.loads(snapshot.to_bytes())
     del payload["schema_version"]
