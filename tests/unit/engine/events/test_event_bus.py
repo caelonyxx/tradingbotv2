@@ -10,10 +10,10 @@ from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
-    VenueId,
     EventId,
     InstrumentId,
     SourceId,
+    VenueId,
 )
 from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
