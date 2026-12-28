@@ -170,7 +170,7 @@ def scheduler_snapshot_from_primitive(
         for item in value["anomalies"]
     )
     queued_timer_events = {
-        str(event.event_id): event.payload
+        str(event.event_id): event
         for event in queue.events
         if event.event_type is EventType.TIMER_FIRED
         and isinstance(event.payload, TimerPayload)
@@ -179,14 +179,28 @@ def scheduler_snapshot_from_primitive(
         str(state.event_id): state
         for state in timers.states
     }
-    if set(queued_timer_events) != set(active_timer_events):
+    if (
+        len(active_timer_events) != len(timers.states)
+        or len(queued_timer_events) != len(timers.states)
+        or set(queued_timer_events) != set(active_timer_events)
+    ):
         raise ValueError("timer snapshot state and pending timer queue are inconsistent")
-    for event_id, payload in queued_timer_events.items():
+    for event_id, event in queued_timer_events.items():
         state = active_timer_events[event_id]
-        if state.timer_id != payload.timer_id or state.scheduled_at_ns != payload.scheduled_at_ns:
+        payload = event.payload
+        if (
+            not isinstance(payload, TimerPayload)
+            or state.timer_id != payload.timer_id
+            or state.scheduled_at_ns != payload.scheduled_at_ns
+            or state.recurrence_index != payload.recurrence_index
+            or state.ingest_sequence != event.ingest_sequence
+            or state.source_priority != event.source_priority
+        ):
             raise ValueError("pending timer event does not match restored timer state")
     if len({state.timer_id for state in timers.states}) != len(timers.states):
         raise ValueError("timer snapshot contains duplicate active timer identities")
+    if len(set(timers.used_timer_ids)) != len(timers.used_timer_ids):
+        raise ValueError("timer snapshot history contains duplicate timer identities")
     if not {state.timer_id for state in timers.states}.issubset(set(timers.used_timer_ids)):
         raise ValueError("active timer identities are missing from timer history")
     return SchedulerSnapshot(
