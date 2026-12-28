@@ -460,7 +460,6 @@ def test_registry_rejects_unapproved_producer_category() -> None:
         registry.validate(event(producer_category="untrusted-producer"))
 
 
-
 @dataclass(frozen=True, slots=True)
 class OptionalPayload:
     required_value: str | None
