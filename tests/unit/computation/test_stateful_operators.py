@@ -740,6 +740,7 @@ def test_ewma_variance_overflow_reset_and_snapshot_validation() -> None:
     operator = EWMAVariance(0.5)
     result = operator.update(1e308)
     assert result.status is OperatorStatus.NUMERICALLY_UNSTABLE
+    assert operator.current().status is OperatorStatus.NUMERICALLY_UNSTABLE
     snapshot = EWMAVariance(0.5).snapshot()
     state = dict(snapshot.state)
     state["variance"] = -1.0
@@ -755,6 +756,7 @@ def test_ewma_covariance_overflow_and_snapshot_validation() -> None:
     operator = EWMACovariance(0.5)
     result = operator.update(1e308, 1e308)
     assert result.status is OperatorStatus.NUMERICALLY_UNSTABLE
+    assert operator.current().status is OperatorStatus.NUMERICALLY_UNSTABLE
     snapshot = EWMACovariance(0.5).snapshot()
     state = dict(snapshot.state)
     state["covariance"] = "not-a-number"
