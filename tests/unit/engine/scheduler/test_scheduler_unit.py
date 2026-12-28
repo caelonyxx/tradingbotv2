@@ -204,7 +204,9 @@ def test_scheduler_commits_in_order_and_respects_barrier_boundary() -> None:
 def test_scheduler_rejects_late_events_after_committed_time() -> None:
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
@@ -217,7 +219,9 @@ def test_scheduler_rejects_late_events_after_committed_time() -> None:
 def test_coordinator_failure_aborts_idempotency_and_requeues_event() -> None:
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
@@ -288,7 +292,9 @@ def test_timer_recurrence_is_queued_only_after_successful_firing_commit() -> Non
 def test_barrier_completes_only_after_queue_and_dataset_boundary_are_complete() -> None:
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
@@ -303,7 +309,9 @@ def test_barrier_completes_only_after_queue_and_dataset_boundary_are_complete() 
 def test_scheduler_snapshot_restores_queue_clock_timer_and_watermark_state() -> None:
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
@@ -760,7 +768,9 @@ def test_scheduler_configuration_validation_and_automatic_ingest_sequence() -> N
 def test_scheduler_duplicate_delivery_is_idempotent_and_empty_step_is_none() -> None:
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
@@ -785,7 +795,9 @@ def test_scheduler_rejects_derived_event_before_parent_and_cascade_overflow() ->
     )
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "derive-early", frozenset({EventType.REPLAY_STARTED}), 0,
+            "derive-early",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("derive-early", derived_events=(early_child,)),
         )
     )
@@ -819,7 +831,9 @@ def test_scheduler_barrier_resume_and_late_barrier_rejection() -> None:
 
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
@@ -939,7 +953,9 @@ def test_scheduler_abort_and_requeue_failure_paths_are_explicit() -> None:
 
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
@@ -953,7 +969,9 @@ def test_scheduler_abort_and_requeue_failure_paths_are_explicit() -> None:
     full = make_scheduler(
         max_pending=1,
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         ),
     )
@@ -1002,7 +1020,9 @@ def test_scheduler_collects_sequence_and_clock_skew_anomalies() -> None:
 
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
@@ -1120,7 +1140,9 @@ def test_scheduler_rejects_events_at_completed_watermark_but_allows_duplicates()
 
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
@@ -1158,7 +1180,9 @@ def test_scheduler_rejects_same_complete_key_after_prior_event_commits() -> None
 
     scheduler = make_scheduler(
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         )
     )
