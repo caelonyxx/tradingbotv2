@@ -54,9 +54,7 @@ class RingBuffer:
         if isinstance(value, bool) or not isinstance(value, Real) or not np.isfinite(value):
             raise ValueError("ring-buffer value must be finite")
         if timestamp_ns is not None and (
-            isinstance(timestamp_ns, bool)
-            or not isinstance(timestamp_ns, int)
-            or timestamp_ns < 0
+            isinstance(timestamp_ns, bool) or not isinstance(timestamp_ns, int) or timestamp_ns < 0
         ):
             raise ValueError("timestamp_ns must be a nonnegative integer")
         evicted = float(self._values[self._next]) if self.is_full else None
@@ -77,8 +75,7 @@ class RingBuffer:
         start = self._next if self.is_full else 0
         indices = [(start + offset) % self.capacity for offset in range(self._count)]
         return tuple(
-            None if int(self._timestamps[i]) < 0 else int(self._timestamps[i])
-            for i in indices
+            None if int(self._timestamps[i]) < 0 else int(self._timestamps[i]) for i in indices
         )
 
     def to_tuple(self) -> tuple[float, ...]:
@@ -89,8 +86,7 @@ class RingBuffer:
             return []
         start = self._next if self.is_full else 0
         return [
-            float(self._values[(start + offset) % self.capacity])
-            for offset in range(self._count)
+            float(self._values[(start + offset) % self.capacity]) for offset in range(self._count)
         ]
 
     def clear(self) -> None:
@@ -109,9 +105,8 @@ class RingBuffer:
     def from_snapshot(cls, snapshot: RingBufferSnapshot) -> RingBuffer:
         if isinstance(snapshot.schema_version, bool) or snapshot.schema_version != 1:
             raise ValueError("unsupported ring-buffer snapshot schema")
-        if (
-            len(snapshot.values) > snapshot.capacity
-            or len(snapshot.values) != len(snapshot.timestamps_ns)
+        if len(snapshot.values) > snapshot.capacity or len(snapshot.values) != len(
+            snapshot.timestamps_ns
         ):
             raise ValueError("invalid ring-buffer snapshot lengths")
         instance = cls(snapshot.capacity)
