@@ -254,7 +254,12 @@ def test_event_bus_handler_failure_releases_pending_idempotency_reservation() ->
     with pytest.raises(HandlerExecutionError):
         bus.dispatch(event())
     assert len(bus.ledger) == 0
-    assert bus.ledger.duplicate_reason(EventId("event-1"), "bar:100:revision-1") is None
+    assert (
+        bus.ledger.duplicate_reason(
+            EventId("event-1"), "bar:100:revision-1", sha256_canonical(event())
+        )
+        is None
+    )
 
 
 def test_event_bus_requires_a_handler() -> None:
