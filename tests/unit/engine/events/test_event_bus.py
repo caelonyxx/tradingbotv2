@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 from momentum_research_lab.domain.enums import AvailabilityBasis, EventType, MarketDataInterval
-from momentum_research_lab.domain.events import EventEnvelope
+from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
@@ -81,7 +81,7 @@ def event(
         event_type=event_type,
         source_id=SOURCE,
         ingest_ts_ns=TimestampNs(300),
-        schema_version=1,
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
         payload=market_payload() if payload is None else payload,
         source_sequence=7,
         exchange_ts_ns=TimestampNs(100),
@@ -178,11 +178,18 @@ def test_registry_rejects_payload_and_schema_version_mismatch() -> None:
 
 def test_registry_rejects_conflicting_definitions_and_unknown_types() -> None:
     registry = EventRegistry()
-    definition = EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, 1, "market-data")
+    definition = EventDefinition(
+        EventType.BAR_CLOSE,
+        MarketDataReferencePayload,
+        EVENT_ENVELOPE_SCHEMA_VERSION,
+        "market-data",
+    )
     registry.register(definition)
     registry.register(definition)
     with pytest.raises(EventSchemaError, match="conflicting"):
-        registry.register(EventDefinition(EventType.BAR_CLOSE, SystemPayload, 1, "system"))
+        registry.register(EventDefinition(
+                EventType.BAR_CLOSE, SystemPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "system"
+            ))
     with pytest.raises(UnsupportedEventError):
         EventRegistry().definition(EventType.BAR_CLOSE)
 
@@ -291,7 +298,7 @@ def test_derived_event_must_preserve_causality() -> None:
         EventType.REPLAY_STARTED,
         SOURCE,
         TimestampNs(300),
-        1,
+        EVENT_ENVELOPE_SCHEMA_VERSION,
         SystemPayload("replay-start"),
         available_at_ns=TimestampNs(250),
         barrier_ts_ns=TimestampNs(250),
@@ -320,7 +327,7 @@ def test_derived_event_with_wrong_causation_is_rejected() -> None:
         EventType.REPLAY_STARTED,
         SOURCE,
         TimestampNs(300),
-        1,
+        EVENT_ENVELOPE_SCHEMA_VERSION,
         SystemPayload("replay-start"),
         available_at_ns=TimestampNs(250),
         barrier_ts_ns=TimestampNs(250),
