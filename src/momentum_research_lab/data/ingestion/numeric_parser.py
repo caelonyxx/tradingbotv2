@@ -65,9 +65,7 @@ def parse_decimal(
             raise ValueError("max_decimal_places must be nonnegative")
         exponent = result.as_tuple().exponent
         if not isinstance(exponent, int):
-            raise NumericParseError(
-                "NON_FINITE_NUMERIC", "numeric exponent is not finite"
-            )
+            raise NumericParseError("NON_FINITE_NUMERIC", "numeric exponent is not finite")
         scale = max(0, -exponent)
         if scale > max_decimal_places:
             raise NumericParseError(
