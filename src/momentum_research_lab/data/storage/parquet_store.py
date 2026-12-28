@@ -93,7 +93,9 @@ class ParquetStore:
                         write_statistics=True,
                     )
 
-                def validate(path: Path, expected_chunk=chunk) -> None:
+                def validate(
+                    path: Path, expected_chunk: tuple[DailyBar, ...] = chunk
+                ) -> None:
                     persisted = pq.read_table(path)
                     validate_arrow_schema(persisted.schema)
                     if persisted.num_rows != len(expected_chunk):
