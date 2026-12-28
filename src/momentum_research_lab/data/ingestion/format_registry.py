@@ -53,7 +53,7 @@ BINANCE_SPOT_KLINE_FIELDS = (
 
 def normalize_header(value: str) -> str:
     """Normalize header punctuation, BOM, case and repeated whitespace."""
-    normalized = value.lstrip("\ufeff").strip().lower()
+    normalized = value.replace("\ufeff", "").strip().lower()
     normalized = re.sub(r"[_-]+", " ", normalized)
     return " ".join(normalized.split())
 
