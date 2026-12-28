@@ -113,9 +113,9 @@ class ExponentialMovingAverage(BaseOperator):
         self._restore_base_state(state)
         self._seed_values = [float(value) for value in state["seed_values"]]
         self._value = None if state["value"] is None else float(state["value"])
+        if self.seed_policy is EmaSeedPolicy.FIRST_VALID and self._seed_values:
+            raise ValueError("FIRST_VALID EMA cannot retain seed values")
         if len(self._seed_values) >= self.seed_period:
             raise ValueError("EMA snapshot contains an oversized seed buffer")
         if self._value is not None and not math.isfinite(self._value):
             raise ValueError("EMA snapshot value must be finite")
-        if self.seed_policy is EmaSeedPolicy.FIRST_VALID and self._seed_values:
-            raise ValueError("FIRST_VALID EMA cannot retain seed values")
