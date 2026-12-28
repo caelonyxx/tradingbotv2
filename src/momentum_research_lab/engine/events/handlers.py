@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -22,11 +23,15 @@ class HandlerRegistration:
     def __post_init__(self) -> None:
         if not self.handler_id.strip():
             raise ValueError("handler_id must be nonempty")
-        if not self.event_types:
-            raise ValueError("handler must subscribe to at least one event type")
+        if not isinstance(self.event_types, frozenset) or not self.event_types:
+            raise ValueError("handler must subscribe to a nonempty frozenset of event types")
         if any(not isinstance(item, EventType) for item in self.event_types):
             raise TypeError("handler event_types must contain only EventType values")
         if isinstance(self.priority, bool) or not isinstance(self.priority, int):
             raise ValueError("handler priority must be an integer")
         if not callable(self.callback):
             raise TypeError("handler callback must be callable")
+        if inspect.iscoroutinefunction(self.callback) or inspect.iscoroutinefunction(
+            getattr(self.callback, "__call__", None)
+        ):
+            raise TypeError("event handlers must be synchronous")
