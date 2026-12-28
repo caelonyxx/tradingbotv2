@@ -1,8 +1,10 @@
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
 from momentum_research_lab.data.storage.parquet_store import ParquetStore
 from momentum_research_lab.data.storage.paths import StorageLayout
+from momentum_research_lab.data.storage.revisions import compare_bar_revisions
 from momentum_research_lab.domain.enums import AvailabilityBasis, MarketDataInterval
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
@@ -67,3 +69,25 @@ def test_parquet_store_rejects_tampered_file(tmp_path: Path) -> None:
         assert "SHA-256 mismatch" in str(exc)
     else:
         raise AssertionError("tampered Parquet file must be rejected")
+
+
+
+def test_revision_comparison_reports_changed_added_and_removed_bars() -> None:
+    previous = make_bar()
+    changed = replace(
+        previous,
+        close=Price(Decimal("111.000000000000000001")),
+        revision_id="revision-2",
+    )
+    added = replace(
+        previous,
+        bar_start_ns=TimestampNs(86_400_000_000_000),
+        bar_end_ns=TimestampNs(172_800_000_000_000),
+        available_at_ns=TimestampNs(172_800_000_000_123_456_789),
+        physical_ingested_at_ns=TimestampNs(172_800_000_000_123_456_789),
+        revision_id="revision-2",
+    )
+    comparison = compare_bar_revisions((previous,), (changed, added))
+    assert len(comparison.changed_keys) == 1
+    assert len(comparison.added_keys) == 1
+    assert len(comparison.removed_keys) == 0
