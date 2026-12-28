@@ -62,4 +62,6 @@ def lookup_metadata_as_of(
             item.revision_seq,
         ),
     )
+    if winner.retracted:
+        return MetadataLookupResult(MetadataLookupStatus.RETRACTED, None)
     return MetadataLookupResult(MetadataLookupStatus.FOUND, winner)
