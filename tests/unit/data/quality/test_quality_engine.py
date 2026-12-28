@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import Decimal
 
 from momentum_research_lab.data.ingestion.records import (
@@ -187,3 +188,38 @@ def test_expected_coverage_boundaries_are_inclusive_daily_bar_starts() -> None:
         expected_end_ns=TimestampNs(2 * DAY),
     )
     assert result.report.missing_intervals == 2
+
+
+def test_inclusive_daily_close_time_uses_declared_millisecond_precision() -> None:
+    item = replace(
+        candidate(1, 0),
+        close_time_ns=TimestampNs(DAY - 1_000_000),
+        close_time_convention=CloseTimeConvention.INCLUSIVE,
+        original_timestamp_unit=TimestampUnit.UNIX_MILLISECONDS,
+    )
+    result = engine().validate([item])
+    assert result.accepted_candidates == (item,)
+
+
+def test_inclusive_daily_close_time_uses_declared_microsecond_precision() -> None:
+    item = replace(
+        candidate(1, 0),
+        close_time_ns=TimestampNs(DAY - 1_000),
+        close_time_convention=CloseTimeConvention.INCLUSIVE,
+        original_timestamp_unit=TimestampUnit.UNIX_MICROSECONDS,
+    )
+    result = engine().validate([item])
+    assert result.accepted_candidates == (item,)
+
+
+def test_inclusive_daily_close_time_rejects_precision_mismatch() -> None:
+    item = replace(
+        candidate(1, 0),
+        close_time_ns=TimestampNs(DAY - 1),
+        close_time_convention=CloseTimeConvention.INCLUSIVE,
+        original_timestamp_unit=TimestampUnit.UNIX_MICROSECONDS,
+    )
+    result = engine().validate([item])
+    assert QualityAnomalyCode.INVALID_CLOSE_TIME in {
+        anomaly.anomaly_code for anomaly in result.anomalies
+    }

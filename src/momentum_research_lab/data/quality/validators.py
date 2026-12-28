@@ -7,6 +7,7 @@ import hashlib
 from momentum_research_lab.data.ingestion.records import (
     CloseTimeConvention,
     ParsedBarCandidate,
+    TimestampUnit,
 )
 from momentum_research_lab.data.quality.anomalies import (
     AnomalyDisposition,
@@ -172,7 +173,14 @@ def validate_candidate(
         elif candidate.interval is MarketDataInterval.ONE_DAY:
             expected_end = candidate.bar_start_ns.value + _NS_PER_DAY
             if candidate.close_time_convention is CloseTimeConvention.INCLUSIVE:
-                valid_close = candidate.close_time_ns.value == expected_end - 1
+                unit_ns = {
+                    TimestampUnit.UNIX_SECONDS: 1_000_000_000,
+                    TimestampUnit.UNIX_MILLISECONDS: 1_000_000,
+                    TimestampUnit.UNIX_MICROSECONDS: 1_000,
+                    TimestampUnit.UNIX_NANOSECONDS: 1,
+                    TimestampUnit.ISO8601: 1,
+                }[candidate.original_timestamp_unit]
+                valid_close = candidate.close_time_ns.value == expected_end - unit_ns
             elif candidate.close_time_convention is CloseTimeConvention.EXCLUSIVE:
                 valid_close = candidate.close_time_ns.value == expected_end
             else:
