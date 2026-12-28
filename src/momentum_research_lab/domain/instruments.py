@@ -129,3 +129,11 @@ class InstrumentMetadataRecord:
         if self.physical_ingested_at_ns is not None:
             if self.physical_ingested_at_ns.value < self.as_of_ingest_ns.value:
                 raise ValueError("physical ingestion cannot precede logical as-of availability")
+        if (
+            self.listing_at_ns is not None
+            and self.delisted_at_ns is not None
+            and self.delisted_at_ns.value <= self.listing_at_ns.value
+        ):
+            raise ValueError("delisted_at_ns must be after listing_at_ns")
+        if self.source_status is not None and not self.source_status.strip():
+            raise ValueError("source_status must be nonempty when supplied")
