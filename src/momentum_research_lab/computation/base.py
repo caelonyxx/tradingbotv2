@@ -142,9 +142,7 @@ class BaseOperator:
             OperatorSnapshot,
         )
 
-        return OperatorSnapshot.create(
-            self.operator_type, self.operator_version, parameters, state
-        )
+        return OperatorSnapshot.create(self.operator_type, self.operator_version, parameters, state)
 
     def snapshot(self) -> Any:
         raise NotImplementedError
