@@ -70,6 +70,7 @@ class EventJournal:
                     JournalStatus.RECEIVED,
                     JournalStatus.ACCEPTED,
                     JournalStatus.DISPATCHED,
+                    JournalStatus.FAILED,
                 },
                 JournalStatus.RECEIVED: {JournalStatus.VALIDATED, JournalStatus.REJECTED},
                 JournalStatus.VALIDATED: {JournalStatus.ACCEPTED, JournalStatus.REJECTED},
