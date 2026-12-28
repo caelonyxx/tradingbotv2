@@ -380,25 +380,26 @@ class ReplayEngine:
         event = self.scheduler.queue.peek()
         if event is None:
             return None
+        processing_sequence = self.scheduler.clock.processed_event_count + 1
+        self.journal.append(
+            event,
+            JournalStatus.DISPATCHED,
+            processing_sequence=processing_sequence,
+            replay_id=str(self.replay_id),
+        )
 
         def commit(dispatch: DispatchResult) -> None:
-            current = self._known_events.get(str(dispatch.event_id), event)
-            self.journal.append(
-                current,
-                JournalStatus.DISPATCHED,
-                processing_sequence=self.scheduler.clock.processed_event_count + 1,
-                replay_id=str(self.replay_id),
-            )
             try:
                 self.commit_callback(dispatch)
             except Exception:
                 self.journal.append(
-                    current,
+                    event,
                     JournalStatus.FAILED,
-                    processing_sequence=self.scheduler.clock.processed_event_count + 1,
+                    processing_sequence=processing_sequence,
                     replay_id=str(self.replay_id),
                 )
                 raise
+
         try:
             step = self.scheduler.process_next(commit)
         except Exception:
@@ -415,7 +416,7 @@ class ReplayEngine:
                 self.journal.append(
                     event,
                     JournalStatus.FAILED,
-                    processing_sequence=self.scheduler.clock.processed_event_count + 1,
+                    processing_sequence=processing_sequence,
                     replay_id=str(self.replay_id),
                 )
             raise
