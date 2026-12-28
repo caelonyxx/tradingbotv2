@@ -21,7 +21,6 @@ SOURCE = SourceId("binance-public")
 VENUE = VenueId("binance-spot")
 INSTRUMENT = InstrumentId("BTCUSDT")
 
-
 def candidate(
     row: int,
     day: int,
@@ -61,13 +60,11 @@ def candidate(
         taker_buy_base_volume=Decimal(taker_base) if taker_base is not None else None,
     )
 
-
 def engine(*, fail_on_gaps: bool = False) -> DataQualityEngine:
     return DataQualityEngine(
         clock=FixedClock(TimestampNs(999)),
         policy=QualityPolicy(fail_on_missing_intervals=fail_on_gaps),
     )
-
 
 def test_valid_daily_candidate_is_accepted_without_mutation() -> None:
     item = candidate(2, 0)
@@ -76,7 +73,6 @@ def test_valid_daily_candidate_is_accepted_without_mutation() -> None:
     assert result.report.acceptance_status is AcceptanceStatus.ACCEPTED
     assert result.report.valid_rows == 1
     assert result.anomalies == ()
-
 
 def test_invalid_price_is_quarantined_and_not_accepted() -> None:
     result = engine().validate([candidate(1, 0, open_price="0")])
@@ -87,14 +83,12 @@ def test_invalid_price_is_quarantined_and_not_accepted() -> None:
     )
     assert result.report.acceptance_status is AcceptanceStatus.REJECTED
 
-
 def test_invalid_ohlc_relationship_is_quarantined() -> None:
     result = engine().validate([candidate(1, 0, high="8")])
     assert not result.accepted_candidates
     assert QualityAnomalyCode.INVALID_OHLC_RELATIONSHIP in {
         item.anomaly_code for item in result.anomalies
     }
-
 
 def test_negative_volume_and_trade_count_are_rejected() -> None:
     result = engine().validate([candidate(1, 0, base_volume="-1", trade_count=-2)])
@@ -103,13 +97,11 @@ def test_negative_volume_and_trade_count_are_rejected() -> None:
     assert QualityAnomalyCode.INVALID_TRADE_COUNT in codes
     assert result.report.invalid_rows == 1
 
-
 def test_taker_buy_volume_cannot_exceed_total_volume() -> None:
     result = engine().validate([candidate(1, 0, taker_base="101")])
     assert QualityAnomalyCode.INVALID_TAKER_BUY_VOLUME in {
         item.anomaly_code for item in result.anomalies
     }
-
 
 def test_identical_duplicate_is_suppressed_and_provenance_remains_visible() -> None:
     first = candidate(1, 0, source_file="one.csv")
@@ -122,7 +114,6 @@ def test_identical_duplicate_is_suppressed_and_provenance_remains_visible() -> N
         item.anomaly_code for item in result.anomalies
     }
 
-
 def test_conflicting_duplicate_quarantines_every_member() -> None:
     first = candidate(1, 0, source_file="one.csv")
     second = candidate(1, 0, source=SourceId("second-source"), source_file="two.csv", close="12")
@@ -132,7 +123,6 @@ def test_conflicting_duplicate_quarantines_every_member() -> None:
     assert result.report.conflicting_duplicates == 1
     assert result.report.acceptance_status is AcceptanceStatus.REJECTED
 
-
 def test_daily_gap_is_reported_without_forward_filling() -> None:
     first, third = candidate(1, 0), candidate(2, 2)
     result = engine().validate([first, third])
@@ -141,11 +131,9 @@ def test_daily_gap_is_reported_without_forward_filling() -> None:
     assert QualityAnomalyCode.MISSING_INTERVAL in {item.anomaly_code for item in result.anomalies}
     assert result.report.acceptance_status is AcceptanceStatus.ACCEPTED_WITH_WARNINGS
 
-
 def test_policy_can_reject_documented_gaps() -> None:
     result = engine(fail_on_gaps=True).validate([candidate(1, 0), candidate(2, 2)])
     assert result.report.acceptance_status is AcceptanceStatus.REJECTED
-
 
 def test_out_of_order_source_rows_are_flagged_but_sorted_output_is_deterministic() -> None:
     later = candidate(1, 1)
@@ -156,7 +144,6 @@ def test_out_of_order_source_rows_are_flagged_but_sorted_output_is_deterministic
     assert QualityAnomalyCode.OUT_OF_ORDER_RECORD in {
         item.anomaly_code for item in result.anomalies
     }
-
 
 def test_syntax_rejections_are_counted_and_preserved() -> None:
     rejected = RejectedSourceRecord(
@@ -176,10 +163,8 @@ def test_syntax_rejections_are_counted_and_preserved() -> None:
     assert result.report.invalid_timestamp_count == 1
     assert result.report.acceptance_status is AcceptanceStatus.REJECTED
 
-
 def test_empty_dataset_is_incomplete_not_accepted() -> None:
     assert engine().validate([]).report.acceptance_status is AcceptanceStatus.INCOMPLETE
-
 
 def test_expected_coverage_boundaries_are_inclusive_daily_bar_starts() -> None:
     result = engine().validate(
@@ -188,8 +173,6 @@ def test_expected_coverage_boundaries_are_inclusive_daily_bar_starts() -> None:
         expected_end_ns=TimestampNs(2 * DAY),
     )
     assert result.report.missing_intervals == 2
-
-
 
 def test_inclusive_daily_close_time_uses_declared_millisecond_precision() -> None:
     item = replace(
@@ -201,7 +184,6 @@ def test_inclusive_daily_close_time_uses_declared_millisecond_precision() -> Non
     result = engine().validate([item])
     assert result.accepted_candidates == (item,)
 
-
 def test_inclusive_daily_close_time_uses_declared_microsecond_precision() -> None:
     item = replace(
         candidate(1, 0),
@@ -211,7 +193,6 @@ def test_inclusive_daily_close_time_uses_declared_microsecond_precision() -> Non
     )
     result = engine().validate([item])
     assert result.accepted_candidates == (item,)
-
 
 def test_inclusive_daily_close_time_rejects_precision_mismatch() -> None:
     item = replace(
