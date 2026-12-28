@@ -107,7 +107,7 @@ class RingBuffer:
 
     @classmethod
     def from_snapshot(cls, snapshot: RingBufferSnapshot) -> RingBuffer:
-        if snapshot.schema_version != 1:
+        if isinstance(snapshot.schema_version, bool) or snapshot.schema_version != 1:
             raise ValueError("unsupported ring-buffer snapshot schema")
         if (
             len(snapshot.values) > snapshot.capacity
