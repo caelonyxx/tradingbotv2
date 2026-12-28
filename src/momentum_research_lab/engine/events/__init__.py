@@ -1,6 +1,7 @@
 """Public Stage 4 event infrastructure interfaces."""
 
 from momentum_research_lab.engine.events.dispatcher import EventBus
+from momentum_research_lab.engine.events.factory import bar_close_event
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.idempotency import (
     IdempotencyLedger,
@@ -49,6 +50,7 @@ __all__ = [
     "StateTransitionProposal",
     "SystemPayload",
     "TimerPayload",
+    "bar_close_event",
     "build_default_event_registry",
     "derived_event_id",
     "event_content_digest",
