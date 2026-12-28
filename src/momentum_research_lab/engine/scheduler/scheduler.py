@@ -10,6 +10,7 @@ from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import (
+    BarrierStateError,
     EventCascadeLimitError,
     LateEventError,
     SchedulerProcessingError,
@@ -137,6 +138,36 @@ class EventScheduler:
         )
         return inserted
 
+    def schedule_timer(
+        self,
+        timer_id: str,
+        scheduled_at_ns: TimestampNs,
+        *,
+        source_priority: int = 0,
+        recurrence_interval_ns: int | None = None,
+        recurrence_count: int = 0,
+    ) -> EventEnvelope:
+        """Schedule a timer using the next deterministic internal ingestion sequence."""
+        current = self.clock.current_time_ns
+        if current is not None and scheduled_at_ns.value < current.value:
+            raise LateEventError(
+                "timer cannot be scheduled before the committed simulation position",
+                context={"timer_id": timer_id, "scheduled_at_ns": scheduled_at_ns.value},
+            )
+        event = self.timers.schedule(
+            timer_id,
+            scheduled_at_ns,
+            ingest_sequence=self._next_ingest_sequence,
+            source_priority=source_priority,
+            recurrence_interval_ns=recurrence_interval_ns,
+            recurrence_count=recurrence_count,
+        )
+        self._next_ingest_sequence += 1
+        return event
+
+    def cancel_timer(self, timer_id: str) -> bool:
+        return self.timers.cancel(timer_id)
+
     def process_next(
         self,
         commit: Callable[[DispatchResult], None],
@@ -241,7 +272,15 @@ class EventScheduler:
         commit: Callable[[DispatchResult], None],
     ) -> tuple[SchedulerStep, ...]:
         """Process every eligible event; complete only after source/dataset completeness."""
-        barrier = self.barriers.create(barrier_id, boundary)
+        try:
+            barrier = self.barriers.get(barrier_id)
+        except BarrierStateError:
+            barrier = self.barriers.create(barrier_id, boundary)
+        if barrier.boundary != boundary or barrier.status is not BarrierStatus.OPEN:
+            raise BarrierStateError(
+                "existing barrier cannot be resumed with a different boundary or terminal state",
+                context={"barrier_id": barrier_id, "status": barrier.status.value},
+            )
         steps: list[SchedulerStep] = []
         try:
             while True:
@@ -257,6 +296,16 @@ class EventScheduler:
         except Exception as exc:
             self.barriers.fail(barrier_id, str(exc) or type(exc).__name__)
             raise
+
+    def try_complete_barrier(self, barrier_id: str) -> BarrierStatus:
+        """Re-evaluate an open barrier after new watermark or dataset-completeness evidence."""
+        barrier = self.barriers.get(barrier_id)
+        return self.barriers.try_complete(
+            barrier_id, self.queue, self.watermarks
+        ).status
+
+    def mark_dataset_complete_through(self, boundary: TimestampNs) -> None:
+        self.watermarks.mark_dataset_complete_through(boundary)
 
     def _observe_anomalies(self, event: EventEnvelope) -> tuple[SchedulerAnomaly, ...]:
         anomalies: list[SchedulerAnomaly] = []
@@ -296,6 +345,13 @@ class EventScheduler:
         restored_queue = EventQueue.restore(
             snapshot.queue, queue.registry, max_pending=queue.max_pending
         )
+        queued_ids = {item.event_id for item in restored_queue.pending_events}
+        active_timer_ids = {item.event_id for item in snapshot.timers.states}
+        if not active_timer_ids.issubset(queued_ids):
+            raise SchedulerProcessingError(
+                "scheduler snapshot has active timers missing from its event queue",
+                context={"missing_timer_events": sorted(str(item) for item in active_timer_ids - queued_ids)},
+            )
         return cls(
             event_bus,
             restored_queue,
