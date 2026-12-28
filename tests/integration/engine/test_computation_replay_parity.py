@@ -24,9 +24,9 @@ from momentum_research_lab.domain.identifiers import (
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
-from momentum_research_lab.engine.events.payloads import HandlerResult
 from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload
-from momentum_research_lab.engine.events.registry import build_default_event_registry
+from momentum_research_lab.engine.events.registry import EventRegistry, build_default_event_registry
+from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.replay import (
     CheckpointStore,
     EventJournal,
@@ -45,7 +45,7 @@ INSTRUMENT_ID = InstrumentId("BINANCE:BTCUSDT")
 SOURCE_ID = SourceId("stage4.5-market-data")
 
 
-def _event(index: int, value: float) -> EventEnvelope:
+def _event(index: int) -> EventEnvelope:
     event_id = EventId(f"bar-{index}")
     timestamp = TimestampNs((index + 1) * 100)
     payload = MarketDataReferencePayload(
@@ -74,7 +74,7 @@ def _event(index: int, value: float) -> EventEnvelope:
     )
 
 
-def _registry_and_bus() -> tuple[object, EventBus]:
+def _registry_and_bus() -> tuple[EventRegistry, EventBus]:
     registry = build_default_event_registry()
     bus = EventBus(registry)
     bus.register_handler(
@@ -92,7 +92,7 @@ def _build_world(root: Path, name: str, values: tuple[float, ...]):
     registry, bus = _registry_and_bus()
     scheduler = EventScheduler(bus, EventQueue(registry))
     journal = EventJournal(root / f"{name}.jsonl", registry)
-    events = tuple(_event(index, value) for index, value in enumerate(values))
+    events = tuple(_event(index) for index, _ in enumerate(values))
     event_by_id = {event.event_id: event for event in events}
     value_by_id = {
         event.event_id: value for event, value in zip(events, values, strict=True)
