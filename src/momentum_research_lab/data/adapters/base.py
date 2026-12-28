@@ -6,7 +6,6 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
-from momentum_research_lab.data.ingestion.records import ParsedBarCandidate
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import TimestampNs
@@ -30,11 +29,34 @@ class HistoricalBarsRequest:
 
 
 @dataclass(frozen=True, slots=True)
+class RawSourceResponse:
+    source_url: str
+    request_parameters: tuple[tuple[str, str], ...]
+    http_status: int
+    retrieved_at_ns: TimestampNs
+    response_sha256: str
+    response_headers: tuple[tuple[str, str], ...]
+    body: bytes
+
+    def __post_init__(self) -> None:
+        if self.http_status < 200 or self.http_status >= 300:
+            raise ValueError("raw source response must have a successful HTTP status")
+        if len(self.response_sha256) != 64:
+            raise ValueError("response_sha256 must be a SHA-256 digest")
+        if not self.source_url:
+            raise ValueError("source_url must be nonempty")
+
+
+@dataclass(frozen=True, slots=True)
 class AdapterFetchResult:
-    candidates: tuple[ParsedBarCandidate, ...]
-    raw_response_count: int
+    candidates: tuple
+    raw_responses: tuple[RawSourceResponse, ...]
     source_documentation_commit: str
     adapter_version: str
+
+    @property
+    def raw_response_count(self) -> int:
+        return len(self.raw_responses)
 
 
 class MarketDataAdapter(Protocol):
