@@ -21,7 +21,7 @@ from momentum_research_lab.data.ingestion.format_registry import (
 from momentum_research_lab.data.ingestion.numeric_parser import (
     NumericParseError,
     parse_decimal,
-    parse_nonnegative_integer,
+    parse_integer,
 )
 from momentum_research_lab.data.ingestion.records import (
     ParsedBarCandidate,
@@ -223,7 +223,7 @@ class HistoricalFileReader:
             )
             trade_count_text = fields.get("trade_count")
             trade_count = (
-                parse_nonnegative_integer(trade_count_text)
+                parse_integer(trade_count_text)
                 if trade_count_text and trade_count_text.strip()
                 else None
             )
