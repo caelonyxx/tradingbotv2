@@ -363,7 +363,6 @@ def test_operator_snapshot_rejects_schema_hash_and_shape_corruption() -> None:
         )
 
 
-
 def test_validity_masks_distinguish_empty_warmup_invalid_and_valid_outputs() -> None:
     from momentum_research_lab.computation import RingBuffer
 
