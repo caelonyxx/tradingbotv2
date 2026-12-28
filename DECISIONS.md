@@ -127,3 +127,8 @@ Each event envelope declares its producer category. The event registry binds eac
 ## D-017 — Idempotency content integrity
 
 Idempotency is based on the semantic event-content digest, not only the event ID or idempotency key. The digest excludes delivery identity fields but includes event type, schema, producer, source, time/ordering metadata, causal references and typed payload. Exact redelivery is a duplicate; reusing an event ID or idempotency key with changed content is an integrity conflict.
+
+
+## D-018 — Completed-bar event availability
+
+A validated Stage 3 `DailyBar` is normalized as a `BAR_CLOSE` event. Its exchange event timestamp is the completed bar end; its logical availability and initial scheduler barrier are `DailyBar.as_of_ingest_ns`. The actual internal ingestion timestamp is supplied separately by the event factory. Unknown receive timestamps remain absent. The factory requires a pinned dataset revision and explicit source-record identity; it does not infer historical availability or fabricate BAR_OPEN, trade or order-book observations.
