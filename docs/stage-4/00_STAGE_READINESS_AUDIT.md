@@ -41,7 +41,7 @@ Stage 3 public interfaces available to Stage 4 include `MarketDataQueryService`,
 - `domain.identifiers.EventId` and `SourceId` already exist.
 - `TimestampNs` is the authoritative integer nanosecond type.
 
-The existing `EventEnvelope` is intentionally minimal: it currently lacks source priority, source-record ordinal, internal ingest sequence, logical availability time, barrier time, idempotency key, correlation ID and causation ID. Its payload is `Any` and is not validated against an event registry.
+The existing `EventEnvelope` is intentionally minimal: it currently lacks source priority, source-record ordinal, internal ingest sequence, logical availability time, barrier time, idempotency key, correlation ID and causation ID. Stage 4 evolves it as an explicit version-2 envelope; the Stage 4 registry rejects unregistered version-1 payload envelopes. Its payload is `Any` and is not validated against an event registry.
 
 **Required Stage 4.1 action:** explicitly evolve the existing event envelope and enum in place. Do not create a competing event envelope, event identifier, timestamp or taxonomy. Preserve existing serialized enum values and the `BAR_AVAILABLE` value for compatibility. New event types must be additive; unsupported event/payload schema versions must fail explicitly.
 
