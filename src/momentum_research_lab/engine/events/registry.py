@@ -80,7 +80,6 @@ class EventDefinition:
             raise TypeError("event definition phase must be EventPhase")
 
 
-
 def _decode_value(value: object, target_type: object) -> object:
     """Decode canonical JSON primitives into an explicitly registered type."""
     origin = get_origin(target_type)
