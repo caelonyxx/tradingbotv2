@@ -124,9 +124,7 @@ def make_bus(registry=None, *, handler=None, include_timer=False) -> EventBus:
     bus = EventBus(selected_registry)
     callback = handler or (lambda _: HandlerResult("market-handler"))
     bus.register_handler(
-        HandlerRegistration(
-            "market-handler", frozenset({EventType.BAR_CLOSE}), 0, callback
-        )
+        HandlerRegistration("market-handler", frozenset({EventType.BAR_CLOSE}), 0, callback)
     )
     if include_timer:
         bus.register_handler(
@@ -179,17 +177,11 @@ def test_queue_deduplicates_conflicts_bounds_and_restores_order() -> None:
 def test_queue_rejects_ambiguous_keys_and_duplicate_snapshot_ids() -> None:
     queue = EventQueue(build_default_event_registry())
     queue.put(
-        market_event(
-            "ordering-left", 100, source_sequence=1,
-            source_record_ordinal=4, ingest_sequence=5
-        )
+        market_event("ordering-left", 100, source_sequence=1, source_record_ordinal=4, ingest_sequence=5)
     )
     with pytest.raises(OrderingConflictError):
         queue.put(
-            market_event(
-                "ordering-right", 100, source_sequence=1,
-                source_record_ordinal=4, ingest_sequence=5
-            )
+            market_event("ordering-right", 100, source_sequence=1, source_record_ordinal=4, ingest_sequence=5)
         )
     with pytest.raises(ValueError, match="duplicate event IDs"):
         EventQueueSnapshot(2, (market_event("same", 100), market_event("same", 100)))
@@ -305,9 +297,7 @@ def test_scheduler_orders_events_and_keeps_future_events_out_of_barrier() -> Non
     seen: list[str] = []
     bus = make_bus(
         registry,
-        handler=lambda event: (
-            seen.append(str(event.event_id)) or HandlerResult("market-handler")
-        ),
+        handler=lambda event: seen.append(str(event.event_id)) or HandlerResult("market-handler"),
     )
     queue = EventQueue(registry)
     scheduler = EventScheduler(bus, queue)
@@ -393,9 +383,7 @@ def test_scheduler_enforces_per_dispatch_derived_event_limit() -> None:
     registry = build_default_event_registry()
     bus = make_bus(
         registry,
-        handler=lambda _: HandlerResult(
-            "market-handler", derived_events=(first, second)
-        ),
+        handler=lambda _: HandlerResult("market-handler", derived_events=(first, second)),
     )
     queue = EventQueue(registry)
     scheduler = EventScheduler(bus, queue, max_derived_events_per_dispatch=1)
