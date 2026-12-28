@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import momentum_research_lab.engine.replay as replay
 from pathlib import Path
 
 import pytest
 
+import momentum_research_lab.engine.replay as replay
 from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, RunId, SourceId
