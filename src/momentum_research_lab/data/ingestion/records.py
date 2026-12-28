@@ -7,9 +7,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
-from momentum_research_lab.domain.enums import MarketDataInterval
-
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
+from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.primitives import TimestampNs
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
