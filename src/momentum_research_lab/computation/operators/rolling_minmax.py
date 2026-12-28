@@ -36,9 +36,7 @@ class RollingMinMax(BaseOperator):
         self._minimum.clear()
         self._maximum.clear()
 
-    def update(
-        self, value: float | int | None, timestamp_ns: int | None = None
-    ) -> OperatorResult:
+    def update(self, value: float | int | None, timestamp_ns: int | None = None) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(
