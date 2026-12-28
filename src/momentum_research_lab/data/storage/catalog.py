@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from pathlib import Path
 
 from momentum_research_lab.data.storage.atomic_writer import AtomicFileWriter, SingleWriterLock
 from momentum_research_lab.data.storage.manifests import DatasetManifest
@@ -55,9 +54,14 @@ class DatasetCatalog:
         with SingleWriterLock(self.layout.resolve(self.lock_path)):
             entries = list(self._load_entries())
             for existing in entries:
-                if existing.dataset_id == entry.dataset_id and existing.revision_id == entry.revision_id:
+                if (
+                    existing.dataset_id == entry.dataset_id
+                    and existing.revision_id == entry.revision_id
+                ):
                     if existing != entry:
-                        raise ValueError("dataset revision is already registered with different metadata")
+                        raise ValueError(
+                            "dataset revision is already registered with different metadata"
+                        )
                     return existing
             entries.append(entry)
             entries.sort(key=lambda item: (str(item.dataset_id), str(item.revision_id)))
@@ -85,7 +89,9 @@ class DatasetCatalog:
         instruments = {str(item) for item in instrument_ids}
         results = []
         for entry in self._load_entries():
-            if instruments and not instruments.intersection(str(item) for item in entry.instrument_ids):
+            if instruments and not instruments.intersection(
+                str(item) for item in entry.instrument_ids
+            ):
                 continue
             if interval is not None and entry.interval is not interval:
                 continue
