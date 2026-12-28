@@ -232,15 +232,13 @@ class InstrumentRegistry:
     ) -> InstrumentIdentity | None:
         matches = [
             item
-            for item in self.list_snapshots()
-            if item.identity.venue_id == venue_id
-            and item.identity.venue_symbol == venue_symbol
-            and self._eligible(
-                item.metadata,
+            for item in self.eligible_snapshots(
                 valid_at_ns=valid_at_ns,
                 decision_ts_ns=decision_ts_ns,
                 snapshot_cutoff_ns=snapshot_cutoff_ns,
             )
+            if item.identity.venue_id == venue_id
+            and item.identity.venue_symbol == venue_symbol
         ]
         if not matches:
             return None
@@ -255,6 +253,46 @@ class InstrumentRegistry:
         )
         return None if winner.metadata.retracted else winner.identity
 
+    def eligible_snapshots(
+        self,
+        *,
+        valid_at_ns: TimestampNs,
+        decision_ts_ns: TimestampNs,
+        snapshot_cutoff_ns: TimestampNs,
+        instrument_id: InstrumentId | None = None,
+    ) -> tuple[InstrumentSnapshotDocument, ...]:
+        """Apply knowledge/snapshot cutoffs, closure suppression, then valid-time filtering."""
+        documents = self.list_snapshots(instrument_id)
+        visible = [
+            item
+            for item in documents
+            if item.metadata.knowledge_ts_ns is not None
+            and item.metadata.knowledge_ts_ns.value <= decision_ts_ns.value
+            and item.metadata.as_of_ingest_ns.value <= snapshot_cutoff_ns.value
+        ]
+        by_revision = {item.metadata.revision_id: item for item in visible}
+        suppressed: set[str] = set()
+        for item in visible:
+            record = item.metadata
+            if record.valid_to_ns is None or valid_at_ns.value < record.valid_to_ns.value:
+                continue
+            ancestor_id = record.supersedes_revision_id
+            while ancestor_id is not None and ancestor_id in by_revision:
+                if ancestor_id in suppressed:
+                    break
+                suppressed.add(ancestor_id)
+                ancestor_id = by_revision[ancestor_id].metadata.supersedes_revision_id
+        return tuple(
+            item
+            for item in visible
+            if item.metadata.revision_id not in suppressed
+            and item.metadata.valid_from_ns.value <= valid_at_ns.value
+            and (
+                item.metadata.valid_to_ns is None
+                or valid_at_ns.value < item.metadata.valid_to_ns.value
+            )
+        )
+
     def lookup(
         self,
         instrument_id: InstrumentId,
@@ -265,12 +303,11 @@ class InstrumentRegistry:
     ) -> InstrumentMetadataRecord | None:
         candidates = [
             item.metadata
-            for item in self.list_snapshots(instrument_id)
-            if self._eligible(
-                item.metadata,
+            for item in self.eligible_snapshots(
                 valid_at_ns=valid_at_ns,
                 decision_ts_ns=decision_ts_ns,
                 snapshot_cutoff_ns=snapshot_cutoff_ns,
+                instrument_id=instrument_id,
             )
         ]
         if not candidates:
