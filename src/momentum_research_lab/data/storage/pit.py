@@ -20,7 +20,7 @@ class PITCandidate(Generic[T]):
     source_id: SourceId
     valid_from_ns: TimestampNs
     valid_to_ns: TimestampNs | None
-    knowledge_ts_ns: TimestampNs
+    knowledge_ts_ns: TimestampNs | None
     as_of_ingest_ns: TimestampNs
     revision_seq: int
     retracted: bool = False
@@ -65,7 +65,7 @@ class PointInTimeSelector:
                 continue
             if end_ns is not None and candidate.valid_from_ns.value > end_ns.value:
                 continue
-            if candidate.knowledge_ts_ns.value < 0:
+            if candidate.knowledge_ts_ns is None:
                 unknown += 1
                 continue
             if candidate.knowledge_ts_ns.value > decision_ts_ns.value:
