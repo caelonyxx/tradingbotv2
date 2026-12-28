@@ -138,3 +138,5 @@ class InstrumentMetadataRecord:
             raise ValueError("delisted_at_ns must be after listing_at_ns")
         if self.source_status is not None and not self.source_status.strip():
             raise ValueError("source_status must be nonempty when supplied")
+        if self.validity_evidence_reference is not None and not self.validity_evidence_reference.strip():
+            raise ValueError("validity_evidence_reference must be nonempty when supplied")
