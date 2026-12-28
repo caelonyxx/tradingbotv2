@@ -31,9 +31,7 @@ class EventBus:
     call abort() so the event remains eligible for deterministic retry.
     """
 
-    def __init__(
-        self, registry: EventRegistry, ledger: IdempotencyLedger | None = None
-    ) -> None:
+    def __init__(self, registry: EventRegistry, ledger: IdempotencyLedger | None = None) -> None:
         self.registry = registry
         self.ledger = ledger or IdempotencyLedger()
         self._handlers: dict[str, HandlerRegistration] = {}
