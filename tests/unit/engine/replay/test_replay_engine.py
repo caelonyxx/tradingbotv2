@@ -68,7 +68,7 @@ def make_bus(registry):
     bus.register_handler(
         HandlerRegistration(
             "replay-test-handler",
-            frozenset({EventType.REPLAY_STARTED}),
+            frozenset({EventType.REPLAY_STARTED, EventType.TIMER_FIRED}),
             0,
             lambda _: HandlerResult("replay-test-handler"),
         )
@@ -367,3 +367,126 @@ def test_recovery_rejects_incompatible_configuration_and_can_full_replay(
     assert len(plan.rejected_checkpoint_ids) == 1
     with pytest.raises(RecoveryError):
         RecoveryManager(store, journal).recover(incompatible, allow_full_replay=False)
+
+
+def test_failed_state_commit_is_retryable_and_never_marked_committed(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    attempts = 0
+    applied: list[str] = []
+
+    def commit(result):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("transient state-store failure")
+        applied.append(str(result.event_id))
+
+    engine = ReplayEngine(
+        scheduler,
+        journal,
+        commit,
+        replay_id=RunId("retry-run"),
+        dataset_revision_ids=DATASET_REVISIONS,
+        config_sha256=CONFIG_HASH,
+        software_version="test",
+        code_revision="abc123",
+    )
+    engine.accept(make_event("retry-event", 10))
+    with pytest.raises(RuntimeError):
+        engine.run()
+    assert journal.read_records()[-1].status is JournalStatus.FAILED
+    report = engine.run()
+    assert report.processed_event_count == 1
+    assert applied == ["retry-event"]
+    assert journal.read_records()[-1].status is JournalStatus.COMMITTED
+
+
+def test_partial_diagnostic_replay_is_explicitly_incomplete(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    applied: list[str] = []
+    engine = make_engine(scheduler, journal, applied, "partial-run")
+    engine.accept(make_event("partial-one", 10))
+    engine.accept(make_event("partial-two", 20, ingest_sequence=1))
+    report = engine.run(mode=ReplayMode.PARTIAL_DIAGNOSTIC, max_events=1)
+    assert report.processed_event_count == 1
+    assert report.complete is False
+    assert report.mode is ReplayMode.PARTIAL_DIAGNOSTIC
+    assert applied == ["partial-one"]
+
+
+def test_timer_schedule_metadata_recreates_one_shot_and_recurring_events(
+    tmp_path: Path,
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    applied: list[str] = []
+    engine = make_engine(scheduler, journal, applied, "timer-run")
+    engine.schedule_timer(
+        "timer-recurring",
+        TimestampNs(10),
+        recurrence_interval_ns=5,
+        recurrence_count=1,
+    )
+    report = engine.run()
+    assert report.processed_event_count == 2
+    assert len(applied) == 2
+    assert scheduler.timers.snapshot().states == ()
+
+    replay_scheduler, _ = make_scheduler(registry)
+    replay_applied: list[str] = []
+    replay = make_engine(replay_scheduler, journal, replay_applied, "timer-replay")
+    replay_report = replay.run()
+    assert replay_report.processed_event_count == 2
+    assert replay_applied == applied
+    assert replay_scheduler.snapshot() == scheduler.snapshot()
+
+
+def test_checkpoint_restores_pending_timer_state_and_queue(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = EventJournal(tmp_path / "events.jsonl", registry)
+    applied: list[str] = []
+    engine = make_engine(scheduler, journal, applied, "timer-checkpoint")
+    engine.schedule_timer(
+        "pending-timer",
+        TimestampNs(10),
+        recurrence_interval_ns=5,
+        recurrence_count=1,
+    )
+    store = make_store(tmp_path, registry)
+    checkpoint = store.create(
+        make_snapshot(scheduler),
+        run_id=RunId("timer-checkpoint-run"),
+        experiment_id=None,
+        last_committed_journal_sequence=0,
+        last_committed_event_id=None,
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        code_revision="abc123",
+        component_schema_versions=COMPONENT_VERSIONS,
+    )
+    plan = RecoveryManager(store, journal).recover(make_compatibility())
+    assert plan.checkpoint is not None
+    restored_bus = make_bus(registry)
+    restored = plan.restore_scheduler(restored_bus)
+    resumed_applied: list[str] = []
+    resumed = ReplayEngine(
+        restored,
+        journal,
+        lambda result: resumed_applied.append(str(result.event_id)),
+        replay_id=RunId("timer-resume"),
+        dataset_revision_ids=DATASET_REVISIONS,
+        config_sha256=CONFIG_HASH,
+        software_version="test",
+        code_revision="abc123",
+        checkpoint_origin=checkpoint.manifest.checkpoint_id,
+    )
+    report = resumed.run(mode=ReplayMode.CHECKPOINT, after_journal_sequence=0)
+    assert report.processed_event_count == 2
+    assert len(resumed_applied) == 2
+    assert restored.timers.snapshot().states == ()
