@@ -6,8 +6,13 @@ import math
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
-from momentum_research_lab.computation.states import InvalidInputPolicy, OperatorStatus
+from momentum_research_lab.computation.states import (
+    InvalidInputPolicy,
+    OperatorResult,
+    OperatorStatus,
+)
 
 
 class RollingVariance(BaseOperator):
@@ -77,7 +82,9 @@ class RollingVariance(BaseOperator):
         self._mean_delta += delta / count
         self._m2 += delta * (delta_value - self._mean_delta)
 
-    def update(self, value: float | int | None, timestamp_ns: int | None = None):
+    def update(
+        self, value: float | int | None, timestamp_ns: int | None = None
+    ) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(
@@ -100,7 +107,7 @@ class RollingVariance(BaseOperator):
             )
         return self.current()
 
-    def current(self):
+    def current(self) -> OperatorResult:
         count = len(self._buffer)
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
@@ -123,7 +130,7 @@ class RollingVariance(BaseOperator):
             None if not result.is_valid or result.value is None else math.sqrt(float(result.value))
         )
 
-    def snapshot(self):
+    def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
             {
                 "window_size": self.window_size,
