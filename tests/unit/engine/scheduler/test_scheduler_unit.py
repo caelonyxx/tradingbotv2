@@ -189,7 +189,7 @@ def test_scheduler_commits_in_order_and_respects_barrier_boundary() -> None:
         "record",
         frozenset({EventType.REPLAY_STARTED}),
         0,
-        lambda event: (seen.append(str(event.event_id)) or HandlerResult("record")),
+        lambda event: seen.append(str(event.event_id)) or HandlerResult("record"),
     )
     scheduler = make_scheduler(handler=handler)
     scheduler.schedule(make_event("later", 20, ingest_sequence=2))
@@ -361,8 +361,16 @@ def test_snapshot_contracts_reject_invalid_versions_and_duplicates() -> None:
     snapshot = EventScheduler(make_scheduler().event_bus, EventQueue(REGISTRY)).snapshot()
     with pytest.raises(ValueError):
         SchedulerSnapshot(
-            2, snapshot.queue, snapshot.clock, snapshot.timers, snapshot.barriers,
-            snapshot.watermarks, snapshot.sequences, snapshot.idempotency, 0, (),
+            2,
+            snapshot.queue,
+            snapshot.clock,
+            snapshot.timers,
+            snapshot.barriers,
+            snapshot.watermarks,
+            snapshot.sequences,
+            snapshot.idempotency,
+            0,
+            (),
         )
 
 
@@ -679,8 +687,16 @@ def test_timer_validation_cancel_and_snapshot_restore() -> None:
     with pytest.raises(ValueError):
         TimerSnapshot(1, (), ("dup", "dup"))
     state = TimerState(
-        "active", EventId("active-event"), TimestampNs(1), None, 0, 0, 0, 1,
-        EventId("active-event"), None,
+        "active",
+        EventId("active-event"),
+        TimestampNs(1),
+        None,
+        0,
+        0,
+        0,
+        1,
+        EventId("active-event"),
+        None,
     )
     with pytest.raises(ValueError):
         TimerSnapshot(1, (state,), ())
@@ -715,8 +731,11 @@ def test_timer_plan_commit_and_invalid_firing_contracts() -> None:
     manager.commit_fired(one_shot, None)
     assert manager.snapshot().states == ()
     recurring = manager.schedule(
-        "recurring", TimestampNs(10), ingest_sequence=3,
-        recurrence_interval_ns=5, recurrence_count=1,
+        "recurring",
+        TimestampNs(10),
+        ingest_sequence=3,
+        recurrence_interval_ns=5,
+        recurrence_count=1,
     )
     next_event = manager.plan_next(recurring, next_ingest_sequence=4)
     assert next_event is not None
@@ -794,9 +813,7 @@ def test_scheduler_rejects_derived_event_before_parent_and_cascade_overflow() ->
         return HandlerResult("derive", derived_events=(child,))
 
     cascade = make_scheduler(
-        handler=HandlerRegistration(
-            "derive", frozenset({EventType.REPLAY_STARTED}), 0, derive
-        ),
+        handler=HandlerRegistration("derive", frozenset({EventType.REPLAY_STARTED}), 0, derive),
         max_cascade_depth=1,
     )
     cascade.schedule(make_event("root", 5, ingest_sequence=1))
@@ -938,15 +955,15 @@ def test_scheduler_abort_and_requeue_failure_paths_are_explicit() -> None:
     scheduler.schedule(event)
     scheduler.event_bus.abort = lambda _: (_ for _ in ()).throw(RuntimeError("abort"))  # type: ignore[method-assign]
     with pytest.raises(RuntimeError, match="abort"):
-        scheduler.process_next(
-            lambda _: (_ for _ in ()).throw(RuntimeError("transaction"))
-        )
+        scheduler.process_next(lambda _: (_ for _ in ()).throw(RuntimeError("transaction")))
     assert scheduler.queue.contains(event.event_id)
 
     full = make_scheduler(
         max_pending=1,
         handler=HandlerRegistration(
-            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            "record",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
             lambda _: HandlerResult("record"),
         ),
     )
@@ -1035,8 +1052,16 @@ def test_timer_snapshot_duplicate_active_state_and_restore_requeues_missing_even
     )
 
     state = TimerState(
-        "duplicate", EventId("timer-one"), TimestampNs(10), None, 0, 0, 0, 1,
-        EventId("timer-one"), None,
+        "duplicate",
+        EventId("timer-one"),
+        TimestampNs(10),
+        None,
+        0,
+        0,
+        0,
+        1,
+        EventId("timer-one"),
+        None,
     )
     duplicate = replace(
         state,
