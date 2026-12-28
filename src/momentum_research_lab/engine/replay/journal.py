@@ -57,6 +57,35 @@ class EventJournal:
         metadata = tuple((str(key), str(value)) for key, value in transition_metadata)
         with SingleWriterLock(self.lock_path):
             records = self.read_records()
+            event_records = [item for item in records if item.event.event_id == event.event_id]
+            digest_value = event_content_digest(event)
+            if event_records and any(item.content_digest != digest_value for item in event_records):
+                raise JournalError("event identity was reused with different journal content")
+            prior_status = event_records[-1].status if event_records else None
+            allowed = {
+                None: {JournalStatus.RECEIVED, JournalStatus.ACCEPTED},
+                JournalStatus.RECEIVED: {JournalStatus.VALIDATED, JournalStatus.REJECTED},
+                JournalStatus.VALIDATED: {JournalStatus.ACCEPTED, JournalStatus.REJECTED},
+                JournalStatus.ACCEPTED: {
+                    JournalStatus.DISPATCHED, JournalStatus.COMMITTED,
+                    JournalStatus.REJECTED, JournalStatus.FAILED,
+                },
+                JournalStatus.DISPATCHED: {JournalStatus.COMMITTED, JournalStatus.FAILED},
+                JournalStatus.FAILED: {JournalStatus.DISPATCHED, JournalStatus.FAILED},
+                JournalStatus.COMMITTED: {
+                    JournalStatus.RECEIVED, JournalStatus.DISPATCHED, JournalStatus.COMMITTED,
+                },
+                JournalStatus.REJECTED: set(),
+            }
+            if status not in allowed[prior_status]:
+                raise JournalError(
+                    "invalid event journal lifecycle transition",
+                    context={
+                        "event_id": str(event.event_id),
+                        "previous_status": None if prior_status is None else prior_status.value,
+                        "requested_status": status.value,
+                    },
+                )
             previous = records[-1].record_hash if records else None
             sequence = len(records) + 1
             ordering_key = None
@@ -77,7 +106,7 @@ class EventJournal:
                 "processing_sequence": processing_sequence,
                 "source_provenance": provenance,
                 "transition_metadata": metadata,
-                "content_digest": event_content_digest(event),
+                "content_digest": digest_value,
                 "previous_record_hash": previous,
                 "replay_id": replay_id,
             }
@@ -91,7 +120,7 @@ class EventJournal:
                 processing_sequence=processing_sequence,
                 source_provenance=provenance,
                 transition_metadata=metadata,
-                content_digest=base["content_digest"],
+                content_digest=digest_value,
                 previous_record_hash=previous,
                 record_hash=digest,
                 replay_id=replay_id,
