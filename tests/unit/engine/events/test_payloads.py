@@ -26,7 +26,6 @@ from momentum_research_lab.engine.events.payloads import (
     TradePayload,
 )
 
-
 SOURCE = SourceId("binance-spot")
 INSTRUMENT = InstrumentId("BINANCE:BTCUSDT")
 
