@@ -52,9 +52,13 @@ class ExchangeInfoClient:
         payload, response = self.client.get_json(
             "/api/v3/exchangeInfo",
             params={"symbol": symbol},
+            request_weight=20,
         )
         if not isinstance(payload, dict):
             raise ValueError("exchangeInfo response must be a JSON object")
+        rate_limits = payload.get("rateLimits", [])
+        if isinstance(rate_limits, list):
+            self.client.rate_limits.configure_limits(rate_limits)
         symbols = payload.get("symbols")
         if not isinstance(symbols, list) or len(symbols) != 1:
             raise ValueError("exchangeInfo did not return exactly one requested symbol")
