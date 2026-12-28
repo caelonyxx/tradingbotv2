@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import Decimal
-from enum import Enum
+from enum import StrEnum
 
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.primitives import TimestampNs
@@ -13,7 +13,7 @@ from momentum_research_lab.domain.primitives import TimestampNs
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
-class TimestampUnit(str, Enum):
+class TimestampUnit(StrEnum):
     """Explicit source timestamp representation."""
 
     ISO8601 = "iso8601"
@@ -23,7 +23,7 @@ class TimestampUnit(str, Enum):
     UNIX_NANOSECONDS = "ns"
 
 
-class ParsingStatus(str, Enum):
+class ParsingStatus(StrEnum):
     """Explicit parser disposition; quality acceptance is a later stage."""
 
     PARSED_CANDIDATE = "PARSED_CANDIDATE"
