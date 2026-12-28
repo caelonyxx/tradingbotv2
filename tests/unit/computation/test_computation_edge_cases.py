@@ -86,9 +86,7 @@ def test_base_operator_snapshot_type_version_and_counter_validation() -> None:
 
 
 def test_pair_input_policies_are_atomic_and_preserve_timestamp_order() -> None:
-    skipping = RollingCovariance(
-        2, ddof=0, invalid_policy=InvalidInputPolicy.SKIP_INVALID
-    )
+    skipping = RollingCovariance(2, ddof=0, invalid_policy=InvalidInputPolicy.SKIP_INVALID)
     skipping.update(1.0, 2.0, 10)
     invalid = skipping.update(2.0, math.nan, 11)
     assert invalid.status is OperatorStatus.INVALID_INPUT
@@ -97,9 +95,7 @@ def test_pair_input_policies_are_atomic_and_preserve_timestamp_order() -> None:
     skipping.update(3.0, 6.0, 12)
     assert skipping.current().value == pytest.approx(2.0)
 
-    resetting = RollingCovariance(
-        2, ddof=0, invalid_policy=InvalidInputPolicy.RESET_ON_GAP
-    )
+    resetting = RollingCovariance(2, ddof=0, invalid_policy=InvalidInputPolicy.RESET_ON_GAP)
     resetting.update(1.0, 2.0, 10)
     resetting.update(None, 4.0, 11)
     assert resetting.accepted_count == 0
@@ -127,7 +123,9 @@ def test_ring_buffer_oldest_timestamp_for_empty_and_untimestamped_entries() -> N
 
 def test_ema_reset_invalid_and_numerically_unstable_paths() -> None:
     operator = ExponentialMovingAverage(
-        0.5, EmaSeedPolicy.INITIAL_SMA, seed_period=2,
+        0.5,
+        EmaSeedPolicy.INITIAL_SMA,
+        seed_period=2,
         invalid_policy=InvalidInputPolicy.SKIP_INVALID,
     )
     operator.update(2.0)
@@ -166,9 +164,7 @@ def test_ewma_empty_invalid_reset_overflow_and_snapshot_validation() -> None:
     assert variance.current().status is OperatorStatus.EMPTY
     assert variance.update(1e308).status is OperatorStatus.NUMERICALLY_UNSTABLE
     with pytest.raises(ValueError, match="invalid EWMA variance"):
-        variance._restore_state(
-            {**variance._base_state(), "mean": 0.0, "variance": -1.0}
-        )
+        variance._restore_state({**variance._base_state(), "mean": 0.0, "variance": -1.0})
 
     covariance = EWMACovariance(0.5, invalid_policy=InvalidInputPolicy.SKIP_INVALID)
     assert covariance.current().status is OperatorStatus.EMPTY
@@ -257,21 +253,13 @@ def test_rolling_covariance_reset_recompute_singleton_and_origin_guards() -> Non
             _mutated_snapshot(operator, x_values=(1.0, 2.0), y_values=(2.0, 4.0))
         )
     with pytest.raises(ValueError, match="requires origins"):
-        RollingCovariance.from_snapshot(
-            _mutated_snapshot(operator, origin_x=None, origin_y=None)
-        )
+        RollingCovariance.from_snapshot(_mutated_snapshot(operator, origin_x=None, origin_y=None))
     with pytest.raises(ValueError, match="x mean mismatch"):
-        RollingCovariance.from_snapshot(
-            _mutated_snapshot(operator, mean_x_delta=99.0)
-        )
+        RollingCovariance.from_snapshot(_mutated_snapshot(operator, mean_x_delta=99.0))
     with pytest.raises(ValueError, match="y mean mismatch"):
-        RollingCovariance.from_snapshot(
-            _mutated_snapshot(operator, mean_y_delta=99.0)
-        )
+        RollingCovariance.from_snapshot(_mutated_snapshot(operator, mean_y_delta=99.0))
     with pytest.raises(ValueError, match="co-moment mismatch"):
-        RollingCovariance.from_snapshot(
-            _mutated_snapshot(operator, co_moment=99.0)
-        )
+        RollingCovariance.from_snapshot(_mutated_snapshot(operator, co_moment=99.0))
     assert snapshot.state["origin_x"] == 5.0
 
 
@@ -346,14 +334,10 @@ def test_welford_invalid_ddof_overflow_and_snapshot_guards() -> None:
     overflow.update(1e308)
     assert overflow.update(-1e308).status is OperatorStatus.NUMERICALLY_UNSTABLE
     with pytest.raises(ValueError, match="invalid Welford"):
-        operator._restore_state(
-            {**operator._base_state(), "mean": math.inf, "m2": 0.0}
-        )
+        operator._restore_state({**operator._base_state(), "mean": math.inf, "m2": 0.0})
     empty = WelfordAccumulator()
     with pytest.raises(ValueError, match="empty Welford"):
-        empty._restore_state(
-            {**empty._base_state(), "mean": 1.0, "m2": 0.0}
-        )
+        empty._restore_state({**empty._base_state(), "mean": 1.0, "m2": 0.0})
 
 
 def test_operator_snapshot_rejects_schema_hash_and_shape_corruption() -> None:
