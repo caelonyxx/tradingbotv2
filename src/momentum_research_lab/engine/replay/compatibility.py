@@ -35,11 +35,11 @@ def validate_checkpoint_compatibility(
     if manifest.dataset_revision_ids != expected.dataset_revision_ids:
         raise CheckpointCompatibilityError("checkpoint dataset revisions are incompatible")
     supported = dict(expected.supported_component_schema_versions)
-    for name, version in manifest.component_schema_versions:
-        if supported.get(name) != version:
-            raise CheckpointCompatibilityError(
-                "checkpoint component schema is unsupported",
-                context={"component": name, "schema_version": version},
-            )
+    recorded = dict(manifest.component_schema_versions)
+    if recorded != supported:
+        raise CheckpointCompatibilityError(
+            "checkpoint component schema set is missing, extra, or unsupported",
+            context={"recorded": recorded, "supported": supported},
+        )
     if expected.require_exact_code_revision and manifest.code_revision != expected.code_revision:
         raise CheckpointCompatibilityError("checkpoint code revision is incompatible")
