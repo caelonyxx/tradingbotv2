@@ -379,6 +379,7 @@ def test_event_content_digest_excludes_physical_ingestion_time() -> None:
     assert first.event_id == later_physical_ingest.event_id
     assert event_content_digest(first) == event_content_digest(later_physical_ingest)
     assert event_content_digest(first) == event_content_digest(unavailable_physical_ingest)
+    assert unavailable_physical_ingest.ts_basis.ingest is TimestampBasis.UNAVAILABLE
 
 
 def test_event_bus_uses_stable_priority_then_handler_identity_order() -> None:
