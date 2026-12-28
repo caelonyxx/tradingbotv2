@@ -216,9 +216,12 @@ def test_idempotency_snapshot_and_ledger_reject_invalid_state() -> None:
     with pytest.raises(ValueError, match="positive integer"):
         IdempotencyLedger(max_entries=0)
     with pytest.raises(ValueError, match="exceeds configured"):
-        IdempotencyLedger(max_entries=1, snapshot=IdempotencySnapshot(
-            1, (("event-1", None, "a" * 64), ("event-2", None, "b" * 64))
-        ))
+        IdempotencyLedger(
+            max_entries=1,
+            snapshot=IdempotencySnapshot(
+                1, (("event-1", None, "a" * 64), ("event-2", None, "b" * 64))
+            ),
+        )
 
     ledger = IdempotencyLedger()
     with pytest.raises(ValueError, match="no pending"):
