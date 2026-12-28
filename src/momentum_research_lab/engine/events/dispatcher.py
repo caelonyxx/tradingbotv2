@@ -18,6 +18,7 @@ from momentum_research_lab.engine.events.results import (
     DispatchStatus,
     HandlerResult,
 )
+from momentum_research_lab.infrastructure.hashing import sha256_canonical
 
 
 class EventBus:
@@ -59,7 +60,8 @@ class EventBus:
 
     def dispatch(self, event: EventEnvelope) -> DispatchResult:
         self.registry.validate(event)
-        duplicate = self.ledger.begin(event.event_id, event.idempotency_key)
+        event_digest = sha256_canonical(event)
+        duplicate = self.ledger.begin(event.event_id, event.idempotency_key, event_digest)
         if duplicate is not None:
             return DispatchResult(
                 event.event_id, DispatchStatus.DUPLICATE, duplicate_reason=duplicate
