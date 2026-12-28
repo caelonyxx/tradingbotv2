@@ -1,18 +1,53 @@
-"""Explicit event-to-payload registry with deterministic validation."""
+"""Explicit event-to-payload registry with deterministic schema and phase validation."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from momentum_research_lab.domain.enums import EventType
+from momentum_research_lab.domain.enums import EventPhase, EventType
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.engine.errors import EventSchemaError, UnsupportedEventError
 from momentum_research_lab.engine.events.payloads import (
+    BarClosePayload,
+    BarOpenPayload,
+    BookDeltaPayload,
+    BookSnapshotPayload,
+    CancelRejectedPayload,
+    CashUpdatedPayload,
+    CheckpointCreatedPayload,
+    ClockAnomalyPayload,
+    ConfigChangedPayload,
+    DataGapPayload,
     DataQualityPayload,
+    DuplicateObservationPayload,
     EntityReferencePayload,
+    FeatureInvalidatedPayload,
+    FeatureUpdatedPayload,
+    InstrumentStatusChangedPayload,
+    InvalidObservationPayload,
     MarketDataReferencePayload,
+    OrderAcknowledgedPayload,
+    OrderCanceledPayload,
+    OrderCreatedPayload,
+    OrderFilledPayload,
+    OrderPartiallyFilledPayload,
+    OrderRejectedPayload,
+    OrderSkippedPayload,
+    PortfolioUpdatedPayload,
+    PositionChangedPayload,
+    ReplayCompletedPayload,
+    ReplayInterruptedPayload,
+    ReplayStartedPayload,
+    RiskStateChangedPayload,
+    SequenceGapPayload,
+    SignalGeneratedPayload,
+    StaleDataPayload,
     SystemPayload,
+    TargetDecisionPayload,
+    TargetPortfolioProposedPayload,
     TimerPayload,
+    TradePayload,
+    ValuationUpdatedPayload,
 )
 
 
@@ -22,6 +57,7 @@ class EventDefinition:
     payload_type: type[object]
     schema_version: int
     producer_category: str
+    phase: EventPhase | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -32,6 +68,8 @@ class EventDefinition:
             raise ValueError("event schema version must be a positive integer")
         if not self.producer_category.strip():
             raise ValueError("producer_category must be nonempty")
+        if self.phase is not None and not isinstance(self.phase, EventPhase):
+            raise TypeError("event definition phase must be EventPhase")
 
 
 class EventRegistry:
@@ -76,13 +114,13 @@ class EventRegistry:
                     "actual_payload_type": type(event.payload).__name__,
                 },
             )
-        if event.producer_category != definition.producer_category:
+        if definition.phase is not None and event.phase is not definition.phase:
             raise EventSchemaError(
-                "event producer category is not permitted for its event type",
+                "event phase does not match canonical event taxonomy",
                 context={
                     "event_type": event.event_type.value,
-                    "expected_producer_category": definition.producer_category,
-                    "actual_producer_category": event.producer_category,
+                    "expected_phase": definition.phase.value,
+                    "actual_phase": event.phase.value,
                 },
             )
         return definition
@@ -94,70 +132,51 @@ class EventRegistry:
 
 
 def build_default_event_registry() -> EventRegistry:
-    """Build the complete Stage 4 taxonomy without import-time registration."""
+    """Build the complete Stage 1/4 taxonomy without import-time registration."""
     registry = EventRegistry()
-    definitions: list[EventDefinition] = []
-
-    market_types = (
-        EventType.BAR_AVAILABLE,
-        EventType.BAR_OPEN,
-        EventType.BAR_CLOSE,
-        EventType.TRADE,
-        EventType.BOOK_SNAPSHOT,
-        EventType.BOOK_DELTA,
-    )
-    definitions.extend(
-        EventDefinition(item, MarketDataReferencePayload, 1, "market-data")
-        for item in market_types
-    )
-    definitions.extend(
-        EventDefinition(item, TimerPayload, 1, "timer")
-        for item in (EventType.TIMER_FIRED, EventType.SCHEDULED_TASK_READY)
-    )
-    definitions.extend(
-        EventDefinition(item, DataQualityPayload, 1, "data-quality")
-        for item in (
-            EventType.DATA_GAP,
-            EventType.INVALID_OBSERVATION,
-            EventType.DUPLICATE_OBSERVATION,
-            EventType.STALE_DATA,
-            EventType.CLOCK_ANOMALY,
-            EventType.SEQUENCE_GAP,
-        )
-    )
-    reference_types = (
-        EventType.FEATURE_UPDATED,
-        EventType.FEATURE_INVALIDATED,
-        EventType.SIGNAL_GENERATED,
-        EventType.TARGET_PORTFOLIO_PROPOSED,
-        EventType.TARGET_ACCEPTED,
-        EventType.TARGET_REJECTED,
-        EventType.PORTFOLIO_UPDATED,
-        EventType.POSITION_CHANGED,
-        EventType.CASH_UPDATED,
-        EventType.VALUATION_UPDATED,
-        EventType.ORDER_CREATED,
-        EventType.ORDER_ACKNOWLEDGED,
-        EventType.ORDER_PARTIALLY_FILLED,
-        EventType.ORDER_FILLED,
-        EventType.ORDER_CANCELED,
-        EventType.ORDER_REJECTED,
-        EventType.CANCEL_REJECTED,
-    )
-    definitions.extend(
-        EventDefinition(item, EntityReferencePayload, 1, "domain-reference")
-        for item in reference_types
-    )
-    definitions.extend(
-        EventDefinition(item, SystemPayload, 1, "system")
-        for item in (
-            EventType.CONFIG_CHANGED,
-            EventType.CHECKPOINT_CREATED,
-            EventType.REPLAY_STARTED,
-            EventType.REPLAY_COMPLETED,
-            EventType.REPLAY_INTERRUPTED,
-            EventType.RISK_STATE_CHANGED,
-        )
+    definitions = (
+        EventDefinition(EventType.BAR_AVAILABLE, MarketDataReferencePayload, 1, "market-data"),
+        EventDefinition(EventType.BAR_OPEN, BarOpenPayload, 1, "market-data", EventPhase.BAR_OPEN),
+        EventDefinition(EventType.BAR_CLOSE, BarClosePayload, 1, "market-data", EventPhase.BAR_CLOSE),
+        EventDefinition(EventType.TRADE, TradePayload, 1, "market-data", EventPhase.BAR_CLOSE),
+        EventDefinition(EventType.BOOK_SNAPSHOT, BookSnapshotPayload, 1, "market-data", EventPhase.BAR_CLOSE),
+        EventDefinition(EventType.BOOK_DELTA, BookDeltaPayload, 1, "market-data", EventPhase.BAR_CLOSE),
+        EventDefinition(EventType.TIMER_FIRED, TimerPayload, 1, "timer"),
+        EventDefinition(EventType.SCHEDULED_TASK_READY, TimerPayload, 1, "timer"),
+        EventDefinition(EventType.DATA_GAP, DataGapPayload, 1, "data-quality", EventPhase.DATA_QUALITY),
+        EventDefinition(EventType.INVALID_OBSERVATION, InvalidObservationPayload, 1, "data-quality", EventPhase.DATA_QUALITY),
+        EventDefinition(EventType.INVALID_PRICE, InvalidObservationPayload, 1, "data-quality", EventPhase.DATA_QUALITY),
+        EventDefinition(EventType.INVALID_QUANTITY, InvalidObservationPayload, 1, "data-quality", EventPhase.DATA_QUALITY),
+        EventDefinition(EventType.DUPLICATE_OBSERVATION, DuplicateObservationPayload, 1, "data-quality", EventPhase.DATA_QUALITY),
+        EventDefinition(EventType.DUPLICATE_RECORD, DuplicateObservationPayload, 1, "data-quality", EventPhase.DATA_QUALITY),
+        EventDefinition(EventType.STALE_DATA, StaleDataPayload, 1, "data-quality", EventPhase.DATA_QUALITY),
+        EventDefinition(EventType.CLOCK_ANOMALY, ClockAnomalyPayload, 1, "data-quality", EventPhase.DATA_QUALITY),
+        EventDefinition(EventType.SEQUENCE_GAP, SequenceGapPayload, 1, "data-quality", EventPhase.DATA_QUALITY),
+        EventDefinition(EventType.FEATURE_UPDATED, FeatureUpdatedPayload, 1, "feature", EventPhase.FEATURE),
+        EventDefinition(EventType.FEATURE_INVALIDATED, FeatureInvalidatedPayload, 1, "feature", EventPhase.FEATURE),
+        EventDefinition(EventType.SIGNAL_GENERATED, SignalGeneratedPayload, 1, "strategy", EventPhase.SIGNAL),
+        EventDefinition(EventType.TARGET_PORTFOLIO_PROPOSED, TargetPortfolioProposedPayload, 1, "allocator", EventPhase.TARGET_PROPOSAL),
+        EventDefinition(EventType.TARGET_ACCEPTED, TargetDecisionPayload, 1, "risk", EventPhase.RISK),
+        EventDefinition(EventType.TARGET_REJECTED, TargetDecisionPayload, 1, "risk", EventPhase.RISK),
+        EventDefinition(EventType.INSTRUMENT_STATUS_CHANGED, InstrumentStatusChangedPayload, 1, "instrument-registry", EventPhase.INSTRUMENT_METADATA),
+        EventDefinition(EventType.PORTFOLIO_UPDATED, PortfolioUpdatedPayload, 1, "portfolio", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.POSITION_CHANGED, PositionChangedPayload, 1, "portfolio", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.CASH_UPDATED, CashUpdatedPayload, 1, "portfolio", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.VALUATION_UPDATED, ValuationUpdatedPayload, 1, "valuation"),
+        EventDefinition(EventType.ORDER_SKIPPED, OrderSkippedPayload, 1, "sizer", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.ORDER_CREATED, OrderCreatedPayload, 1, "sizer", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.ORDER_ACKNOWLEDGED, OrderAcknowledgedPayload, 1, "execution", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.ORDER_PARTIALLY_FILLED, OrderPartiallyFilledPayload, 1, "execution", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.ORDER_FILLED, OrderFilledPayload, 1, "execution", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.ORDER_CANCELED, OrderCanceledPayload, 1, "execution", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.ORDER_REJECTED, OrderRejectedPayload, 1, "execution", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.CANCEL_REJECTED, CancelRejectedPayload, 1, "execution", EventPhase.EXECUTION_AND_LEDGER),
+        EventDefinition(EventType.CONFIG_CHANGED, ConfigChangedPayload, 1, "system", EventPhase.CONFIG_AND_REPLAY),
+        EventDefinition(EventType.CHECKPOINT_CREATED, CheckpointCreatedPayload, 1, "system", EventPhase.CHECKPOINT),
+        EventDefinition(EventType.REPLAY_STARTED, ReplayStartedPayload, 1, "system", EventPhase.CONFIG_AND_REPLAY),
+        EventDefinition(EventType.REPLAY_COMPLETED, ReplayCompletedPayload, 1, "system", EventPhase.CHECKPOINT),
+        EventDefinition(EventType.REPLAY_INTERRUPTED, ReplayInterruptedPayload, 1, "system", EventPhase.CONFIG_AND_REPLAY),
+        EventDefinition(EventType.RISK_STATE_CHANGED, RiskStateChangedPayload, 1, "risk", EventPhase.RISK),
     )
     for definition in definitions:
         registry.register(definition)
