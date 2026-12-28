@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 from momentum_research_lab.data.storage.atomic_writer import AtomicFileWriter
 from momentum_research_lab.data.storage.paths import StorageLayout
@@ -34,9 +35,10 @@ class QuarantineStore:
         payload = path.read_bytes()
         if sha256_bytes(payload) != expected_sha256:
             raise ValueError("quarantine batch checksum mismatch")
-        import json
-
-        data = json.loads(payload)
+        decoded = json.loads(payload)
+        if not isinstance(decoded, dict):
+            raise ValueError("quarantine batch must be a JSON object")
+        data = cast(dict[str, Any], decoded)
         if data.get("schema_version") != 1:
             raise ValueError("unsupported quarantine batch schema version")
         return data
