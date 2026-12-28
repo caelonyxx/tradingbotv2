@@ -227,8 +227,8 @@ class BinanceSpotRestAdapter:
         self,
         client: BinanceRestClient | None = None,
         *,
-        source_id: SourceId = SourceId("binance-spot-rest"),
-        venue_id: VenueId = VenueId("BINANCE_SPOT"),
+        source_id: SourceId | None = None,
+        venue_id: VenueId | None = None,
         clock: Clock | None = None,
         page_size: int = 1000,
         max_pages: int = 10_000,
@@ -238,8 +238,8 @@ class BinanceSpotRestAdapter:
         if max_pages < 1:
             raise ValueError("max_pages must be positive")
         self.client = client or BinanceRestClient()
-        self.source_id = source_id
-        self.venue_id = venue_id
+        self.source_id = source_id or SourceId("binance-spot-rest")
+        self.venue_id = venue_id or VenueId("BINANCE_SPOT")
         self.clock = clock or SystemClock()
         self.page_size = page_size
         self.max_pages = max_pages
@@ -316,7 +316,7 @@ class BinanceSpotRestAdapter:
                     raise KlineMappingError("kline open time must be an integer") from exc
             if any(
                 right <= left
-                for left, right in zip(page_open_times, page_open_times[1:])
+                for left, right in zip(page_open_times, page_open_times[1:], strict=False)
             ):
                 raise KlineMappingError("kline page is not strictly chronological")
 
