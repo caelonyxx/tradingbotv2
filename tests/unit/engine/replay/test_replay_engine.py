@@ -715,7 +715,6 @@ def test_checkpoint_recovery_includes_pending_input_accepted_before_boundary(
     boundary = journal.append(
         committed, replay.JournalStatus.COMMITTED, processing_sequence=1
     ).journal_sequence
-    assert journal.accepted_events(after_journal_sequence=boundary) == (pending,)
 
     store = make_store(tmp_path, registry)
     checkpoint = store.create(
@@ -730,6 +729,11 @@ def test_checkpoint_recovery_includes_pending_input_accepted_before_boundary(
         component_schema_versions=COMPONENT_VERSIONS,
         journal=journal,
     )
+    scheduler.schedule(pending)
+    journal.append(pending, replay.JournalStatus.DISPATCHED, processing_sequence=2)
+    scheduler.process_next(lambda _: None)
+    journal.append(pending, replay.JournalStatus.COMMITTED, processing_sequence=2)
+    assert journal.accepted_events(after_journal_sequence=boundary) == (pending,)
     plan = replay.RecoveryManager(store, journal).recover(make_compatibility())
     assert plan.events_to_schedule == (pending,)
     restored = plan.restore_scheduler(make_bus(registry))
