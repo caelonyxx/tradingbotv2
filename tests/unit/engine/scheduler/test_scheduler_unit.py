@@ -898,7 +898,6 @@ def test_scheduler_schedule_requires_barrier_and_deduplicates_pending_event() ->
 
 def test_scheduler_rejects_corrupt_queued_late_and_missing_barrier_events() -> None:
     from momentum_research_lab.engine.errors import SchedulerProcessingError
-    from momentum_research_lab.engine.scheduler.event_queue import QueueInsertStatus
 
     scheduler = make_scheduler()
     late = make_event("queued-late", 5, ingest_sequence=1)
