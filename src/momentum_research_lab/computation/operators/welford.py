@@ -12,9 +12,7 @@ from momentum_research_lab.computation.states import InvalidInputPolicy, Operato
 class WelfordAccumulator(BaseOperator):
     operator_type = "welford"
 
-    def __init__(
-        self, invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT
-    ) -> None:
+    def __init__(self, invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT) -> None:
         super().__init__(invalid_policy)
         self._mean = 0.0
         self._m2 = 0.0
