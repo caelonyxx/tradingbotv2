@@ -38,7 +38,13 @@ def identity(instrument_id: InstrumentId = INSTRUMENT, symbol: str = "BTCUSDT"):
     )
 
 
-def exchange_snapshot(retrieved_at: int, *, include_filters: bool = True, status: str = "TRADING"):
+def exchange_snapshot(
+    retrieved_at: int,
+    *,
+    include_filters: bool = True,
+    status: str = "TRADING",
+    symbol: str = "BTCUSDT",
+):
     filters = (
         (
             '{"filterType":"PRICE_FILTER","minPrice":"0.01000000",'
@@ -55,11 +61,11 @@ def exchange_snapshot(retrieved_at: int, *, include_filters: bool = True, status
         else ()
     )
     raw = json.dumps(
-        {"symbol": "BTCUSDT", "status": status, "filters": filters},
+        {"symbol": symbol, "status": status, "filters": filters},
         sort_keys=True,
     ).encode()
     return InstrumentMetadataSnapshot(
-        symbol="BTCUSDT",
+        symbol=symbol,
         status=status,
         base_asset="BTC",
         quote_asset="USDT",
@@ -356,3 +362,35 @@ def test_exact_metadata_reingestion_is_idempotent(tmp_path) -> None:
     )
     assert second == first
     assert len(registry.list_revisions(INSTRUMENT)) == 1
+
+def test_symbol_change_closes_prior_mapping_without_backdating(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    original = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    renamed = registry.register_exchange_snapshot(
+        identity(symbol="XBTUSDT"),
+        exchange_snapshot(200, symbol="XBTUSDT"),
+        source_id=SOURCE,
+        revision_seq=2,
+    )
+    assert renamed.metadata.supersedes_revision_id is not None
+    old_identity = registry.resolve_identity(
+        VENUE,
+        "BTCUSDT",
+        valid_at_ns=TimestampNs(150),
+        decision_ts_ns=TimestampNs(150),
+        snapshot_cutoff_ns=TimestampNs(150),
+    )
+    new_identity = registry.resolve_identity(
+        VENUE,
+        "XBTUSDT",
+        valid_at_ns=TimestampNs(200),
+        decision_ts_ns=TimestampNs(200),
+        snapshot_cutoff_ns=TimestampNs(200),
+    )
+    assert old_identity == original.identity
+    assert new_identity == renamed.identity
