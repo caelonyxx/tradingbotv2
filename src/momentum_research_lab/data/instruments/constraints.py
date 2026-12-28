@@ -67,9 +67,7 @@ def map_binance_filters(filters_json: tuple[str, ...]) -> ConstraintMapping:
     price_filter = next(
         (item for item in parsed_filters if item["filterType"] == "PRICE_FILTER"), None
     )
-    lot_filter = next(
-        (item for item in parsed_filters if item["filterType"] == "LOT_SIZE"), None
-    )
+    lot_filter = next((item for item in parsed_filters if item["filterType"] == "LOT_SIZE"), None)
     market_lot_filter = next(
         (item for item in parsed_filters if item["filterType"] == "MARKET_LOT_SIZE"), None
     )
