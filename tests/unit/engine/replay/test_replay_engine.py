@@ -621,3 +621,17 @@ def test_failed_timer_journal_append_leaves_scheduler_untouched(
     assert scheduler.queue.peek() is None
     assert scheduler.timers.snapshot().states == ()
     assert scheduler.snapshot().next_ingest_sequence == 0
+
+
+def test_journal_allows_recovery_from_interrupted_dispatch_attempts(tmp_path: Path) -> None:
+    journal = replay.EventJournal(
+        tmp_path / "events.jsonl", build_default_event_registry()
+    )
+    event = make_event("interrupted-dispatch", 10)
+    journal.append(event, replay.JournalStatus.ACCEPTED)
+    journal.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
+    journal.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
+    journal.append(event, replay.JournalStatus.FAILED, processing_sequence=1)
+    journal.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
+    journal.append(event, replay.JournalStatus.COMMITTED, processing_sequence=1)
+    assert journal.read_records()[-1].status is replay.JournalStatus.COMMITTED
