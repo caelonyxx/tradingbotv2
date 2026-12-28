@@ -73,7 +73,13 @@ class CSVReader:
                 f"CSV header is missing required fields: {', '.join(sorted(missing))}",
             )
         for row_number, values in enumerate(reader, start=2):
-            raw_fields = tuple(zip(header, values, strict=False))
+            raw_fields = tuple(
+                (
+                    header[index] if index < len(header) else f"extra_column_{index}",
+                    value,
+                )
+                for index, value in enumerate(values)
+            )
             if not values:
                 yield RawSourceRow(
                     row_number, (), raw_fields, schema_error="EMPTY_ROW"
