@@ -6,8 +6,13 @@ import math
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
-from momentum_research_lab.computation.states import InvalidInputPolicy, OperatorStatus
+from momentum_research_lab.computation.states import (
+    InvalidInputPolicy,
+    OperatorResult,
+    OperatorStatus,
+)
 
 
 class RollingCovariance(BaseOperator):
@@ -63,7 +68,7 @@ class RollingCovariance(BaseOperator):
         x: float | int | None,
         y: float | int | None,
         timestamp_ns: int | None = None,
-    ):
+    ) -> OperatorResult:
         pair = self._prepare_pair(x, y, timestamp_ns)
         if pair is None:
             return self._result(
@@ -113,7 +118,7 @@ class RollingCovariance(BaseOperator):
             )
         return self.current()
 
-    def current(self):
+    def current(self) -> OperatorResult:
         count = len(self._x)
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
@@ -129,7 +134,7 @@ class RollingCovariance(BaseOperator):
             )
         return self._result(value, OperatorStatus.VALID, self.window_size, self.window_size)
 
-    def snapshot(self):
+    def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
             {
                 "window_size": self.window_size,
