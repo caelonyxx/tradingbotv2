@@ -156,6 +156,7 @@ def test_payload_contracts_reject_invalid_required_values() -> None:
 def test_handler_registration_validates_all_configuration_fields() -> None:
     def callback(_: EventEnvelope) -> HandlerResult:
         return HandlerResult("handler")
+
     with pytest.raises(ValueError, match="handler_id"):
         HandlerRegistration("", frozenset({EventType.BAR_CLOSE}), 0, callback)
     with pytest.raises(ValueError, match="subscribe"):
