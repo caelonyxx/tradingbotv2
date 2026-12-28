@@ -7,6 +7,8 @@ from dataclasses import dataclass, replace
 from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, SourceId
+
+_DEFAULT_TIMER_SOURCE_ID = SourceId("scheduler-timer")
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import TimerError
 from momentum_research_lab.engine.events.payloads import TimerPayload
@@ -85,7 +87,7 @@ class TimerManager:
         self,
         queue: EventQueue,
         *,
-        source_id: SourceId = SourceId("scheduler-timer"),
+        source_id: SourceId = _DEFAULT_TIMER_SOURCE_ID,
         snapshot: TimerSnapshot | None = None,
     ) -> None:
         self.queue = queue
@@ -131,7 +133,11 @@ class TimerManager:
             or recurrence_count < 0
         ):
             raise TimerError("recurrence_count must be nonnegative")
-        if isinstance(ingest_sequence, bool) or not isinstance(ingest_sequence, int) or ingest_sequence < 0:
+        if (
+            isinstance(ingest_sequence, bool)
+            or not isinstance(ingest_sequence, int)
+            or ingest_sequence < 0
+        ):
             raise TimerError("ingest_sequence must be nonnegative")
         if isinstance(source_priority, bool) or not isinstance(source_priority, int):
             raise TimerError("source_priority must be an integer")
@@ -227,7 +233,10 @@ class TimerManager:
         return next_event
 
     def _state_for_firing(self, event: EventEnvelope) -> TimerState:
-        if event.event_type is not EventType.TIMER_FIRED or not isinstance(event.payload, TimerPayload):
+        if (
+            event.event_type is not EventType.TIMER_FIRED
+            or not isinstance(event.payload, TimerPayload)
+        ):
             raise TimerError("event is not a registered timer firing")
         state = self._states.get(event.payload.timer_id)
         if state is None or state.event_id != event.event_id:
@@ -282,6 +291,6 @@ class TimerManager:
         snapshot: TimerSnapshot,
         queue: EventQueue,
         *,
-        source_id: SourceId = SourceId("scheduler-timer"),
+        source_id: SourceId = _DEFAULT_TIMER_SOURCE_ID,
     ) -> TimerManager:
         return cls(queue, source_id=source_id, snapshot=snapshot)
