@@ -75,10 +75,11 @@ class PointInTimeSelector:
                 continue
             if end_ns is not None and candidate.valid_from_ns.value > end_ns.value:
                 continue
-            if candidate.knowledge_ts_ns is None:
+            knowledge_ts_ns = candidate.knowledge_ts_ns
+            if knowledge_ts_ns is None:
                 unknown += 1
                 continue
-            if candidate.knowledge_ts_ns.value > decision_ts_ns.value:
+            if knowledge_ts_ns.value > decision_ts_ns.value:
                 future += 1
                 continue
             if candidate.as_of_ingest_ns.value > snapshot_cutoff_ns.value:
@@ -92,12 +93,12 @@ class PointInTimeSelector:
             )
             current = selected.get(key)
             if current is None or (candidate.knowledge_ts_ns.value, candidate.revision_seq) > (
-                current.knowledge_ts_ns.value,
+                current.knowledge_ts_ns.value if current.knowledge_ts_ns is not None else -1,
                 current.revision_seq,
             ):
                 selected[key] = candidate
             elif (
-                candidate.knowledge_ts_ns.value,
+                knowledge_ts_ns.value,
                 candidate.revision_seq,
             ) == (
                 current.knowledge_ts_ns.value,
