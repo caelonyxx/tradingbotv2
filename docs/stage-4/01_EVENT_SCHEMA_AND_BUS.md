@@ -22,7 +22,7 @@ Event ID, idempotency key, source record identity, content digest, correlation I
 
 ## Typed payloads and registry
 
-The explicit registry maps each supported EventType to a typed payload class, schema version and producer category. Registration order is explicit and deterministic. A conflicting definition, unsupported event type, mismatched payload type or unsupported schema version fails with a structured event-engine error.
+The explicit registry maps each supported EventType to a typed payload class, schema version and permitted producer category. The envelope declares its producer category and the registry enforces an exact match. Registration order is explicit and deterministic. A conflicting definition, unsupported event type, mismatched payload type, unapproved producer category or unsupported schema version fails with a structured event-engine error.
 
 Payload categories include immutable Stage 3 market-data references, timers, data-quality anomalies, downstream entity references and system events. Large market-data records are not copied into arbitrary payload dictionaries. Stage 4 taxonomy entries for trade/book or later strategy/portfolio/execution producers are schema reservations only; Stage 3 currently supplies daily OHLCV data and Stage 4 does not fabricate missing producers.
 
@@ -52,7 +52,7 @@ The ledger distinguishes committed applications from pending dispatches.
 5. Only after that commit does the caller call `EventBus.commit(result)`.
 6. If the state transaction fails, the caller calls `EventBus.abort(result)`; the event remains eligible for retry.
 
-Only committed ledger entries are included in the idempotency snapshot. Pending work is deliberately not serialized as committed; after interruption, the journal/replay layer must retry it. Retention is unlimited by default or explicitly bounded by FIFO entry count. A corrected source revision must use a distinct idempotency key.
+The ledger compares a canonical semantic event-content digest (excluding delivery/event IDs and the idempotency key itself) so exact redelivery is distinguished from reusing an event ID or key with changed content; changed content is an integrity conflict. Only committed ledger entries are included in the idempotency snapshot. Pending work is deliberately not serialized as committed; after interruption, the journal/replay layer must retry it. Retention is unlimited by default or explicitly bounded by FIFO entry count. A corrected source revision must use a distinct idempotency key.
 
 The ledger snapshot is a typed schema-version-1 record. Stage 4.3 is responsible for persisting it atomically with corresponding state checkpoints.
 
