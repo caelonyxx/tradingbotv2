@@ -128,7 +128,9 @@ def snapshot_from_bytes(content: bytes) -> InstrumentSnapshotDocument:
     def timestamp(value: object) -> TimestampNs:
         if isinstance(value, dict):
             value = value["value"]
-        return TimestampNs(int(value))
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("instrument snapshot timestamps must be integers")
+        return TimestampNs(value)
 
     constraints = InstrumentConstraints(
         tick_size=price(constraints_data["tick_size"]),
