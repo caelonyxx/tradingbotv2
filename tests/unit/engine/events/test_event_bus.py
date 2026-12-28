@@ -285,7 +285,10 @@ def test_default_registry_is_complete_and_explicit() -> None:
     registry = build_default_event_registry()
     assert {item.event_type for item in registry.definitions} == set(EventType)
     assert registry.validate(event()).producer_category == "market-data"
-    assert registry.validate(event(event_type=EventType.DATA_GAP)).producer_category == "data-quality"
+    assert (
+        registry.validate(event(event_type=EventType.DATA_GAP)).producer_category
+        == "data-quality"
+    )
     assert registry.validate(event(event_type=EventType.BAR_OPEN)).payload_type is BarOpenPayload
 
 
@@ -525,7 +528,10 @@ def test_idempotency_snapshot_restores_committed_keys_only() -> None:
     pending = ledger.begin(EventId("two"), "key-two", "b" * 64)
     assert pending is None
     restored = IdempotencyLedger.restore(ledger.snapshot(), max_entries=3)
-    assert restored.duplicate_reason(EventId("one"), "key-one", "a" * 64) is DuplicateReason.EVENT_ID
+    assert (
+        restored.duplicate_reason(EventId("one"), "key-one", "a" * 64)
+        is DuplicateReason.EVENT_ID
+    )
     assert restored.duplicate_reason(EventId("two"), "key-two", "b" * 64) is None
     assert len(restored) == 1
 
