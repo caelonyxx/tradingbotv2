@@ -24,8 +24,12 @@ class EventDefinition:
     producer_category: str
 
     def __post_init__(self) -> None:
-        if isinstance(self.schema_version, bool) or self.schema_version < 1:
-            raise ValueError("event schema version must be positive")
+        if (
+            isinstance(self.schema_version, bool)
+            or not isinstance(self.schema_version, int)
+            or self.schema_version < 1
+        ):
+            raise ValueError("event schema version must be a positive integer")
         if not self.producer_category.strip():
             raise ValueError("producer_category must be nonempty")
 
