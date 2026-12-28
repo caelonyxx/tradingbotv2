@@ -91,7 +91,11 @@ class RateLimitTracker:
             self._limits = limits
 
     def assert_capacity(self, request_weight: int) -> None:
-        if isinstance(request_weight, bool) or request_weight < 0:
+        if (
+            isinstance(request_weight, bool)
+            or not isinstance(request_weight, int)
+            or request_weight < 0
+        ):
             raise ValueError("request_weight must be a nonnegative integer")
         with self._lock:
             for name, limit in self._limits.items():
