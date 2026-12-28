@@ -81,6 +81,22 @@ class ParsedBarCandidate:
             raise ValueError("source_format must be nonempty")
         if self.schema_version < 1:
             raise ValueError("schema_version must be positive")
+        if not self.parser_version:
+            raise ValueError("parser_version must be nonempty")
+        numeric_values = (
+            self.open,
+            self.high,
+            self.low,
+            self.close,
+            self.base_volume,
+            self.quote_volume,
+            self.taker_buy_base_volume,
+            self.taker_buy_quote_volume,
+        )
+        if any(value is not None and not value.is_finite() for value in numeric_values):
+            raise ValueError("parsed candidate values must be finite")
+        if self.trade_count is not None and self.trade_count < 0:
+            raise ValueError("trade_count must be nonnegative")
 
 
 @dataclass(frozen=True, slots=True)
