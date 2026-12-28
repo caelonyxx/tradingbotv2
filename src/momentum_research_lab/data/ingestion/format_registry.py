@@ -93,6 +93,19 @@ class CSVFormatProfile:
             self.positional_fields
         ):
             raise ValueError("positional field names must be unique")
+        if (
+            self.expected_field_count is not None
+            and self.positional_fields
+            and self.expected_field_count != len(self.positional_fields)
+        ):
+            raise ValueError("expected_field_count must match positional_fields")
+        if self.max_decimal_places is not None and self.max_decimal_places < 0:
+            raise ValueError("max_decimal_places must be nonnegative")
+        if self.thousands_separator is not None and (
+            len(self.thousands_separator) != 1
+            or self.thousands_separator in "+-.eE0123456789"
+        ):
+            raise ValueError("thousands_separator must be one unambiguous character")
 
 
 class FormatRegistry:
