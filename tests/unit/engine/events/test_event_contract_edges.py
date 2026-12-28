@@ -161,11 +161,15 @@ def test_handler_registration_validates_all_configuration_fields() -> None:
     with pytest.raises(ValueError, match="subscribe"):
         HandlerRegistration("handler", frozenset(), 0, callback)
     with pytest.raises(TypeError, match="EventType"):
-        HandlerRegistration("handler", frozenset({"BAR_CLOSE"}), 0, callback)  # type: ignore[arg-type]
+        HandlerRegistration(
+            "handler", frozenset({"BAR_CLOSE"}), 0, callback
+        )  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="priority"):
         HandlerRegistration("handler", frozenset({EventType.BAR_CLOSE}), True, callback)
     with pytest.raises(TypeError, match="callable"):
-        HandlerRegistration("handler", frozenset({EventType.BAR_CLOSE}), 0, None)  # type: ignore[arg-type]
+        HandlerRegistration(
+            "handler", frozenset({EventType.BAR_CLOSE}), 0, None
+        )  # type: ignore[arg-type]
 
 
 def test_identity_helpers_reject_missing_identity_parts() -> None:
@@ -237,13 +241,17 @@ def test_idempotency_ledger_detects_conflicting_pending_and_committed_keys() -> 
 
 def test_event_definition_rejects_invalid_schema_contracts() -> None:
     with pytest.raises(TypeError, match="EventType"):
-        EventDefinition("BAR_CLOSE", MarketDataReferencePayload, 2, "market-data")  # type: ignore[arg-type]
+        EventDefinition(
+            "BAR_CLOSE", MarketDataReferencePayload, 2, "market-data"
+        )  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="payload_type"):
         EventDefinition(
             EventType.BAR_CLOSE, "not-a-type", 2, "market-data"
         )  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="producer_category"):
-        EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, 2, None)  # type: ignore[arg-type]
+        EventDefinition(
+            EventType.BAR_CLOSE, MarketDataReferencePayload, 2, None
+        )  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="schema version"):
         EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, True, "market-data")
     with pytest.raises(ValueError, match="nonempty"):
@@ -254,7 +262,11 @@ def test_event_definition_rejects_invalid_schema_contracts() -> None:
         )  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="unique"):
         EventDefinition(
-            EventType.BAR_CLOSE, MarketDataReferencePayload, 2, "market-data", ("source_id", "source_id")
+            EventType.BAR_CLOSE,
+            MarketDataReferencePayload,
+            2,
+            "market-data",
+            ("source_id", "source_id"),
         )
 
 
