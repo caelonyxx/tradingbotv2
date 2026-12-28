@@ -141,15 +141,18 @@ def test_default_registry_is_complete_and_explicit() -> None:
     registry = build_default_event_registry()
     assert {item.event_type for item in registry.definitions} == set(EventType)
     assert registry.validate(event()).producer_category == "market-data"
-    assert registry.validate(
-        event(
-            "quality-event",
-            event_type=EventType.DATA_GAP,
-            idempotency_key=None,
-            payload=DataQualityPayload("MISSING_BAR", "WARNING", "daily bar missing"),
-            producer_category="data-quality",
-        )
-    ).producer_category == "data-quality"
+    assert (
+        registry.validate(
+            event(
+                "quality-event",
+                event_type=EventType.DATA_GAP,
+                idempotency_key=None,
+                payload=DataQualityPayload("MISSING_BAR", "WARNING", "daily bar missing"),
+                producer_category="data-quality",
+            )
+        ).producer_category
+        == "data-quality"
+    )
 
 
 def test_registry_rejects_payload_and_schema_version_mismatch() -> None:
