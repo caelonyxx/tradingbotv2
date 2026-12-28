@@ -64,6 +64,7 @@ def exchange_snapshot(retrieved_at: int, *, include_filters: bool = True):
         response_sha256=sha256_bytes(raw),
         raw_response=raw,
         source_documentation_commit="binance-docs-commit",
+        unknown_fields_json=('{"futureField":"retained"}',),
     )
 
 def test_filter_mapping_preserves_unknown_source_filters() -> None:
@@ -86,6 +87,9 @@ def test_registry_persists_immutable_snapshot_and_resolves_as_of(tmp_path) -> No
         revision_seq=1,
     )
     assert first.metadata.historical_evidence is False
+    assert first.metadata.current_eligible is True
+    assert first.metadata.source_status == "TRADING"
+    assert first.metadata.unknown_source_fields == ('{"futureField":"retained"}',)
     assert first.metadata.raw_response_path is not None
     loaded = registry.list_snapshots(INSTRUMENT)[0]
     assert snapshot_from_bytes(loaded.to_bytes()) == loaded
