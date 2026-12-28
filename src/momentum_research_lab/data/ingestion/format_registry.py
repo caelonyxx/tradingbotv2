@@ -9,31 +9,21 @@ from dataclasses import dataclass
 from momentum_research_lab.data.ingestion.records import TimestampUnit
 
 HEADER_ALIASES: Mapping[str, frozenset[str]] = {
-    "timestamp": frozenset(
-        {"date", "timestamp", "time", "datetime", "open time", "opentime"}
-    ),
+    "timestamp": frozenset({"date", "timestamp", "time", "datetime", "open time", "opentime"}),
     "open": frozenset({"open"}),
     "high": frozenset({"high"}),
     "low": frozenset({"low"}),
     "close": frozenset({"close", "adj close", "adjclose", "closing price"}),
-    "base_volume": frozenset(
-        {"volume", "vol", "base volume", "base asset volume"}
-    ),
+    "base_volume": frozenset({"volume", "vol", "base volume", "base asset volume"}),
     "quote_volume": frozenset({"quote volume", "quote asset volume"}),
     "trade_count": frozenset({"number of trades", "trades", "trade count"}),
     "close_time": frozenset({"close time", "closetime"}),
-    "taker_buy_base_volume": frozenset(
-        {"taker buy base volume", "taker buy base asset volume"}
-    ),
-    "taker_buy_quote_volume": frozenset(
-        {"taker buy quote volume", "taker buy quote asset volume"}
-    ),
+    "taker_buy_base_volume": frozenset({"taker buy base volume", "taker buy base asset volume"}),
+    "taker_buy_quote_volume": frozenset({"taker buy quote volume", "taker buy quote asset volume"}),
     "ignore": frozenset({"ignore"}),
 }
 
-REQUIRED_HEADER_FIELDS = frozenset(
-    {"timestamp", "open", "high", "low", "close", "base_volume"}
-)
+REQUIRED_HEADER_FIELDS = frozenset({"timestamp", "open", "high", "low", "close", "base_volume"})
 
 BINANCE_SPOT_KLINE_FIELDS = (
     "timestamp",
@@ -84,10 +74,7 @@ class CSVFormatProfile:
             raise ValueError("CSV encoding must be explicit")
         if not self.has_header and not self.positional_fields:
             raise ValueError("headerless profiles require positional_fields")
-        if (
-            self.expected_field_count is not None
-            and self.expected_field_count < 1
-        ):
+        if self.expected_field_count is not None and self.expected_field_count < 1:
             raise ValueError("expected_field_count must be positive")
         if self.positional_fields and len(set(self.positional_fields)) != len(
             self.positional_fields
@@ -102,8 +89,7 @@ class CSVFormatProfile:
         if self.max_decimal_places is not None and self.max_decimal_places < 0:
             raise ValueError("max_decimal_places must be nonnegative")
         if self.thousands_separator is not None and (
-            len(self.thousands_separator) != 1
-            or self.thousands_separator in "+-.eE0123456789"
+            len(self.thousands_separator) != 1 or self.thousands_separator in "+-.eE0123456789"
         ):
             raise ValueError("thousands_separator must be one unambiguous character")
 
