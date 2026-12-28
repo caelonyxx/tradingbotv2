@@ -2,7 +2,7 @@
 
 ## Status
 
-Chunk 2.1 implementation has been scaffolded on the dedicated branch. The repository audit is complete. Runtime installation and test execution have not yet been verified in this environment; see the current implementation status in the pull request/commit history.
+Chunk 2.1 implementation is scaffolded on the dedicated branch. The package was installed in editable mode and its five current tests passed in a local mirror of the authored files. A direct clone of the GitHub branch was unavailable because this execution environment could not resolve GitHub, so the test run is not represented as a run against a checked-out remote working tree. Ruff and mypy are not installed in this environment and remain unverified.
 
 ## Packaging
 
