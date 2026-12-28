@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 from typing import Protocol
@@ -42,8 +43,11 @@ class RawSourceResponse:
     def __post_init__(self) -> None:
         if self.http_status < 200 or self.http_status >= 300:
             raise ValueError("raw source response must have a successful HTTP status")
-        if len(self.response_sha256) != 64:
-            raise ValueError("response_sha256 must be a SHA-256 digest")
+        if (
+            len(self.response_sha256) != 64
+            or self.response_sha256 != hashlib.sha256(self.body).hexdigest()
+        ):
+            raise ValueError("response_sha256 must match the exact response body")
         if not self.source_url:
             raise ValueError("source_url must be nonempty")
 
