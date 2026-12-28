@@ -1,0 +1,1 @@
+"""Venue adapters for explicitly configured public research data sources."""
