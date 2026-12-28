@@ -24,7 +24,11 @@ class EventDefinition:
     schema_version: int
     producer_category: str
     required_fields: tuple[str, ...] = ()
-    required_envelope_fields: tuple[str, ...] = ("barrier_ts_ns",)
+    required_envelope_fields: tuple[str, ...] = (
+        "barrier_ts_ns",
+        "idempotency_key",
+        "correlation_id",
+    )
     serializer_id: str = "canonical-json-v1"
 
     def __post_init__(self) -> None:
@@ -191,7 +195,7 @@ def build_default_event_registry() -> EventRegistry:
                 "event_kind",
                 "valid_from_ns",
             ),
-            ("barrier_ts_ns", "available_at_ns"),
+            ("barrier_ts_ns", "available_at_ns", "idempotency_key", "correlation_id"),
         )
         for item in market_types
     )
