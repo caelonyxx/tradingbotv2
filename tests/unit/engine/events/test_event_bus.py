@@ -169,7 +169,7 @@ def test_registry_rejects_payload_and_schema_version_mismatch() -> None:
         EventType.BAR_CLOSE,
         SOURCE,
         TimestampNs(300),
-        2,
+        1,
         market_payload(),
     )
     with pytest.raises(EventSchemaError, match="schema version"):
@@ -187,9 +187,14 @@ def test_registry_rejects_conflicting_definitions_and_unknown_types() -> None:
     registry.register(definition)
     registry.register(definition)
     with pytest.raises(EventSchemaError, match="conflicting"):
-        registry.register(EventDefinition(
-                EventType.BAR_CLOSE, SystemPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "system"
-            ))
+        registry.register(
+            EventDefinition(
+                EventType.BAR_CLOSE,
+                SystemPayload,
+                EVENT_ENVELOPE_SCHEMA_VERSION,
+                "system",
+            )
+        )
     with pytest.raises(UnsupportedEventError):
         EventRegistry().definition(EventType.BAR_CLOSE)
 
@@ -475,7 +480,7 @@ def test_registry_checks_required_payload_fields_and_serializes_canonically() ->
         EventDefinition(
             EventType.BAR_CLOSE,
             OptionalPayload,
-            1,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
             "market-data",
             ("required_value",),
         )
@@ -493,7 +498,7 @@ def test_registry_rejects_unknown_serializer_implementation() -> None:
         EventDefinition(
             EventType.BAR_CLOSE,
             MarketDataReferencePayload,
-            1,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
             "market-data",
             serializer_id="unsupported-serializer",
         )
