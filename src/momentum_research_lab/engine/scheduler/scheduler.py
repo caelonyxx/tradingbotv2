@@ -377,6 +377,7 @@ class EventScheduler:
             self.queue.put_batch(children)
             if event.event_type is EventType.TIMER_FIRED:
                 self.timers.commit_fired(event, timer_next_event)
+            self.queue.mark_processed(event)
             self._next_ingest_sequence = next_ingest_sequence
             for child in children:
                 if (
