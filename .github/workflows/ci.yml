@@ -65,6 +65,7 @@ jobs:
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/engine/scheduler
+          tests/unit/engine/test_scheduler_integration.py
       - name: Check lint
         run: uv run --locked python -m ruff check .
       - name: Check formatting
