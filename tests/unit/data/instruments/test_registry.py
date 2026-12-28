@@ -15,7 +15,6 @@ from momentum_research_lab.data.instruments.snapshots import (
     from_exchange_info,
     snapshot_from_bytes,
 )
-from momentum_research_lab.data.storage.atomic_writer import ImmutableWriteConflict
 from momentum_research_lab.data.storage.paths import StorageLayout
 from momentum_research_lab.domain.enums import InstrumentStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
@@ -307,7 +306,7 @@ def test_metadata_revision_path_is_immutable(tmp_path) -> None:
         document,
         metadata=replace(document.metadata, status=InstrumentStatus.HALTED),
     )
-    with pytest.raises(ImmutableWriteConflict):
+    with pytest.raises(ValueError, match="already exists with different content"):
         registry.register_snapshot(altered)
 
 def test_invalid_metadata_validity_range_is_rejected(tmp_path) -> None:
