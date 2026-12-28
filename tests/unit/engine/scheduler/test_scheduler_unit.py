@@ -363,7 +363,7 @@ def test_snapshot_contracts_reject_invalid_versions_and_duplicates() -> None:
     with pytest.raises(ValueError):
         SchedulerSnapshot(
             2, snapshot.queue, snapshot.clock, snapshot.timers, snapshot.barriers,
-            snapshot.watermarks, snapshot.sequences, 0, (),
+            snapshot.watermarks, snapshot.sequences, snapshot.idempotency, 0, (),
         )
 
 
