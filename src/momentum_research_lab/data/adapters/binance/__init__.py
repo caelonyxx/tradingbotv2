@@ -7,9 +7,9 @@ from momentum_research_lab.data.adapters.binance.archive import (
     build_archive_locators,
 )
 from momentum_research_lab.data.adapters.binance.downloader import (
+    ArchiveChecksumMismatch,
     ArchiveDownloadResult,
     ArchiveDownloader,
-    ArchiveChecksumMismatch,
 )
 from momentum_research_lab.data.adapters.binance.exchange_info import (
     ExchangeInfoClient,
