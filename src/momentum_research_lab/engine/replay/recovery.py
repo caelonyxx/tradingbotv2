@@ -27,6 +27,7 @@ class RecoveryPlan:
     journal_record_count: int
     used_full_replay: bool
     rejected_checkpoint_ids: tuple[str, ...] = ()
+    rejected_checkpoint_reasons: tuple[tuple[str, str], ...] = ()
 
     def restore_scheduler(self, event_bus: EventBus) -> EventScheduler:
         if self.checkpoint is None:
@@ -51,7 +52,7 @@ class RecoveryManager:
         allow_full_replay: bool = True,
     ) -> RecoveryPlan:
         records = self.journal.read_records()
-        rejected: list[str] = []
+        rejected: list[tuple[str, str]] = []
         candidates: list[tuple[int, str, CheckpointBundle]] = []
         for checkpoint_id in self.store.checkpoint_ids():
             try:
@@ -72,8 +73,8 @@ class RecoveryManager:
                             "checkpoint does not reference a committed journal boundary"
                         )
                 candidates.append((boundary, checkpoint_id, bundle))
-            except Exception:
-                rejected.append(checkpoint_id)
+            except Exception as exc:
+                rejected.append((checkpoint_id, f"{type(exc).__name__}: {exc}"))
         if candidates:
             _, _, selected = max(candidates, key=lambda item: (item[0], item[1]))
             boundary = selected.manifest.last_committed_journal_sequence
@@ -83,17 +84,22 @@ class RecoveryManager:
                 later_events,
                 len(records),
                 False,
+                tuple(sorted(item[0] for item in rejected)),
                 tuple(sorted(rejected)),
             )
         if not allow_full_replay:
             raise RecoveryError(
                 "no valid compatible checkpoint is available",
-                context={"rejected_checkpoint_ids": rejected},
+                context={
+                    "rejected_checkpoint_ids": [item[0] for item in rejected],
+                    "rejected_checkpoint_reasons": rejected,
+                },
             )
         return RecoveryPlan(
             None,
             self.journal.accepted_events(),
             len(records),
             True,
+            tuple(sorted(item[0] for item in rejected)),
             tuple(sorted(rejected)),
         )
