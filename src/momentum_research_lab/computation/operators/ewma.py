@@ -61,6 +61,8 @@ class EWMAVariance(BaseOperator):
     def current(self):
         if self.accepted_count == 0:
             return self._result(None, OperatorStatus.EMPTY)
+        if not math.isfinite(self._mean) or not math.isfinite(self._variance):
+            return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
         return self._result(self._variance, OperatorStatus.VALID)
 
     @property
@@ -138,6 +140,11 @@ class EWMACovariance(BaseOperator):
     def current(self):
         if self.accepted_count == 0:
             return self._result(None, OperatorStatus.EMPTY)
+        if not all(
+            math.isfinite(value)
+            for value in (self._mean_x, self._mean_y, self._covariance)
+        ):
+            return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
         return self._result(self._covariance, OperatorStatus.VALID)
 
     def snapshot(self):
