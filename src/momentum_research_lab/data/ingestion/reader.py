@@ -41,6 +41,14 @@ PARSER_VERSION = "1.0.0"
 INGESTION_SCHEMA_VERSION = 1
 
 
+class IngestionFileError(RuntimeError):
+    """File-level ingestion failure with a stable machine-readable code."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 class HistoricalFileReader:
     """Stream CSV or safe ZIP members into bounded parsed-candidate batches."""
 
@@ -100,6 +108,11 @@ class HistoricalFileReader:
                     rejected.clear()
         if candidates or rejected:
             yield IngestionBatch(batch_index, tuple(candidates), tuple(rejected))
+        if sha256_file(source_path) != digest:
+            raise IngestionFileError(
+                "SOURCE_CHANGED_DURING_INGESTION",
+                "source file changed while it was being ingested",
+            )
 
     def ingest_file(
         self,
