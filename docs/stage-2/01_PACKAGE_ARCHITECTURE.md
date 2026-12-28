@@ -26,7 +26,7 @@ Chunk 2.1 implementation is scaffolded on the dedicated branch. The package was 
 | mypy | Development | Static type checking |
 | coverage / pytest-cov | Development | Coverage measurement |
 
-SciPy is not added until a Stage 2 implementation actually requires it. Arrow/Parquet, exchange, database, web, matching-engine, and machine-learning stacks are not pulled into this foundational package. Dependency bounds are compatibility ranges, not a fully resolved lock; a reproducible lock artifact remains to be selected and generated.
+SciPy is not added until a Stage 2 implementation actually requires it. Arrow/Parquet, exchange, database, web, matching-engine, and machine-learning stacks are not pulled into this foundational package. Compatibility bounds are declared in pyproject.toml; uv.lock records the exact resolved graph and artifact hashes. CI uses uv sync --locked across Python 3.11–3.13.
 
 ## Package initialization contract
 
