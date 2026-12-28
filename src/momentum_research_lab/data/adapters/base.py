@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
+from momentum_research_lab.data.ingestion.records import ParsedBarCandidate
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import TimestampNs
@@ -49,7 +50,7 @@ class RawSourceResponse:
 
 @dataclass(frozen=True, slots=True)
 class AdapterFetchResult:
-    candidates: tuple
+    candidates: tuple[ParsedBarCandidate, ...]
     raw_responses: tuple[RawSourceResponse, ...]
     source_documentation_commit: str
     adapter_version: str
