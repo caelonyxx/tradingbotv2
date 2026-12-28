@@ -107,7 +107,13 @@ class CSVReader:
         expected = profile.expected_field_count or len(profile.positional_fields)
         for row_number, values in enumerate(reader, start=1):
             raw_fields = tuple(
-                (f"field_{index}", value) for index, value in enumerate(values)
+                (
+                    profile.positional_fields[index]
+                    if index < len(profile.positional_fields)
+                    else f"extra_column_{index}",
+                    value,
+                )
+                for index, value in enumerate(values)
             )
             if not values:
                 yield RawSourceRow(
