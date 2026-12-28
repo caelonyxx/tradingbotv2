@@ -94,9 +94,7 @@ def _build_world(root: Path, name: str, values: tuple[float, ...]):
     journal = EventJournal(root / f"{name}.jsonl", registry)
     events = tuple(_event(index) for index, _ in enumerate(values))
     event_by_id = {event.event_id: event for event in events}
-    value_by_id = {
-        event.event_id: value for event, value in zip(events, values, strict=True)
-    }
+    value_by_id = {event.event_id: value for event, value in zip(events, values, strict=True)}
     mean = RollingMean(3)
     variance = RollingVariance(3, ddof=0)
     ema = ExponentialMovingAverage(0.4)
@@ -240,9 +238,7 @@ def test_operator_states_survive_checkpoint_restart_and_match_full_replay(
         recovery.checkpoint.snapshot.operator_states
     )
     restored_events = {event.event_id: event for event in events}
-    restored_values = {
-        event.event_id: value for event, value in zip(events, values, strict=True)
-    }
+    restored_values = {event.event_id: value for event, value in zip(events, values, strict=True)}
 
     def resumed_commit(dispatch) -> None:
         event = restored_events[dispatch.event_id]
