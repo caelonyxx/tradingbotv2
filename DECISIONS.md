@@ -141,3 +141,8 @@ Stage 4.2 orders events by the established primary tuple (barrier timestamp, sou
 ## D-020 — Explicit simulation completeness, barriers and timers
 
 Simulation time advances only from event barrier timestamps. A barrier is complete only when no eligible event remains and explicit source watermarks or a materialized-dataset completeness boundary prove coverage through the barrier. Watermarks never derive from wall-clock time. Timers are deterministic TIMER_FIRED envelopes in the same queue; recurring timer state changes only after successful firing-event commit. Late events earlier than committed simulation time require explicit replay/rebuild and are never inserted into committed history.
+
+
+## D-021 — Versioned derived-event ordering metadata
+
+Stage 4.2 adds `derived_event_ordinal` to the canonical envelope as schema version 3. The ordinal is assigned by the single-owner scheduler after deterministic handler ordering and is included in the semantic event-content digest and queue snapshot. Stage 4.1 schema version 2 remains the accepted historical baseline; the scheduler registry now emits and validates version 3. Durable migration and backward-compatible journal readers are deferred to Stage 4.3 because Stage 4.1 did not persist event journals.
