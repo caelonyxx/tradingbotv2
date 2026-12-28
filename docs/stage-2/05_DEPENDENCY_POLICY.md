@@ -4,7 +4,7 @@
 
 - Python: >=3.11,<3.14 (CI verifies 3.11, 3.12 and 3.13).
 - Package metadata and dependency constraints: pyproject.toml.
-- Resolver and lock format: Astral uv.
+- Resolver and lock format: Astral uv 0.10.0 (pinned in developer setup and CI).
 - Committed resolution: repository-root uv.lock.
 
 ## Runtime dependencies
