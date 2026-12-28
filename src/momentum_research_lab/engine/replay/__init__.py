@@ -7,7 +7,12 @@ from momentum_research_lab.engine.replay.compatibility import (
     validate_checkpoint_compatibility,
 )
 from momentum_research_lab.engine.replay.journal import EventJournal, JournalVerification
-from momentum_research_lab.engine.replay.journal_records import JournalRecord, JournalStatus
+from momentum_research_lab.engine.replay.journal_records import (
+    JournalRecord,
+    JournalStatus,
+    event_from_primitive,
+    event_to_primitive,
+)
 from momentum_research_lab.engine.replay.recovery import RecoveryManager, RecoveryPlan
 from momentum_research_lab.engine.replay.replay_engine import (
     ReplayEngine,
@@ -33,5 +38,7 @@ __all__ = [
     "ReplayMode",
     "ReplayReport",
     "StateSnapshot",
+    "event_from_primitive",
+    "event_to_primitive",
     "validate_checkpoint_compatibility",
 ]
