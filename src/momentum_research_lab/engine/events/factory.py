@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from momentum_research_lab.domain.enums import EventType
-from momentum_research_lab.domain.events import EventEnvelope
+from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
@@ -62,7 +62,7 @@ def bar_close_event(
         event_type=EventType.BAR_CLOSE,
         source_id=bar.source_id,
         ingest_ts_ns=ingest_ts_ns,
-        schema_version=1,
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
         payload=payload,
         source_sequence=source_sequence,
         exchange_ts_ns=bar.bar_end_ns,
