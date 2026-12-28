@@ -11,6 +11,7 @@ from momentum_research_lab.domain.identifiers import EventId, ExperimentId, RunI
 from momentum_research_lab.engine.errors import CheckpointError
 from momentum_research_lab.engine.events.registry import EventRegistry
 from momentum_research_lab.engine.replay.checkpoint import CheckpointBundle, CheckpointManifest
+from momentum_research_lab.engine.replay.integrity import sha256_bytes, verify_sha256
 from momentum_research_lab.engine.replay.journal import EventJournal
 from momentum_research_lab.engine.replay.journal_records import JournalStatus
 from momentum_research_lab.engine.replay.state_snapshot import StateSnapshot
@@ -73,7 +74,7 @@ class CheckpointStore:
             ) from exc
         if round_trip != snapshot:
             raise CheckpointError("checkpoint state changed during typed serialization")
-        snapshot_hash = hashlib.sha256(snapshot_bytes).hexdigest()
+        snapshot_hash = sha256_bytes(snapshot_bytes)
         identity_material = canonical_json_bytes(
             {
                 "snapshot_sha256": snapshot_hash,
@@ -107,7 +108,7 @@ class CheckpointStore:
             creation_metadata=creation_metadata,
         )
         manifest_bytes = manifest.to_bytes()
-        manifest_hash = hashlib.sha256(manifest_bytes).hexdigest()
+        manifest_hash = sha256_bytes(manifest_bytes)
         try:
             self.writer.write_bytes(relative_snapshot, snapshot_bytes)
             self.writer.write_bytes(
@@ -143,8 +144,8 @@ class CheckpointStore:
         try:
             marker = (directory / "COMMITTED").read_text(encoding="ascii").strip()
             manifest_bytes = (directory / "manifest.json").read_bytes()
-            manifest_hash = hashlib.sha256(manifest_bytes).hexdigest()
-            if marker != manifest_hash:
+            manifest_hash = sha256_bytes(manifest_bytes)
+            if not verify_sha256(manifest_bytes, marker) or marker != manifest_hash:
                 raise CheckpointError("checkpoint commit marker does not match manifest checksum")
             manifest = CheckpointManifest.from_bytes(manifest_bytes)
             if manifest.snapshot_path != f"checkpoints/{checkpoint_id}/snapshot.json":
@@ -155,7 +156,7 @@ class CheckpointStore:
             snapshot_bytes = snapshot_path.read_bytes()
             if len(snapshot_bytes) != manifest.snapshot_byte_size:
                 raise CheckpointError("checkpoint snapshot byte size mismatch")
-            if hashlib.sha256(snapshot_bytes).hexdigest() != manifest.snapshot_sha256:
+            if not verify_sha256(snapshot_bytes, manifest.snapshot_sha256):
                 raise CheckpointError("checkpoint snapshot checksum mismatch")
             snapshot = StateSnapshot.from_bytes(snapshot_bytes, self.registry)
             if snapshot.scheduler.clock.current_time_ns != manifest.simulation_time_ns:
