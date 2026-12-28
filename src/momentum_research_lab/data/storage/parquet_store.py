@@ -114,9 +114,7 @@ class ParquetStore:
         return tuple(references)
 
     @staticmethod
-    def _validate_written_chunk(
-        path: Path, *, expected_chunk: tuple[DailyBar, ...]
-    ) -> None:
+    def _validate_written_chunk(path: Path, *, expected_chunk: tuple[DailyBar, ...]) -> None:
         persisted = pq.read_table(path)
         validate_arrow_schema(persisted.schema)
         if persisted.num_rows != len(expected_chunk):
