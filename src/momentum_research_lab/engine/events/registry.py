@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.engine.errors import EventSchemaError, UnsupportedEventError
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.engine.events.payloads import (
     DataQualityPayload,
     EntityReferencePayload,
@@ -22,6 +23,8 @@ class EventDefinition:
     payload_type: type[object]
     schema_version: int
     producer_category: str
+    required_fields: tuple[str, ...] = ()
+    serializer_id: str = "canonical-json-v1"
 
     def __post_init__(self) -> None:
         if (
@@ -30,8 +33,12 @@ class EventDefinition:
             or self.schema_version < 1
         ):
             raise ValueError("event schema version must be a positive integer")
-        if not self.producer_category.strip():
-            raise ValueError("producer_category must be nonempty")
+        if not self.producer_category.strip() or not self.serializer_id.strip():
+            raise ValueError("producer_category and serializer_id must be nonempty")
+        if any(not field_name.strip() for field_name in self.required_fields):
+            raise ValueError("required field names must be nonempty")
+        if len(self.required_fields) != len(set(self.required_fields)):
+            raise ValueError("required field names must be unique")
 
 
 class EventRegistry:
@@ -85,7 +92,35 @@ class EventRegistry:
                     "actual_producer_category": event.producer_category,
                 },
             )
+        missing_fields = [
+            name for name in definition.required_fields if getattr(event.payload, name) is None
+        ]
+        if missing_fields:
+            raise EventSchemaError(
+                "event payload is missing required fields",
+                context={"event_type": event.event_type.value, "missing_fields": missing_fields},
+            )
+        try:
+            canonical_json_bytes(event)
+        except Exception as exc:
+            raise EventSchemaError(
+                "event cannot be serialized by its registered serializer",
+                context={
+                    "event_type": event.event_type.value,
+                    "serializer_id": definition.serializer_id,
+                },
+            ) from exc
         return definition
+
+    def serialize(self, event: EventEnvelope) -> bytes:
+        """Validate and serialize an envelope using the registered canonical serializer."""
+        definition = self.validate(event)
+        if definition.serializer_id != "canonical-json-v1":
+            raise EventSchemaError(
+                "registered event serializer is unavailable",
+                context={"serializer_id": definition.serializer_id},
+            )
+        return canonical_json_bytes(event)
 
     @property
     def definitions(self) -> tuple[EventDefinition, ...]:
@@ -107,15 +142,32 @@ def build_default_event_registry() -> EventRegistry:
         EventType.BOOK_DELTA,
     )
     definitions.extend(
-        EventDefinition(item, MarketDataReferencePayload, 1, "market-data")
+        EventDefinition(
+            item,
+            MarketDataReferencePayload,
+            1,
+            "market-data",
+            (
+                "dataset_id",
+                "dataset_revision_id",
+                "instrument_id",
+                "source_id",
+                "source_record_id",
+                "source_revision_id",
+                "event_kind",
+                "valid_from_ns",
+            ),
+        )
         for item in market_types
     )
     definitions.extend(
-        EventDefinition(item, TimerPayload, 1, "timer")
+        EventDefinition(item, TimerPayload, 1, "timer", ("timer_id", "scheduled_at_ns"))
         for item in (EventType.TIMER_FIRED, EventType.SCHEDULED_TASK_READY)
     )
     definitions.extend(
-        EventDefinition(item, DataQualityPayload, 1, "data-quality")
+        EventDefinition(
+            item, DataQualityPayload, 1, "data-quality", ("anomaly_code", "severity", "description")
+        )
         for item in (
             EventType.DATA_GAP,
             EventType.INVALID_OBSERVATION,
@@ -145,11 +197,11 @@ def build_default_event_registry() -> EventRegistry:
         EventType.CANCEL_REJECTED,
     )
     definitions.extend(
-        EventDefinition(item, EntityReferencePayload, 1, "domain-reference")
+        EventDefinition(item, EntityReferencePayload, 1, "domain-reference", ("entity_id",))
         for item in reference_types
     )
     definitions.extend(
-        EventDefinition(item, SystemPayload, 1, "system")
+        EventDefinition(item, SystemPayload, 1, "system", ("action",))
         for item in (
             EventType.CONFIG_CHANGED,
             EventType.CHECKPOINT_CREATED,
