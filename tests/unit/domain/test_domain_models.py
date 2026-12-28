@@ -10,7 +10,6 @@ from momentum_research_lab.domain.enums import (
     AvailabilityBasis,
     EventPhase,
     EventType,
-    TimestampBasis,
     ExecutionModel,
     InstrumentStatus,
     MarketDataInterval,
@@ -18,6 +17,7 @@ from momentum_research_lab.domain.enums import (
     OrderStatus,
     OrderType,
     SignalDirection,
+    TimestampBasis,
 )
 from momentum_research_lab.domain.events import EventEnvelope, EventTimestampBasis
 from momentum_research_lab.domain.experiments import ExperimentManifest
@@ -25,8 +25,6 @@ from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
     EventId,
-    DatasetId,
-    DatasetRevisionId,
     ExperimentId,
     FillId,
     InstrumentId,
