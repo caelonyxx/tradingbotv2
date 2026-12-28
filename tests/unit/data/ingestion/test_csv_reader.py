@@ -103,9 +103,6 @@ def test_every_declared_header_alias_maps_to_its_canonical_field() -> None:
 
 def test_incorrect_delimiter_is_not_guessed() -> None:
     profile = build_default_registry().get("headered_ohlcv_iso8601")
-    stream = StringIO(
-        "date;open;high;low;close;volume\n"
-        "2024-01-01T00:00:00Z;10;12;9;11;100\n"
-    )
+    stream = StringIO("date;open;high;low;close;volume\n2024-01-01T00:00:00Z;10;12;9;11;100\n")
     with pytest.raises(CSVSchemaError, match="missing required fields"):
         list(CSVReader().iter_rows(stream, profile))
