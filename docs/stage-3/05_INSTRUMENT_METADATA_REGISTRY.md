@@ -2,13 +2,13 @@
 
 ## Identity
 
-The registry consumes an explicit canonical `InstrumentId` mapping. Display symbols are venue-specific identifiers, not permanent internal identity. The mapping retains venue, venue symbol, canonical symbol, base currency and quote currency. Duplicate or overlapping venue-symbol mappings to different canonical instruments are rejected; no silent remapping is permitted.
+The registry consumes an explicit canonical `InstrumentId` mapping. Display symbols are venue-specific identifiers, not permanent internal identity. The mapping retains venue, venue symbol, canonical symbol, base currency and quote currency. Duplicate or overlapping venue-symbol mappings to different canonical instruments are rejected; no silent remapping is permitted. A venue-symbol change for the same canonical instrument closes the prior mapping at the first observed change and creates a new immutable mapping revision. Reusing a symbol for a different instrument requires an explicit evidence-backed closure through `close_identity_mapping`; the closure carries its evidence reference and is never backdated without that evidence.
 
 ## Public metadata source
 
 `ExchangeInfoClient` retrieves the public Binance Spot `/api/v3/exchangeInfo` response for one explicitly requested symbol. The exact raw response is persisted through `RawStore`, and the metadata snapshot stores its SHA-256, retrieval time, source documentation commit, raw response path, permissions and source filters.
 
-A current exchange-information response is only a current snapshot. Its validity begins at the observed retrieval timestamp; it is never backdated to historical years. The registry does not invent listing dates, delisting dates, historical status, or historical trading constraints.
+A current exchange-information response is only a current snapshot. Its validity begins at the observed retrieval timestamp; it is never backdated to historical years. The registry does not invent listing dates, delisting dates, historical status, or historical trading constraints. Explicit evidence-backed closures can record a valid-to boundary and delisting date; unsupported dates remain `None`.
 
 ## Filter normalization
 
