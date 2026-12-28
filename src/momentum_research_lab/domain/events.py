@@ -38,8 +38,34 @@ class EventEnvelope:
     causation_id: EventId | None = None
 
     def __post_init__(self) -> None:
-        if isinstance(self.schema_version, bool) or self.schema_version <= 0:
+        if not isinstance(self.event_id, EventId):
+            raise TypeError("event_id must be an EventId")
+        if not isinstance(self.event_type, EventType):
+            raise TypeError("event_type must be an EventType")
+        if not isinstance(self.source_id, SourceId):
+            raise TypeError("source_id must be a SourceId")
+        if not isinstance(self.ingest_ts_ns, TimestampNs):
+            raise TypeError("ingest_ts_ns must be a TimestampNs")
+        if (
+            isinstance(self.schema_version, bool)
+            or not isinstance(self.schema_version, int)
+            or self.schema_version <= 0
+        ):
             raise ValueError("event schema version must be a positive integer")
+        for name, timestamp in (
+            ("exchange_ts_ns", self.exchange_ts_ns),
+            ("recv_ts_ns", self.recv_ts_ns),
+            ("available_at_ns", self.available_at_ns),
+            ("barrier_ts_ns", self.barrier_ts_ns),
+        ):
+            if timestamp is not None and not isinstance(timestamp, TimestampNs):
+                raise TypeError(f"{name} must be a TimestampNs when supplied")
+        for name, identity in (
+            ("correlation_id", self.correlation_id),
+            ("causation_id", self.causation_id),
+        ):
+            if identity is not None and not isinstance(identity, EventId):
+                raise TypeError(f"{name} must be an EventId when supplied")
         for name, value in (
             ("source_sequence", self.source_sequence),
             ("source_record_ordinal", self.source_record_ordinal),
