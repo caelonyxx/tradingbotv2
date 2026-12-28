@@ -339,8 +339,20 @@ def test_same_source_payload_at_new_retrieval_time_is_a_new_snapshot_revision(tm
         exchange_snapshot(200),
         source_id=SOURCE,
         revision_seq=2,
-        supersedes_revision_id=first.metadata.revision_id,
     )
+    assert second.metadata.supersedes_revision_id == first.metadata.revision_id
     assert first.metadata.response_sha256 == second.metadata.response_sha256
     assert first.metadata.raw_response_path == second.metadata.raw_response_path
     assert first.metadata.revision_id != second.metadata.revision_id
+
+def test_exact_metadata_reingestion_is_idempotent(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    snapshot = exchange_snapshot(100)
+    first = registry.register_exchange_snapshot(
+        identity(), snapshot, source_id=SOURCE, revision_seq=1
+    )
+    second = registry.register_exchange_snapshot(
+        identity(), snapshot, source_id=SOURCE, revision_seq=1
+    )
+    assert second == first
+    assert len(registry.list_revisions(INSTRUMENT)) == 1
