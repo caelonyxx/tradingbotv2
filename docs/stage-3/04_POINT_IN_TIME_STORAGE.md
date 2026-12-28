@@ -16,7 +16,7 @@ The storage root is supplied by `PathsConfig.data_root`; no machine-specific abs
 
 ## Revision identity
 
-`RevisionInputs` covers source hashes, parser, validator and adapter versions, normalization configuration hash, and storage schema version. `create_revision_id` hashes the canonical representation of those inputs. An exact replay produces the same identity; a change to any declared input produces a different identity.
+`RevisionInputs` covers source hashes, parser, validator and adapter versions, normalization configuration hash, and storage schema version. `create_revision_id` hashes the canonical representation of those inputs. An exact replay produces the same identity; a change to any declared input produces a different identity. `compare_bar_revisions` reports added, removed and changed natural bar keys without mutating either revision.
 
 A corrected source must be stored as a new raw object and normalized revision. Existing immutable files and manifests are not replaced.
 
@@ -34,9 +34,10 @@ A strict PIT query filters candidates **before** revision selection:
 
 1. `knowledge_ts_ns <= decision_ts_ns`.
 2. `as_of_ingest_ns <= snapshot_cutoff_ns`.
-3. Apply the requested instrument and valid-time range.
-4. For each natural key `(instrument_id, source_id, valid_from_ns)`, select the greatest eligible `(knowledge_ts_ns, revision_seq)`.
-5. If that selected revision is retracted, the key is absent. If no eligible candidate exists, it is absent; do not substitute a newer revision.
+3. Apply valid-time containment (`valid_from_ns <= decision_ts_ns < valid_to_ns`, with an open-ended `valid_to_ns` when absent) and the requested instrument/range filters.
+4. For each natural key `(record_type, instrument_id, source_id, valid_from_ns)`, select the greatest eligible `(knowledge_ts_ns, revision_seq)`.
+5. Equal revision tie-break keys with conflicting candidate content are rejected as ambiguous.
+6. If that selected revision is retracted, the key is absent. If no eligible candidate exists, it is absent; do not substitute a newer revision.
 
 Unknown knowledge time is excluded from strict PIT queries and counted in the result. Modeled availability must be explicitly identified by its model and parameters; it must not be represented as observed availability.
 
