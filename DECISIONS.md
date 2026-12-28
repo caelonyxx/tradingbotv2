@@ -118,3 +118,12 @@ Market-data event identity is a SHA-256 digest of source, canonical instrument, 
 ## D-015 — Event ordering tie-break contract
 
 The primary Stage 4 scheduler ordering tuple is `(barrier_ts_ns, source_priority, source_sequence)`. Where source sequence is absent, it remains absent. Deterministic tie-breakers follow in this order: source ID, source-record ordinal, internal ingestion sequence, and derived-event ordinal. These fields are separate domains; no source row ordinal or internal sequence is promoted to an invented exchange sequence. Conflicting events with identical complete ordering keys are rejected rather than ordered by insertion timing.
+
+
+## D-016 — Event producer category validation
+
+Each event envelope declares its producer category. The event registry binds each event type and schema version to its permitted producer category and rejects mismatches. The category is part of the semantic event digest. This prevents a valid payload from being emitted by an unapproved subsystem.
+
+## D-017 — Idempotency content integrity
+
+Idempotency is based on the semantic event-content digest, not only the event ID or idempotency key. The digest excludes delivery identity fields but includes event type, schema, producer, source, time/ordering metadata, causal references and typed payload. Exact redelivery is a duplicate; reusing an event ID or idempotency key with changed content is an integrity conflict.
