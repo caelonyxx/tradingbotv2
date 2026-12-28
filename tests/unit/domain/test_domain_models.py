@@ -64,7 +64,6 @@ from momentum_research_lab.domain.signals import (
     TargetPortfolio,
     TargetWeight,
 )
-
 from momentum_research_lab.engine.events.identifiers import (
     canonical_event_id,
     decision_cycle_id,
