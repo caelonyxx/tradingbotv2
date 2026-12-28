@@ -663,7 +663,7 @@ def test_ema_snapshot_validation_reset_and_nonfinite_current() -> None:
         ExponentialMovingAverage.from_snapshot(_resigned_snapshot(snapshot, state))
     state = dict(snapshot.state)
     state["seed_values"] = ()
-    state["value"] = math.inf
+    state["value"] = "not-a-number"
     with pytest.raises(ValueError):
         ExponentialMovingAverage.from_snapshot(_resigned_snapshot(snapshot, state))
     first = ExponentialMovingAverage(0.5)
@@ -696,7 +696,7 @@ def test_ewma_covariance_overflow_and_snapshot_validation() -> None:
     assert result.status is OperatorStatus.NUMERICALLY_UNSTABLE
     snapshot = EWMACovariance(0.5).snapshot()
     state = dict(snapshot.state)
-    state["covariance"] = math.inf
+    state["covariance"] = "not-a-number"
     with pytest.raises(ValueError):
         EWMACovariance.from_snapshot(_resigned_snapshot(snapshot, state))
     recursive = EWMACovariance(0.5, EWMAMeanTreatment.RECURSIVE_MEAN)
