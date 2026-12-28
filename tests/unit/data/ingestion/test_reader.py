@@ -160,3 +160,28 @@ def test_zip_archive_with_multiple_csv_members_is_ingested(tmp_path: Path) -> No
         "one.csv",
         "two.csv",
     }
+
+
+
+def test_invalid_numeric_row_is_quarantined_not_silently_repaired(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "invalid-number.csv"
+    path.write_text(
+        HEADER
+        + "2024-01-01T00:00:00Z,NaN,12,9,11,100,1100,5\n",
+        encoding="utf-8",
+    )
+    batches = []
+    result = _reader().ingest_file(
+        path,
+        profile_name="headered_ohlcv_iso8601",
+        source_id=SOURCE,
+        venue_id=VENUE,
+        instrument_id=INSTRUMENT,
+        on_batch=batches.append,
+    )
+    assert result.rows_parsed == 0
+    assert result.rows_rejected == 1
+    assert result.parsing_error_counts == (("NON_FINITE_NUMERIC", 1),)
+    assert batches[0].rejected[0].raw_values[1][1] == "NaN"
