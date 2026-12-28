@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from threading import Lock
@@ -53,6 +54,7 @@ class RateLimitTracker:
         self.headroom_fraction = headroom_fraction
         self._lock = Lock()
         self._used_weight: dict[str, int] = {}
+        self._observed_at_ns: dict[str, int] = {}
         self._limits: dict[str, _WeightLimit] = {}
 
     def configure_limits(self, rate_limits: Sequence[object]) -> None:
@@ -98,6 +100,7 @@ class RateLimitTracker:
         ):
             raise ValueError("request_weight must be a nonnegative integer")
         with self._lock:
+            self._refresh_expired_windows(time.monotonic_ns())
             for name, limit in self._limits.items():
                 used = self._used_weight.get(name, 0)
                 if used + request_weight > limit.safe_limit:
@@ -117,13 +120,32 @@ class RateLimitTracker:
                 if amount >= 0:
                     updates[normalized] = amount
         if updates:
+            observed_at = time.monotonic_ns()
             with self._lock:
                 self._used_weight.update(updates)
+                self._observed_at_ns.update(
+                    {name: observed_at for name in updates}
+                )
 
     @property
     def used_weight(self) -> tuple[tuple[str, int], ...]:
         with self._lock:
+            self._refresh_expired_windows(time.monotonic_ns())
             return tuple(sorted(self._used_weight.items()))
+
+    def _refresh_expired_windows(self, now_ns: int) -> None:
+        durations = {"s": 1, "m": 60, "h": 3_600, "d": 86_400}
+        for name, observed_at in tuple(self._observed_at_ns.items()):
+            match = self._HEADER.fullmatch(name)
+            if match is None:
+                continue
+            interval = re.fullmatch(r"(\\d+)([smhd])", match.group(1))
+            if interval is None:
+                continue
+            window_ns = int(interval.group(1)) * durations[interval.group(2)] * 1_000_000_000
+            if now_ns - observed_at >= window_ns:
+                self._used_weight[name] = 0
+                self._observed_at_ns[name] = now_ns
 
     @staticmethod
     def retry_after_seconds(headers: Mapping[str, str]) -> float | None:
