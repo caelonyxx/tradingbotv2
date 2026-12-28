@@ -67,13 +67,21 @@ class CheckpointManifest:
             raise ValueError("snapshot path must be a safe relative path")
         if not self.code_revision.strip():
             raise ValueError("checkpoint code revision must be nonempty")
+        if any(not item for item in self.dataset_revision_ids):
+            raise ValueError("checkpoint dataset revision references must be nonempty")
         if len(self.dataset_revision_ids) != len(set(self.dataset_revision_ids)):
             raise ValueError("checkpoint dataset revision references must be unique")
         names = [name for name, _ in self.component_schema_versions]
         if len(names) != len(set(names)) or any(not name.strip() for name in names):
             raise ValueError("checkpoint component schema names must be unique and nonempty")
-        if any(version < 1 for _, version in self.component_schema_versions):
+        if any(
+            isinstance(version, bool) or not isinstance(version, int) or version < 1
+            for _, version in self.component_schema_versions
+        ):
             raise ValueError("checkpoint component schema versions must be positive")
+        metadata_keys = [key for key, _ in self.creation_metadata]
+        if any(not key for key in metadata_keys) or len(metadata_keys) != len(set(metadata_keys)):
+            raise ValueError("checkpoint creation metadata keys must be unique and nonempty")
 
     def to_bytes(self) -> bytes:
         return canonical_json_bytes(self)
