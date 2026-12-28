@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields, is_dataclass
 from decimal import Decimal
-from enum import Enum
-from enum import StrEnum
+from enum import Enum, StrEnum
 
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId
