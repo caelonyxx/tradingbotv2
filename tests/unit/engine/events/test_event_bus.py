@@ -373,9 +373,7 @@ def test_idempotency_snapshot_restores_committed_keys_only() -> None:
         is DuplicateReason.EVENT_ID
     )
     assert (
-        restored.duplicate_reason(
-            EventId("two"), "key-two", sha256_canonical({"event": "two"})
-        )
+        restored.duplicate_reason(EventId("two"), "key-two", sha256_canonical({"event": "two"}))
         is None
     )
     assert len(restored) == 1
