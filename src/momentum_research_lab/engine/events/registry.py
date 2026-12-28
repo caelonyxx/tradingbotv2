@@ -14,7 +14,10 @@ from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.engine.errors import EventSchemaError, UnsupportedEventError
-from momentum_research_lab.engine.events.identifiers import canonical_event_id
+from momentum_research_lab.engine.events.identifiers import (
+    canonical_event_id,
+    market_data_idempotency_key,
+)
 from momentum_research_lab.engine.events.payloads import (
     BarClosePayload,
     BarOpenPayload,
@@ -210,6 +213,35 @@ class EventRegistry:
                     "actual_payload_type": type(event.payload).__name__,
                 },
             )
+        market_data_types = {
+            EventType.BAR_AVAILABLE,
+            EventType.BAR_OPEN,
+            EventType.BAR_CLOSE,
+            EventType.TRADE,
+            EventType.BOOK_SNAPSHOT,
+            EventType.BOOK_DELTA,
+        }
+        if event.event_type in market_data_types:
+            reference = (
+                event.payload
+                if isinstance(event.payload, MarketDataReferencePayload)
+                else getattr(event.payload, "reference", None)
+            )
+            if not isinstance(reference, MarketDataReferencePayload):
+                raise EventSchemaError("market-data event requires an immutable record reference")
+            if reference.event_kind != event.event_type.value:
+                raise EventSchemaError("market-data reference event kind does not match envelope")
+            if event.source_id != reference.source_id or event.instrument_id != reference.instrument_id:
+                raise EventSchemaError("market-data source or instrument does not match its reference")
+            expected_key = market_data_idempotency_key(
+                source_id=reference.source_id,
+                instrument_id=reference.instrument_id,
+                interval=reference.interval,
+                source_record_id=reference.source_record_id,
+                source_revision_id=reference.source_revision_id,
+            )
+            if event.idempotency_key != expected_key:
+                raise EventSchemaError("market-data idempotency key does not match source revision")
         if definition.phase is not None and event.phase is not definition.phase:
             raise EventSchemaError(
                 "event phase does not match canonical event taxonomy",
