@@ -41,6 +41,7 @@ from momentum_research_lab.engine.events import (
     IdempotencySnapshot,
     MarketDataReferencePayload,
     ReplayStartedPayload,
+    StateTransitionProposal,
     build_default_event_registry,
     canonical_event_id,
     decision_cycle_id,
@@ -615,3 +616,47 @@ def test_event_registry_rejects_unknown_serialized_envelope_fields() -> None:
     raw["unregistered_field"] = "not-allowed"
     with pytest.raises(EventSchemaError, match="registered schema"):
         registry.deserialize(json.dumps(raw).encode())
+
+
+
+def test_handler_registration_rejects_async_callbacks() -> None:
+    async def async_handler(_: EventEnvelope) -> HandlerResult:
+        return HandlerResult("async-handler")
+
+    with pytest.raises(TypeError, match="synchronous"):
+        HandlerRegistration(
+            "async-handler",
+            frozenset({EventType.BAR_CLOSE}),
+            0,
+            async_handler,
+        )
+
+
+def test_state_transition_payload_must_be_deeply_immutable() -> None:
+    with pytest.raises(TypeError, match="deeply immutable"):
+        StateTransitionProposal("transition-1", "update", {"mutable": [1, 2]})
+    proposal = StateTransitionProposal("transition-2", "update", ("immutable", Decimal("1")))
+    assert proposal.transition_id == "transition-2"
+
+
+def test_transition_identity_must_be_unique_across_handlers() -> None:
+    bus = EventBus(build_default_event_registry())
+    proposal = StateTransitionProposal("same-transition", "update", ("immutable",))
+    for handler_id in ("first", "second"):
+        bus.register_handler(
+            HandlerRegistration(
+                handler_id,
+                frozenset({EventType.BAR_CLOSE}),
+                0,
+                lambda _, identity=handler_id: HandlerResult(identity, transitions=(proposal,)),
+            )
+        )
+    with pytest.raises(HandlerExecutionError, match="duplicate transition"):
+        bus.dispatch(event())
+    assert len(bus.ledger) == 0
+
+
+def test_event_bus_preserves_an_injected_empty_ledger() -> None:
+    ledger = IdempotencyLedger()
+    bus = EventBus(build_default_event_registry(), ledger)
+    assert bus.ledger is ledger
