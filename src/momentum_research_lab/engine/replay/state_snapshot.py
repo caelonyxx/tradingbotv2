@@ -6,10 +6,12 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.identifiers import EventId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.events.idempotency import IdempotencySnapshot
 from momentum_research_lab.engine.events.registry import EventRegistry
+from momentum_research_lab.engine.events.payloads import TimerPayload
 from momentum_research_lab.engine.replay.journal_records import event_from_primitive
 from momentum_research_lab.engine.scheduler.anomalies import (
     SchedulerAnomaly,
@@ -167,6 +169,26 @@ def scheduler_snapshot_from_primitive(
         )
         for item in value["anomalies"]
     )
+    queued_timer_events = {
+        str(event.event_id): event.payload
+        for event in queue.events
+        if event.event_type is EventType.TIMER_FIRED
+        and isinstance(event.payload, TimerPayload)
+    }
+    active_timer_events = {
+        str(state.event_id): state
+        for state in timers.states
+    }
+    if set(queued_timer_events) != set(active_timer_events):
+        raise ValueError("timer snapshot state and pending timer queue are inconsistent")
+    for event_id, payload in queued_timer_events.items():
+        state = active_timer_events[event_id]
+        if state.timer_id != payload.timer_id or state.scheduled_at_ns != payload.scheduled_at_ns:
+            raise ValueError("pending timer event does not match restored timer state")
+    if len({state.timer_id for state in timers.states}) != len(timers.states):
+        raise ValueError("timer snapshot contains duplicate active timer identities")
+    if not {state.timer_id for state in timers.states}.issubset(set(timers.used_timer_ids)):
+        raise ValueError("active timer identities are missing from timer history")
     return SchedulerSnapshot(
         schema_version=value["schema_version"],
         queue=queue,
