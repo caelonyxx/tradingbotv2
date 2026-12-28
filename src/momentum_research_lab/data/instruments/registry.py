@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from urllib.parse import quote
 
 from momentum_research_lab.data.adapters.binance.exchange_info import InstrumentMetadataSnapshot
