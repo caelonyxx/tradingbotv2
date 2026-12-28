@@ -11,8 +11,8 @@ from momentum_research_lab.engine.errors import (
     UnhandledEventError,
 )
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
-from momentum_research_lab.engine.events.identifiers import event_content_digest
 from momentum_research_lab.engine.events.idempotency import IdempotencyLedger
+from momentum_research_lab.engine.events.identifiers import event_content_digest
 from momentum_research_lab.engine.events.registry import EventRegistry
 from momentum_research_lab.engine.events.results import (
     DispatchResult,
