@@ -5,10 +5,10 @@ import pytest
 from momentum_research_lab.data.ingestion.csv_reader import (
     CSVReader,
     CSVSchemaError,
+    _canonical_header,
 )
 from momentum_research_lab.data.ingestion.format_registry import (
     HEADER_ALIASES,
-    _canonical_header,
     build_default_registry,
     normalize_header,
 )
