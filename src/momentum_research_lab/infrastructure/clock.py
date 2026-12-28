@@ -30,6 +30,7 @@ class SystemClock:
 
     def monotonic_ns(self) -> int:
         import time
+
         return time.monotonic_ns()
 
 
