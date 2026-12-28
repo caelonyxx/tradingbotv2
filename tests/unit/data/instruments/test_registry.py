@@ -434,6 +434,12 @@ def test_symbol_reuse_requires_evidence_backed_prior_mapping_closure(tmp_path) -
         decision_ts_ns=TimestampNs(250),
         snapshot_cutoff_ns=TimestampNs(250),
     ) == first.identity
+    assert registry.lookup(
+        INSTRUMENT,
+        valid_at_ns=TimestampNs(250),
+        decision_ts_ns=TimestampNs(300),
+        snapshot_cutoff_ns=TimestampNs(300),
+    ) is None
     assert registry.resolve_identity(
         VENUE,
         "BTCUSDT",
