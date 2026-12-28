@@ -46,6 +46,7 @@ from momentum_research_lab.infrastructure.clock import FixedClock
 DAY = 86_400_000_000_000
 DAY_US = DAY // 1_000
 
+
 class FakeTransport:
     def __init__(self, responses: list[HttpResponse]) -> None:
         self.responses = list(responses)
@@ -64,12 +65,14 @@ class FakeTransport:
             raise AssertionError("unexpected HTTP request")
         return self.responses.pop(0)
 
+
 def response(
     body: bytes,
     status: int = 200,
     headers: Mapping[str, str] | None = None,
 ) -> HttpResponse:
     return HttpResponse(status, headers or {}, body)
+
 
 def kline(day_index: int) -> list[object]:
     open_us = day_index * DAY_US
@@ -89,6 +92,7 @@ def kline(day_index: int) -> list[object]:
         "0",
     ]
 
+
 def request(start_day: int = 0, end_day: int = 2) -> HistoricalBarsRequest:
     return HistoricalBarsRequest(
         symbol="BTCUSDT",
@@ -97,6 +101,7 @@ def request(start_day: int = 0, end_day: int = 2) -> HistoricalBarsRequest:
         end_ns=TimestampNs(end_day * DAY),
         interval=MarketDataInterval.ONE_DAY,
     )
+
 
 def test_daily_archive_locator_uses_official_path_and_date_specific_profile() -> None:
     locators = build_archive_locators(
@@ -115,6 +120,7 @@ def test_daily_archive_locator_uses_official_path_and_date_specific_profile() ->
     assert locators[0].ingestion_profile_name == "binance_spot_kline_ms"
     assert locators[1].ingestion_profile_name == "binance_spot_kline_us"
 
+
 def test_monthly_archive_locator_enumerates_each_calendar_month() -> None:
     locators = build_archive_locators(
         ArchiveRequest(
@@ -131,14 +137,17 @@ def test_monthly_archive_locator_enumerates_each_calendar_month() -> None:
         "ETHUSDT-1d-2025-02.zip",
     ]
 
+
 def test_archive_locator_rejects_non_official_host() -> None:
     req = ArchiveRequest("BTCUSDT", "1d", date(2025, 1, 1), date(2025, 1, 1))
     with pytest.raises(ValueError, match="official HTTPS"):
         build_archive_locators(req, base_url="https://example.com")
 
+
 def test_archive_request_rejects_non_daily_interval() -> None:
     with pytest.raises(ValueError, match="only 1d"):
         ArchiveRequest("BTCUSDT", "1h", date(2025, 1, 1), date(2025, 1, 1))
+
 
 def test_rest_adapter_paginates_and_preserves_raw_pages() -> None:
     first_body = json.dumps([kline(0), kline(1)]).encode()
@@ -168,6 +177,7 @@ def test_rest_adapter_paginates_and_preserves_raw_pages() -> None:
     assert "timeZone=0" in transport.calls[0][0]
     assert "limit=2" in transport.calls[0][0]
 
+
 def test_rest_adapter_excludes_incomplete_daily_bar() -> None:
     body = json.dumps([kline(0), kline(1)]).encode()
     client = BinanceRestClient(
@@ -183,6 +193,7 @@ def test_rest_adapter_excludes_incomplete_daily_bar() -> None:
     assert len(result.candidates) == 1
     assert result.candidates[0].bar_start_ns == TimestampNs(0)
 
+
 def test_rest_adapter_rejects_non_monotonic_page() -> None:
     body = json.dumps([kline(1), kline(0)]).encode()
     client = BinanceRestClient(
@@ -192,6 +203,7 @@ def test_rest_adapter_rejects_non_monotonic_page() -> None:
     adapter = BinanceSpotRestAdapter(client, clock=FixedClock(TimestampNs(5 * DAY)))
     with pytest.raises(KlineMappingError, match="strictly chronological"):
         adapter.fetch_bars(request())
+
 
 def test_rest_adapter_uses_exact_decimal_values_and_rejects_float_prices() -> None:
     body = b"[]"
@@ -207,6 +219,7 @@ def test_rest_adapter_uses_exact_decimal_values_and_rejects_float_prices() -> No
             page_index=0,
             first_source_row=1,
         )
+
 
 def test_rate_limit_tracker_reserves_configured_headroom() -> None:
     tracker = RateLimitTracker(headroom_fraction=0.2)
@@ -225,6 +238,7 @@ def test_rate_limit_tracker_reserves_configured_headroom() -> None:
     with pytest.raises(RateLimitBudgetExceeded):
         tracker.assert_capacity(2)
 
+
 def test_rest_client_retries_429_using_retry_after() -> None:
     sleeps: list[float] = []
     transport = FakeTransport(
@@ -241,6 +255,7 @@ def test_rest_client_retries_429_using_retry_after() -> None:
     assert client.get("/api/v3/ping").body == b"ok"
     assert sleeps == [3.0]
 
+
 def test_rest_client_does_not_retry_forbidden_responses() -> None:
     transport = FakeTransport([response(b"forbidden", 403)])
     client = BinanceRestClient(
@@ -252,6 +267,7 @@ def test_rest_client_does_not_retry_forbidden_responses() -> None:
         client.get("/api/v3/ping")
     assert exc.value.status_code == 403
     assert len(transport.calls) == 1
+
 
 def test_exchange_info_snapshot_preserves_raw_response_and_configures_limits() -> None:
     payload = {
@@ -289,6 +305,7 @@ def test_exchange_info_snapshot_preserves_raw_response_and_configures_limits() -
     assert snapshot.filters_json == ('{"filterType":"PRICE_FILTER","tickSize":"0.01"}',)
     assert client.rate_limits.used_weight == (("x-mbx-used-weight-1m", 20),)
 
+
 def test_archive_downloader_verifies_checksum_and_records_profile(tmp_path: Path) -> None:
     archive = b"test-zip-payload"
     digest = hashlib.sha256(archive).hexdigest()
@@ -317,6 +334,7 @@ def test_archive_downloader_verifies_checksum_and_records_profile(tmp_path: Path
     assert manifest.ingestion_profile_name == "binance_spot_kline_ms"
     assert Path(manifest.destination_path).read_bytes() == archive
 
+
 def test_archive_without_checksum_is_explicitly_unverified(tmp_path: Path) -> None:
     archive = b"archive-without-checksum"
     client = BinanceRestClient(
@@ -335,6 +353,7 @@ def test_archive_without_checksum_is_explicitly_unverified(tmp_path: Path) -> No
     )
     assert result.manifests[0].checksum_status is ChecksumStatus.UNVERIFIED
     assert result.manifests[0].ingestion_profile_name == "binance_spot_kline_us"
+
 
 def test_archive_checksum_mismatch_is_never_stored(tmp_path: Path) -> None:
     client = BinanceRestClient(
@@ -358,6 +377,7 @@ def test_archive_checksum_mismatch_is_never_stored(tmp_path: Path) -> None:
             destination_root=tmp_path,
         )
     assert not list(tmp_path.rglob("*.zip"))
+
 
 def test_existing_archive_revision_is_not_overwritten(tmp_path: Path) -> None:
     first = b"first-archive"
@@ -387,6 +407,7 @@ def test_existing_archive_revision_is_not_overwritten(tmp_path: Path) -> None:
     assert revised_path.read_bytes() == second
     assert original_path != revised_path
 
+
 def test_missing_archive_is_reported_without_fabricating_data(tmp_path: Path) -> None:
     client = BinanceRestClient(
         base_url="https://data.binance.vision",
@@ -399,6 +420,7 @@ def test_missing_archive_is_reported_without_fabricating_data(tmp_path: Path) ->
     )
     assert result.manifests == ()
     assert len(result.missing_archive_urls) == 1
+
 
 def test_rest_candidates_pass_stage_3_2_precision_aware_quality_validation() -> None:
     body = json.dumps([kline(0), kline(1), kline(2)]).encode()
