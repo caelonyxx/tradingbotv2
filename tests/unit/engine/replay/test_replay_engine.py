@@ -30,7 +30,6 @@ from momentum_research_lab.engine.events.registry import build_default_event_reg
 from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.replay.integrity import sha256_bytes, verify_sha256
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
-from momentum_research_lab.engine.scheduler.ordering import EventOrderingKey
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
@@ -1031,7 +1030,9 @@ def test_journal_rejects_invalid_status_and_incomplete_ordering_key(tmp_path: Pa
     ],
 )
 def test_journal_detects_each_record_integrity_failure(tmp_path: Path, mutate) -> None:
-    journal = replay.EventJournal(tmp_path / "integrity-cases.jsonl", build_default_event_registry())
+    journal = replay.EventJournal(
+        tmp_path / "integrity-cases.jsonl", build_default_event_registry()
+    )
     record = journal.append(make_event("integrity-cases", 10), replay.JournalStatus.ACCEPTED)
     value = json.loads(record.to_bytes())
     mutate(value)
@@ -1068,7 +1069,9 @@ def test_journal_rejects_invalid_accepted_record_boundary(tmp_path: Path, bounda
 
 
 def test_accepted_records_include_pending_and_exclude_rejected_events(tmp_path: Path) -> None:
-    journal = replay.EventJournal(tmp_path / "accepted-records.jsonl", build_default_event_registry())
+    journal = replay.EventJournal(
+        tmp_path / "accepted-records.jsonl", build_default_event_registry()
+    )
     pending = make_event("pending-record", 10)
     rejected = make_event("rejected-record", 20, ingest_sequence=1)
     committed = make_event("committed-record", 30, ingest_sequence=2)
@@ -1525,7 +1528,10 @@ def test_checkpoint_store_wraps_snapshot_decode_and_publication_failures(
         )
 
 
-@pytest.mark.parametrize("field,value", [("simulation_time_ns", 999), ("last_committed_event_id", "wrong-event")])
+@pytest.mark.parametrize(
+    "field,value",
+    [("simulation_time_ns", 999), ("last_committed_event_id", "wrong-event")],
+)
 def test_checkpoint_load_rejects_manifest_snapshot_state_mismatch(
     tmp_path: Path, field: str, value
 ) -> None:
@@ -1622,7 +1628,9 @@ def test_journal_detects_ordering_key_and_missing_key_integrity_failures(
 
 
 def test_accepted_records_skip_events_rejected_after_acceptance(tmp_path: Path) -> None:
-    journal = replay.EventJournal(tmp_path / "accepted-then-rejected.jsonl", build_default_event_registry())
+    journal = replay.EventJournal(
+        tmp_path / "accepted-then-rejected.jsonl", build_default_event_registry()
+    )
     event = make_event("accepted-then-rejected", 10)
     journal.append(event, replay.JournalStatus.ACCEPTED)
     journal.append(event, replay.JournalStatus.REJECTED)
@@ -1705,7 +1713,7 @@ def test_recovery_rejects_checkpoint_whose_journal_boundary_is_not_committed(
     scheduler.process_next(lambda _: None)
     journal.append(event, replay.JournalStatus.COMMITTED, processing_sequence=1)
     store = make_store(tmp_path, registry)
-    bundle = store.create(
+    store.create(
         make_snapshot(scheduler),
         run_id=RunId("recovery-boundary"),
         experiment_id=None,
