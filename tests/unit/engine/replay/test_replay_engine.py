@@ -24,11 +24,10 @@ from momentum_research_lab.engine.errors import (
 )
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
-from momentum_research_lab.engine.events.payloads import SystemPayload
+from momentum_research_lab.engine.events.payloads import SystemPayload, TimerPayload
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
-from momentum_research_lab.engine.scheduler.ordering import EventOrderingKey
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
@@ -1009,6 +1008,8 @@ def test_journal_rejects_invalid_status_and_incomplete_ordering_key(tmp_path: Pa
         ingest_ts_ns=TimestampNs(10),
         schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
         payload=SystemPayload("replay"),
+        available_at_ns=TimestampNs(10),
+        barrier_ts_ns=TimestampNs(10),
         producer_category="system",
     )
     journal.append(event, replay.JournalStatus.RECEIVED)
@@ -1381,8 +1382,6 @@ def test_replay_engine_recreates_timer_and_rejects_identity_mismatch(tmp_path: P
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
     journal = replay.EventJournal(tmp_path / "timer-mismatch.jsonl", registry)
-    from momentum_research_lab.engine.events.payloads import TimerPayload
-
     event = EventEnvelope(
         event_id=EventId("not-a-timer"),
         event_type=EventType.TIMER_FIRED,
