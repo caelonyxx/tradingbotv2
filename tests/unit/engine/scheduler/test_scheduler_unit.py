@@ -884,7 +884,7 @@ def test_scheduler_abort_and_requeue_failure_paths_are_explicit() -> None:
     event = make_event("abort-error", 5, ingest_sequence=1)
     scheduler.schedule(event)
     scheduler.event_bus.abort = lambda _: (_ for _ in ()).throw(RuntimeError("abort"))  # type: ignore[method-assign]
-    with pytest.raises(RuntimeError, match="transaction"):
+    with pytest.raises(RuntimeError, match="abort"):
         scheduler.process_next(
             lambda _: (_ for _ in ()).throw(RuntimeError("transaction"))
         )
