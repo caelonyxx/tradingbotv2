@@ -212,6 +212,14 @@ class EventScheduler:
         """Schedule a timer using the next deterministic internal ingestion sequence."""
         current = self.clock.current_time_ns
         if current is not None and scheduled_at_ns.value < current.value:
+            self._anomalies.append(
+                SchedulerAnomaly(
+                    SchedulerAnomalyCode.LATE_EVENT,
+                    "timer was scheduled behind committed simulation time",
+                    source_id=self.timers.source_id,
+                    observed_at_ns=scheduled_at_ns,
+                )
+            )
             raise LateEventError(
                 "timer cannot be scheduled before the committed simulation position",
                 context={"timer_id": timer_id, "scheduled_at_ns": scheduled_at_ns.value},
@@ -349,6 +357,15 @@ class EventScheduler:
         commit: Callable[[DispatchResult], None],
     ) -> tuple[SchedulerStep, ...]:
         """Process every eligible event; complete only after source/dataset completeness."""
+        current = self.clock.current_time_ns
+        if current is not None and boundary.value < current.value:
+            raise LateEventError(
+                "barrier boundary cannot precede committed simulation time",
+                context={
+                    "boundary_ns": boundary.value,
+                    "simulation_time_ns": current.value,
+                },
+            )
         try:
             barrier = self.barriers.get(barrier_id)
         except BarrierStateError:
@@ -376,7 +393,9 @@ class EventScheduler:
 
     def try_complete_barrier(self, barrier_id: str) -> BarrierStatus:
         """Re-evaluate an open barrier after new watermark or dataset-completeness evidence."""
-        self.barriers.get(barrier_id)
+        barrier = self.barriers.get(barrier_id)
+        if barrier.status is not BarrierStatus.OPEN:
+            return barrier.status
         status = self.barriers.try_complete(
             barrier_id, self.queue, self.watermarks
         ).status
