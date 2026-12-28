@@ -103,9 +103,7 @@ class DatasetCatalog:
         return tuple(results)
 
     def revisions(self, dataset_id: DatasetId) -> tuple[DatasetCatalogEntry, ...]:
-        return tuple(
-            item for item in self._load_entries() if item.dataset_id == dataset_id
-        )
+        return tuple(item for item in self._load_entries() if item.dataset_id == dataset_id)
 
     def get_manifest(self, entry: DatasetCatalogEntry) -> DatasetManifest:
         path = self.layout.resolve(entry.manifest_path)
