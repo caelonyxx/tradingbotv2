@@ -69,6 +69,7 @@ def event(
     event_type: EventType = EventType.BAR_CLOSE,
     idempotency_key: str | None = "bar:100:revision-1",
     payload: object | None = None,
+    producer_category: str = "market-data",
 ) -> EventEnvelope:
     return EventEnvelope(
         event_id=EventId(event_id),
@@ -86,6 +87,7 @@ def event(
         available_at_ns=TimestampNs(250),
         barrier_ts_ns=TimestampNs(250),
         idempotency_key=idempotency_key,
+        producer_category=producer_category,
     )
 
 
@@ -140,6 +142,7 @@ def test_default_registry_is_complete_and_explicit() -> None:
             event_type=EventType.DATA_GAP,
             idempotency_key=None,
             payload=DataQualityPayload("MISSING_BAR", "WARNING", "daily bar missing"),
+            producer_category="data-quality",
         )
     ).producer_category == "data-quality"
 
@@ -288,6 +291,7 @@ def test_derived_event_must_preserve_causality() -> None:
         barrier_ts_ns=TimestampNs(250),
         correlation_id=parent.event_id,
         causation_id=parent.event_id,
+        producer_category="system",
     )
     bus = EventBus(build_default_event_registry())
     bus.register_handler(
@@ -316,6 +320,7 @@ def test_derived_event_with_wrong_causation_is_rejected() -> None:
         barrier_ts_ns=TimestampNs(250),
         correlation_id=parent.event_id,
         causation_id=EventId("other-parent"),
+        producer_category="system",
     )
     bus = EventBus(build_default_event_registry())
     bus.register_handler(
@@ -437,3 +442,9 @@ def test_idempotency_key_reuse_with_different_content_is_an_integrity_conflict()
     bus.commit(prepared)
     with pytest.raises(IdempotencyConflictError, match="idempotency key"):
         bus.dispatch(event("event-with-changed-content", payload=market_payload("revision-2")))
+
+
+def test_registry_rejects_unapproved_producer_category() -> None:
+    registry = build_default_event_registry()
+    with pytest.raises(EventSchemaError, match="producer category"):
+        registry.validate(event(producer_category="untrusted-producer"))
