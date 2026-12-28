@@ -59,6 +59,7 @@ def compare_bar_revisions(
     current: tuple[DailyBar, ...] | list[DailyBar],
 ) -> RevisionComparison:
     """Compare normalized bars by their natural identity without mutating either revision."""
+
     def index(
         records: tuple[DailyBar, ...] | list[DailyBar],
     ) -> dict[tuple[str, str, str, int], DailyBar]:
@@ -82,10 +83,6 @@ def compare_bar_revisions(
     added = tuple(sorted(after_keys - before_keys))
     removed = tuple(sorted(before_keys - after_keys))
     changed = tuple(
-        sorted(
-            key
-            for key in before_keys.intersection(after_keys)
-            if before[key] != after[key]
-        )
+        sorted(key for key in before_keys.intersection(after_keys) if before[key] != after[key])
     )
     return RevisionComparison(added_keys=added, removed_keys=removed, changed_keys=changed)
