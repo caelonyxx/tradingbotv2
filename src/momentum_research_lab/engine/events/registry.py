@@ -95,8 +95,15 @@ def _decode_value(value: object, target_type: object) -> object:
     if origin is tuple:
         if not isinstance(value, list):
             raise TypeError("tuple payload field must be a JSON array")
-        item_type = args[0] if args else object
-        return tuple(_decode_value(item, item_type) for item in value)
+        if not args or args[-1] is Ellipsis:
+            item_type = args[0] if args else object
+            return tuple(_decode_value(item, item_type) for item in value)
+        if len(value) != len(args):
+            raise ValueError("fixed tuple payload field has the wrong length")
+        return tuple(
+            _decode_value(item, item_type)
+            for item, item_type in zip(value, args, strict=True)
+        )
     if target_type is Any or target_type is object:
         return value
     if target_type is TimestampNs:
