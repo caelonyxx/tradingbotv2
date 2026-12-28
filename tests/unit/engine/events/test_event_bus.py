@@ -588,3 +588,23 @@ def test_idempotency_key_reuse_with_different_content_is_an_integrity_conflict()
                 payload=bar_close_payload("revision-2"),
             )
         )
+
+
+def test_event_registry_round_trips_canonical_typed_payloads() -> None:
+    registry = build_default_event_registry()
+    original = event()
+    encoded = registry.serialize(original)
+    restored = registry.deserialize(encoded)
+    assert restored == original
+    assert registry.serialize(restored) == encoded
+
+
+def test_event_registry_rejects_unknown_serialized_envelope_fields() -> None:
+    registry = build_default_event_registry()
+    encoded = registry.serialize(event())
+    import json
+
+    raw = json.loads(encoded)
+    raw["unregistered_field"] = "not-allowed"
+    with pytest.raises(EventSchemaError, match="registered schema"):
+        registry.deserialize(json.dumps(raw).encode())
