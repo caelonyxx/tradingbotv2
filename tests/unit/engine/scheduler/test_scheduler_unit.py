@@ -1032,3 +1032,26 @@ def test_queue_batch_conflicts_are_checked_before_mutation() -> None:
     with pytest.raises(OrderingConflictError):
         queue.validate_batch((left, right))
     assert len(queue) == 0
+
+
+def test_scheduler_rejects_new_events_at_or_before_completed_watermark_but_allows_duplicates() -> None:
+    from momentum_research_lab.engine.errors import LateEventError
+
+    scheduler = make_scheduler(
+        handler=HandlerRegistration(
+            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            lambda _: HandlerResult("record"),
+        )
+    )
+    event = make_event("watermark-duplicate", 10, ingest_sequence=1)
+    scheduler.schedule(event)
+    scheduler.process_next(lambda _: None)
+    scheduler.mark_dataset_complete_through(TimestampNs(10))
+    assert scheduler.schedule(event)
+    duplicate = scheduler.process_next(lambda _: None)
+    assert duplicate is not None and duplicate.dispatch.status is DispatchStatus.DUPLICATE
+    with pytest.raises(LateEventError):
+        scheduler.schedule(make_event("new-at-boundary", 10, ingest_sequence=2))
+    with pytest.raises(LateEventError):
+        scheduler.schedule_timer("late-timer-at-boundary", TimestampNs(10))
+    assert scheduler.anomalies[-1].code.value == "LATE_EVENT"
