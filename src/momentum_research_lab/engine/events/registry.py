@@ -233,6 +233,8 @@ class EventRegistry:
                 raise EventSchemaError("market-data reference event kind does not match envelope")
             if event.source_id != reference.source_id or event.instrument_id != reference.instrument_id:
                 raise EventSchemaError("market-data source or instrument does not match its reference")
+            if event.source_record_ordinal is None:
+                raise EventSchemaError("market-data event requires a source record ordinal")
             expected_key = market_data_idempotency_key(
                 source_id=reference.source_id,
                 instrument_id=reference.instrument_id,
