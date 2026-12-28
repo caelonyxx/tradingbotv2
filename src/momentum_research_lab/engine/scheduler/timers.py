@@ -169,20 +169,13 @@ class TimerManager:
         self.queue.remove(state.event_id)
         return True
 
-    def plan_next(
-        self, event: EventEnvelope, *, next_ingest_sequence: int
-    ) -> EventEnvelope | None:
+    def plan_next(self, event: EventEnvelope, *, next_ingest_sequence: int) -> EventEnvelope | None:
         """Prepare a recurrence without mutating timer or queue state."""
         state = self._state_for_firing(event)
-        if (
-            state.recurrence_interval_ns is None
-            or state.recurrence_index >= state.recurrence_count
-        ):
+        if state.recurrence_interval_ns is None or state.recurrence_index >= state.recurrence_count:
             return None
         next_index = state.recurrence_index + 1
-        next_time = TimestampNs(
-            state.scheduled_at_ns.value + state.recurrence_interval_ns
-        )
+        next_time = TimestampNs(state.scheduled_at_ns.value + state.recurrence_interval_ns)
         next_state = replace(
             state,
             event_id=self._event_id(state.timer_id, next_time, next_index),
@@ -193,9 +186,7 @@ class TimerManager:
         )
         return self._event_from_state(next_state)
 
-    def commit_fired(
-        self, event: EventEnvelope, next_event: EventEnvelope | None
-    ) -> None:
+    def commit_fired(self, event: EventEnvelope, next_event: EventEnvelope | None) -> None:
         """Commit timer lifecycle after its firing event has been applied."""
         state = self._state_for_firing(event)
         if next_event is None:
@@ -224,18 +215,15 @@ class TimerManager:
             causation_id=next_event.causation_id,
         )
 
-    def on_fired(
-        self, event: EventEnvelope, *, next_ingest_sequence: int
-    ) -> EventEnvelope | None:
+    def on_fired(self, event: EventEnvelope, *, next_ingest_sequence: int) -> EventEnvelope | None:
         """Convenience lifecycle operation for callers outside the scheduler."""
         next_event = self.plan_next(event, next_ingest_sequence=next_ingest_sequence)
         self.commit_fired(event, next_event)
         return next_event
 
     def _state_for_firing(self, event: EventEnvelope) -> TimerState:
-        if (
-            event.event_type is not EventType.TIMER_FIRED
-            or not isinstance(event.payload, TimerPayload)
+        if event.event_type is not EventType.TIMER_FIRED or not isinstance(
+            event.payload, TimerPayload
         ):
             raise TimerError("event is not a registered timer firing")
         state = self._states.get(event.payload.timer_id)
@@ -272,9 +260,7 @@ class TimerManager:
             source_id=self.source_id,
             ingest_ts_ns=state.scheduled_at_ns,
             schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
-            payload=TimerPayload(
-                state.timer_id, state.scheduled_at_ns, state.recurrence_index
-            ),
+            payload=TimerPayload(state.timer_id, state.scheduled_at_ns, state.recurrence_index),
             source_priority=state.source_priority,
             ingest_sequence=state.ingest_sequence,
             available_at_ns=state.scheduled_at_ns,
