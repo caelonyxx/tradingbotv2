@@ -24,7 +24,6 @@ from momentum_research_lab.domain.experiments import ExperimentManifest
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
-    EventId,
     ExperimentId,
     FillId,
     InstrumentId,
@@ -40,12 +39,6 @@ from momentum_research_lab.domain.instruments import (
     InstrumentMetadataRecord,
 )
 from momentum_research_lab.domain.market_data import DailyBar
-from momentum_research_lab.engine.events.identifiers import (
-    canonical_event_id,
-    decision_cycle_id,
-    market_data_idempotency_key,
-)
-from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload
 from momentum_research_lab.domain.orders import ExecutionReport, Fill, OrderIntent
 from momentum_research_lab.domain.portfolio import (
     CashBalance,
@@ -71,6 +64,13 @@ from momentum_research_lab.domain.signals import (
     TargetPortfolio,
     TargetWeight,
 )
+
+from momentum_research_lab.engine.events.identifiers import (
+    canonical_event_id,
+    decision_cycle_id,
+    market_data_idempotency_key,
+)
+from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload
 
 USD = Currency("USD")
 USDT = Currency("USDT")
