@@ -28,7 +28,7 @@ class WelfordAccumulator(BaseOperator):
         return None if self.accepted_count == 0 else self._mean
 
     def variance(self, ddof: int = 0) -> float | None:
-        if ddof not in (0, 1):
+        if isinstance(ddof, bool) or ddof not in (0, 1):
             raise ValueError("ddof must be zero (population) or one (sample)")
         if self.accepted_count <= ddof:
             return None
