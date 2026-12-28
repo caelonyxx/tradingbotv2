@@ -80,8 +80,7 @@ def scheduler_snapshot_from_primitive(
     """Decode every scheduler component through a fixed allow-list of domain types."""
     queue_raw = value["queue"]
     seen_keys = tuple(
-        (EventOrderingKey(**key), EventId(event_id))
-        for key, event_id in queue_raw["seen_keys"]
+        (EventOrderingKey(**key), EventId(event_id)) for key, event_id in queue_raw["seen_keys"]
     )
     queue = EventQueueSnapshot(
         schema_version=queue_raw["schema_version"],
@@ -130,8 +129,7 @@ def scheduler_snapshot_from_primitive(
         schema_version=watermark_raw["schema_version"],
         expected_sources=tuple(SourceId(item) for item in watermark_raw["expected_sources"]),
         source_watermarks=tuple(
-            (SourceId(item[0]), TimestampNs(item[1]))
-            for item in watermark_raw["source_watermarks"]
+            (SourceId(item[0]), TimestampNs(item[1])) for item in watermark_raw["source_watermarks"]
         ),
         allowed_lateness_ns=watermark_raw["allowed_lateness_ns"],
         dataset_complete_through_ns=(
@@ -161,9 +159,7 @@ def scheduler_snapshot_from_primitive(
             expected_sequence=item["expected_sequence"],
             actual_sequence=item["actual_sequence"],
             observed_at_ns=(
-                None
-                if item["observed_at_ns"] is None
-                else TimestampNs(item["observed_at_ns"])
+                None if item["observed_at_ns"] is None else TimestampNs(item["observed_at_ns"])
             ),
             observed_delta_ns=item["observed_delta_ns"],
         )
@@ -172,13 +168,9 @@ def scheduler_snapshot_from_primitive(
     queued_timer_events = {
         str(event.event_id): event
         for event in queue.events
-        if event.event_type is EventType.TIMER_FIRED
-        and isinstance(event.payload, TimerPayload)
+        if event.event_type is EventType.TIMER_FIRED and isinstance(event.payload, TimerPayload)
     }
-    active_timer_events = {
-        str(state.event_id): state
-        for state in timers.states
-    }
+    active_timer_events = {str(state.event_id): state for state in timers.states}
     if (
         len(active_timer_events) != len(timers.states)
         or len(queued_timer_events) != len(timers.states)
@@ -213,9 +205,7 @@ def scheduler_snapshot_from_primitive(
         sequences=sequences,
         idempotency=idempotency,
         next_ingest_sequence=value["next_ingest_sequence"],
-        cascade_depths=tuple(
-            (EventId(item[0]), item[1]) for item in value["cascade_depths"]
-        ),
+        cascade_depths=tuple((EventId(item[0]), item[1]) for item in value["cascade_depths"]),
         anomalies=anomalies,
         max_derived_events_per_dispatch=value["max_derived_events_per_dispatch"],
         max_cascade_depth=value["max_cascade_depth"],
