@@ -387,9 +387,7 @@ def test_idempotency_retention_is_bounded_and_oldest_entry_is_evicted() -> None:
     assert len(ledger) == 2
     assert ledger.duplicate_reason(EventId("one"), None, sha256_canonical({"event": "one"})) is None
     assert (
-        ledger.duplicate_reason(
-            EventId("three"), None, sha256_canonical({"event": "three"})
-        )
+        ledger.duplicate_reason(EventId("three"), None, sha256_canonical({"event": "three"}))
         is DuplicateReason.EVENT_ID
     )
 
