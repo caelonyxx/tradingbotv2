@@ -38,7 +38,7 @@ class StateSnapshot:
     operator_states: dict[str, Any]
 
     def __post_init__(self) -> None:
-        if self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or self.schema_version != 1:
             raise ValueError("unsupported state snapshot schema version")
         if not isinstance(self.scheduler, SchedulerSnapshot):
             raise TypeError("state snapshot requires a SchedulerSnapshot")
