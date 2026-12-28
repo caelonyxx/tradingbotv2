@@ -9,6 +9,7 @@ from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import (
+    ClockRegressionError,
     LateEventError,
     OrderingConflictError,
 )
@@ -146,7 +147,7 @@ def test_simulation_clock_is_monotonic_and_restorable() -> None:
     restored = SimulationClock.restore(clock.snapshot())
     assert restored.current_time_ns == TimestampNs(10)
     assert restored.last_event_id == EventId("first")
-    with pytest.raises(ValueError):
+    with pytest.raises(ClockRegressionError):
         restored.advance_to(TimestampNs(9))
 
 
