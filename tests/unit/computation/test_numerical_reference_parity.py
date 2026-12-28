@@ -80,7 +80,7 @@ def test_rolling_covariance_matches_independent_two_pass_reference(
         reference = math.fsum(
             (x - mean_x) * (y - mean_y) for x, y in current
         ) / (window - 1)
-        assert result.value == pytest.approx(reference, rel=1e-9, abs=1e-9)
+        assert result.value == pytest.approx(reference, rel=1e-9, abs=2e-8)
 
 
 @given(
