@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from momentum_research_lab.domain.enums import EventType
-from momentum_research_lab.domain.events import EventEnvelope
+from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import (
@@ -53,7 +53,7 @@ def make_event(
         event_type=event_type,
         source_id=source_id,
         ingest_ts_ns=TimestampNs(barrier_ns),
-        schema_version=2,
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
         payload=SystemPayload("replay") if payload is None else payload,
         source_sequence=sequence,
         source_priority=priority,
