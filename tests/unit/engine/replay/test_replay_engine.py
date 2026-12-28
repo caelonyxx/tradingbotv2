@@ -28,6 +28,7 @@ from momentum_research_lab.engine.events.registry import build_default_event_reg
 from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 from momentum_research_lab.engine import replay
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 CONFIG_HASH = hashlib.sha256(b"test-config").hexdigest()
 DATASET_REVISIONS = ("dataset-revision-1",)
 COMPONENT_VERSIONS = (("scheduler", 1), ("state", 1))
