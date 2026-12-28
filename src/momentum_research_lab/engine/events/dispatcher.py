@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.engine.errors import (
     HandlerExecutionError,
@@ -15,7 +16,6 @@ from momentum_research_lab.engine.events.registry import EventRegistry
 from momentum_research_lab.engine.events.results import (
     DispatchResult,
     DispatchStatus,
-    DuplicateReason,
     HandlerResult,
 )
 
@@ -25,7 +25,9 @@ class EventBus:
 
     Handlers return transition proposals and derived envelopes. They must not
     commit shared state or perform external side effects. The caller is the
-    single transaction coordinator and commits proposals only after success.
+    single transaction coordinator: it commits state proposals first, then
+    acknowledges the prepared dispatch with commit(). A failed commit must
+    call abort() so the event remains eligible for deterministic retry.
     """
 
     def __init__(
@@ -41,13 +43,9 @@ class EventBus:
                 "handler identity is already registered",
                 context={"handler_id": registration.handler_id},
             )
-        for existing in self._handlers.values():
-            overlap = existing.event_types.intersection(registration.event_types)
-            if overlap and existing.handler_id == registration.handler_id:
-                raise HandlerRegistrationError("duplicate handler registration")
         self._handlers[registration.handler_id] = registration
 
-    def handlers_for(self, event_type: object) -> tuple[HandlerRegistration, ...]:
+    def handlers_for(self, event_type: EventType) -> tuple[HandlerRegistration, ...]:
         return tuple(
             sorted(
                 (
@@ -61,13 +59,14 @@ class EventBus:
 
     def dispatch(self, event: EventEnvelope) -> DispatchResult:
         self.registry.validate(event)
-        duplicate = self.ledger.duplicate_reason(event.event_id, event.idempotency_key)
+        duplicate = self.ledger.begin(event.event_id, event.idempotency_key)
         if duplicate is not None:
             return DispatchResult(
                 event.event_id, DispatchStatus.DUPLICATE, duplicate_reason=duplicate
             )
         handlers = self.handlers_for(event.event_type)
         if not handlers:
+            self.ledger.abort(event.event_id)
             raise UnhandledEventError(
                 "no handler is registered for event type",
                 context={"event_type": event.event_type.value},
@@ -75,46 +74,72 @@ class EventBus:
 
         results: list[HandlerResult] = []
         seen_derived_ids: set[str] = set()
-        for registration in handlers:
-            try:
-                result = registration.callback(event)
-            except Exception as exc:
-                raise HandlerExecutionError(
-                    "event handler raised an exception",
-                    context={
-                        "event_id": str(event.event_id),
-                        "handler_id": registration.handler_id,
-                    },
-                ) from exc
-            if not isinstance(result, HandlerResult) or result.handler_id != registration.handler_id:
-                raise HandlerExecutionError(
-                    "handler returned an invalid result identity",
-                    context={"handler_id": registration.handler_id},
-                )
-            for derived in result.derived_events:
+        seen_transition_ids: set[str] = set()
+        try:
+            for registration in handlers:
                 try:
-                    self.registry.validate(derived)
+                    result = registration.callback(event)
                 except Exception as exc:
-                    raise InvalidDerivedEventError(
-                        "handler produced an invalid derived event",
-                        context={"parent_event_id": str(event.event_id)},
-                    ) from exc
-                expected_correlation = event.correlation_id or event.event_id
-                if (
-                    derived.causation_id != event.event_id
-                    or derived.correlation_id != expected_correlation
-                    or derived.event_id == event.event_id
-                    or str(derived.event_id) in seen_derived_ids
-                ):
-                    raise InvalidDerivedEventError(
-                        "derived event identity or causal links are invalid",
+                    raise HandlerExecutionError(
+                        "event handler raised an exception",
                         context={
-                            "parent_event_id": str(event.event_id),
-                            "derived_event_id": str(derived.event_id),
+                            "event_id": str(event.event_id),
+                            "handler_id": registration.handler_id,
                         },
+                    ) from exc
+                if (
+                    not isinstance(result, HandlerResult)
+                    or result.handler_id != registration.handler_id
+                ):
+                    raise HandlerExecutionError(
+                        "handler returned an invalid result identity",
+                        context={"handler_id": registration.handler_id},
                     )
-                seen_derived_ids.add(str(derived.event_id))
-            results.append(result)
+                for transition in result.transitions:
+                    if transition.transition_id in seen_transition_ids:
+                        raise HandlerExecutionError(
+                            "handlers proposed a duplicate transition identity",
+                            context={"transition_id": transition.transition_id},
+                        )
+                    seen_transition_ids.add(transition.transition_id)
+                for derived in result.derived_events:
+                    try:
+                        self.registry.validate(derived)
+                    except Exception as exc:
+                        raise InvalidDerivedEventError(
+                            "handler produced an invalid derived event",
+                            context={"parent_event_id": str(event.event_id)},
+                        ) from exc
+                    expected_correlation = event.correlation_id or event.event_id
+                    if (
+                        derived.causation_id != event.event_id
+                        or derived.correlation_id != expected_correlation
+                        or derived.event_id == event.event_id
+                        or str(derived.event_id) in seen_derived_ids
+                    ):
+                        raise InvalidDerivedEventError(
+                            "derived event identity or causal links are invalid",
+                            context={
+                                "parent_event_id": str(event.event_id),
+                                "derived_event_id": str(derived.event_id),
+                            },
+                        )
+                    seen_derived_ids.add(str(derived.event_id))
+                results.append(result)
+        except Exception:
+            self.ledger.abort(event.event_id)
+            raise
 
-        self.ledger.mark_applied(event.event_id, event.idempotency_key)
-        return DispatchResult(event.event_id, DispatchStatus.APPLIED, tuple(results))
+        return DispatchResult(event.event_id, DispatchStatus.PREPARED, tuple(results))
+
+    def commit(self, result: DispatchResult) -> None:
+        """Mark the event applied after the state coordinator commits its proposals."""
+        if result.status is not DispatchStatus.PREPARED:
+            raise ValueError("only a prepared dispatch can be committed")
+        self.ledger.commit(result.event_id)
+
+    def abort(self, result: DispatchResult) -> None:
+        """Release a prepared event after a failed coordinator transaction."""
+        if result.status is not DispatchStatus.PREPARED:
+            raise ValueError("only a prepared dispatch can be aborted")
+        self.ledger.abort(result.event_id)
