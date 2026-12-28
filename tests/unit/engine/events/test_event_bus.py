@@ -550,3 +550,11 @@ def test_registry_requires_barrier_for_dispatch_and_availability_for_market_data
         registry.validate(replace(event(), barrier_ts_ns=None))
     with pytest.raises(EventSchemaError, match="envelope is missing"):
         registry.validate(replace(event(), available_at_ns=None))
+
+
+def test_root_events_receive_stable_default_idempotency_and_correlation_keys() -> None:
+    item = event("root-event", idempotency_key=None)
+    assert item.idempotency_key == "event:root-event"
+    assert item.correlation_id == EventId("root-event")
+    assert item.causation_id is None
+    assert build_default_event_registry().validate(item).event_type is EventType.BAR_CLOSE
