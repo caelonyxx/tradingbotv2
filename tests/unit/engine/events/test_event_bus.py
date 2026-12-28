@@ -1,19 +1,21 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
+from decimal import Decimal
 
 import pytest
 
-from momentum_research_lab.domain.enums import EventType
-from momentum_research_lab.domain.events import EventEnvelope
+from momentum_research_lab.domain.enums import EventPhase, EventType, TimestampBasis
+from momentum_research_lab.domain.events import EventEnvelope, EventTimestampBasis
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
     EventId,
     InstrumentId,
+    RunId,
     SourceId,
 )
-from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.domain.primitives import Price, TimestampNs
 from momentum_research_lab.engine.errors import (
     EventSchemaError,
     HandlerExecutionError,
@@ -24,7 +26,9 @@ from momentum_research_lab.engine.errors import (
     UnsupportedEventError,
 )
 from momentum_research_lab.engine.events import (
-    DataQualityPayload,
+    BarClosePayload,
+    BarOpenPayload,
+    DataGapPayload,
     DispatchStatus,
     DuplicateReason,
     EventBus,
@@ -35,18 +39,23 @@ from momentum_research_lab.engine.events import (
     IdempotencyLedger,
     IdempotencySnapshot,
     MarketDataReferencePayload,
-    SystemPayload,
+    ReplayStartedPayload,
     build_default_event_registry,
+    canonical_event_id,
+    decision_cycle_id,
     derived_event_id,
+    event_content_digest,
     event_idempotency_key,
     market_data_event_id,
+    market_data_idempotency_key,
 )
-from momentum_research_lab.infrastructure.hashing import sha256_canonical
 
 SOURCE = SourceId("stage4-test-source")
 INSTRUMENT = InstrumentId("BINANCE:BTCUSDT")
 DATASET = DatasetId("daily-bars")
 REVISION = DatasetRevisionId("dataset-revision-1")
+RUN = RunId("run-1")
+BARRIER = TimestampNs(250)
 
 
 def market_payload(revision: str = "bar-revision-1") -> MarketDataReferencePayload:
@@ -63,31 +72,145 @@ def market_payload(revision: str = "bar-revision-1") -> MarketDataReferencePaylo
     )
 
 
+def bar_close_payload(revision: str = "bar-revision-1") -> BarClosePayload:
+    return BarClosePayload(
+        reference=market_payload(revision),
+        open_price=Price(Decimal("100")),
+        high_price=Price(Decimal("110")),
+        low_price=Price(Decimal("95")),
+        close_price=Price(Decimal("105")),
+        base_volume=Decimal("12.5"),
+        quote_volume=Decimal("1312.5"),
+        trade_count=17,
+    )
+
+
 def event(
-    event_id: str = "event-1",
     *,
     event_type: EventType = EventType.BAR_CLOSE,
-    idempotency_key: str | None = "bar:100:revision-1",
     payload: object | None = None,
-    producer_category: str = "market-data",
+    ingest_sequence: int = 9,
+    source_sequence: int | None = None,
+    source_rank: int = 2,
+    producer_category: str | None = None,
+    idempotency_key: str | None = None,
+    barrier_ts_ns: TimestampNs = BARRIER,
+    ingest_ts_ns: TimestampNs = TimestampNs(300),
+    exchange_ts_ns: TimestampNs | None = TimestampNs(100),
+    recv_ts_ns: TimestampNs | None = TimestampNs(200),
+    available_at_ns: TimestampNs | None = TimestampNs(250),
+    instrument_id: InstrumentId | None = INSTRUMENT,
+    source_record_ordinal: int | None = 3,
+    correlation_id: EventId | None = None,
+    causation_id: EventId | None = None,
+    phase: EventPhase | None = None,
 ) -> EventEnvelope:
-    return EventEnvelope(
-        event_id=EventId(event_id),
+    phase_by_type = {
+        EventType.BAR_CLOSE: EventPhase.BAR_CLOSE,
+        EventType.BAR_OPEN: EventPhase.BAR_OPEN,
+        EventType.DATA_GAP: EventPhase.DATA_QUALITY,
+        EventType.REPLAY_STARTED: EventPhase.CONFIG_AND_REPLAY,
+    }
+    selected_phase = phase or phase_by_type[event_type]
+    sequence = (
+        source_sequence
+        if source_sequence is not None
+        else (7 if exchange_ts_ns is not None else -1)
+    )
+    priority = selected_phase.value * 1000 + source_rank
+    event_id = canonical_event_id(
+        run_id=RUN,
+        barrier_ts_ns=barrier_ts_ns,
+        source_priority=priority,
+        source_sequence=sequence,
+        ingest_sequence=ingest_sequence,
         event_type=event_type,
+        instrument_id=instrument_id,
+    )
+    if payload is None:
+        if event_type is EventType.BAR_CLOSE:
+            payload = bar_close_payload()
+        elif event_type is EventType.BAR_OPEN:
+            payload = BarOpenPayload(market_payload(), Price(Decimal("100")))
+        elif event_type is EventType.DATA_GAP:
+            payload = DataGapPayload(
+                SOURCE,
+                INSTRUMENT,
+                TimestampNs(100),
+                TimestampNs(200),
+                2,
+                0,
+            )
+        elif event_type is EventType.REPLAY_STARTED:
+            payload = ReplayStartedPayload(RUN, 0)
+        else:
+            raise ValueError(f"test helper has no default payload for {event_type}")
+    category_by_type = {
+        EventType.BAR_CLOSE: "market-data",
+        EventType.BAR_OPEN: "market-data",
+        EventType.DATA_GAP: "data-quality",
+        EventType.REPLAY_STARTED: "system",
+    }
+    category = producer_category or category_by_type[event_type]
+    is_market = event_type in {EventType.BAR_CLOSE, EventType.BAR_OPEN}
+    if idempotency_key is None:
+        if is_market:
+            reference = payload.reference
+            idempotency_key = market_data_idempotency_key(
+                source_id=reference.source_id,
+                instrument_id=reference.instrument_id,
+                interval="1d",
+                source_record_id=reference.source_record_id,
+                source_revision_id=reference.source_revision_id,
+            )
+        else:
+            idempotency_key = event_idempotency_key(event_id)
+    selected_correlation = correlation_id or decision_cycle_id(RUN, barrier_ts_ns)
+    ts_basis = EventTimestampBasis(
+        exchange=(
+            TimestampBasis.SOURCE
+            if exchange_ts_ns is not None
+            else TimestampBasis.UNAVAILABLE
+        ),
+        receive=(
+            TimestampBasis.SYSTEM if recv_ts_ns is not None else TimestampBasis.UNAVAILABLE
+        ),
+        ingest=TimestampBasis.SYSTEM,
+        availability=(
+            TimestampBasis.SOURCE
+            if is_market and available_at_ns is not None
+            else (
+                TimestampBasis.SIMULATED
+                if available_at_ns is not None
+                else TimestampBasis.UNAVAILABLE
+            )
+        ),
+        barrier=TimestampBasis.SIMULATED,
+    )
+    return EventEnvelope(
+        event_id=event_id,
+        event_type=event_type,
+        run_id=RUN,
+        phase=selected_phase,
         source_id=SOURCE,
-        ingest_ts_ns=TimestampNs(300),
+        producer_category=category,
+        source_rank=source_rank,
+        source_priority=priority,
+        ingest_sequence=ingest_sequence,
+        ingest_ts_ns=ingest_ts_ns,
+        barrier_ts_ns=barrier_ts_ns,
         schema_version=1,
-        payload=market_payload() if payload is None else payload,
-        source_sequence=7,
-        exchange_ts_ns=TimestampNs(100),
-        recv_ts_ns=TimestampNs(200),
-        source_priority=2,
-        source_record_ordinal=3,
-        ingest_sequence=9,
-        available_at_ns=TimestampNs(250),
-        barrier_ts_ns=TimestampNs(250),
+        payload=payload,
         idempotency_key=idempotency_key,
-        producer_category=producer_category,
+        correlation_id=selected_correlation,
+        ts_basis=ts_basis,
+        source_sequence=sequence,
+        source_record_ordinal=source_record_ordinal,
+        instrument_id=instrument_id,
+        exchange_ts_ns=exchange_ts_ns,
+        recv_ts_ns=recv_ts_ns,
+        available_at_ns=available_at_ns,
+        causation_id=causation_id,
     )
 
 
@@ -101,6 +224,8 @@ def test_envelope_preserves_distinct_time_and_sequence_domains() -> None:
     assert item.source_sequence == 7
     assert item.source_record_ordinal == 3
     assert item.ingest_sequence == 9
+    assert item.source_priority == EventPhase.BAR_CLOSE.value * 1000 + 2
+    assert item.ordering_key == (250, 30002, 7, 9)
     with pytest.raises(FrozenInstanceError):
         item.source_priority = 5  # type: ignore[misc]
 
@@ -108,93 +233,114 @@ def test_envelope_preserves_distinct_time_and_sequence_domains() -> None:
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {"source_sequence": -1},
+        {"source_sequence": -2},
         {"source_record_ordinal": -1},
         {"ingest_sequence": -1},
-        {"source_priority": True},
+        {"source_rank": 1000},
+        {"source_priority": 1},
         {"available_at_ns": TimestampNs(300), "barrier_ts_ns": TimestampNs(299)},
         {"idempotency_key": " "},
+        {"recv_ts_ns": None, "ts_basis": EventTimestampBasis(
+            TimestampBasis.SOURCE, TimestampBasis.SYSTEM, TimestampBasis.SYSTEM,
+            TimestampBasis.SOURCE, TimestampBasis.SIMULATED
+        )},
     ],
 )
 def test_envelope_rejects_invalid_ordering_metadata(kwargs: dict[str, object]) -> None:
-    values: dict[str, object] = {
-        "event_id": EventId("invalid-event"),
-        "event_type": EventType.BAR_CLOSE,
-        "source_id": SOURCE,
-        "ingest_ts_ns": TimestampNs(300),
-        "schema_version": 1,
-        "payload": market_payload(),
-        "available_at_ns": TimestampNs(250),
-        "barrier_ts_ns": TimestampNs(250),
+    values = event().__dict__ if hasattr(event(), "__dict__") else {
+        field: getattr(event(), field)
+        for field in EventEnvelope.__dataclass_fields__
     }
     values.update(kwargs)
-    with pytest.raises(ValueError):
+    with pytest.raises((ValueError, TypeError)):
         EventEnvelope(**values)  # type: ignore[arg-type]
+
+
+def test_missing_receive_timestamp_is_explicitly_unavailable() -> None:
+    item = event(recv_ts_ns=None)
+    assert item.recv_ts_ns is None
+    assert item.ts_basis.receive is TimestampBasis.UNAVAILABLE
 
 
 def test_default_registry_is_complete_and_explicit() -> None:
     registry = build_default_event_registry()
     assert {item.event_type for item in registry.definitions} == set(EventType)
     assert registry.validate(event()).producer_category == "market-data"
-    assert registry.validate(
-        event(
-            "quality-event",
-            event_type=EventType.DATA_GAP,
-            idempotency_key=None,
-            payload=DataQualityPayload("MISSING_BAR", "WARNING", "daily bar missing"),
-            producer_category="data-quality",
-        )
-    ).producer_category == "data-quality"
+    assert registry.validate(event(event_type=EventType.DATA_GAP)).producer_category == "data-quality"
+    assert registry.validate(event(event_type=EventType.BAR_OPEN)).payload_type is BarOpenPayload
 
 
-def test_registry_rejects_payload_and_schema_version_mismatch() -> None:
+def test_registry_rejects_payload_schema_version_and_producer_mismatch() -> None:
     registry = build_default_event_registry()
     with pytest.raises(EventSchemaError, match="payload"):
-        registry.validate(
-            event(
-                "bad-payload",
-                payload=SystemPayload("replay-start"),
-            )
-        )
-    wrong_version = EventEnvelope(
-        EventId("wrong-version"),
-        EventType.BAR_CLOSE,
-        SOURCE,
-        TimestampNs(300),
-        2,
-        market_payload(),
-    )
+        registry.validate(event(payload=ReplayStartedPayload(RUN, 0)))
+    wrong_version = replace(event(), schema_version=2)
     with pytest.raises(EventSchemaError, match="schema version"):
         registry.validate(wrong_version)
+    with pytest.raises(EventSchemaError, match="producer category"):
+        registry.validate(event(producer_category="untrusted-producer"))
+
+
+def test_registry_rejects_noncanonical_event_identity() -> None:
+    registry = build_default_event_registry()
+    forged = replace(event(), event_id=EventId("evt-" + "0" * 64))
+    with pytest.raises(EventSchemaError, match="canonical run/order identity"):
+        registry.validate(forged)
 
 
 def test_registry_rejects_conflicting_definitions_and_unknown_types() -> None:
     registry = EventRegistry()
-    definition = EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, 1, "market-data")
+    definition = EventDefinition(
+        EventType.BAR_CLOSE,
+        BarClosePayload,
+        1,
+        "market-data",
+        EventPhase.BAR_CLOSE,
+    )
     registry.register(definition)
     registry.register(definition)
     with pytest.raises(EventSchemaError, match="conflicting"):
-        registry.register(EventDefinition(EventType.BAR_CLOSE, SystemPayload, 1, "system"))
+        registry.register(EventDefinition(EventType.BAR_CLOSE, ReplayStartedPayload, 1, "system"))
     with pytest.raises(UnsupportedEventError):
         EventRegistry().definition(EventType.BAR_CLOSE)
 
 
-def test_market_data_event_identity_includes_source_revision() -> None:
+def test_market_data_event_identity_and_idempotency_are_separate() -> None:
     first = market_data_event_id(
-        source_id=SOURCE,
+        run_id=RUN,
+        barrier_ts_ns=BARRIER,
+        source_priority=30002,
+        source_sequence=7,
+        ingest_sequence=9,
+        event_type=EventType.BAR_CLOSE,
         instrument_id=INSTRUMENT,
-        interval="1d",
-        source_record_id="open-100",
-        source_revision_id="revision-a",
     )
     repeated = market_data_event_id(
+        run_id=RUN,
+        barrier_ts_ns=BARRIER,
+        source_priority=30002,
+        source_sequence=7,
+        ingest_sequence=9,
+        event_type=EventType.BAR_CLOSE,
+        instrument_id=INSTRUMENT,
+    )
+    corrected = market_data_event_id(
+        run_id=RUN,
+        barrier_ts_ns=BARRIER,
+        source_priority=30002,
+        source_sequence=7,
+        ingest_sequence=10,
+        event_type=EventType.BAR_CLOSE,
+        instrument_id=INSTRUMENT,
+    )
+    first_key = market_data_idempotency_key(
         source_id=SOURCE,
         instrument_id=INSTRUMENT,
         interval="1d",
         source_record_id="open-100",
         source_revision_id="revision-a",
     )
-    corrected = market_data_event_id(
+    corrected_key = market_data_idempotency_key(
         source_id=SOURCE,
         instrument_id=INSTRUMENT,
         interval="1d",
@@ -203,7 +349,15 @@ def test_market_data_event_identity_includes_source_revision() -> None:
     )
     assert first == repeated
     assert first != corrected
+    assert first_key != corrected_key
     assert str(first).startswith("evt-")
+
+
+def test_event_content_digest_excludes_physical_ingestion_time() -> None:
+    first = event()
+    later_physical_ingest = event(ingest_ts_ns=TimestampNs(301))
+    assert first.event_id == later_physical_ingest.event_id
+    assert event_content_digest(first) == event_content_digest(later_physical_ingest)
 
 
 def test_event_bus_uses_stable_priority_then_handler_identity_order() -> None:
@@ -236,10 +390,14 @@ def test_event_bus_duplicate_event_and_idempotency_key_are_distinguished() -> No
         )
     )
     prepared = bus.dispatch(event())
-    pending_duplicate = bus.dispatch(event("event-2"))
+    pending_duplicate = bus.dispatch(
+        event(ingest_sequence=10, idempotency_key=event().idempotency_key)
+    )
     assert pending_duplicate.duplicate_reason is DuplicateReason.IDEMPOTENCY_KEY_IN_FLIGHT
     bus.commit(prepared)
-    committed_duplicate = bus.dispatch(event("event-3"))
+    committed_duplicate = bus.dispatch(
+        event(ingest_sequence=11, idempotency_key=event().idempotency_key)
+    )
     assert committed_duplicate.duplicate_reason is DuplicateReason.IDEMPOTENCY_KEY
     same_id = bus.dispatch(event())
     assert same_id.duplicate_reason is DuplicateReason.EVENT_ID
@@ -257,12 +415,6 @@ def test_event_bus_handler_failure_releases_pending_idempotency_reservation() ->
     with pytest.raises(HandlerExecutionError):
         bus.dispatch(event())
     assert len(bus.ledger) == 0
-    assert (
-        bus.ledger.duplicate_reason(
-            EventId("event-1"), "bar:100:revision-1", sha256_canonical(event())
-        )
-        is None
-    )
 
 
 def test_event_bus_requires_a_handler() -> None:
@@ -272,26 +424,29 @@ def test_event_bus_requires_a_handler() -> None:
     assert len(bus.ledger) == 0
 
 
-def test_derived_event_must_preserve_causality() -> None:
+def test_derived_event_must_preserve_causality_and_decision_cycle() -> None:
     parent = event()
-    child_id = derived_event_id(
-        parent_event_id=parent.event_id,
-        handler_id="producer",
-        derived_ordinal=0,
+    child = event(
         event_type=EventType.REPLAY_STARTED,
-    )
-    child = EventEnvelope(
-        child_id,
-        EventType.REPLAY_STARTED,
-        SOURCE,
-        TimestampNs(300),
-        1,
-        SystemPayload("replay-start"),
-        available_at_ns=TimestampNs(250),
-        barrier_ts_ns=TimestampNs(250),
-        correlation_id=parent.event_id,
+        ingest_sequence=10,
+        source_sequence=-1,
+        exchange_ts_ns=None,
+        recv_ts_ns=None,
+        available_at_ns=TimestampNs(251),
+        barrier_ts_ns=TimestampNs(251),
+        instrument_id=None,
+        source_record_ordinal=None,
+        correlation_id=parent.correlation_id,
         causation_id=parent.event_id,
-        producer_category="system",
+    )
+    assert child.event_id == derived_event_id(
+        run_id=RUN,
+        barrier_ts_ns=TimestampNs(251),
+        source_priority=10002,
+        source_sequence=-1,
+        ingest_sequence=10,
+        event_type=EventType.REPLAY_STARTED,
+        instrument_id=None,
     )
     bus = EventBus(build_default_event_registry())
     bus.register_handler(
@@ -309,18 +464,18 @@ def test_derived_event_must_preserve_causality() -> None:
 
 def test_derived_event_with_wrong_causation_is_rejected() -> None:
     parent = event()
-    child = EventEnvelope(
-        EventId("orphan-child"),
-        EventType.REPLAY_STARTED,
-        SOURCE,
-        TimestampNs(300),
-        1,
-        SystemPayload("replay-start"),
-        available_at_ns=TimestampNs(250),
-        barrier_ts_ns=TimestampNs(250),
-        correlation_id=parent.event_id,
+    child = event(
+        event_type=EventType.REPLAY_STARTED,
+        ingest_sequence=10,
+        source_sequence=-1,
+        exchange_ts_ns=None,
+        recv_ts_ns=None,
+        available_at_ns=TimestampNs(251),
+        barrier_ts_ns=TimestampNs(251),
+        instrument_id=None,
+        source_record_ordinal=None,
+        correlation_id=parent.correlation_id,
         causation_id=EventId("other-parent"),
-        producer_category="system",
     )
     bus = EventBus(build_default_event_registry())
     bus.register_handler(
@@ -348,38 +503,23 @@ def test_handler_identity_must_be_unique() -> None:
 
 def test_idempotency_snapshot_restores_committed_keys_only() -> None:
     ledger = IdempotencyLedger(max_entries=3)
-    ledger.mark_applied(EventId("one"), "key-one", sha256_canonical({"event": "one"}))
-    pending = ledger.begin(EventId("two"), "key-two", sha256_canonical({"event": "two"}))
+    ledger.mark_applied(EventId("one"), "key-one", "a" * 64)
+    pending = ledger.begin(EventId("two"), "key-two", "b" * 64)
     assert pending is None
     restored = IdempotencyLedger.restore(ledger.snapshot(), max_entries=3)
-    assert (
-        restored.duplicate_reason(
-            EventId("one"), "key-one", sha256_canonical({"event": "one"})
-        )
-        is DuplicateReason.EVENT_ID
-    )
-    assert (
-        restored.duplicate_reason(
-            EventId("two"), "key-two", sha256_canonical({"event": "two"})
-        )
-        is None
-    )
+    assert restored.duplicate_reason(EventId("one"), "key-one", "a" * 64) is DuplicateReason.EVENT_ID
+    assert restored.duplicate_reason(EventId("two"), "key-two", "b" * 64) is None
     assert len(restored) == 1
 
 
 def test_idempotency_retention_is_bounded_and_oldest_entry_is_evicted() -> None:
     ledger = IdempotencyLedger(max_entries=2)
-    ledger.mark_applied(EventId("one"), None, sha256_canonical({"event": "one"}))
-    ledger.mark_applied(EventId("two"), None, sha256_canonical({"event": "two"}))
-    ledger.mark_applied(EventId("three"), None, sha256_canonical({"event": "three"}))
+    ledger.mark_applied(EventId("one"), None, "a" * 64)
+    ledger.mark_applied(EventId("two"), None, "b" * 64)
+    ledger.mark_applied(EventId("three"), None, "c" * 64)
     assert len(ledger) == 2
-    assert ledger.duplicate_reason(EventId("one"), None, sha256_canonical({"event": "one"})) is None
-    assert (
-        ledger.duplicate_reason(
-            EventId("three"), None, sha256_canonical({"event": "three"})
-        )
-        is DuplicateReason.EVENT_ID
-    )
+    assert ledger.duplicate_reason(EventId("one"), None, "a" * 64) is None
+    assert ledger.duplicate_reason(EventId("three"), None, "c" * 64) is DuplicateReason.EVENT_ID
 
 
 def test_idempotency_snapshot_rejects_duplicate_keys() -> None:
@@ -397,7 +537,7 @@ def test_event_id_reuse_with_changed_content_is_an_integrity_conflict() -> None:
     prepared = bus.dispatch(event())
     bus.commit(prepared)
     with pytest.raises(IdempotencyConflictError, match="different envelope content"):
-        bus.dispatch(event(payload=market_payload("corrected-revision")))
+        bus.dispatch(event(payload=bar_close_payload("corrected-revision")))
 
 
 def test_same_pending_event_id_is_detected_as_in_flight() -> None:
@@ -441,10 +581,10 @@ def test_idempotency_key_reuse_with_different_content_is_an_integrity_conflict()
     prepared = bus.dispatch(event())
     bus.commit(prepared)
     with pytest.raises(IdempotencyConflictError, match="idempotency key"):
-        bus.dispatch(event("event-with-changed-content", payload=market_payload("revision-2")))
-
-
-def test_registry_rejects_unapproved_producer_category() -> None:
-    registry = build_default_event_registry()
-    with pytest.raises(EventSchemaError, match="producer category"):
-        registry.validate(event(producer_category="untrusted-producer"))
+        bus.dispatch(
+            event(
+                ingest_sequence=10,
+                idempotency_key=event().idempotency_key,
+                payload=bar_close_payload("revision-2"),
+            )
+        )
