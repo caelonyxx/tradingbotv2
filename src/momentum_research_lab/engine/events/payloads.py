@@ -47,8 +47,12 @@ class TimerPayload:
     def __post_init__(self) -> None:
         if not self.timer_id.strip():
             raise ValueError("timer_id must be nonempty")
-        if isinstance(self.recurrence_index, bool) or self.recurrence_index < 0:
-            raise ValueError("recurrence_index must be nonnegative")
+        if (
+            isinstance(self.recurrence_index, bool)
+            or not isinstance(self.recurrence_index, int)
+            or self.recurrence_index < 0
+        ):
+            raise ValueError("recurrence_index must be a nonnegative integer")
 
 
 @dataclass(frozen=True, slots=True)
