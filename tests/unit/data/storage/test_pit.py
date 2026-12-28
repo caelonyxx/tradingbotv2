@@ -35,6 +35,7 @@ def test_pit_filters_both_time_domains_before_revision_selection() -> None:
             candidate("visible", knowledge=90, revision=1),
             candidate("future-knowledge", knowledge=101, revision=99),
             candidate("after-snapshot", knowledge=80, ingested=21, revision=100),
+            candidate("not-yet-valid", knowledge=80, valid_from=101, revision=101),
         ),
         decision_ts_ns=TimestampNs(100),
         snapshot_cutoff_ns=TimestampNs(20),
