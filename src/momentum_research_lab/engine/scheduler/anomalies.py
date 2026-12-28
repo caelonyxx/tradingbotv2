@@ -27,6 +27,7 @@ class SchedulerAnomaly:
     expected_sequence: int | None = None
     actual_sequence: int | None = None
     observed_at_ns: TimestampNs | None = None
+    observed_delta_ns: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +132,6 @@ class ClockSkewMonitor:
             "receive-versus-exchange timestamp skew exceeds configured tolerance",
             event.event_id,
             event.source_id,
-            self.max_receive_skew_ns,
-            skew,
-            event.recv_ts_ns,
+            observed_at_ns=event.recv_ts_ns,
+            observed_delta_ns=skew,
         )
