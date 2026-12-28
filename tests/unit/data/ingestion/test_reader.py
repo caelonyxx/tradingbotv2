@@ -2,7 +2,13 @@ from decimal import Decimal
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from momentum_research_lab.data.ingestion.reader import HistoricalFileReader
+import pytest
+
+import momentum_research_lab.data.ingestion.reader as reader_module
+from momentum_research_lab.data.ingestion.reader import (
+    HistoricalFileReader,
+    IngestionFileError,
+)
 from momentum_research_lab.data.ingestion.records import ParsingStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.primitives import TimestampNs
@@ -185,3 +191,27 @@ def test_invalid_numeric_row_is_quarantined_not_silently_repaired(
     assert result.rows_rejected == 1
     assert result.parsing_error_counts == (("NON_FINITE_NUMERIC", 1),)
     assert batches[0].rejected[0].raw_values[1][1] == "NaN"
+
+
+
+def test_source_file_change_during_ingestion_is_detected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "mutable.csv"
+    path.write_text(
+        HEADER + "2024-01-01T00:00:00Z,10,12,9,11,100,1100,5\n",
+        encoding="utf-8",
+    )
+    digests = iter(("a" * 64, "b" * 64))
+    monkeypatch.setattr(reader_module, "sha256_file", lambda _: next(digests))
+    reader = _reader()
+    with pytest.raises(IngestionFileError, match="changed while"):
+        list(
+            reader.iter_batches(
+                path,
+                profile_name="headered_ohlcv_iso8601",
+                source_id=SOURCE,
+                venue_id=VENUE,
+                instrument_id=INSTRUMENT,
+            )
+        )
