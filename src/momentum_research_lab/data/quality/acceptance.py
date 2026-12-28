@@ -154,9 +154,9 @@ class DataQualityEngine:
 
         out_of_order = self._count_out_of_order(source_candidates)
         if out_of_order:
-            first_by_source: dict[str, ParsedBarCandidate] = {}
+            last_by_source: dict[str, ParsedBarCandidate] = {}
             for candidate in source_candidates:
-                prior = first_by_source.get(candidate.source_file)
+                prior = last_by_source.get(candidate.source_file)
                 if prior is not None and candidate.bar_start_ns.value < prior.bar_start_ns.value:
                     anomalies.append(
                         self._make_anomaly(
@@ -169,7 +169,7 @@ class DataQualityEngine:
                             AnomalyDisposition.ACCEPTED_WITH_WARNING,
                         )
                     )
-                first_by_source[candidate.source_file] = candidate
+                last_by_source[candidate.source_file] = candidate
 
         missing = detect_missing_intervals(
             tuple(accepted),
@@ -177,6 +177,12 @@ class DataQualityEngine:
             expected_end_ns=expected_end_ns,
         )
         for gap in missing:
+            if source_candidates:
+                gap_source_id = source_candidates[0].source_id
+            elif rejected_source_records:
+                gap_source_id = rejected_source_records[0].source_id
+            else:
+                continue
             anomaly_id = hashlib.sha256(
                 f"MISSING_INTERVAL|{gap.venue_id}|{gap.instrument_id}|{gap.bar_start_ns.value}".encode()
             ).hexdigest()
@@ -185,7 +191,7 @@ class DataQualityEngine:
                     anomaly_id,
                     QualityAnomalyCode.MISSING_INTERVAL,
                     AnomalySeverity.WARNING,
-                    source_candidates[0].source_id if source_candidates else rejected_source_records[0].source_id,
+                    gap_source_id,
                     dataset_id,
                     gap.instrument_id,
                     "dataset-coverage",
@@ -206,8 +212,8 @@ class DataQualityEngine:
             coverage.append(
                 InstrumentCoverage(
                     instrument_id,
-                    min(item.bar_start_ns for item in rows),
-                    max(item.bar_start_ns for item in rows),
+                    min((item.bar_start_ns for item in rows), key=lambda item: item.value),
+                    max((item.bar_start_ns for item in rows), key=lambda item: item.value),
                     len(rows),
                     gaps,
                 )
@@ -215,8 +221,13 @@ class DataQualityEngine:
 
         semantic_invalid = len(invalid_ids)
         invalid_rows = semantic_invalid + len(rejected_source_records)
-        has_errors = semantic_invalid > 0 or conflicting_duplicates > 0 or bool(rejected_source_records)
-        incomplete = self.policy.require_nonempty_dataset and not accepted
+        has_errors = semantic_invalid > 0 or bool(rejected_source_records)
+        incomplete = (
+            self.policy.require_nonempty_dataset
+            and not accepted
+            and not source_candidates
+            and not rejected_source_records
+        )
         if incomplete:
             status = AcceptanceStatus.INCOMPLETE
         elif has_errors or (self.policy.fail_on_missing_intervals and missing):
@@ -248,8 +259,8 @@ class DataQualityEngine:
             ),
             invalid_price_count=anomaly_counts.get(QualityAnomalyCode.INVALID_PRICE.value, 0),
             invalid_volume_count=anomaly_counts.get(QualityAnomalyCode.INVALID_VOLUME.value, 0),
-            coverage_start_ns=min(timestamps) if timestamps else None,
-            coverage_end_ns=max(timestamps) if timestamps else None,
+            coverage_start_ns=min(timestamps, key=lambda item: item.value) if timestamps else None,
+            coverage_end_ns=max(timestamps, key=lambda item: item.value) if timestamps else None,
             per_instrument_coverage=tuple(coverage),
             ruleset_version=self.policy.rules.version,
             acceptance_status=status,
