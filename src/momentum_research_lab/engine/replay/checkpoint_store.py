@@ -74,6 +74,8 @@ class CheckpointStore:
                 "code_revision": code_revision,
                 "run_id": str(run_id),
                 "experiment_id": None if experiment_id is None else str(experiment_id),
+                "component_schema_versions": component_schema_versions,
+                "creation_metadata": creation_metadata,
             }
         )
         identity_hash = hashlib.sha256(identity_material).hexdigest()
@@ -137,6 +139,8 @@ class CheckpointStore:
             if marker != manifest_hash:
                 raise CheckpointError("checkpoint commit marker does not match manifest checksum")
             manifest = CheckpointManifest.from_bytes(manifest_bytes)
+            if manifest.snapshot_path != f"checkpoints/{checkpoint_id}/snapshot.json":
+                raise CheckpointError("checkpoint manifest points outside its immutable bundle")
             if manifest.checkpoint_id != checkpoint_id:
                 raise CheckpointError("checkpoint directory and manifest IDs do not match")
             snapshot_path = self.layout.resolve(manifest.snapshot_path)
