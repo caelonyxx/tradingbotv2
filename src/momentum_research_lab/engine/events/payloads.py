@@ -85,6 +85,8 @@ class BarClosePayload:
     flags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if not isinstance(self.reference, MarketDataReferencePayload):
+            raise TypeError("BAR_CLOSE requires a market-data reference")
         prices = (self.open_price, self.high_price, self.low_price, self.close_price)
         if any(not isinstance(item, Price) for item in prices):
             raise TypeError("BAR_CLOSE OHLC fields must be Price")
@@ -117,6 +119,8 @@ class TradePayload:
     side: OrderSide | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.reference, MarketDataReferencePayload):
+            raise TypeError("TRADE requires a market-data reference")
         _nonempty(self.trade_id, "trade_id")
         if not isinstance(self.price, Price) or not isinstance(self.quantity, Quantity):
             raise TypeError("trade price and quantity must use canonical primitives")
@@ -130,6 +134,8 @@ class BookLevel:
     quantity: Quantity
 
     def __post_init__(self) -> None:
+        if not isinstance(self.price, Price) or not isinstance(self.quantity, Quantity):
+            raise TypeError("book level requires Price and Quantity")
         if self.price.amount <= 0 or self.quantity.amount <= 0:
             raise ValueError("book level price and quantity must be positive")
 
@@ -142,8 +148,10 @@ class BookSnapshotPayload:
     asks: tuple[BookLevel, ...]
 
     def __post_init__(self) -> None:
-        if isinstance(self.sequence, bool) or self.sequence < 0:
-            raise ValueError("book snapshot sequence must be nonnegative")
+        if not isinstance(self.reference, MarketDataReferencePayload):
+            raise TypeError("book snapshot requires a market-data reference")
+        if isinstance(self.sequence, bool) or not isinstance(self.sequence, int) or self.sequence < 0:
+            raise ValueError("book snapshot sequence must be a nonnegative integer")
         if any(not isinstance(item, BookLevel) for item in (*self.bids, *self.asks)):
             raise TypeError("book snapshot levels must be BookLevel values")
         if not self.bids or not self.asks:
@@ -172,15 +180,19 @@ class BookDeltaPayload:
     ask_updates: tuple[BookLevel, ...]
 
     def __post_init__(self) -> None:
-        if self.first_sequence != self.previous_sequence + 1:
-            raise ValueError("book delta sequence must follow previous sequence")
-        if self.final_sequence < self.first_sequence:
-            raise ValueError("book delta final sequence must not precede first")
+        if not isinstance(self.reference, MarketDataReferencePayload):
+            raise TypeError("book delta requires a market-data reference")
         if any(
             isinstance(item, bool) or not isinstance(item, int) or item < 0
             for item in (self.first_sequence, self.final_sequence, self.previous_sequence)
         ):
             raise ValueError("book delta sequences must be nonnegative integers")
+        if self.first_sequence != self.previous_sequence + 1:
+            raise ValueError("book delta sequence must follow previous sequence")
+        if self.final_sequence < self.first_sequence:
+            raise ValueError("book delta final sequence must not precede first")
+        if any(not isinstance(item, BookLevel) for item in (*self.bid_updates, *self.ask_updates)):
+            raise TypeError("book delta updates must be BookLevel values")
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,8 +236,11 @@ class DataGapPayload:
     def __post_init__(self) -> None:
         if self.end_ns.value <= self.start_ns.value:
             raise ValueError("data gap end must follow start")
-        if min(self.expected_count, self.observed_count) < 0:
-            raise ValueError("data gap counts must be nonnegative")
+        if any(
+            isinstance(item, bool) or not isinstance(item, int) or item < 0
+            for item in (self.expected_count, self.observed_count)
+        ):
+            raise ValueError("data gap counts must be nonnegative integers")
         if self.observed_count > self.expected_count:
             raise ValueError("observed gap count cannot exceed expected count")
 
@@ -265,8 +280,11 @@ class StaleDataPayload:
     threshold_ns: int
 
     def __post_init__(self) -> None:
-        if min(self.age_ns, self.threshold_ns) < 0:
-            raise ValueError("stale-data age and threshold must be nonnegative")
+        if any(
+            isinstance(item, bool) or not isinstance(item, int) or item < 0
+            for item in (self.age_ns, self.threshold_ns)
+        ):
+            raise ValueError("stale-data age and threshold must be nonnegative integers")
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,8 +305,11 @@ class SequenceGapPayload:
     observed_sequence: int
 
     def __post_init__(self) -> None:
-        if min(self.expected_sequence, self.observed_sequence) < 0:
-            raise ValueError("source sequences must be nonnegative")
+        if any(
+            isinstance(item, bool) or not isinstance(item, int) or item < 0
+            for item in (self.expected_sequence, self.observed_sequence)
+        ):
+            raise ValueError("source sequences must be nonnegative integers")
         if self.observed_sequence <= self.expected_sequence:
             raise ValueError("observed sequence must exceed expected sequence")
 
@@ -302,8 +323,12 @@ class FeatureUpdatedPayload:
 
     def __post_init__(self) -> None:
         _nonempty(self.feature_id, "feature_id")
-        if self.feature_version < 1:
-            raise ValueError("feature_version must be positive")
+        if (
+            isinstance(self.feature_version, bool)
+            or not isinstance(self.feature_version, int)
+            or self.feature_version < 1
+        ):
+            raise ValueError("feature_version must be a positive integer")
         if self.value is not None and not self.value.is_finite():
             raise ValueError("feature value must be finite")
 
@@ -341,9 +366,11 @@ class TargetPortfolioProposedPayload:
         identifiers = [item[0] for item in self.weights]
         if len(identifiers) != len(set(identifiers)):
             raise ValueError("target portfolio contains duplicate instruments")
-        for _, weight in self.weights:
-            if not weight.is_finite() or weight < 0:
-                raise ValueError("target weights must be finite and nonnegative")
+        for instrument_id, weight in self.weights:
+            if not isinstance(instrument_id, InstrumentId):
+                raise TypeError("target weight keys must be InstrumentId values")
+            if not isinstance(weight, Decimal) or not weight.is_finite() or weight < 0:
+                raise ValueError("target weights must be finite nonnegative Decimals")
         if sum((weight for _, weight in self.weights), Decimal(0)) > Decimal(1):
             raise ValueError("target portfolio weights must sum to at most one")
 
@@ -418,10 +445,12 @@ class OrderCreatedPayload:
     price_limit: Price | None = None
 
     def __post_init__(self) -> None:
-        if self.quantity.amount <= 0:
+        if not isinstance(self.quantity, Quantity) or self.quantity.amount <= 0:
             raise ValueError("order quantity must be positive")
         if self.order_type is OrderType.LIMIT and self.price_limit is None:
             raise ValueError("limit order requires a price limit")
+        if self.price_limit is not None and self.price_limit.amount <= 0:
+            raise ValueError("order price limit must be positive")
 
 
 @dataclass(frozen=True, slots=True)
@@ -429,6 +458,10 @@ class OrderAcknowledgedPayload:
     order_id: OrderId
     acknowledged_at_ns: TimestampNs
     accepted_quantity: Quantity
+
+    def __post_init__(self) -> None:
+        if self.accepted_quantity.amount <= 0:
+            raise ValueError("acknowledged quantity must be positive")
 
 
 @dataclass(frozen=True, slots=True)
