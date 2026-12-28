@@ -97,6 +97,8 @@ class InstrumentMetadataRecord:
     unknown_source_filters: tuple[str, ...] = ()
     raw_response_path: str | None = None
     historical_evidence: bool = False
+    supersedes_revision_id: str | None = None
+    retracted: bool = False
 
     def __post_init__(self) -> None:
         if self.valid_to_ns is not None and self.valid_to_ns.value <= self.valid_from_ns.value:
