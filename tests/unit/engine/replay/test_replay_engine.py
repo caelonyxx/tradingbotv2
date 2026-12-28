@@ -425,8 +425,8 @@ def test_timer_schedule_metadata_recreates_one_shot_and_recurring_events(
 
     replay_scheduler, _ = make_scheduler(registry)
     replay_applied: list[str] = []
-    replay = make_engine(replay_scheduler, journal, replay_applied, "timer-replay")
-    replay_report = replay.run()
+    timer_replay = make_engine(replay_scheduler, journal, replay_applied, "timer-replay")
+    replay_report = timer_replay.run()
     assert replay_report.processed_event_count == 2
     assert replay_applied == applied
     assert replay_scheduler.snapshot() == scheduler.snapshot()
