@@ -1,4 +1,4 @@
-"""Immutable source manifests for REST pages and downloaded archive revisions."""
+"""Immutable source manifests for downloaded Binance archive revisions."""
 
 from __future__ import annotations
 
@@ -12,25 +12,6 @@ from momentum_research_lab.domain.primitives import TimestampNs
 class ChecksumStatus(StrEnum):
     VERIFIED = "VERIFIED"
     UNVERIFIED = "UNVERIFIED"
-
-
-@dataclass(frozen=True, slots=True)
-class RawRestResponse:
-    source_url: str
-    request_parameters: tuple[tuple[str, str], ...]
-    http_status: int
-    retrieved_at_ns: TimestampNs
-    response_sha256: str
-    response_headers: tuple[tuple[str, str], ...]
-    body: bytes
-
-    def __post_init__(self) -> None:
-        if self.http_status < 200 or self.http_status >= 300:
-            raise ValueError("raw REST response must have a successful HTTP status")
-        if len(self.response_sha256) != 64:
-            raise ValueError("response_sha256 must be a SHA-256 digest")
-        if not self.source_url:
-            raise ValueError("source_url must be nonempty")
 
 
 @dataclass(frozen=True, slots=True)
