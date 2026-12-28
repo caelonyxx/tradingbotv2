@@ -1,0 +1,219 @@
+"""Immutable, time-versioned instrument registry and strict as-of lookup."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from urllib.parse import quote
+
+from momentum_research_lab.data.adapters.binance.exchange_info import InstrumentMetadataSnapshot
+from momentum_research_lab.data.instruments.snapshots import (
+    InstrumentSnapshotDocument,
+    from_exchange_info,
+    snapshot_from_bytes,
+)
+from momentum_research_lab.data.storage.atomic_writer import AtomicFileWriter
+from momentum_research_lab.data.storage.paths import StorageLayout
+from momentum_research_lab.data.storage.raw_store import RawStore
+from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
+from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
+from momentum_research_lab.domain.primitives import TimestampNs
+
+
+class InstrumentRegistry:
+    """Persist immutable snapshots and resolve identity/metadata with explicit PIT cutoffs."""
+
+    def __init__(
+        self,
+        layout: StorageLayout,
+        *,
+        writer: AtomicFileWriter | None = None,
+        raw_store: RawStore | None = None,
+    ) -> None:
+        self.layout = layout
+        self.writer = writer or AtomicFileWriter(layout)
+        self.raw_store = raw_store or RawStore(layout)
+        self.layout.ensure()
+        self.layout.resolve("instruments").mkdir(parents=True, exist_ok=True)
+
+    def register_exchange_snapshot(
+        self,
+        identity: InstrumentIdentity,
+        snapshot: InstrumentMetadataSnapshot,
+        *,
+        source_id: SourceId,
+        revision_seq: int,
+    ) -> InstrumentSnapshotDocument:
+        raw_reference = self.raw_store.put_bytes(
+            snapshot.raw_response,
+            source_id=source_id,
+            acquired_at_ns=snapshot.retrieved_at_ns,
+            retrieval_method="binance_spot_exchange_info",
+            checksum_status="VERIFIED",
+            source_url=f"https://api.binance.com/api/v3/exchangeInfo?symbol={snapshot.symbol}",
+            metadata=(("source_documentation_commit", snapshot.source_documentation_commit),),
+        )
+        document = from_exchange_info(
+            identity,
+            snapshot,
+            source_id=source_id,
+            raw_response_path=raw_reference.relative_path,
+            revision_seq=revision_seq,
+        )
+        self.register_snapshot(document)
+        return document
+
+    def register_snapshot(self, document: InstrumentSnapshotDocument) -> str:
+        self._validate_identity_collision(document)
+        path = self._snapshot_path(document)
+        result = self.writer.write_bytes(path, document.to_bytes())
+        return result.relative_path
+
+    def list_snapshots(
+        self, instrument_id: InstrumentId | None = None
+    ) -> tuple[InstrumentSnapshotDocument, ...]:
+        root = self.layout.resolve("instruments")
+        documents = []
+        for path in sorted(root.rglob("*.json")):
+            if path.is_symlink() or not path.is_file():
+                continue
+            document = snapshot_from_bytes(path.read_bytes())
+            if instrument_id is None or document.identity.instrument_id == instrument_id:
+                documents.append(document)
+        return tuple(
+            sorted(
+                documents,
+                key=lambda item: (
+                    str(item.identity.instrument_id),
+                    item.metadata.knowledge_ts_ns.value
+                    if item.metadata.knowledge_ts_ns is not None else -1,
+                    item.metadata.revision_seq,
+                    item.metadata.revision_id,
+                ),
+            )
+        )
+
+    def list_revisions(
+        self, instrument_id: InstrumentId
+    ) -> tuple[InstrumentMetadataRecord, ...]:
+        return tuple(item.metadata for item in self.list_snapshots(instrument_id))
+
+    def resolve_identity(
+        self,
+        venue_id: VenueId,
+        venue_symbol: str,
+        *,
+        valid_at_ns: TimestampNs,
+        decision_ts_ns: TimestampNs,
+        snapshot_cutoff_ns: TimestampNs,
+    ) -> InstrumentIdentity | None:
+        matches = [
+            item for item in self.list_snapshots()
+            if item.identity.venue_id == venue_id
+            and item.identity.venue_symbol == venue_symbol
+            and self._eligible(
+                item.metadata,
+                valid_at_ns=valid_at_ns,
+                decision_ts_ns=decision_ts_ns,
+                snapshot_cutoff_ns=snapshot_cutoff_ns,
+            )
+        ]
+        if not matches:
+            return None
+        winner = max(
+            matches,
+            key=lambda item: (
+                item.metadata.knowledge_ts_ns.value
+                if item.metadata.knowledge_ts_ns is not None else -1,
+                item.metadata.revision_seq,
+            ),
+        )
+        return winner.identity
+
+    def lookup(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        valid_at_ns: TimestampNs,
+        decision_ts_ns: TimestampNs,
+        snapshot_cutoff_ns: TimestampNs,
+    ) -> InstrumentMetadataRecord | None:
+        candidates = [
+            item.metadata for item in self.list_snapshots(instrument_id)
+            if self._eligible(
+                item.metadata,
+                valid_at_ns=valid_at_ns,
+                decision_ts_ns=decision_ts_ns,
+                snapshot_cutoff_ns=snapshot_cutoff_ns,
+            )
+        ]
+        if not candidates:
+            return None
+        return max(
+            candidates,
+            key=lambda item: (
+                item.knowledge_ts_ns.value if item.knowledge_ts_ns is not None else -1,
+                item.revision_seq,
+            ),
+        )
+
+    def _validate_identity_collision(self, candidate: InstrumentSnapshotDocument) -> None:
+        new_identity = candidate.identity
+        new_record = candidate.metadata
+        for existing in self.list_snapshots():
+            identity = existing.identity
+            record = existing.metadata
+            if identity.instrument_id == new_identity.instrument_id:
+                if identity != new_identity:
+                    raise ValueError("canonical InstrumentId is already bound to another identity")
+            if identity.venue_id != new_identity.venue_id:
+                continue
+            if identity.venue_symbol != new_identity.venue_symbol:
+                continue
+            if identity.instrument_id == new_identity.instrument_id:
+                continue
+            if self._intervals_overlap(
+                record.valid_from_ns,
+                record.valid_to_ns,
+                new_record.valid_from_ns,
+                new_record.valid_to_ns,
+            ):
+                raise ValueError("venue symbol collision across overlapping instrument identities")
+
+    @staticmethod
+    def _eligible(
+        record: InstrumentMetadataRecord,
+        *,
+        valid_at_ns: TimestampNs,
+        decision_ts_ns: TimestampNs,
+        snapshot_cutoff_ns: TimestampNs,
+    ) -> bool:
+        if record.valid_from_ns.value > valid_at_ns.value:
+            return False
+        if record.valid_to_ns is not None and valid_at_ns.value >= record.valid_to_ns.value:
+            return False
+        if record.knowledge_ts_ns is None:
+            return False
+        if record.knowledge_ts_ns.value > decision_ts_ns.value:
+            return False
+        return record.as_of_ingest_ns.value <= snapshot_cutoff_ns.value
+
+    @staticmethod
+    def _intervals_overlap(
+        left_start: TimestampNs,
+        left_end: TimestampNs | None,
+        right_start: TimestampNs,
+        right_end: TimestampNs | None,
+    ) -> bool:
+        left_stop = left_end.value if left_end is not None else 2**63 - 1
+        right_stop = right_end.value if right_end is not None else 2**63 - 1
+        return left_start.value < right_stop and right_start.value < left_stop
+
+    @staticmethod
+    def _snapshot_path(document: InstrumentSnapshotDocument) -> str:
+        identity = document.identity
+        return (
+            "instruments/"
+            f"venue={quote(str(identity.venue_id), safe='-_.')}/"
+            f"instrument={quote(str(identity.instrument_id), safe='-_.')}/"
+            f"revision={quote(document.metadata.revision_id, safe='-_.')}.json"
+        )
