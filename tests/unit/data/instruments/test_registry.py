@@ -46,7 +46,8 @@ def exchange_snapshot(retrieved_at: int, *, include_filters: bool = True):
             '"applyToMarket":true,"avgPriceMins":5}',
             '{"filterType":"FUTURE_UNKNOWN_FILTER","custom":"keep-me"}',
         )
-        if include_filters else ()
+        if include_filters
+        else ()
     )
     return InstrumentMetadataSnapshot(
         symbol="BTCUSDT",
@@ -150,9 +151,12 @@ def test_current_exchange_snapshot_is_not_backdated(tmp_path) -> None:
         revision_seq=1,
     )
     assert document.metadata.valid_from_ns == TimestampNs(500)
-    assert registry.lookup(
-        INSTRUMENT,
-        valid_at_ns=TimestampNs(499),
-        decision_ts_ns=TimestampNs(600),
-        snapshot_cutoff_ns=TimestampNs(600),
-    ) is None
+    assert (
+        registry.lookup(
+            INSTRUMENT,
+            valid_at_ns=TimestampNs(499),
+            decision_ts_ns=TimestampNs(600),
+            snapshot_cutoff_ns=TimestampNs(600),
+        )
+        is None
+    )
