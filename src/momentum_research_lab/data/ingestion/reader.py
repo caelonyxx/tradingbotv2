@@ -248,6 +248,8 @@ class HistoricalFileReader:
                 None,
                 RejectedSourceRecord(
                     source_id=source_id,
+                    venue_id=venue_id,
+                    instrument_id=instrument_id,
                     source_file=source_file,
                     source_file_hash=source_file_hash,
                     source_row_number=row.row_number,
