@@ -64,7 +64,8 @@ The ledger snapshot is a typed schema-version-1 record. Stage 4.3 is responsible
 - `EventBus`, `HandlerRegistration`.
 - `HandlerResult`, `StateTransitionProposal`, `DispatchResult`.
 - `IdempotencyLedger`, `IdempotencySnapshot`.
-- `market_data_event_id`, `derived_event_id`, `event_idempotency_key`.
+- `bar_close_event`: converts a validated Stage 3 `DailyBar` and pinned dataset revision into a typed `BAR_CLOSE` event using `as_of_ingest_ns` for availability.
+- `market_data_event_id`, `derived_event_id`, `event_idempotency_key`, `event_content_digest`.
 
 ## Validation
 
