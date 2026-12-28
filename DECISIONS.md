@@ -101,3 +101,34 @@ Source documents:
 - Binance Vision Dataset Terms v1.1: https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md
 - Binance Vision Dataset FAQ (2026-12-21): https://github.com/binance/binance-public-data/blob/master/FAQ.md
 - Binance API Market Data Terms v1.0 (2026-12-04): https://bin.bnbstatic.com/static/cms/cg08ou2ak0tn7mcplvfg/file/357e770240217327e18cb0709bffb5012253c00efaa7b52eb96add4d2fdb99c9.pdf
+
+
+## D-012 — Canonical event envelope evolution
+
+Stage 4 evolves the existing `domain.events.EventEnvelope` and `domain.enums.EventType` in place. Existing serialized event values remain valid. The envelope keeps exchange, receive, internal ingestion, logical availability and scheduler barrier timestamps distinct. Stage 3's `DailyBar.as_of_ingest_ns` is the logical availability source; `physical_ingested_at_ns` is not substituted. Event payloads are validated through an explicitly constructed registry. This avoids a competing event model and import-side-effect registration.
+
+## D-013 — Transaction-aware synchronous event dispatch
+
+The authoritative event bus is synchronous and serial. Handlers return transition proposals and derived events; they do not commit shared state or perform external side effects. Handler order is ascending integer priority, then stable handler ID. The coordinator commits all proposals transactionally and only then acknowledges the event in the idempotency ledger. Failed transactions abort the reservation so replay can retry. Pending dispatches are not serialized as committed idempotency state.
+
+## D-014 — Deterministic event identity and causal lineage
+
+Market-data event identity is a SHA-256 digest of source, canonical instrument, interval, source-record identity and source revision. Corrected source revisions therefore produce distinct events. Derived identities include parent event, handler ID, derived ordinal and event type. A derived event must point to its parent through `causation_id` and retain the correlation root. Python's built-in `hash()` is prohibited for persistent identity.
+
+## D-015 — Event ordering tie-break contract
+
+The primary Stage 4 scheduler ordering tuple is `(barrier_ts_ns, source_priority, source_sequence)`. Where source sequence is absent, it remains absent. Deterministic tie-breakers follow in this order: source ID, source-record ordinal, internal ingestion sequence, and derived-event ordinal. These fields are separate domains; no source row ordinal or internal sequence is promoted to an invented exchange sequence. Conflicting events with identical complete ordering keys are rejected rather than ordered by insertion timing.
+
+
+## D-016 — Event producer category validation
+
+Each event envelope declares its producer category. The event registry binds each event type and schema version to its permitted producer category and rejects mismatches. The category is part of the semantic event digest. This prevents a valid payload from being emitted by an unapproved subsystem.
+
+## D-017 — Idempotency content integrity
+
+Idempotency is based on the semantic event-content digest, not only the event ID or idempotency key. The digest excludes delivery identity fields but includes event type, schema, producer, source, time/ordering metadata, causal references and typed payload. Exact redelivery is a duplicate; reusing an event ID or idempotency key with changed content is an integrity conflict.
+
+
+## D-018 — Completed-bar event availability
+
+A validated Stage 3 `DailyBar` is normalized as a `BAR_CLOSE` event. Its exchange event timestamp is the completed bar end; its logical availability and initial scheduler barrier are `DailyBar.as_of_ingest_ns`. The actual internal ingestion timestamp is supplied separately by the event factory. Unknown receive timestamps remain absent. The factory requires a pinned dataset revision and explicit source-record identity; it does not infer historical availability or fabricate BAR_OPEN, trade or order-book observations.

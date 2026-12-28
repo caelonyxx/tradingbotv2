@@ -42,6 +42,15 @@ jobs:
         run: uv sync --locked --extra dev
       - name: Run tests
         run: uv run --locked python -m pytest
+      - name: Check Stage 4 event-engine coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.engine.events
+          --cov=momentum_research_lab.domain.events
+          --cov=momentum_research_lab.domain.enums
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/engine/events tests/unit/domain/test_domain_models.py
       - name: Check lint
         run: uv run --locked python -m ruff check .
       - name: Check formatting
