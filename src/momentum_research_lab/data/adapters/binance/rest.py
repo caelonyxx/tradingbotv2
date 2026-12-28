@@ -138,7 +138,9 @@ class BinanceRestClient:
         headers: Mapping[str, str] | None = None,
         max_response_bytes: int | None = 16 * 1024 * 1024,
         allow_statuses: frozenset[int] = frozenset(),
+        request_weight: int = 0,
     ) -> HttpResponse:
+        self.rate_limits.assert_capacity(request_weight)
         url = self.build_url(path_or_url, params)
         request_headers = {"Accept": "application/json", **(headers or {})}
         for attempt in range(1, self.retry_policy.max_attempts + 1):
@@ -180,8 +182,14 @@ class BinanceRestClient:
         *,
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
+        request_weight: int = 0,
     ) -> tuple[object, HttpResponse]:
-        response = self.get(path_or_url, params=params, headers=headers)
+        response = self.get(
+            path_or_url,
+            params=params,
+            headers=headers,
+            request_weight=request_weight,
+        )
         try:
             return json.loads(response.body), response
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -260,6 +268,7 @@ class BinanceSpotRestAdapter:
                 "/api/v3/klines",
                 params=params,
                 headers={"X-MBX-TIME-UNIT": "MICROSECOND"},
+                request_weight=2,
             )
             if not isinstance(body, list):
                 raise ValueError("Binance klines response must be a JSON array")
