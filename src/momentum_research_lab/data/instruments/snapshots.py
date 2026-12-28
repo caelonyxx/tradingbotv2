@@ -58,6 +58,7 @@ def from_exchange_info(
     source_id: SourceId,
     raw_response_path: str,
     revision_seq: int,
+    supersedes_revision_id: str | None = None,
 ) -> InstrumentSnapshotDocument:
     """Map a current exchangeInfo response without claiming historical validity."""
     if identity.venue_symbol != snapshot.symbol:
@@ -88,6 +89,7 @@ def from_exchange_info(
         unknown_source_filters=mapped.unknown_source_filters,
         raw_response_path=raw_response_path,
         historical_evidence=False,
+        supersedes_revision_id=supersedes_revision_id,
     )
     return InstrumentSnapshotDocument(
         identity=identity,
@@ -187,6 +189,8 @@ def snapshot_from_bytes(content: bytes) -> InstrumentSnapshotDocument:
         unknown_source_filters=tuple(metadata_data["unknown_source_filters"]),
         raw_response_path=metadata_data["raw_response_path"],
         historical_evidence=metadata_data["historical_evidence"],
+        supersedes_revision_id=metadata_data["supersedes_revision_id"],
+        retracted=metadata_data["retracted"],
     )
     return InstrumentSnapshotDocument(
         identity=identity,
