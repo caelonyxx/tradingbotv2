@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -13,6 +12,7 @@ from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, RunId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.engine import replay
 from momentum_research_lab.engine.errors import (
     CheckpointCompatibilityError,
     CheckpointError,
@@ -29,8 +29,6 @@ from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
-
-replay = import_module("momentum_research_lab.engine.replay")
 
 CONFIG_HASH = hashlib.sha256(b"test-config").hexdigest()
 DATASET_REVISIONS = ("dataset-revision-1",)
