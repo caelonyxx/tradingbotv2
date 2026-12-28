@@ -68,6 +68,7 @@ def event_content_digest(event: EventEnvelope) -> str:
             "event_type": event.event_type.value,
             "schema_version": event.schema_version,
             "source_id": str(event.source_id),
+            "producer_category": event.producer_category,
             "source_priority": event.source_priority,
             "source_sequence": event.source_sequence,
             "source_record_ordinal": event.source_record_ordinal,
