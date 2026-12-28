@@ -10,10 +10,7 @@ from momentum_research_lab.data.instruments.history import (
 )
 from momentum_research_lab.data.instruments.mappings import create_identity
 from momentum_research_lab.data.instruments.registry import InstrumentRegistry
-from momentum_research_lab.data.instruments.snapshots import (
-    from_exchange_info,
-    snapshot_from_bytes,
-)
+from momentum_research_lab.data.instruments.snapshots import snapshot_from_bytes
 from momentum_research_lab.data.storage.paths import StorageLayout
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.primitives import TimestampNs
