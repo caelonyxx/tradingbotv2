@@ -103,7 +103,7 @@ def event(
     producer_category: str | None = None,
     idempotency_key: str | None = None,
     barrier_ts_ns: TimestampNs = BARRIER,
-    ingest_ts_ns: TimestampNs = INGEST_TIME,
+    ingest_ts_ns: TimestampNs | None = INGEST_TIME,
     exchange_ts_ns: TimestampNs | None = EXCHANGE_TIME,
     recv_ts_ns: TimestampNs | None = RECEIVE_TIME,
     available_at_ns: TimestampNs | None = AVAILABLE_TIME,
@@ -179,7 +179,11 @@ def event(
         receive=(
             TimestampBasis.SYSTEM if recv_ts_ns is not None else TimestampBasis.UNAVAILABLE
         ),
-        ingest=TimestampBasis.SYSTEM,
+        ingest=(
+            TimestampBasis.SYSTEM
+            if ingest_ts_ns is not None
+            else TimestampBasis.UNAVAILABLE
+        ),
         availability=(
             TimestampBasis.SOURCE
             if is_market and available_at_ns is not None
@@ -363,8 +367,10 @@ def test_market_data_event_identity_and_idempotency_are_separate() -> None:
 def test_event_content_digest_excludes_physical_ingestion_time() -> None:
     first = event()
     later_physical_ingest = event(ingest_ts_ns=TimestampNs(301))
+    unavailable_physical_ingest = event(ingest_ts_ns=None)
     assert first.event_id == later_physical_ingest.event_id
     assert event_content_digest(first) == event_content_digest(later_physical_ingest)
+    assert event_content_digest(first) == event_content_digest(unavailable_physical_ingest)
 
 
 def test_event_bus_uses_stable_priority_then_handler_identity_order() -> None:
