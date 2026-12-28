@@ -1,8 +1,8 @@
 """Canonical instrument identity and time-versioned metadata."""
 
+import re
 from dataclasses import dataclass
 from decimal import Decimal
-import re
 
 from momentum_research_lab.domain.enums import InstrumentStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
