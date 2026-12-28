@@ -120,37 +120,37 @@ class ReplayEngine:
         source_provenance: tuple[tuple[str, str], ...] = (),
     ) -> EventEnvelope:
         """Validate and durably record an input before admitting it to the scheduler."""
+        assigned = event
+        if event.ingest_sequence is None:
+            assigned = EventEnvelope(
+                event_id=event.event_id,
+                event_type=event.event_type,
+                source_id=event.source_id,
+                ingest_ts_ns=event.ingest_ts_ns,
+                schema_version=event.schema_version,
+                payload=event.payload,
+                source_sequence=event.source_sequence,
+                exchange_ts_ns=event.exchange_ts_ns,
+                recv_ts_ns=event.recv_ts_ns,
+                source_priority=event.source_priority,
+                source_record_ordinal=event.source_record_ordinal,
+                ingest_sequence=self.scheduler.snapshot().next_ingest_sequence,
+                derived_event_ordinal=event.derived_event_ordinal,
+                available_at_ns=event.available_at_ns,
+                barrier_ts_ns=event.barrier_ts_ns,
+                idempotency_key=event.idempotency_key,
+                correlation_id=event.correlation_id,
+                causation_id=event.causation_id,
+                producer_category=event.producer_category,
+            )
         self.journal.append(
-            event, JournalStatus.RECEIVED, source_provenance=source_provenance
+            assigned, JournalStatus.RECEIVED, source_provenance=source_provenance
         )
         try:
-            self.scheduler.queue.registry.validate(event)
+            self.scheduler.queue.registry.validate(assigned)
             self.journal.append(
-                event, JournalStatus.VALIDATED, source_provenance=source_provenance
+                assigned, JournalStatus.VALIDATED, source_provenance=source_provenance
             )
-            assigned = event
-            if event.ingest_sequence is None:
-                assigned = EventEnvelope(
-                    event_id=event.event_id,
-                    event_type=event.event_type,
-                    source_id=event.source_id,
-                    ingest_ts_ns=event.ingest_ts_ns,
-                    schema_version=event.schema_version,
-                    payload=event.payload,
-                    source_sequence=event.source_sequence,
-                    exchange_ts_ns=event.exchange_ts_ns,
-                    recv_ts_ns=event.recv_ts_ns,
-                    source_priority=event.source_priority,
-                    source_record_ordinal=event.source_record_ordinal,
-                    ingest_sequence=self.scheduler.snapshot().next_ingest_sequence,
-                    derived_event_ordinal=event.derived_event_ordinal,
-                    available_at_ns=event.available_at_ns,
-                    barrier_ts_ns=event.barrier_ts_ns,
-                    idempotency_key=event.idempotency_key,
-                    correlation_id=event.correlation_id,
-                    causation_id=event.causation_id,
-                    producer_category=event.producer_category,
-                )
             self.journal.append(
                 assigned, JournalStatus.ACCEPTED, source_provenance=source_provenance
             )
@@ -158,7 +158,9 @@ class ReplayEngine:
             self._known_events[str(assigned.event_id)] = assigned
             return assigned
         except Exception:
-            self.journal.append(event, JournalStatus.REJECTED, source_provenance=source_provenance)
+            self.journal.append(
+                assigned, JournalStatus.REJECTED, source_provenance=source_provenance
+            )
             raise
 
     def schedule_timer(
