@@ -98,3 +98,28 @@ def test_config_models_are_frozen() -> None:
     config = load_config(BASE, environment={})
     with pytest.raises(ValidationError):
         config.portfolio.initial_capital = Decimal("1")
+
+
+def test_scheduler_configuration_is_typed_and_immutable() -> None:
+    config = load_config(BASE, environment={})
+    assert config.scheduler.queue_capacity == 1_000_000
+    assert config.scheduler.event_ordering_policy == "BARRIER_PRIORITY_SEQUENCE_V1"
+    with pytest.raises(TypeError):
+        config.scheduler.default_source_priorities["market-data"] = 1
+    with pytest.raises(ValidationError):
+        config.scheduler.queue_capacity = 100
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"scheduler": {"queue_capacity": 0}},
+        {"scheduler": {"allowed_lateness_ns": -1}},
+        {"scheduler": {"max_cascade_depth": 0}},
+        {"scheduler": {"late_event_policy": "REORDER_COMMITTED"}},
+        {"scheduler": {"default_source_priorities": {"": 1}}},
+    ],
+)
+def test_invalid_scheduler_configuration_is_rejected(overrides: dict[str, object]) -> None:
+    with pytest.raises(ConfigurationLoadError):
+        load_config(BASE, environment={}, overrides=overrides)
