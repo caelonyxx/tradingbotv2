@@ -51,20 +51,21 @@ class CheckpointStore:
                 raise CheckpointError("initial checkpoint cannot have a committed event ID")
         elif journal is None:
             raise CheckpointError("a verified journal is required for non-initial checkpoints")
-        else:
+        if journal is not None:
             records = journal.read_records()
             if last_committed_journal_sequence > len(records):
                 raise CheckpointError(
                     "checkpoint references a journal sequence that does not exist"
                 )
-            record = records[last_committed_journal_sequence - 1]
-            if (
-                record.status is not JournalStatus.COMMITTED
-                or record.event.event_id != last_committed_event_id
-            ):
-                raise CheckpointError(
-                    "checkpoint boundary must reference a committed journal record"
-                )
+            if last_committed_journal_sequence:
+                record = records[last_committed_journal_sequence - 1]
+                if (
+                    record.status is not JournalStatus.COMMITTED
+                    or record.event.event_id != last_committed_event_id
+                ):
+                    raise CheckpointError(
+                        "checkpoint boundary must reference a committed journal record"
+                    )
         snapshot_bytes = snapshot.to_bytes()
         try:
             round_trip = StateSnapshot.from_bytes(snapshot_bytes, self.registry)
