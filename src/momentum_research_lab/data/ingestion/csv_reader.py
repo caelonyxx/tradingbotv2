@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import csv
-from collections.abc import Iterator, TextIO
+from collections.abc import Iterator
+from typing import TextIO
 from dataclasses import dataclass
 
 from momentum_research_lab.data.ingestion.format_registry import (
