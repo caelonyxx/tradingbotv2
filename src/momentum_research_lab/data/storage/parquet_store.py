@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -56,7 +56,7 @@ class ParquetStore:
         for bar in bars:
             year = datetime.fromtimestamp(
                 bar.bar_start_ns.value // 1_000_000_000,
-                tz=timezone.utc,
+                tz=UTC,
             ).year
             key = (
                 str(bar.venue_id),
@@ -83,7 +83,7 @@ class ParquetStore:
                 )
                 table = bars_to_table(chunk)
 
-                def generate(path: Path) -> None:
+                def generate(path: Path, table=table) -> None:
                     pq.write_table(
                         table,
                         path,
@@ -92,14 +92,16 @@ class ParquetStore:
                         write_statistics=True,
                     )
 
-                def validate(path: Path) -> None:
+                def validate(path: Path, expected_chunk=chunk) -> None:
                     persisted = pq.read_table(path)
                     validate_arrow_schema(persisted.schema)
-                    if persisted.num_rows != len(chunk):
+                    if persisted.num_rows != len(expected_chunk):
                         raise ParquetIntegrityError("Parquet row count changed during write")
                     round_trip = table_to_bars(persisted)
-                    if round_trip != chunk:
-                        raise ParquetIntegrityError("Parquet round-trip changed canonical DailyBar values")
+                    if round_trip != expected_chunk:
+                        raise ParquetIntegrityError(
+                            "Parquet round-trip changed canonical DailyBar values"
+                        )
 
                 result = self.writer.write_generated(
                     relative_path,
