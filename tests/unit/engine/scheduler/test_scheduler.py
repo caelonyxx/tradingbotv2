@@ -16,11 +16,7 @@ from momentum_research_lab.engine.errors import (
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.payloads import SystemPayload, TimerPayload
-from momentum_research_lab.engine.events.registry import (
-    EventDefinition,
-    EventRegistry,
-    build_default_event_registry,
-)
+from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import DispatchStatus, HandlerResult
 from momentum_research_lab.engine.scheduler import (
     BarrierStatus,
