@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from numbers import Real
 from typing import Any, Self
 
 from momentum_research_lab.computation.states import (
@@ -55,9 +56,11 @@ class BaseOperator:
             raise ValueError("operator timestamps must be nondecreasing")
         return timestamp
 
-    def _prepare(self, value: float | int | None, timestamp_ns: int | TimestampNs | None) -> float | None:
+    def _prepare(
+        self, value: float | int | None, timestamp_ns: int | TimestampNs | None
+    ) -> float | None:
         timestamp = self._check_timestamp(timestamp_ns)
-        invalid = value is None or isinstance(value, bool) or not isinstance(value, (int, float))
+        invalid = value is None or isinstance(value, bool) or not isinstance(value, Real)
         numeric = None if invalid else float(value)
         invalid = invalid or numeric is None or not math.isfinite(numeric)
         if invalid:
@@ -87,7 +90,7 @@ class BaseOperator:
         invalid = any(
             value is None
             or isinstance(value, bool)
-            or not isinstance(value, (int, float))
+            or not isinstance(value, Real)
             or not math.isfinite(float(value))
             for value in values
         )
@@ -134,7 +137,9 @@ class BaseOperator:
         self.last_status = OperatorStatus(state["last_status"])
 
     def _snapshot(self, parameters: dict[str, Any], state: dict[str, Any]) -> Any:
-        from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
+        from momentum_research_lab.computation.snapshots.operator_snapshot import (
+            OperatorSnapshot,
+        )
 
         return OperatorSnapshot.create(
             self.operator_type, self.operator_version, parameters, state

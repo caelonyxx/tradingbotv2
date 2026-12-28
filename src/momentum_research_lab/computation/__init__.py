@@ -19,7 +19,11 @@ from momentum_research_lab.computation.snapshots import (
     OperatorSnapshot,
     build_default_operator_registry,
 )
-from momentum_research_lab.computation.states import InvalidInputPolicy, OperatorResult, OperatorStatus
+from momentum_research_lab.computation.states import (
+    InvalidInputPolicy,
+    OperatorResult,
+    OperatorStatus,
+)
 
 __all__ = [
     "EmaSeedPolicy",

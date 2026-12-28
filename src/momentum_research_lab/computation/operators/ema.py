@@ -26,12 +26,20 @@ class ExponentialMovingAverage(BaseOperator):
         invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT,
     ) -> None:
         super().__init__(invalid_policy)
-        if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or not 0 < alpha <= 1:
+        if (
+            isinstance(alpha, bool)
+            or not isinstance(alpha, (int, float))
+            or not 0 < alpha <= 1
+        )
             raise ValueError("alpha must be in (0, 1]")
         self.alpha = float(alpha)
         self.seed_policy = EmaSeedPolicy(seed_policy)
         if self.seed_policy is EmaSeedPolicy.INITIAL_SMA:
-            if isinstance(seed_period, bool) or not isinstance(seed_period, int) or seed_period <= 0:
+            if (
+                isinstance(seed_period, bool)
+                or not isinstance(seed_period, int)
+                or seed_period <= 0
+            )
                 raise ValueError("INITIAL_SMA requires a positive seed_period")
         elif seed_period not in (None, 1):
             raise ValueError("FIRST_VALID uses seed_period=None or 1")
@@ -48,7 +56,8 @@ class ExponentialMovingAverage(BaseOperator):
     ) -> ExponentialMovingAverage:
         if isinstance(span, bool) or not isinstance(span, int) or span <= 0:
             raise ValueError("span must be a positive integer")
-        return cls(2.0 / (span + 1.0), seed_policy, span if seed_policy is EmaSeedPolicy.INITIAL_SMA else None, invalid_policy)
+        seed_period = span if seed_policy is EmaSeedPolicy.INITIAL_SMA else None
+        return cls(2.0 / (span + 1.0), seed_policy, seed_period, invalid_policy)
 
     def _reset_state(self) -> None:
         self._seed_values.clear()
@@ -57,7 +66,9 @@ class ExponentialMovingAverage(BaseOperator):
     def update(self, value: float | int | None, timestamp_ns: int | None = None):
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
-            return self._result(None, OperatorStatus.INVALID_INPUT, self.seed_period, self.seed_period)
+            return self._result(
+                None, OperatorStatus.INVALID_INPUT, self.seed_period, self.seed_period
+            )
         if self._value is None:
             if self.seed_policy is EmaSeedPolicy.FIRST_VALID:
                 self._value = observation
@@ -71,11 +82,17 @@ class ExponentialMovingAverage(BaseOperator):
 
     def current(self):
         if self._value is None:
-            status = OperatorStatus.EMPTY if self.accepted_count == 0 else OperatorStatus.WARMING_UP
+            status = (
+                OperatorStatus.EMPTY
+                if self.accepted_count == 0
+                else OperatorStatus.WARMING_UP
+            )
             return self._result(None, status, self.seed_period, self.seed_period)
         if not math.isfinite(self._value):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
-        return self._result(self._value, OperatorStatus.VALID, self.seed_period, self.seed_period)
+        return self._result(
+            self._value, OperatorStatus.VALID, self.seed_period, self.seed_period
+        )
 
     def snapshot(self):
         return self._snapshot(
@@ -85,7 +102,11 @@ class ExponentialMovingAverage(BaseOperator):
                 "seed_period": self.seed_period,
                 "invalid_policy": self.invalid_policy.value,
             },
-            {**self._base_state(), "seed_values": tuple(self._seed_values), "value": self._value},
+            {
+                **self._base_state(),
+                "seed_values": tuple(self._seed_values),
+                "value": self._value,
+            },
         )
 
     def _restore_state(self, state: dict[str, Any]) -> None:

@@ -21,9 +21,17 @@ class RollingQuantile(BaseOperator):
         invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT,
     ) -> None:
         super().__init__(invalid_policy)
-        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size <= 0:
+        if (
+            isinstance(window_size, bool)
+            or not isinstance(window_size, int)
+            or window_size <= 0
+        )
             raise ValueError("window_size must be a positive integer")
-        if isinstance(quantile, bool) or not isinstance(quantile, (int, float)) or not 0 <= quantile <= 1:
+        if (
+            isinstance(quantile, bool)
+            or not isinstance(quantile, (int, float))
+            or not 0 <= quantile <= 1
+        )
             raise ValueError("quantile must be in [0, 1]")
         self.window_size = window_size
         self.quantile = float(quantile)
@@ -38,13 +46,20 @@ class RollingQuantile(BaseOperator):
     def update(self, value: float | int | None, timestamp_ns: int | None = None):
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
-            return self._result(None, OperatorStatus.INVALID_INPUT, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.INVALID_INPUT, self.window_size, self.window_size
+            )
         if self._buffer.is_full:
             oldest = self._buffer.oldest
             if oldest is not None:
                 index = bisect.bisect_left(self._sorted, oldest)
                 if index >= len(self._sorted) or self._sorted[index] != oldest:
-                    return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE, self.window_size, self.window_size)
+                    return self._result(
+                        None,
+                        OperatorStatus.NUMERICALLY_UNSTABLE,
+                        self.window_size,
+                        self.window_size,
+                    )
                 self._sorted.pop(index)
         self._buffer.append(observation, self.last_timestamp_ns)
         bisect.insort(self._sorted, observation)
@@ -55,7 +70,9 @@ class RollingQuantile(BaseOperator):
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
         if count < self.window_size:
-            return self._result(None, OperatorStatus.WARMING_UP, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.WARMING_UP, self.window_size, self.window_size
+            )
         position = (count - 1) * self.quantile
         lower = math.floor(position)
         upper = math.ceil(position)

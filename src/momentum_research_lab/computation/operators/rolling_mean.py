@@ -20,7 +20,11 @@ class RollingMean(BaseOperator):
         invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT,
     ) -> None:
         super().__init__(invalid_policy)
-        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size <= 0:
+        if (
+            isinstance(window_size, bool)
+            or not isinstance(window_size, int)
+            or window_size <= 0
+        )
             raise ValueError("window_size must be a positive integer")
         self.window_size = window_size
         self._buffer = RingBuffer(window_size)
@@ -41,7 +45,9 @@ class RollingMean(BaseOperator):
     def update(self, value: float | int | None, timestamp_ns: int | None = None):
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
-            return self._result(None, OperatorStatus.INVALID_INPUT, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.INVALID_INPUT, self.window_size, self.window_size
+            )
         evicted = self._buffer.oldest if self._buffer.is_full else None
         if evicted is not None:
             self._add_compensated(-evicted)
@@ -57,10 +63,14 @@ class RollingMean(BaseOperator):
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
         if count < self.window_size:
-            return self._result(None, OperatorStatus.WARMING_UP, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.WARMING_UP, self.window_size, self.window_size
+            )
         value = self._sum / count
         if not math.isfinite(value):
-            return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.NUMERICALLY_UNSTABLE, self.window_size, self.window_size
+            )
         return self._result(value, OperatorStatus.VALID, self.window_size, self.window_size)
 
     def snapshot(self):

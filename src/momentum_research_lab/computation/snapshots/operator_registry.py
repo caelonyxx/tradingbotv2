@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 
@@ -25,7 +25,11 @@ class OperatorRegistry:
         self._factories[operator_type] = factory
 
     def restore(self, snapshot: OperatorSnapshot | bytes) -> BaseOperator:
-        value = OperatorSnapshot.from_bytes(snapshot) if isinstance(snapshot, bytes) else snapshot
+        value = (
+            OperatorSnapshot.from_bytes(snapshot)
+            if isinstance(snapshot, bytes)
+            else snapshot
+        )
         try:
             factory = self._factories[value.operator_type]
         except KeyError as exc:
@@ -40,7 +44,9 @@ class OperatorRegistry:
 def build_default_operator_registry() -> OperatorRegistry:
     from momentum_research_lab.computation.operators.ema import ExponentialMovingAverage
     from momentum_research_lab.computation.operators.ewma import EWMACovariance, EWMAVariance
-    from momentum_research_lab.computation.operators.rolling_covariance import RollingCovariance
+    from momentum_research_lab.computation.operators.rolling_covariance import (
+        RollingCovariance,
+    )
     from momentum_research_lab.computation.operators.rolling_mean import RollingMean
     from momentum_research_lab.computation.operators.rolling_minmax import RollingMinMax
     from momentum_research_lab.computation.operators.rolling_quantile import RollingQuantile

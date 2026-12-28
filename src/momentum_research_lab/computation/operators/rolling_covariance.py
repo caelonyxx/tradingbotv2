@@ -12,7 +12,7 @@ from momentum_research_lab.computation.states import InvalidInputPolicy, Operato
 
 class RollingCovariance(BaseOperator):
     operator_type = "rolling_covariance"
-    REBASE_INTERVAL = 256
+    REBASE_INTERVAL = 32
 
     def __init__(
         self,
@@ -21,7 +21,11 @@ class RollingCovariance(BaseOperator):
         invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT,
     ) -> None:
         super().__init__(invalid_policy)
-        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size <= 0:
+        if (
+            isinstance(window_size, bool)
+            or not isinstance(window_size, int)
+            or window_size <= 0
+        )
             raise ValueError("window_size must be a positive integer")
         if ddof not in (0, 1) or window_size <= ddof:
             raise ValueError("ddof must be zero or one and smaller than window_size")
@@ -58,7 +62,9 @@ class RollingCovariance(BaseOperator):
     ):
         pair = self._prepare_pair(x, y, timestamp_ns)
         if pair is None:
-            return self._result(None, OperatorStatus.INVALID_INPUT, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.INVALID_INPUT, self.window_size, self.window_size
+            )
         value_x, value_y = pair
         if self._x.is_full:
             old_x, old_y = self._x.oldest, self._y.oldest
@@ -82,7 +88,9 @@ class RollingCovariance(BaseOperator):
         if self.accepted_count % self.REBASE_INTERVAL == 0:
             self._recompute()
         if not all(math.isfinite(v) for v in (self._mean_x, self._mean_y, self._c)):
-            return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.NUMERICALLY_UNSTABLE, self.window_size, self.window_size
+            )
         return self.current()
 
     def current(self):
@@ -90,7 +98,9 @@ class RollingCovariance(BaseOperator):
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
         if count < self.window_size:
-            return self._result(None, OperatorStatus.WARMING_UP, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.WARMING_UP, self.window_size, self.window_size
+            )
         value = self._c / (count - self.ddof)
         if not math.isfinite(value):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE, self.window_size, self.window_size)

@@ -12,7 +12,7 @@ from momentum_research_lab.computation.states import InvalidInputPolicy, Operato
 
 class RollingVariance(BaseOperator):
     operator_type = "rolling_variance"
-    REBASE_INTERVAL = 256
+    REBASE_INTERVAL = 32
 
     def __init__(
         self,
@@ -21,7 +21,11 @@ class RollingVariance(BaseOperator):
         invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT,
     ) -> None:
         super().__init__(invalid_policy)
-        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size <= 0:
+        if (
+            isinstance(window_size, bool)
+            or not isinstance(window_size, int)
+            or window_size <= 0
+        )
             raise ValueError("window_size must be a positive integer")
         if ddof not in (0, 1) or window_size <= ddof:
             raise ValueError("ddof must be zero or one and smaller than window_size")
@@ -68,7 +72,9 @@ class RollingVariance(BaseOperator):
     def update(self, value: float | int | None, timestamp_ns: int | None = None):
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
-            return self._result(None, OperatorStatus.INVALID_INPUT, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.INVALID_INPUT, self.window_size, self.window_size
+            )
         if self._buffer.is_full:
             oldest = self._buffer.oldest
             if oldest is not None:
@@ -78,7 +84,9 @@ class RollingVariance(BaseOperator):
         if self.accepted_count % self.REBASE_INTERVAL == 0 or self._m2 < 0:
             self._recompute()
         if not math.isfinite(self._mean) or not math.isfinite(self._m2) or self._m2 < 0:
-            return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.NUMERICALLY_UNSTABLE, self.window_size, self.window_size
+            )
         return self.current()
 
     def current(self):
@@ -86,7 +94,9 @@ class RollingVariance(BaseOperator):
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
         if count < self.window_size:
-            return self._result(None, OperatorStatus.WARMING_UP, self.window_size, self.window_size)
+            return self._result(
+                None, OperatorStatus.WARMING_UP, self.window_size, self.window_size
+            )
         variance = self._m2 / (count - self.ddof)
         if not math.isfinite(variance) or variance < 0:
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE, self.window_size, self.window_size)
@@ -95,7 +105,11 @@ class RollingVariance(BaseOperator):
     @property
     def standard_deviation(self) -> float | None:
         result = self.current()
-        return None if not result.is_valid or result.value is None else math.sqrt(float(result.value))
+        return (
+            None
+            if not result.is_valid or result.value is None
+            else math.sqrt(float(result.value))
+        )
 
     def snapshot(self):
         return self._snapshot(

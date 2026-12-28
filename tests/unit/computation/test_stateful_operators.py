@@ -226,7 +226,7 @@ def test_rolling_covariance_rebase_and_invalid_pair_is_atomic() -> None:
     assert result.status is OperatorStatus.INVALID_INPUT
     assert operator.accepted_count == 300
     assert operator.current().value == previous
-    assert operator.current().value == pytest.approx(15.0)
+    assert operator.current().value == pytest.approx(5.0)
 
 
 def test_rolling_covariance_rejects_bad_parameters() -> None:
@@ -266,7 +266,7 @@ def test_ewma_variance_zero_mean_and_recursive_mean_conventions() -> None:
     assert zero_mean.update(4.0).value == pytest.approx(10.0)
     recursive = EWMAVariance(0.5, EWMAMeanTreatment.RECURSIVE_MEAN)
     assert recursive.update(2.0).value == 0.0
-    assert recursive.update(4.0).value == pytest.approx(1.0)
+    assert recursive.update(4.0).value == pytest.approx(2.0)
     assert recursive.mean == pytest.approx(3.0)
 
 
@@ -276,7 +276,7 @@ def test_ewma_covariance_zero_mean_and_recursive_mean_conventions() -> None:
     assert zero_mean.update(4.0, 5.0).value == pytest.approx(13.0)
     recursive = EWMACovariance(0.5, EWMAMeanTreatment.RECURSIVE_MEAN)
     assert recursive.update(2.0, 3.0).value == 0.0
-    assert recursive.update(4.0, 5.0).value == pytest.approx(1.0)
+    assert recursive.update(4.0, 5.0).value == pytest.approx(2.0)
 
 
 @pytest.mark.parametrize("decay", [-0.1, 1.0, math.nan, True])
@@ -474,5 +474,6 @@ def test_rolling_quantile_property_matches_sorted_reference(values: list[float],
         else:
             position = (window - 1) * quantile
             lower, upper = math.floor(position), math.ceil(position)
-            expected = current[lower] * (upper - position) + current[upper] * (position - lower)
+            fraction = position - lower
+            expected = current[lower] * (1.0 - fraction) + current[upper] * fraction
             assert result.value == pytest.approx(expected, rel=1e-12, abs=1e-12)

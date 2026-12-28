@@ -50,9 +50,15 @@ class OperatorSnapshot:
             raise ValueError("operator type and version are required")
         parameter_bytes = canonical_json_bytes(self.parameters)
         state_bytes = canonical_json_bytes(self.state)
-        if not _SHA256.fullmatch(self.parameter_sha256) or hashlib.sha256(parameter_bytes).hexdigest() != self.parameter_sha256:
+        if (
+            not _SHA256.fullmatch(self.parameter_sha256)
+            or hashlib.sha256(parameter_bytes).hexdigest() != self.parameter_sha256
+        ):
             raise ValueError("operator parameter hash mismatch")
-        if not _SHA256.fullmatch(self.state_sha256) or hashlib.sha256(state_bytes).hexdigest() != self.state_sha256:
+        if (
+            not _SHA256.fullmatch(self.state_sha256)
+            or hashlib.sha256(state_bytes).hexdigest() != self.state_sha256
+        ):
             raise ValueError("operator state hash mismatch")
 
     def to_bytes(self) -> bytes:
@@ -76,7 +82,9 @@ class OperatorSnapshot:
             raise ValueError("invalid operator snapshot JSON") from exc
         if not isinstance(value, dict):
             raise ValueError("operator snapshot must be a JSON object")
-        if not isinstance(value.get("parameters"), dict) or not isinstance(value.get("state"), dict):
+        if not isinstance(value.get("parameters"), dict) or not isinstance(
+            value.get("state"), dict
+        ):
             raise ValueError("operator snapshot parameters and state must be objects")
         return cls(
             schema_version=value["schema_version"],
