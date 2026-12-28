@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.data.storage.atomic_writer import AtomicFileWriter
 from momentum_research_lab.data.storage.paths import StorageLayout
 from momentum_research_lab.domain.identifiers import EventId, ExperimentId, RunId
@@ -47,7 +48,9 @@ class CheckpointStore:
         if last_committed_journal_sequence == 0:
             if last_committed_event_id is not None:
                 raise CheckpointError("initial checkpoint cannot have a committed event ID")
-        elif journal is not None:
+        elif journal is None:
+            raise CheckpointError("a verified journal is required for non-initial checkpoints")
+        else:
             records = journal.read_records()
             if last_committed_journal_sequence > len(records):
                 raise CheckpointError("checkpoint references a journal sequence that does not exist")
@@ -61,9 +64,18 @@ class CheckpointStore:
                 )
         snapshot_bytes = snapshot.to_bytes()
         snapshot_hash = hashlib.sha256(snapshot_bytes).hexdigest()
-        checkpoint_id = (
-            f"ckpt-{last_committed_journal_sequence:020d}-{snapshot_hash[:16]}"
+        identity_material = canonical_json_bytes(
+            {
+                "snapshot_sha256": snapshot_hash,
+                "config_sha256": config_sha256,
+                "dataset_revision_ids": dataset_revision_ids,
+                "code_revision": code_revision,
+                "run_id": str(run_id),
+                "experiment_id": None if experiment_id is None else str(experiment_id),
+            }
         )
+        identity_hash = hashlib.sha256(identity_material).hexdigest()
+        checkpoint_id = f"ckpt-{last_committed_journal_sequence:020d}-{identity_hash[:16]}"
         relative_snapshot = f"checkpoints/{checkpoint_id}/snapshot.json"
         manifest = CheckpointManifest(
             schema_version=1,
