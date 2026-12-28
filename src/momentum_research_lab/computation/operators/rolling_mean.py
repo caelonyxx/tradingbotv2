@@ -6,8 +6,13 @@ import math
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
-from momentum_research_lab.computation.states import InvalidInputPolicy, OperatorStatus
+from momentum_research_lab.computation.states import (
+    InvalidInputPolicy,
+    OperatorResult,
+    OperatorStatus,
+)
 
 
 class RollingMean(BaseOperator):
@@ -38,7 +43,9 @@ class RollingMean(BaseOperator):
         self._compensation = (total - self._sum) - adjusted
         self._sum = total
 
-    def update(self, value: float | int | None, timestamp_ns: int | None = None):
+    def update(
+        self, value: float | int | None, timestamp_ns: int | None = None
+    ) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(
@@ -54,7 +61,7 @@ class RollingMean(BaseOperator):
             self._compensation = 0.0
         return self.current()
 
-    def current(self):
+    def current(self) -> OperatorResult:
         count = len(self._buffer)
         if count == 0:
             return self._result(None, OperatorStatus.EMPTY, self.window_size, self.window_size)
@@ -67,7 +74,7 @@ class RollingMean(BaseOperator):
             )
         return self._result(value, OperatorStatus.VALID, self.window_size, self.window_size)
 
-    def snapshot(self):
+    def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
             {"window_size": self.window_size, "invalid_policy": self.invalid_policy.value},
             {
