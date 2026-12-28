@@ -1,5 +1,6 @@
 import pytest
 
+from momentum_research_lab.data.ingestion.format_registry import build_default_registry
 from momentum_research_lab.data.ingestion.records import TimestampUnit
 from momentum_research_lab.data.ingestion.timestamp_parser import (
     TimestampParseError,
@@ -82,10 +83,6 @@ def test_pre_epoch_timestamp_is_rejected() -> None:
 
 
 def test_default_registry_exposes_seconds_and_nanoseconds_profiles() -> None:
-    from momentum_research_lab.data.ingestion.format_registry import (
-        build_default_registry,
-    )
-
     names = build_default_registry().names
     assert "headered_ohlcv_unix_s" in names
     assert "headered_ohlcv_unix_ns" in names
