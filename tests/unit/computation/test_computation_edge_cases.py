@@ -80,7 +80,9 @@ def test_base_operator_snapshot_type_version_and_counter_validation() -> None:
 
 
 def test_pair_input_policies_are_atomic_and_preserve_timestamp_order() -> None:
-    skipping = RollingCovariance(2, invalid_policy=InvalidInputPolicy.SKIP_INVALID)
+    skipping = RollingCovariance(
+        2, ddof=0, invalid_policy=InvalidInputPolicy.SKIP_INVALID
+    )
     skipping.update(1.0, 2.0, 10)
     invalid = skipping.update(2.0, math.nan, 11)
     assert invalid.status is OperatorStatus.INVALID_INPUT
@@ -89,7 +91,9 @@ def test_pair_input_policies_are_atomic_and_preserve_timestamp_order() -> None:
     skipping.update(3.0, 6.0, 12)
     assert skipping.current().value == pytest.approx(4.0)
 
-    resetting = RollingCovariance(2, invalid_policy=InvalidInputPolicy.RESET_ON_GAP)
+    resetting = RollingCovariance(
+        2, ddof=0, invalid_policy=InvalidInputPolicy.RESET_ON_GAP
+    )
     resetting.update(1.0, 2.0, 10)
     resetting.update(None, 4.0, 11)
     assert resetting.accepted_count == 0
