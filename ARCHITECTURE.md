@@ -60,7 +60,7 @@ The initial adapter is public, read-only Binance Spot historical data. No privat
 
 The event envelope distinguishes exchange, receive, ingestion, availability and barrier timestamps. Stable event identity, source-record identity, causality and idempotency are separate.
 
-The scheduler orders events by the established Stage 1 ordering contract with deterministic tie-breaks. A single authoritative coordinator performs state transitions. Future events cannot affect earlier committed barriers; late events require explicit rejection or replay.
+The scheduler orders events by the established Stage 1 ordering contract with deterministic tie-breaks. A single authoritative coordinator performs state transitions. Future events cannot affect earlier committed barriers; new events at or before a proven completeness watermark are rejected unless they are idempotent redeliveries. Processed ordering-key history is retained in versioned queue snapshots.
 
 The event journal is append-only. Checkpoints are versioned, integrity-checked and committed only at consistent transaction boundaries. Full replay and checkpoint-resume must produce equivalent logical state.
 
