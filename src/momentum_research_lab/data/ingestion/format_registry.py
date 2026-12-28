@@ -142,6 +142,11 @@ def build_default_registry() -> FormatRegistry:
                 timestamp_unit=TimestampUnit.ISO8601,
             ),
             CSVFormatProfile(
+                name="headered_ohlcv_unix_s",
+                has_header=True,
+                timestamp_unit=TimestampUnit.UNIX_SECONDS,
+            ),
+            CSVFormatProfile(
                 name="headered_ohlcv_unix_ms",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_MILLISECONDS,
@@ -150,6 +155,11 @@ def build_default_registry() -> FormatRegistry:
                 name="headered_ohlcv_unix_us",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_MICROSECONDS,
+            ),
+            CSVFormatProfile(
+                name="headered_ohlcv_unix_ns",
+                has_header=True,
+                timestamp_unit=TimestampUnit.UNIX_NANOSECONDS,
             ),
             CSVFormatProfile(
                 name="binance_spot_kline_ms",
