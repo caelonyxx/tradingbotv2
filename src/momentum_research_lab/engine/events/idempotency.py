@@ -15,7 +15,11 @@ class IdempotencySnapshot:
     entries: tuple[tuple[str, str | None], ...]
 
     def __post_init__(self) -> None:
-        if self.schema_version != 1:
+        if (
+            isinstance(self.schema_version, bool)
+            or not isinstance(self.schema_version, int)
+            or self.schema_version != 1
+        ):
             raise ValueError("unsupported idempotency snapshot schema version")
         event_ids = [item[0] for item in self.entries]
         keys = [item[1] for item in self.entries if item[1] is not None]
