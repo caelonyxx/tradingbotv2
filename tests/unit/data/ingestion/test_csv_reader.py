@@ -72,6 +72,7 @@ def test_row_field_count_mismatch_becomes_structured_row_error() -> None:
     rows = list(CSVReader().iter_rows(stream, profile))
     assert rows[1].schema_error == "FIELD_COUNT_MISMATCH"
     assert rows[1].row_number == 3
+    assert len(rows[1].raw_fields) == 5
 
 
 def test_headerless_binance_profile_maps_all_twelve_columns() -> None:
