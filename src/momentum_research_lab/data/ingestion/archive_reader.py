@@ -29,15 +29,16 @@ class ArchiveLimits:
     max_compression_ratio: float = 100.0
 
     def __post_init__(self) -> None:
-        if min(
-            self.max_members,
-            self.max_member_uncompressed_bytes,
-            self.max_total_uncompressed_bytes,
-        ) <= 0:
-            raise ValueError("archive size limits must be positive")
-        if not math.isfinite(self.max_compression_ratio) or (
-            self.max_compression_ratio < 1
+        if (
+            min(
+                self.max_members,
+                self.max_member_uncompressed_bytes,
+                self.max_total_uncompressed_bytes,
+            )
+            <= 0
         ):
+            raise ValueError("archive size limits must be positive")
+        if not math.isfinite(self.max_compression_ratio) or (self.max_compression_ratio < 1):
             raise ValueError("max_compression_ratio must be finite and at least one")
 
 
@@ -96,9 +97,7 @@ class ArchiveReader:
                 "INVALID_ARCHIVE", f"unable to read ZIP archive: {exc}"
             ) from exc
 
-    def _validate_infos(
-        self, infos: list[zipfile.ZipInfo]
-    ) -> tuple[zipfile.ZipInfo, ...]:
+    def _validate_infos(self, infos: list[zipfile.ZipInfo]) -> tuple[zipfile.ZipInfo, ...]:
         if not infos:
             raise ArchiveValidationError("EMPTY_ARCHIVE", "ZIP archive is empty")
         if len(infos) > self.limits.max_members:
@@ -162,6 +161,4 @@ class ArchiveReader:
             or windows_path.drive
             or ".." in posix_path.parts
         ):
-            raise ArchiveValidationError(
-                "PATH_TRAVERSAL", f"unsafe ZIP member path: {name!r}"
-            )
+            raise ArchiveValidationError("PATH_TRAVERSAL", f"unsafe ZIP member path: {name!r}")
