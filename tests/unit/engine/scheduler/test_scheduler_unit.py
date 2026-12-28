@@ -1215,9 +1215,7 @@ def test_derived_event_identity_conflict_is_rejected_before_parent_commit() -> N
         return HandlerResult("derive", derived_events=(child,))
 
     scheduler = make_scheduler(
-        handler=HandlerRegistration(
-            "derive", frozenset({EventType.REPLAY_STARTED}), 0, derive
-        )
+        handler=HandlerRegistration("derive", frozenset({EventType.REPLAY_STARTED}), 0, derive)
     )
     committed: list[EventId] = []
     scheduler.schedule(make_event("parent-one", 10, ingest_sequence=1))
