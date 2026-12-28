@@ -58,6 +58,7 @@ def event_from_primitive(
         if not isinstance(raw, dict):
             raise TypeError("event payload must be an object")
         payload_type = definition.payload_type
+        payload: Any
         if payload_type is MarketDataReferencePayload:
             payload = MarketDataReferencePayload(
                 dataset_id=DatasetId(raw["dataset_id"]),
