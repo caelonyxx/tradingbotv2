@@ -10,13 +10,15 @@ from momentum_research_lab.domain.identifiers import EventId
 
 
 class DispatchStatus(StrEnum):
-    APPLIED = "APPLIED"
+    PREPARED = "PREPARED"
     DUPLICATE = "DUPLICATE"
 
 
 class DuplicateReason(StrEnum):
     EVENT_ID = "EVENT_ID"
     IDEMPOTENCY_KEY = "IDEMPOTENCY_KEY"
+    EVENT_ID_IN_FLIGHT = "EVENT_ID_IN_FLIGHT"
+    IDEMPOTENCY_KEY_IN_FLIGHT = "IDEMPOTENCY_KEY_IN_FLIGHT"
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,5 +58,5 @@ class DispatchResult:
     def __post_init__(self) -> None:
         if self.status is DispatchStatus.DUPLICATE and self.duplicate_reason is None:
             raise ValueError("duplicate dispatch result requires a duplicate reason")
-        if self.status is DispatchStatus.APPLIED and self.duplicate_reason is not None:
-            raise ValueError("applied dispatch result cannot have a duplicate reason")
+        if self.status is DispatchStatus.PREPARED and self.duplicate_reason is not None:
+            raise ValueError("prepared dispatch result cannot have a duplicate reason")
