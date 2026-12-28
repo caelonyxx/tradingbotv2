@@ -10,7 +10,7 @@ import pytest
 
 from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
-from momentum_research_lab.domain.identifiers import EventId, RunId, SourceId
+from momentum_research_lab.domain.identifiers import EventId, ExperimentId, RunId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine import replay
 from momentum_research_lab.engine.errors import (
@@ -20,6 +20,7 @@ from momentum_research_lab.engine.errors import (
     JournalError,
     JournalIntegrityError,
     RecoveryError,
+    ReplayEngineError,
 )
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
@@ -27,6 +28,7 @@ from momentum_research_lab.engine.events.payloads import SystemPayload
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
+from momentum_research_lab.engine.scheduler.ordering import EventOrderingKey
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
@@ -879,9 +881,7 @@ def test_replay_compatibility_rejects_invalid_policy(changes) -> None:
 
 def test_checkpoint_manifest_round_trip_and_invalid_bytes() -> None:
     manifest = make_manifest(
-        experiment_id=__import__(
-            "momentum_research_lab.domain.identifiers", fromlist=["ExperimentId"]
-        ).ExperimentId("experiment-one")
+        experiment_id=ExperimentId("experiment-one")
     )
     assert replay.CheckpointManifest.from_bytes(manifest.to_bytes()) == manifest
     for content in (b"{", b"[]", b'{"schema_version":1}'):
@@ -987,10 +987,10 @@ def test_journal_record_rejects_invalid_fields(changes) -> None:
         replay.JournalRecord(**values)
 
 
-def test_journal_record_rejects_bad_ordering_key_shape() -> None:
+def test_journal_record_rejects_bad_ordering_key_shape(tmp_path: Path) -> None:
     event = make_event("record-key", 10)
     record = replay.EventJournal(
-        Path("unused.jsonl"), build_default_event_registry()
+        tmp_path / "record-key.jsonl", build_default_event_registry()
     ).append(event, replay.JournalStatus.ACCEPTED)
     value = json.loads(record.to_bytes())
     value["ordering_key"] = [1, 2]
@@ -1381,7 +1381,20 @@ def test_replay_engine_recreates_timer_and_rejects_identity_mismatch(tmp_path: P
     registry = build_default_event_registry()
     scheduler, _ = make_scheduler(registry)
     journal = replay.EventJournal(tmp_path / "timer-mismatch.jsonl", registry)
-    event = make_event("not-a-timer", 10)
+    from momentum_research_lab.engine.events.payloads import TimerPayload
+
+    event = EventEnvelope(
+        event_id=EventId("not-a-timer"),
+        event_type=EventType.TIMER_FIRED,
+        source_id=SourceId("replay-tests"),
+        ingest_ts_ns=TimestampNs(10),
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+        payload=TimerPayload("different-timer", TimestampNs(10)),
+        ingest_sequence=0,
+        available_at_ns=TimestampNs(10),
+        barrier_ts_ns=TimestampNs(10),
+        producer_category="timer",
+    )
     journal.append(
         event,
         replay.JournalStatus.ACCEPTED,
@@ -1400,12 +1413,12 @@ def test_replay_engine_recreates_timer_and_rejects_identity_mismatch(tmp_path: P
 
 def test_replay_engine_replays_queue_duplicate_as_idempotent(tmp_path: Path) -> None:
     registry = build_default_event_registry()
-    scheduler, _ = make_scheduler(registry)
+    scheduler, bus = make_scheduler(registry)
     journal = replay.EventJournal(tmp_path / "duplicate-replay.jsonl", registry)
     event = make_event("duplicate-replay", 10)
     journal.append(event, replay.JournalStatus.ACCEPTED)
+    bus.dispatch(event)
     scheduler.schedule(event)
-    scheduler.queue._processed_keys.add(replay.EventOrderingKey.from_event(event))
     engine = make_engine(scheduler, journal, [], "duplicate-replay")
     report = engine.run()
     assert report.processed_event_count == 1
