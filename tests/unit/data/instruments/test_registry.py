@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -160,3 +161,41 @@ def test_current_exchange_snapshot_is_not_backdated(tmp_path) -> None:
         )
         is None
     )
+
+
+
+def test_metadata_revisions_record_supersession_and_retraction(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    first = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    second = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(200),
+        source_id=SOURCE,
+        revision_seq=2,
+        supersedes_revision_id=first.metadata.revision_id,
+    )
+    assert second.metadata.supersedes_revision_id == first.metadata.revision_id
+
+    retracted_record = replace(
+        second.metadata,
+        revision_id="meta-retracted-200",
+        revision_seq=3,
+        supersedes_revision_id=second.metadata.revision_id,
+        retracted=True,
+    )
+    retracted = replace(second, metadata=retracted_record)
+    registry.register_snapshot(retracted)
+    result = lookup_metadata_as_of(
+        registry,
+        INSTRUMENT,
+        valid_at_ns=TimestampNs(250),
+        decision_ts_ns=TimestampNs(250),
+        snapshot_cutoff_ns=TimestampNs(250),
+    )
+    assert result.status is MetadataLookupStatus.RETRACTED
+    assert result.record is None
