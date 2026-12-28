@@ -38,9 +38,7 @@ def identity(instrument_id: InstrumentId = INSTRUMENT, symbol: str = "BTCUSDT"):
     )
 
 
-def exchange_snapshot(
-    retrieved_at: int, *, include_filters: bool = True, status: str = "TRADING"
-):
+def exchange_snapshot(retrieved_at: int, *, include_filters: bool = True, status: str = "TRADING"):
     filters = (
         (
             '{"filterType":"PRICE_FILTER","minPrice":"0.01000000",'
