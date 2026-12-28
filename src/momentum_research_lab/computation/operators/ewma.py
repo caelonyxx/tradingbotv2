@@ -40,14 +40,16 @@ class EWMAVariance(BaseOperator):
         if observation is None:
             return self._result(None, OperatorStatus.INVALID_INPUT)
         if self.accepted_count == 1:
-            self._mean = observation if self.mean_treatment is EWMAMeanTreatment.RECURSIVE_MEAN else 0.0
+            recursive_mean = self.mean_treatment is EWMAMeanTreatment.RECURSIVE_MEAN
+            self._mean = observation if recursive_mean else 0.0
             self._variance = (
                 0.0
                 if self.mean_treatment is EWMAMeanTreatment.RECURSIVE_MEAN
                 else observation * observation
             )
         elif self.mean_treatment is EWMAMeanTreatment.ZERO_MEAN:
-            self._variance = self.decay * self._variance + (1.0 - self.decay) * observation * observation
+            observation_squared = observation * observation
+            self._variance = self.decay * self._variance + (1.0 - self.decay) * observation_squared
         else:
             delta = observation - self._mean
             self._variance = self.decay * self._variance + (1.0 - self.decay) * delta * delta
@@ -122,7 +124,8 @@ class EWMACovariance(BaseOperator):
                 self._mean_x, self._mean_y = value_x, value_y
                 self._covariance = 0.0
         elif self.mean_treatment is EWMAMeanTreatment.ZERO_MEAN:
-            self._covariance = self.decay * self._covariance + (1.0 - self.decay) * value_x * value_y
+            product = value_x * value_y
+            self._covariance = self.decay * self._covariance + (1.0 - self.decay) * product
         else:
             dx, dy = value_x - self._mean_x, value_y - self._mean_y
             self._covariance = self.decay * self._covariance + (1.0 - self.decay) * dx * dy
