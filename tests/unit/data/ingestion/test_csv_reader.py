@@ -90,6 +90,7 @@ def test_headerless_binance_profile_maps_all_twelve_columns() -> None:
     assert fields["taker_buy_base_volume"] == "40"
     assert fields["taker_buy_quote_volume"] == "440"
     assert rows[0].ignored_fields == (("ignore", "0"),)
+    assert rows[0].raw_fields[0] == ("timestamp", "1704067200000000")
 
 
 def test_headerless_binance_rejects_incorrect_field_count() -> None:
