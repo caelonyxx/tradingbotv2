@@ -95,6 +95,7 @@ def event_from_primitive(
             )
         else:
             raise TypeError(f"unsupported registered payload type: {payload_type.__name__}")
+
         def timestamp(name: str) -> TimestampNs | None:
             raw_timestamp = value[name]
             return None if raw_timestamp is None else TimestampNs(raw_timestamp)
