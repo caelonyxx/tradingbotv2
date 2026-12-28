@@ -15,7 +15,9 @@ from momentum_research_lab.data.instruments.snapshots import (
     from_exchange_info,
     snapshot_from_bytes,
 )
+from momentum_research_lab.data.storage.atomic_writer import ImmutableWriteConflict
 from momentum_research_lab.data.storage.paths import StorageLayout
+from momentum_research_lab.domain.enums import InstrumentStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.hashing import sha256_bytes
@@ -36,7 +38,9 @@ def identity(instrument_id: InstrumentId = INSTRUMENT, symbol: str = "BTCUSDT"):
     )
 
 
-def exchange_snapshot(retrieved_at: int, *, include_filters: bool = True):
+def exchange_snapshot(
+    retrieved_at: int, *, include_filters: bool = True, status: str = "TRADING"
+):
     raw = json.dumps({"retrieved_at": retrieved_at}, sort_keys=True).encode()
     filters = (
         (
@@ -55,7 +59,7 @@ def exchange_snapshot(retrieved_at: int, *, include_filters: bool = True):
     )
     return InstrumentMetadataSnapshot(
         symbol="BTCUSDT",
-        status="TRADING",
+        status=status,
         base_asset="BTC",
         quote_asset="USDT",
         permissions=("SPOT",),
@@ -283,3 +287,43 @@ def test_exchange_info_currency_mismatch_is_rejected(tmp_path) -> None:
             source_id=SOURCE,
             revision_seq=1,
         )
+
+
+def test_metadata_revision_path_is_immutable(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    document = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    altered = replace(
+        document,
+        metadata=replace(document.metadata, status=InstrumentStatus.HALTED),
+    )
+    with pytest.raises(ImmutableWriteConflict):
+        registry.register_snapshot(altered)
+
+
+def test_invalid_metadata_validity_range_is_rejected(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    document = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    with pytest.raises(ValueError, match="valid_to_ns"):
+        replace(document.metadata, valid_to_ns=document.metadata.valid_from_ns)
+
+
+def test_unknown_exchange_status_does_not_claim_current_eligibility(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    document = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100, status="FUTURE_STATUS"),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    assert document.metadata.status is InstrumentStatus.UNKNOWN
+    assert document.metadata.current_eligible is None
