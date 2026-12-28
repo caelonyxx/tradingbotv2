@@ -41,9 +41,9 @@ Stage 3 public interfaces available to Stage 4 include `MarketDataQueryService`,
 - `domain.identifiers.EventId` and `SourceId` already exist.
 - `TimestampNs` is the authoritative integer nanosecond type.
 
-The existing `EventEnvelope` and `EventType` were evolved in place in Stage 4.1. The envelope is now schema version 2 with separate exchange, receive, ingestion, availability and barrier times; source ordering fields; idempotency, correlation and causation identities; and producer category. The explicit registry validates typed payloads, required fields, producer categories, serializer identity and schema version. Existing event type values and declaration order were preserved.
+The existing `EventEnvelope` is intentionally minimal: it currently lacks source priority, source-record ordinal, internal ingest sequence, logical availability time, barrier time, idempotency key, correlation ID and causation ID. Stage 4 evolves it as an explicit version-2 envelope; the Stage 4 registry rejects unregistered version-1 payload envelopes. Its payload is `Any` and is not validated against an event registry.
 
-**Stage 4.1 accepted:** PR #12 merged as `b11982b56fd69015ec44443d8dd33a61037abc27`. GitHub Actions run 52304725325 passed on Python 3.11, 3.12 and 3.13. Each full suite had 255 passing tests; the Stage 4 event/domain contract suite had 67 passing tests and 99.87% measured coverage (95% required). Ruff lint/format and mypy passed.
+**Required Stage 4.1 action:** explicitly evolve the existing event envelope and enum in place. Do not create a competing event envelope, event identifier, timestamp or taxonomy. Preserve existing serialized enum values and the `BAR_AVAILABLE` value for compatibility. New event types must be additive; unsupported event/payload schema versions must fail explicitly.
 
 ### Time and Stage 3 availability
 - `DailyBar.as_of_ingest_ns` is a compatibility property for its logical `available_at_ns` value.
@@ -66,8 +66,8 @@ The existing `EventEnvelope` and `EventType` were evolved in place in Stage 4.1.
 
 | Chunk | Responsibility | Dependency / boundary |
 |---|---|---|
-| 4.1 | Event schemas, explicit registry, synchronous event bus, handler contracts, idempotency | **PASS — PR #12 merged; CI run 52304725325 passed** |
-| 4.2 | Canonical ordering, queue, simulation clock, barriers, timers and watermark policy | **IN PROGRESS — consume the accepted version-2 envelope; no wall-clock ordering** |
+| 4.1 | Event schemas, explicit registry, synchronous event bus, handler contracts, idempotency | Reuse and evolve Stage 2 event envelope/types |
+| 4.2 | Canonical ordering, queue, simulation clock, barriers, timers and watermark policy | Consume the 4.1 envelope; no wall-clock ordering |
 | 4.3 | Append-only journal, replay, versioned checkpoints and recovery | Explicit state serializers; Stage 3 dataset/config/code identity pinned |
 | 4.4 | Ring buffer and stateful numerical operators | NumPy; add SciPy only where required by specification |
 | 4.5 | Independent references, tolerances, differential/adversarial and restart parity | Never use the implementation under test as its own reference |
@@ -105,6 +105,17 @@ For completed Stage 3 bars, logical availability is sourced from `DailyBar.as_of
 
 ## 6. Readiness decision
 
-**READY_WITH_DOCUMENTED_CONTRACT_EVOLUTION — Stage 4.1 accepted; Stage 4.2 in progress.**
+**READY_WITH_DOCUMENTED_CONTRACT_EVOLUTION.**
 
-Stages 1–3 are accepted with documented limitations and their required CI matrices passed. Stage 4.1 is accepted with PR #12 merged and all required gates passing. Proceed sequentially with chunk 4.2 using the version-2 envelope, canonical ordering contract and explicit logical-availability semantics. Any later chunk blocked by a missing mandatory interface must document the dependency and stop only that dependent chunk.
+Stages 1–3 are accepted with documented limitations and their required CI matrices passed. No mandatory Stage 4.1 dependency is missing. Proceed sequentially with chunk 4.1, evolving existing event domain contracts in place. Any later chunk blocked by a missing mandatory interface must document the dependency and stop only that dependent chunk.
+
+
+## 7. Implementation status update — 2026-12-28
+
+The readiness audit above records the pre-implementation decision. Subsequent implementation evidence is:
+
+- **4.1:** merged into the repository's Stage 4 integration line; event schema and synchronous bus are implemented.
+- **4.2:** deterministic scheduler implementation is complete and the Python 3.11, 3.12 and 3.13 quality matrix passed on its current branch head.
+- **4.3:** PASS_WITH_DOCUMENTED_LIMITATIONS. The append-only journal, replay manifest/coordinator, explicit typed snapshots, atomic checkpoint bundle, compatibility policy and recovery selection are integrated in PR #14. The final Python 3.11/3.12/3.13 matrix passed: 460 full-suite tests per version, 136 replay/checkpoint tests per version, 97.74% replay/checkpoint coverage, Ruff lint/format and strict mypy. Evidence: `docs/stage-4/STAGE_4_3_COMPLETION_REPORT.md`.
+
+The 4.1 envelope was subsequently evolved from version 2 to version 3 by Stage 4.2 to add deterministic `derived_event_ordinal`; Stage 4.3 persists that current typed envelope and scheduler snapshot explicitly. The historical readiness statements above should be read as the pre-implementation baseline, not as a description of the current schema.

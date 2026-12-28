@@ -151,3 +151,41 @@ Stage 4.2 adds `derived_event_ordinal` to the canonical envelope as schema versi
 ## D-022 — Processed ordering-key history
 
 The event queue retains complete ordering keys after successful processing, not merely while events are pending. A distinct event that reuses a processed complete key is rejected even if it arrives after the earlier event was popped. Processed-key history is part of the versioned queue snapshot and is restored alongside the idempotency ledger. Failed or aborted events are requeued without being marked processed.
+
+
+## D-023 — Local append-only journal format and integrity chain
+
+Use a single-writer local UTF-8 JSONL journal for the initial Stage 4.3 release. It supports append-and-fsync durability without introducing distributed infrastructure or weakening the existing immutable Parquet data store. Each journal record is canonical JSON with a monotonic sequence, typed event envelope, lifecycle status, semantic content digest, previous-record SHA-256 and record SHA-256. The whole file is verified before replay/recovery. A torn final line is an integrity failure; explicit repair may truncate only bytes after the last complete newline. Journal rotation, archival compaction and retention remain deferred until a measured need and a compatible segment manifest are specified.
+
+**Alternatives considered:** write each event as a Parquet row; introduce Kafka or another distributed log; append unchecksummed JSON. Parquet is appropriate for immutable analytical segments but not required for the initial low-latency append boundary; distributed streaming is outside the offline single-owner mandate; unchecked JSON cannot establish integrity.
+
+**Consequences:** simple local durability and auditable order; a single writer and one growing file are operational limits. The single-writer lock prevents concurrent appenders from interleaving records.
+
+## D-024 — Typed checkpoint bundles and atomic commit marker
+
+Checkpoint state uses an explicit versioned JSON decoder for known scheduler dataclasses, identifiers, timestamps, enums and registered event payloads. It never uses unrestricted pickle. A checkpoint consists of an immutable snapshot, a versioned manifest and a COMMITTED marker containing the manifest digest. The snapshot and manifest are written through Stage 3 AtomicFileWriter; the marker is published last. Recovery accepts only bundles whose marker, manifest, snapshot byte size and SHA-256 all verify.
+
+**Alternatives considered:** pickle object graphs; generic dataclass reconstruction by dynamic imports; mutable in-place checkpoint files. These alternatives either execute untrusted deserialization, bypass schema compatibility, or expose partially written state.
+
+**Consequences:** every new persisted subsystem state requires an explicit schema decoder and compatibility version. The current state mapping accepts canonical JSON primitives; Stage 4.4 must add concrete operator snapshots through that typed boundary.
+
+## D-025 — Replay commit ordering and at-least-once crash semantics
+
+The replay coordinator writes DISPATCHED before invoking the caller-owned state commit callback and writes COMMITTED only after the scheduler transaction completes. The scheduler's idempotency ledger acknowledges the event only after the callback succeeds. If a process dies after the external state commit but before the COMMITTED journal record is durable, recovery may invoke the callback again. The callback must atomically commit state and an applied-event identity marker, or otherwise be idempotent by event ID. No claim of cross-store exactly-once processing is made without a shared transaction manager.
+
+**Alternatives considered:** mark the journal COMMITTED before state commit (risks losing state application); claim exactly-once across unrelated stores (not implementable); acknowledge scheduler idempotency before callback success (breaks retry semantics).
+
+**Consequences:** crash recovery is retry-safe when the state owner honors the idempotency contract. A future transactional state store may provide a stronger atomic boundary.
+
+## D-026 — Checkpoint compatibility and recovery selection
+
+A checkpoint is compatible only when its configuration hash and ordered dataset revision references match the requested replay, and every component schema version is supported. Exact code-revision matching is configurable because some schema-compatible code updates may be safe; release/reproducibility workflows may require exact code identity. Recovery verifies journal continuity and that the checkpoint points to a matching COMMITTED journal record, then chooses the newest valid compatible checkpoint. Corrupt or incompatible candidates are rejected; full replay is an explicit fallback, never a silent downgrade.
+
+
+## D-027 — Journal timer admission before scheduler mutation
+
+Timer creation accepts a pre-commit callback after the deterministic timer event has been fully constructed but before the timer queue or timer-manager state is mutated. The replay coordinator uses this hook to durably append the ACCEPTED timer record, including recurrence metadata, before admitting the timer. If the journal append fails, no timer state is created; if queue admission fails after the journal append, the journal records FAILED and the timer remains retryable.
+
+**Alternatives considered:** append after scheduling (crash can lose an accepted timer); append before constructing the deterministic event (journal cannot record its exact identity/order key); serialize timer creation only in periodic checkpoints (loses timers scheduled since the last checkpoint).
+
+**Consequences:** timer admission has the same write-ahead durability boundary as external events. The callback is optional, so existing direct scheduler users retain the original behavior.

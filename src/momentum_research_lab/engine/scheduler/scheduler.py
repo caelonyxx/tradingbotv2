@@ -239,6 +239,7 @@ class EventScheduler:
         source_priority: int = 0,
         recurrence_interval_ns: int | None = None,
         recurrence_count: int = 0,
+        before_commit: Callable[[EventEnvelope], None] | None = None,
     ) -> EventEnvelope:
         """Schedule a timer using the next deterministic internal ingestion sequence."""
         current = self.clock.current_time_ns
@@ -275,6 +276,7 @@ class EventScheduler:
             source_priority=source_priority,
             recurrence_interval_ns=recurrence_interval_ns,
             recurrence_count=recurrence_count,
+            before_commit=before_commit,
         )
         self._next_ingest_sequence += 1
         return event

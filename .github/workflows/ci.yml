@@ -59,6 +59,13 @@ jobs:
           --cov-fail-under=95
           tests/unit/engine/scheduler/test_scheduler_unit.py
           tests/unit/engine/test_scheduler.py
+      - name: Check Stage 4 replay coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.engine.replay
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/engine/replay
       - name: Check lint
         run: uv run --locked python -m ruff check .
       - name: Check formatting

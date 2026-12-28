@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from momentum_research_lab.domain.enums import EventType
@@ -111,6 +112,7 @@ class TimerManager:
         recurrence_interval_ns: int | None = None,
         recurrence_count: int = 0,
         correlation_id: EventId | None = None,
+        before_commit: Callable[[EventEnvelope], None] | None = None,
     ) -> EventEnvelope:
         if not timer_id.strip():
             raise TimerError("timer_id must be nonempty")
@@ -157,6 +159,8 @@ class TimerManager:
             causation_id=None,
         )
         event = self._event_from_state(state)
+        if before_commit is not None:
+            before_commit(event)
         self.queue.put(event)
         self._states[timer_id] = state
         self._used_timer_ids.add(timer_id)
