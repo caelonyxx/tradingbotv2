@@ -262,12 +262,22 @@ class EventJournal:
                 first_accepted[event_id] = record
             if event_id in first_accepted:
                 latest[event_id] = record
-        selected = [
-            first_accepted[event_id]
-            for event_id, latest_record in latest.items()
-            if latest_record.status is not JournalStatus.REJECTED
-            and first_accepted[event_id].journal_sequence > after_journal_sequence
-        ]
+        selected: list[JournalRecord] = []
+        for event_id, latest_record in latest.items():
+            if latest_record.status is JournalStatus.REJECTED:
+                continue
+            first_record = first_accepted[event_id]
+            pending_before_boundary = latest_record.status in {
+                JournalStatus.ACCEPTED,
+                JournalStatus.DISPATCHED,
+                JournalStatus.FAILED,
+            }
+            if (
+                first_record.journal_sequence <= after_journal_sequence
+                and not pending_before_boundary
+            ):
+                continue
+            selected.append(first_record)
         return tuple(sorted(selected, key=lambda item: item.journal_sequence))
 
     def accepted_events(self, *, after_journal_sequence: int = 0) -> tuple[EventEnvelope, ...]:
