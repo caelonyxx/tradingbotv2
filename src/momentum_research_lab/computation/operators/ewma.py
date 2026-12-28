@@ -52,13 +52,13 @@ class EWMAVariance(BaseOperator):
             self._variance = (
                 0.0
                 if self.mean_treatment is EWMAMeanTreatment.RECURSIVE_MEAN
-                else observation**2
+                else observation * observation
             )
         elif self.mean_treatment is EWMAMeanTreatment.ZERO_MEAN:
             self._variance = self.decay * self._variance + (1.0 - self.decay) * observation**2
         else:
             delta = observation - self._mean
-            self._variance = self.decay * self._variance + (1.0 - self.decay) * delta**2
+            self._variance = self.decay * self._variance + (1.0 - self.decay) * delta * delta
             self._mean = self.decay * self._mean + (1.0 - self.decay) * observation
         if not math.isfinite(self._variance) or not math.isfinite(self._mean):
             return self._result(None, OperatorStatus.NUMERICALLY_UNSTABLE)
