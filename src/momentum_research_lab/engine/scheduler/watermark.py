@@ -46,6 +46,8 @@ class WatermarkTracker:
         allowed_lateness_ns: int = 0,
         snapshot: WatermarkSnapshot | None = None,
     ) -> None:
+        self._watermarks: dict[SourceId, TimestampNs] = {}
+        self._dataset_complete_through_ns: TimestampNs | None = None
         if snapshot is not None:
             self.expected_sources = snapshot.expected_sources
             self.allowed_lateness_ns = snapshot.allowed_lateness_ns
@@ -63,9 +65,6 @@ class WatermarkTracker:
             raise ValueError("allowed_lateness_ns must be a nonnegative integer")
         self.expected_sources = sources
         self.allowed_lateness_ns = allowed_lateness_ns
-        self._watermarks: dict[SourceId, TimestampNs] = {}
-        self._dataset_complete_through_ns: TimestampNs | None = None
-
     def advance(self, source_id: SourceId, observed_event_time: TimestampNs) -> TimestampNs:
         if source_id not in self.expected_sources:
             raise WatermarkError(
