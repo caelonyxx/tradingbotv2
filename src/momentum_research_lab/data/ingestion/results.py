@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from momentum_research_lab.domain.identifiers import SourceId
-from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.data.ingestion.records import (
     ParsedBarCandidate,
     RejectedSourceRecord,
 )
+from momentum_research_lab.domain.identifiers import SourceId
+from momentum_research_lab.domain.primitives import TimestampNs
 
 
 @dataclass(frozen=True, slots=True)
