@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 import hashlib
-from decimal import Decimal
 import json
+from collections.abc import Mapping
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
-from typing import Mapping
 
 import pytest
 
 from momentum_research_lab.data.adapters.base import HistoricalBarsRequest
-from momentum_research_lab.data.quality.acceptance import DataQualityEngine
-from momentum_research_lab.data.quality.reports import AcceptanceStatus
 from momentum_research_lab.data.adapters.binance.archive import (
     ArchivePeriod,
     ArchiveRequest,
@@ -38,6 +36,8 @@ from momentum_research_lab.data.adapters.rate_limits import (
     RateLimitTracker,
     RetryPolicy,
 )
+from momentum_research_lab.data.quality.acceptance import DataQualityEngine
+from momentum_research_lab.data.quality.reports import AcceptanceStatus
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.primitives import TimestampNs
@@ -66,7 +66,11 @@ class FakeTransport:
         return self.responses.pop(0)
 
 
-def response(body: bytes, status: int = 200, headers: Mapping[str, str] | None = None) -> HttpResponse:
+def response(
+    body: bytes,
+    status: int = 200,
+    headers: Mapping[str, str] | None = None,
+) -> HttpResponse:
     return HttpResponse(status, headers or {}, body)
 
 
