@@ -82,9 +82,7 @@ class RollingVariance(BaseOperator):
         self._mean_delta += delta / count
         self._m2 += delta * (delta_value - self._mean_delta)
 
-    def update(
-        self, value: float | int | None, timestamp_ns: int | None = None
-    ) -> OperatorResult:
+    def update(self, value: float | int | None, timestamp_ns: int | None = None) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(
