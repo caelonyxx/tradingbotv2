@@ -695,3 +695,59 @@ def test_verification_replay_reports_state_digest_parity(tmp_path: Path) -> None
     )
     assert report.parity_passed is True
     assert report.final_state_sha256 == expected
+
+
+def test_checkpoint_recovery_includes_pending_input_accepted_before_boundary(
+    tmp_path: Path,
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
+    pending = make_event("pending-before-boundary", 10)
+    committed = make_event("committed-boundary", 20, ingest_sequence=1)
+    journal.append(pending, replay.JournalStatus.ACCEPTED)
+    journal.append(committed, replay.JournalStatus.RECEIVED)
+    journal.append(committed, replay.JournalStatus.VALIDATED)
+    journal.append(committed, replay.JournalStatus.ACCEPTED)
+    scheduler.schedule(committed)
+    journal.append(committed, replay.JournalStatus.DISPATCHED, processing_sequence=1)
+    scheduler.process_next(lambda _: None)
+    boundary = journal.append(
+        committed, replay.JournalStatus.COMMITTED, processing_sequence=1
+    ).journal_sequence
+    assert journal.accepted_events(after_journal_sequence=boundary) == (pending,)
+
+    store = make_store(tmp_path, registry)
+    checkpoint = store.create(
+        make_snapshot(scheduler),
+        run_id=RunId("pending-recovery"),
+        experiment_id=None,
+        last_committed_journal_sequence=boundary,
+        last_committed_event_id=committed.event_id,
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        code_revision="abc123",
+        component_schema_versions=COMPONENT_VERSIONS,
+        journal=journal,
+    )
+    plan = replay.RecoveryManager(store, journal).recover(make_compatibility())
+    assert plan.events_to_schedule == (pending,)
+    restored = plan.restore_scheduler(make_bus(registry))
+    applied: list[str] = []
+    resumed = replay.ReplayEngine(
+        restored,
+        journal,
+        lambda result: applied.append(str(result.event_id)),
+        replay_id=RunId("pending-recovery-resume"),
+        dataset_revision_ids=DATASET_REVISIONS,
+        config_sha256=CONFIG_HASH,
+        software_version="test",
+        code_revision="abc123",
+        checkpoint_origin=checkpoint.manifest.checkpoint_id,
+    )
+    report = resumed.run(
+        mode=replay.ReplayMode.CHECKPOINT,
+        after_journal_sequence=boundary,
+    )
+    assert report.processed_event_count == 1
+    assert applied == ["pending-before-boundary"]
