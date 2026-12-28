@@ -97,7 +97,9 @@ class DailyBar:
                 self.physical_ingested_at_ns is not None
                 and self.available_at_ns != self.physical_ingested_at_ns
             ):
-                raise ValueError("UNKNOWN availability must use physical ingestion as its conservative cutoff")
+                raise ValueError(
+                    "UNKNOWN availability must use physical ingestion as its conservative cutoff"
+                )
         else:
             raise ValueError("unsupported availability basis")
         if len({key for key, _ in self.availability_model_parameters}) != len(
