@@ -18,7 +18,7 @@ It also distinguishes source sequence, source record ordinal and internal ingest
 
 Market-data event IDs are deterministic SHA-256 identities over source ID, canonical instrument ID, interval, source-record identity and source revision. Including the source revision ensures that corrected observations remain distinct events. Derived event IDs are based on parent event, handler identity, derived ordinal and event type.
 
-Event ID, idempotency key, source record identity, content digest, correlation ID and causation ID are separate concepts.
+Event ID, idempotency key, source record identity, content digest, correlation ID and causation ID are separate concepts. Root events default their idempotency key to an event-ID-derived key and their correlation root to their own event ID; derived events retain the parent's correlation root and set causation to the immediate parent.
 
 ## Typed payloads and registry
 
