@@ -2,7 +2,7 @@
 
 **Audit status:** Stage 2 acceptance passed; Stage 3 implementation may proceed within the supplied specification.
 **Scope:** Stage 3 Market Data Infrastructure, chunks 3.1–3.5.
-**Target repository:** newolimapo89-blip/dont-mind.
+**Target repository:** caelonyxx/tradingbotv2.
 **Protected repository:** gedon111/python-backtest-bot-research-purposes — read-only; do not modify.
 
 ## 1. Authoritative Stage 1 material
