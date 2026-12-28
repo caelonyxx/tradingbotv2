@@ -60,7 +60,7 @@ class EventEnvelope:
     source_rank: int
     source_priority: int
     ingest_sequence: int
-    ingest_ts_ns: TimestampNs
+    ingest_ts_ns: TimestampNs | None
     barrier_ts_ns: TimestampNs
     schema_version: int
     payload: object
@@ -99,8 +99,8 @@ class EventEnvelope:
             raise TypeError("causation_id must be an EventId when supplied")
         if not isinstance(self.ts_basis, EventTimestampBasis):
             raise TypeError("ts_basis must be an EventTimestampBasis")
-        if not isinstance(self.ingest_ts_ns, TimestampNs):
-            raise TypeError("ingest_ts_ns must be a TimestampNs")
+        if self.ingest_ts_ns is not None and not isinstance(self.ingest_ts_ns, TimestampNs):
+            raise TypeError("ingest_ts_ns must be a TimestampNs when supplied")
         if not isinstance(self.barrier_ts_ns, TimestampNs):
             raise TypeError("barrier_ts_ns must be a TimestampNs")
         for name, timestamp in (
@@ -177,7 +177,11 @@ class EventEnvelope:
             if self.recv_ts_ns.value < self.exchange_ts_ns.value:
                 raise ValueError("receive timestamp cannot precede exchange timestamp")
         upstream_ts = self.recv_ts_ns or self.exchange_ts_ns
-        if upstream_ts is not None and self.ingest_ts_ns.value < upstream_ts.value:
+        if (
+            upstream_ts is not None
+            and self.ingest_ts_ns is not None
+            and self.ingest_ts_ns.value < upstream_ts.value
+        ):
             raise ValueError("ingestion timestamp cannot precede available upstream timestamps")
         if (
             self.available_at_ns is not None
