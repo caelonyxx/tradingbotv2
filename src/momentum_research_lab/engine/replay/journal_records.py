@@ -172,7 +172,7 @@ class JournalRecord:
     replay_id: str | None = None
 
     def __post_init__(self) -> None:
-        if self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or self.schema_version != 1:
             raise ValueError("unsupported journal record schema version")
         if (
             isinstance(self.journal_sequence, bool)
