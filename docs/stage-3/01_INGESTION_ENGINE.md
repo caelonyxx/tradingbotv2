@@ -18,8 +18,10 @@ Implementation draft. This chunk parses declared historical CSV formats into imm
 ## Supported named profiles
 
 - headered_ohlcv_iso8601
+- headered_ohlcv_unix_s
 - headered_ohlcv_unix_ms
 - headered_ohlcv_unix_us
+- headered_ohlcv_unix_ns
 - binance_spot_kline_ms
 - binance_spot_kline_us
 
@@ -57,11 +59,11 @@ A ParsedBarCandidate contains typed source/venue/instrument identities, source f
 
 A RejectedSourceRecord preserves source identity, file hash, row number, format, raw values, stable error code, message and parser/schema versions.
 
-A parsed candidate is only accepted for downstream quality validation. No OHLC semantic validation, duplicate resolution or dataset acceptance occurs in this chunk.
+A parsed candidate carries PARSED_CANDIDATE status and is only accepted for downstream quality validation. A rejection carries REJECTED status. Trade-count sign, price positivity, OHLC relationships and volume sign are semantic checks for Stage 3.2. No OHLC semantic validation, duplicate resolution or dataset acceptance occurs in this chunk.
 
 ## Streaming and resource behavior
 
-HistoricalFileReader yields bounded IngestionBatch objects in deterministic source order. It does not retain prior batches. ingest_file can send each batch to an explicit sink and returns an immutable IngestionResult with row counts, parsing error counts, source hashes, processing timestamps and parser/schema versions.
+HistoricalFileReader yields bounded IngestionBatch objects in deterministic source order. It does not retain prior batches. ingest_file can send each batch to an explicit sink and returns an immutable IngestionResult with row counts, parsing error counts, source hashes, processing timestamps and parser/schema versions. The source SHA-256 is checked again after complete iteration; a changed file raises SOURCE_CHANGED_DURING_INGESTION. Callback batches are provisional until ingest_file returns successfully, so downstream persistence must stage them and commit only after the result is returned.
 
 Duplicate source rows are deliberately preserved. duplicate_candidates is zero at the parser boundary because identity/conflict classification belongs to the Stage 3.2 quality engine; no last-row-wins behavior is applied.
 
@@ -71,4 +73,4 @@ ZIP members are never extracted. The archive reader validates member count, safe
 
 ## Test coverage
 
-Tests cover timestamp units and nanosecond precision, overflow, explicit timezone, exact Decimal parsing, separators and precision, all header aliases, BOM/normalization, quote/base-volume distinction, headerless Binance mapping, field-count errors, malformed rows, duplicate preservation, streaming batch boundaries, deterministic repeated ingestion, multiple ZIP members, CRC/archive corruption, path traversal, symlinks, unexpected file types, decompressed-size and compression-ratio limits, and no extraction.
+Tests cover timestamp units and nanosecond precision, overflow, explicit timezone, exact Decimal parsing, separators and precision, all header aliases, BOM/normalization, quote/base-volume distinction, headerless Binance mapping, field-count errors, malformed rows, duplicate preservation, streaming batch boundaries, deterministic repeated ingestion, signed trade-count syntax, source-mutation detection, multiple ZIP members, CRC/archive corruption, path traversal, symlinks, unexpected file types, decompressed-size and compression-ratio limits, cancellation cleanup and no extraction.
