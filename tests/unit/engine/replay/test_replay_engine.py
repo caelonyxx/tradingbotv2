@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-
 from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, RunId, SourceId
@@ -29,6 +28,8 @@ from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 from momentum_research_lab.engine import replay
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+
+
 CONFIG_HASH = hashlib.sha256(b"test-config").hexdigest()
 DATASET_REVISIONS = ("dataset-revision-1",)
 COMPONENT_VERSIONS = (("scheduler", 1), ("state", 1))
