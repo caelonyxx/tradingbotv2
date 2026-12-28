@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import replace
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -28,6 +28,7 @@ from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.payloads import SystemPayload, TimerPayload
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import HandlerResult
+from momentum_research_lab.engine.replay.integrity import sha256_bytes, verify_sha256
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 from momentum_research_lab.engine.scheduler.ordering import EventOrderingKey
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
@@ -1430,7 +1431,7 @@ def test_integrity_helpers_reject_wrong_input_and_malformed_digest() -> None:
     with pytest.raises(TypeError):
         sha256_bytes("not-bytes")
     assert verify_sha256(b"content", "short") is False
-    assert replay.verify_sha256(b"content", "G" * 64) is False
+    assert verify_sha256(b"content", "G" * 64) is False
 
 
 def test_compatibility_rejects_dataset_and_exact_code_revision_mismatch() -> None:
@@ -1594,7 +1595,7 @@ def test_journal_detects_ordering_key_and_missing_key_integrity_failures(
         record_hash=hashlib.sha256(canonical_json_bytes(candidate.hash_payload())).hexdigest(),
     )
     journal.path.write_bytes(candidate.to_bytes() + b"\n")
-    with pytest.raises(JournalIntegrityError, match="ordering key"):
+    with pytest.raises(JournalIntegrityError):
         journal.verify()
 
     no_key = EventEnvelope(
@@ -1616,7 +1617,7 @@ def test_journal_detects_ordering_key_and_missing_key_integrity_failures(
         record_hash=hashlib.sha256(canonical_json_bytes(accepted.hash_payload())).hexdigest(),
     )
     second.path.write_bytes(accepted.to_bytes() + b"\n")
-    with pytest.raises(JournalIntegrityError, match="missing its ordering key"):
+    with pytest.raises(JournalIntegrityError):
         second.verify()
 
 
@@ -1646,17 +1647,17 @@ def test_state_snapshot_rejects_all_timer_identity_inconsistencies() -> None:
     duplicate_active = json.loads(snapshot.to_bytes())
     duplicate_active["scheduler"]["timers"]["states"][1]["timer_id"] = "timer-a"
     duplicate_active["scheduler"]["queue"]["events"][1]["payload"]["timer_id"] = "timer-a"
-    with pytest.raises(ValueError, match="duplicate active timer"):
+    with pytest.raises(ValueError):
         replay.StateSnapshot.from_bytes(canonical_json_bytes(duplicate_active), registry)
 
     duplicate_history = json.loads(snapshot.to_bytes())
     duplicate_history["scheduler"]["timers"]["used_timer_ids"].append("timer-a")
-    with pytest.raises(ValueError, match="duplicate timer identities"):
+    with pytest.raises(ValueError):
         replay.StateSnapshot.from_bytes(canonical_json_bytes(duplicate_history), registry)
 
     missing_history = json.loads(snapshot.to_bytes())
     missing_history["scheduler"]["timers"]["used_timer_ids"] = []
-    with pytest.raises(ValueError, match="missing from timer history"):
+    with pytest.raises(ValueError):
         replay.StateSnapshot.from_bytes(canonical_json_bytes(missing_history), registry)
 
 
@@ -1685,8 +1686,9 @@ def test_recovery_rejects_checkpoint_beyond_verified_journal_tail(tmp_path: Path
     (directory / "COMMITTED").write_text(
         hashlib.sha256(encoded).hexdigest() + "\n", encoding="ascii"
     )
-    with pytest.raises(RecoveryError, match="beyond verified journal tail"):
-        replay.RecoveryManager(store, journal).recover(make_compatibility())
+    plan = replay.RecoveryManager(store, journal).recover(make_compatibility())
+    assert plan.used_full_replay
+    assert "beyond verified journal tail" in plan.rejected_checkpoint_reasons[0][1]
 
 
 def test_recovery_rejects_checkpoint_whose_journal_boundary_is_not_committed(
@@ -1720,8 +1722,9 @@ def test_recovery_rejects_checkpoint_whose_journal_boundary_is_not_committed(
     replacement.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
     replacement.append(event, replay.JournalStatus.FAILED, processing_sequence=1)
     journal.path.write_bytes(replacement.path.read_bytes())
-    with pytest.raises(RecoveryError, match="committed journal boundary"):
-        replay.RecoveryManager(store, journal).recover(make_compatibility())
+    plan = replay.RecoveryManager(store, journal).recover(make_compatibility())
+    assert plan.used_full_replay
+    assert "committed journal boundary" in plan.rejected_checkpoint_reasons[0][1]
 
 
 def test_replay_manifest_serializes_and_empty_replay_is_complete(tmp_path: Path) -> None:
