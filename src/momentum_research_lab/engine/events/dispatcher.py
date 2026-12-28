@@ -48,7 +48,9 @@ class EventBus:
         matching = (
             item for item in self._handlers.values() if event_type in item.event_types
         )
-        return tuple(sorted(matching, key=lambda item: (item.priority, item.handler_id)))
+        return tuple(
+            sorted(matching, key=lambda item: (item.priority, item.handler_id))
+        )
 
     def dispatch(self, event: EventEnvelope) -> DispatchResult:
         self.registry.validate(event)
