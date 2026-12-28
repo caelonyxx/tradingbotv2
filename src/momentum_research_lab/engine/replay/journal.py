@@ -136,6 +136,7 @@ class EventJournal:
             )
             self.path.parent.mkdir(parents=True, exist_ok=True)
             payload = record.to_bytes() + b"\n"
+            created = not self.path.exists()
             try:
                 descriptor = os.open(self.path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
                 try:
@@ -148,6 +149,14 @@ class EventJournal:
                     os.fsync(descriptor)
                 finally:
                     os.close(descriptor)
+                if created:
+                    directory_fd = os.open(
+                        self.path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+                    )
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
             except OSError as exc:
                 raise JournalError("failed to durably append event journal record") from exc
             self._cached_records = records + (record,)
