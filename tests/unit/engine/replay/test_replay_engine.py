@@ -12,7 +12,7 @@ from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, E
 from momentum_research_lab.domain.identifiers import EventId, RunId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import (
-    CheckpointCompatibilityError,
+    RecoveryError,
     CheckpointError,
     JournalError,
     JournalIntegrityError,
@@ -32,7 +32,10 @@ from momentum_research_lab.engine.replay import (
     ReplayMode,
     StateSnapshot,
 )
-from momentum_research_lab.engine.replay.journal_records import event_from_primitive, event_to_primitive
+from momentum_research_lab.engine.replay.journal_records import (
+    event_from_primitive,
+    event_to_primitive,
+)
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 
 
@@ -333,5 +336,5 @@ def test_recovery_rejects_incompatible_configuration_and_can_full_replay(
     plan = RecoveryManager(store, journal).recover(incompatible)
     assert plan.used_full_replay
     assert len(plan.rejected_checkpoint_ids) == 1
-    with pytest.raises(Exception):
+    with pytest.raises(RecoveryError):
         RecoveryManager(store, journal).recover(incompatible, allow_full_replay=False)
