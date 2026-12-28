@@ -223,9 +223,7 @@ def test_event_bus_uses_stable_priority_then_handler_identity_order() -> None:
                 handler_id,
                 frozenset({EventType.BAR_CLOSE}),
                 priority,
-                lambda item, identity=handler_id: (
-                    calls.append(identity) or HandlerResult(identity)
-                ),
+                lambda item, identity=handler_id: calls.append(identity) or HandlerResult(identity),
             )
         )
     result = bus.dispatch(event())
