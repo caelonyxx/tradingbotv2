@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 import json
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from momentum_research_lab.engine.events.payloads import SystemPayload, TimerPay
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
+from momentum_research_lab.engine.scheduler.ordering import EventOrderingKey
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
@@ -1422,3 +1424,361 @@ def test_replay_engine_replays_queue_duplicate_as_idempotent(tmp_path: Path) -> 
     report = engine.run()
     assert report.processed_event_count == 1
     assert report.duplicate_event_count == 1
+
+
+def test_integrity_helpers_reject_wrong_input_and_malformed_digest() -> None:
+    with pytest.raises(TypeError):
+        replay.sha256_bytes("not-bytes")
+    assert replay.verify_sha256(b"content", "short") is False
+    assert replay.verify_sha256(b"content", "G" * 64) is False
+
+
+def test_compatibility_rejects_dataset_and_exact_code_revision_mismatch() -> None:
+    manifest = make_manifest()
+    with pytest.raises(CheckpointCompatibilityError):
+        replay.validate_checkpoint_compatibility(
+            manifest,
+            replay.ReplayCompatibility(
+                config_sha256=CONFIG_HASH,
+                dataset_revision_ids=("different-dataset",),
+                supported_component_schema_versions=COMPONENT_VERSIONS,
+            ),
+        )
+    with pytest.raises(CheckpointCompatibilityError):
+        replay.validate_checkpoint_compatibility(
+            manifest,
+            replay.ReplayCompatibility(
+                config_sha256=CONFIG_HASH,
+                dataset_revision_ids=DATASET_REVISIONS,
+                supported_component_schema_versions=COMPONENT_VERSIONS,
+                code_revision="different-code",
+                require_exact_code_revision=True,
+            ),
+        )
+
+
+def test_checkpoint_store_rejects_zero_boundary_with_committed_event(
+    tmp_path: Path,
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    event = make_event("checkpoint-clock-event", 10)
+    scheduler.schedule(event)
+    scheduler.process_next(lambda _: None)
+    store = make_store(tmp_path, registry)
+    with pytest.raises(CheckpointError):
+        store.create(
+            make_snapshot(scheduler),
+            run_id=RunId("invalid-initial-boundary"),
+            experiment_id=None,
+            last_committed_journal_sequence=0,
+            last_committed_event_id=event.event_id,
+            config_sha256=CONFIG_HASH,
+            dataset_revision_ids=DATASET_REVISIONS,
+            code_revision="abc123",
+            component_schema_versions=COMPONENT_VERSIONS,
+        )
+
+
+def test_checkpoint_store_wraps_snapshot_decode_and_publication_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    store = make_store(tmp_path, registry)
+    snapshot = make_snapshot(scheduler)
+
+    def reject_decode(cls, content, event_registry):
+        raise ValueError("unsupported state")
+
+    monkeypatch.setattr(replay.StateSnapshot, "from_bytes", classmethod(reject_decode))
+    with pytest.raises(CheckpointError, match="typed decoder"):
+        store.create(
+            snapshot,
+            run_id=RunId("decode-failure"),
+            experiment_id=None,
+            last_committed_journal_sequence=0,
+            last_committed_event_id=None,
+            config_sha256=CONFIG_HASH,
+            dataset_revision_ids=DATASET_REVISIONS,
+            code_revision="abc123",
+            component_schema_versions=COMPONENT_VERSIONS,
+        )
+    monkeypatch.undo()
+
+    def fail_write(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store.writer, "write_bytes", fail_write)
+    with pytest.raises(CheckpointError, match="publication failed"):
+        store.create(
+            snapshot,
+            run_id=RunId("write-failure"),
+            experiment_id=None,
+            last_committed_journal_sequence=0,
+            last_committed_event_id=None,
+            config_sha256=CONFIG_HASH,
+            dataset_revision_ids=DATASET_REVISIONS,
+            code_revision="abc123",
+            component_schema_versions=COMPONENT_VERSIONS,
+        )
+
+
+@pytest.mark.parametrize("field,value", [("simulation_time_ns", 999), ("last_committed_event_id", "wrong-event")])
+def test_checkpoint_load_rejects_manifest_snapshot_state_mismatch(
+    tmp_path: Path, field: str, value
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    store = make_store(tmp_path, registry)
+    bundle = store.create(
+        make_snapshot(scheduler),
+        run_id=RunId("manifest-snapshot-mismatch"),
+        experiment_id=None,
+        last_committed_journal_sequence=0,
+        last_committed_event_id=None,
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        code_revision="abc123",
+        component_schema_versions=COMPONENT_VERSIONS,
+    )
+    directory = store.root / bundle.manifest.checkpoint_id
+    manifest_path = directory / "manifest.json"
+    raw = json.loads(manifest_path.read_bytes())
+    raw[field] = value
+    if field == "last_committed_event_id":
+        raw[field] = str(value)
+    encoded = canonical_json_bytes(raw)
+    manifest_path.write_bytes(encoded)
+    (directory / "COMMITTED").write_text(
+        hashlib.sha256(encoded).hexdigest() + "\n", encoding="ascii"
+    )
+    with pytest.raises(CheckpointError):
+        store.load(bundle.manifest.checkpoint_id)
+
+
+def test_journal_append_wraps_os_write_failures_and_read_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    journal = replay.EventJournal(tmp_path / "write-failure.jsonl", build_default_event_registry())
+    monkeypatch.setattr("momentum_research_lab.engine.replay.journal.os.write", lambda *_: 0)
+    with pytest.raises(JournalError):
+        journal.append(make_event("zero-write", 10), replay.JournalStatus.ACCEPTED)
+    monkeypatch.undo()
+
+    journal.path.write_bytes(b"")
+    assert journal.verify().record_count == 0
+
+    def fail_read(_path):
+        raise OSError("read failed")
+
+    monkeypatch.setattr(Path, "read_bytes", fail_read)
+    with pytest.raises(JournalError):
+        journal.read_records()
+
+
+def test_journal_detects_ordering_key_and_missing_key_integrity_failures(
+    tmp_path: Path,
+) -> None:
+    registry = build_default_event_registry()
+    journal = replay.EventJournal(tmp_path / "ordering-integrity.jsonl", registry)
+    event = make_event("ordering-integrity", 10)
+    record = journal.append(event, replay.JournalStatus.ACCEPTED)
+    wrong_key = replace(
+        record.ordering_key,
+        barrier_ts_ns=record.ordering_key.barrier_ts_ns + 1,
+    )
+    candidate = replace(record, ordering_key=wrong_key, record_hash="0" * 64)
+    candidate = replace(
+        candidate,
+        record_hash=hashlib.sha256(canonical_json_bytes(candidate.hash_payload())).hexdigest(),
+    )
+    journal.path.write_bytes(candidate.to_bytes() + b"\n")
+    with pytest.raises(JournalIntegrityError, match="ordering key"):
+        journal.verify()
+
+    no_key = EventEnvelope(
+        event_id=EventId("accepted-without-key"),
+        event_type=EventType.REPLAY_STARTED,
+        source_id=SourceId("replay-tests"),
+        ingest_ts_ns=TimestampNs(10),
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+        payload=SystemPayload("replay"),
+        available_at_ns=TimestampNs(10),
+        barrier_ts_ns=TimestampNs(10),
+        producer_category="system",
+    )
+    second = replay.EventJournal(tmp_path / "missing-key.jsonl", registry)
+    received = second.append(no_key, replay.JournalStatus.RECEIVED)
+    accepted = replace(received, status=replay.JournalStatus.ACCEPTED, record_hash="0" * 64)
+    accepted = replace(
+        accepted,
+        record_hash=hashlib.sha256(canonical_json_bytes(accepted.hash_payload())).hexdigest(),
+    )
+    second.path.write_bytes(accepted.to_bytes() + b"\n")
+    with pytest.raises(JournalIntegrityError, match="missing its ordering key"):
+        second.verify()
+
+
+def test_accepted_records_skip_events_rejected_after_acceptance(tmp_path: Path) -> None:
+    journal = replay.EventJournal(tmp_path / "accepted-then-rejected.jsonl", build_default_event_registry())
+    event = make_event("accepted-then-rejected", 10)
+    journal.append(event, replay.JournalStatus.ACCEPTED)
+    journal.append(event, replay.JournalStatus.REJECTED)
+    assert journal.accepted_records() == ()
+
+
+def test_state_snapshot_rejects_boolean_version_and_non_scheduler_state() -> None:
+    scheduler, _ = make_scheduler(build_default_event_registry())
+    with pytest.raises(ValueError):
+        replay.StateSnapshot(True, scheduler.snapshot(), {}, {})
+    with pytest.raises(TypeError):
+        replay.StateSnapshot(1, {}, {}, {})
+
+
+def test_state_snapshot_rejects_all_timer_identity_inconsistencies() -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    scheduler.schedule_timer("timer-a", TimestampNs(10))
+    scheduler.schedule_timer("timer-b", TimestampNs(20))
+    snapshot = make_snapshot(scheduler)
+
+    duplicate_active = json.loads(snapshot.to_bytes())
+    duplicate_active["scheduler"]["timers"]["states"][1]["timer_id"] = "timer-a"
+    duplicate_active["scheduler"]["queue"]["events"][1]["payload"]["timer_id"] = "timer-a"
+    with pytest.raises(ValueError, match="duplicate active timer"):
+        replay.StateSnapshot.from_bytes(canonical_json_bytes(duplicate_active), registry)
+
+    duplicate_history = json.loads(snapshot.to_bytes())
+    duplicate_history["scheduler"]["timers"]["used_timer_ids"].append("timer-a")
+    with pytest.raises(ValueError, match="duplicate timer identities"):
+        replay.StateSnapshot.from_bytes(canonical_json_bytes(duplicate_history), registry)
+
+    missing_history = json.loads(snapshot.to_bytes())
+    missing_history["scheduler"]["timers"]["used_timer_ids"] = []
+    with pytest.raises(ValueError, match="missing from timer history"):
+        replay.StateSnapshot.from_bytes(canonical_json_bytes(missing_history), registry)
+
+
+def test_recovery_rejects_checkpoint_beyond_verified_journal_tail(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = replay.EventJournal(tmp_path / "recovery-tail.jsonl", registry)
+    store = make_store(tmp_path, registry)
+    bundle = store.create(
+        make_snapshot(scheduler),
+        run_id=RunId("recovery-tail"),
+        experiment_id=None,
+        last_committed_journal_sequence=0,
+        last_committed_event_id=None,
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        code_revision="abc123",
+        component_schema_versions=COMPONENT_VERSIONS,
+    )
+    directory = store.root / bundle.manifest.checkpoint_id
+    manifest_path = directory / "manifest.json"
+    raw = json.loads(manifest_path.read_bytes())
+    raw["last_committed_journal_sequence"] = 1
+    encoded = canonical_json_bytes(raw)
+    manifest_path.write_bytes(encoded)
+    (directory / "COMMITTED").write_text(
+        hashlib.sha256(encoded).hexdigest() + "\n", encoding="ascii"
+    )
+    with pytest.raises(RecoveryError, match="beyond verified journal tail"):
+        replay.RecoveryManager(store, journal).recover(make_compatibility())
+
+
+def test_recovery_rejects_checkpoint_whose_journal_boundary_is_not_committed(
+    tmp_path: Path,
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal_path = tmp_path / "recovery-boundary.jsonl"
+    journal = replay.EventJournal(journal_path, registry)
+    event = make_event("recovery-boundary", 10)
+    journal.append(event, replay.JournalStatus.ACCEPTED)
+    journal.append(event, replay.JournalStatus.DISPATCHED, processing_sequence=1)
+    scheduler.schedule(event)
+    scheduler.process_next(lambda _: None)
+    journal.append(event, replay.JournalStatus.COMMITTED, processing_sequence=1)
+    store = make_store(tmp_path, registry)
+    bundle = store.create(
+        make_snapshot(scheduler),
+        run_id=RunId("recovery-boundary"),
+        experiment_id=None,
+        last_committed_journal_sequence=3,
+        last_committed_event_id=event.event_id,
+        config_sha256=CONFIG_HASH,
+        dataset_revision_ids=DATASET_REVISIONS,
+        code_revision="abc123",
+        component_schema_versions=COMPONENT_VERSIONS,
+        journal=journal,
+    )
+    replacement = replay.EventJournal(tmp_path / "replacement.jsonl", registry)
+    replacement.append(event, replay.JournalStatus.ACCEPTED)
+    journal.path.write_bytes(replacement.path.read_bytes())
+    with pytest.raises(RecoveryError, match="committed journal boundary"):
+        replay.RecoveryManager(store, journal).recover(make_compatibility())
+
+
+def test_replay_manifest_serializes_and_empty_replay_is_complete(tmp_path: Path) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    engine = make_engine(
+        scheduler,
+        replay.EventJournal(tmp_path / "empty-replay.jsonl", registry),
+        [],
+        "empty-replay",
+    )
+    report = engine.run()
+    assert report.complete
+    assert report.processed_event_count == 0
+    assert report.manifest.to_bytes()
+
+
+def test_replay_internal_helpers_cover_duplicate_and_empty_queue_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = replay.EventJournal(tmp_path / "internal-paths.jsonl", registry)
+    event = make_event("internal-duplicate", 10)
+    record = journal.append(event, replay.JournalStatus.ACCEPTED)
+    scheduler.schedule(event)
+    engine = make_engine(scheduler, journal, [], "internal-paths")
+    engine._schedule_record(record)
+    assert journal.read_records()[-1].status is replay.JournalStatus.COMMITTED
+
+    empty_scheduler, _ = make_scheduler(registry)
+    empty_engine = make_engine(
+        empty_scheduler,
+        replay.EventJournal(tmp_path / "empty-internal.jsonl", registry),
+        [],
+        "empty-internal",
+    )
+    assert empty_engine._process_one() is None
+
+    queued_scheduler, _ = make_scheduler(registry)
+    queued_journal = replay.EventJournal(tmp_path / "process-raises.jsonl", registry)
+    queued_event = make_event("process-raises", 20)
+    queued_journal.append(queued_event, replay.JournalStatus.ACCEPTED)
+    queued_scheduler.schedule(queued_event)
+    queued_engine = make_engine(queued_scheduler, queued_journal, [], "process-raises")
+
+    def fail_process(_commit):
+        raise RuntimeError("scheduler failed before state commit")
+
+    monkeypatch.setattr(queued_scheduler, "process_next", fail_process)
+    with pytest.raises(RuntimeError):
+        queued_engine._process_one()
+    assert queued_journal.read_records()[-1].status is replay.JournalStatus.FAILED
+
+    none_scheduler, _ = make_scheduler(registry)
+    none_journal = replay.EventJournal(tmp_path / "process-none.jsonl", registry)
+    none_event = make_event("process-none", 30)
+    none_journal.append(none_event, replay.JournalStatus.ACCEPTED)
+    none_scheduler.schedule(none_event)
+    none_engine = make_engine(none_scheduler, none_journal, [], "process-none")
+    monkeypatch.setattr(none_scheduler, "process_next", lambda _commit: None)
+    assert none_engine._process_one() is None
