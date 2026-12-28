@@ -96,9 +96,18 @@ class PointInTimeSelector:
                 current.revision_seq,
             ):
                 selected[key] = candidate
+            elif (
+                candidate.knowledge_ts_ns.value,
+                candidate.revision_seq,
+            ) == (
+                current.knowledge_ts_ns.value,
+                current.revision_seq,
+            ) and candidate != current:
+                raise ValueError("ambiguous PIT candidates share the same revision tie-break key")
         visible = [item for item in selected.values() if not item.retracted]
         visible.sort(
             key=lambda item: (
+                item.record_type,
                 str(item.instrument_id),
                 str(item.source_id),
                 item.valid_from_ns.value,
