@@ -42,9 +42,7 @@ class SimulationClock:
             None
             if snapshot is None
             else (
-                None
-                if snapshot.current_time_ns is None
-                else TimestampNs(snapshot.current_time_ns)
+                None if snapshot.current_time_ns is None else TimestampNs(snapshot.current_time_ns)
             )
         )
         self._last_event_id = (
