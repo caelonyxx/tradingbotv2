@@ -6,6 +6,7 @@ import io
 import math
 import stat
 import zipfile
+import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -85,7 +86,13 @@ class ArchiveReader:
                             )
         except ArchiveValidationError:
             raise
-        except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError) as exc:
+        except (
+            OSError,
+            zipfile.BadZipFile,
+            zipfile.LargeZipFile,
+            RuntimeError,
+            zlib.error,
+        ) as exc:
             raise ArchiveValidationError(
                 "INVALID_ARCHIVE", f"unable to read ZIP archive: {exc}"
             ) from exc
