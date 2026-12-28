@@ -80,9 +80,10 @@ class PointInTimeSelector:
                 candidate.valid_from_ns.value,
             )
             current = selected.get(key)
-            if current is None or (
-                candidate.knowledge_ts_ns.value, candidate.revision_seq
-            ) > (current.knowledge_ts_ns.value, current.revision_seq):
+            if current is None or (candidate.knowledge_ts_ns.value, candidate.revision_seq) > (
+                current.knowledge_ts_ns.value,
+                current.revision_seq,
+            ):
                 selected[key] = candidate
         visible = [item for item in selected.values() if not item.retracted]
         visible.sort(
