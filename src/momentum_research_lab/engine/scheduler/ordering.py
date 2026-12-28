@@ -46,9 +46,7 @@ class EventOrderingKey:
             source_sequence_missing=0 if event.source_sequence is not None else 1,
             source_sequence_value=event.source_sequence or 0,
             source_id=str(event.source_id),
-            source_record_ordinal_missing=(
-                0 if event.source_record_ordinal is not None else 1
-            ),
+            source_record_ordinal_missing=(0 if event.source_record_ordinal is not None else 1),
             source_record_ordinal_value=event.source_record_ordinal or 0,
             ingest_sequence=event.ingest_sequence,
             derived_event_ordinal=(
