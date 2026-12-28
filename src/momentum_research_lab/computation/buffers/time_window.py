@@ -20,7 +20,5 @@ class TimeDurationWindowSpec:
             or self.duration_ns <= 0
         ):
             raise ValueError("duration_ns must be a positive integer")
-        if not isinstance(self.start_inclusive, bool) or not isinstance(
-            self.end_inclusive, bool
-        ):
+        if not isinstance(self.start_inclusive, bool) or not isinstance(self.end_inclusive, bool):
             raise ValueError("time-window boundary flags must be booleans")
