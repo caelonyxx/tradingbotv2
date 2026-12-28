@@ -23,6 +23,7 @@ from momentum_research_lab.engine.errors import (
     LateEventError,
     OrderingConflictError,
     QueueCapacityExceededError,
+    TimerError,
     WatermarkError,
 )
 from momentum_research_lab.engine.events.dispatcher import EventBus
@@ -30,7 +31,6 @@ from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.payloads import (
     MarketDataReferencePayload,
     SystemPayload,
-    TimerPayload,
 )
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import HandlerResult
@@ -172,9 +172,9 @@ def test_queue_deduplicates_conflicts_bounds_and_restores_order() -> None:
     assert queue.put(first) is QueueInsertStatus.DUPLICATE
     with pytest.raises(IdempotencyConflictError):
         queue.put(replace(first, source_priority=1))
+    queue.put(second)
     with pytest.raises(QueueCapacityExceededError):
         queue.put(market_event("queue-3", 300, source_sequence=3, ingest_sequence=3))
-    queue.put(second)
     snapshot = queue.snapshot()
     restored = EventQueue.restore(snapshot, queue.registry, max_pending=2)
     assert restored.pending_events == queue.pending_events
@@ -295,7 +295,7 @@ def test_timer_manager_supports_recurrence_cancellation_and_restore() -> None:
     queue.pop()
     assert timers.on_fired(second, next_ingest_sequence=3) is None
     assert timers.snapshot().states == ()
-    with pytest.raises(Exception):
+    with pytest.raises(TimerError):
         timers.schedule("heartbeat", TimestampNs(200), ingest_sequence=3)
 
     pending = timers.schedule("cancel-me", TimestampNs(300), ingest_sequence=4)
@@ -314,17 +314,16 @@ def test_timer_manager_supports_recurrence_cancellation_and_restore() -> None:
 
 def test_scheduler_orders_events_and_keeps_future_events_out_of_barrier() -> None:
     registry = build_default_event_registry()
-    bus = make_bus(registry)
+    seen: list[str] = []
+    bus = make_bus(
+        registry,
+        handler=lambda event: (
+            seen.append(str(event.event_id)) or HandlerResult("market-handler")
+        ),
+    )
     queue = EventQueue(registry)
     watermarks = WatermarkTracker()
     scheduler = EventScheduler(bus, queue, watermarks=watermarks)
-    seen: list[str] = []
-    bus._handlers["market-handler"] = HandlerRegistration(
-        "market-handler",
-        frozenset({EventType.BAR_CLOSE}),
-        0,
-        lambda event: (seen.append(str(event.event_id)) or HandlerResult("market-handler")),
-    )
     scheduler.schedule(market_event("future", 200, ingest_sequence=20))
     scheduler.schedule(market_event("earlier", 100, ingest_sequence=10))
     scheduler.mark_dataset_complete_through(TimestampNs(150))
