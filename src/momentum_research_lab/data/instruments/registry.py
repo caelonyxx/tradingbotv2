@@ -92,9 +92,7 @@ class InstrumentRegistry:
             )
         )
 
-    def list_revisions(
-        self, instrument_id: InstrumentId
-    ) -> tuple[InstrumentMetadataRecord, ...]:
+    def list_revisions(self, instrument_id: InstrumentId) -> tuple[InstrumentMetadataRecord, ...]:
         return tuple(item.metadata for item in self.list_snapshots(instrument_id))
 
     def resolve_identity(
