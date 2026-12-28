@@ -287,6 +287,7 @@ def test_exchange_info_snapshot_preserves_raw_response_and_configures_limits() -
                 "quoteAsset": "USDT",
                 "permissions": ["SPOT"],
                 "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01"}],
+                "futureField": {"enabled": True},
             }
         ],
     }
@@ -303,6 +304,7 @@ def test_exchange_info_snapshot_preserves_raw_response_and_configures_limits() -
     assert snapshot.base_asset == "BTC"
     assert snapshot.raw_response == raw
     assert snapshot.filters_json == ('{"filterType":"PRICE_FILTER","tickSize":"0.01"}',)
+    assert snapshot.unknown_fields_json == ('{"futureField":{"enabled":true}}',)
     assert client.rate_limits.used_weight == (("x-mbx-used-weight-1m", 20),)
 
 
