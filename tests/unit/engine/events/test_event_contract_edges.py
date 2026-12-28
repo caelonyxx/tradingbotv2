@@ -24,6 +24,7 @@ from momentum_research_lab.engine.errors import (
 from momentum_research_lab.engine.events import (
     DataQualityPayload,
     DuplicateReason,
+    EntityReferencePayload,
     EventBus,
     EventDefinition,
     EventRegistry,
