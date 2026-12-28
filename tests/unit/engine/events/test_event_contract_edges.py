@@ -1,0 +1,365 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import pytest
+
+from momentum_research_lab.domain.enums import EventType
+from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
+from momentum_research_lab.domain.identifiers import (
+    DatasetId,
+    DatasetRevisionId,
+    EventId,
+    InstrumentId,
+    SourceId,
+)
+from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.engine.errors import (
+    EventSchemaError,
+    HandlerExecutionError,
+    IdempotencyConflictError,
+    InvalidDerivedEventError,
+)
+from momentum_research_lab.engine.events import (
+    DataQualityPayload,
+    DispatchResult,
+    DispatchStatus,
+    DuplicateReason,
+    EntityReferencePayload,
+    EventBus,
+    EventDefinition,
+    EventRegistry,
+    HandlerRegistration,
+    HandlerResult,
+    IdempotencyLedger,
+    IdempotencySnapshot,
+    MarketDataReferencePayload,
+    StateTransitionProposal,
+    SystemPayload,
+    TimerPayload,
+    build_default_event_registry,
+    derived_event_id,
+    market_data_event_id,
+)
+from momentum_research_lab.engine.events.handlers import HandlerRegistration as Registration
+from momentum_research_lab.engine.events.payloads import (
+    MarketDataReferencePayload as MarketPayload,
+)
+from momentum_research_lab.engine.events.results import (
+    DispatchResult as Result,
+    DispatchStatus as Status,
+)
+from momentum_research_lab.infrastructure.hashing import sha256_canonical
+
+SOURCE = SourceId("edge-test-source")
+INSTRUMENT = InstrumentId("BINANCE:ETHUSDT")
+
+
+def market_payload() -> MarketDataReferencePayload:
+    return MarketDataReferencePayload(
+        DatasetId("edge-dataset"),
+        DatasetRevisionId("edge-dataset-revision"),
+        INSTRUMENT,
+        SOURCE,
+        "record-1",
+        "source-revision-1",
+        "BAR_CLOSE",
+        TimestampNs(10),
+        TimestampNs(20),
+    )
+
+
+def make_event(
+    event_id: str,
+    event_type: EventType,
+    payload: object,
+    producer_category: str,
+) -> EventEnvelope:
+    return EventEnvelope(
+        EventId(event_id),
+        event_type,
+        SOURCE,
+        TimestampNs(30),
+        EVENT_ENVELOPE_SCHEMA_VERSION,
+        payload,
+        available_at_ns=TimestampNs(25),
+        barrier_ts_ns=TimestampNs(25),
+        producer_category=producer_category,
+    )
+
+
+def test_payload_contracts_reject_invalid_required_values() -> None:
+    base = market_payload()
+    with pytest.raises(ValueError, match="source record"):
+        MarketPayload(
+            base.dataset_id,
+            base.dataset_revision_id,
+            base.instrument_id,
+            base.source_id,
+            "",
+            base.source_revision_id,
+            base.event_kind,
+            base.valid_from_ns,
+        )
+    with pytest.raises(ValueError, match="source record"):
+        MarketPayload(
+            base.dataset_id,
+            base.dataset_revision_id,
+            base.instrument_id,
+            base.source_id,
+            base.source_record_id,
+            "",
+            base.event_kind,
+            base.valid_from_ns,
+        )
+    with pytest.raises(ValueError, match="event kind"):
+        MarketPayload(
+            base.dataset_id,
+            base.dataset_revision_id,
+            base.instrument_id,
+            base.source_id,
+            base.source_record_id,
+            base.source_revision_id,
+            "",
+            base.valid_from_ns,
+        )
+    with pytest.raises(ValueError, match="valid-to"):
+        MarketPayload(
+            base.dataset_id,
+            base.dataset_revision_id,
+            base.instrument_id,
+            base.source_id,
+            base.source_record_id,
+            base.source_revision_id,
+            base.event_kind,
+            base.valid_from_ns,
+            base.valid_from_ns,
+        )
+
+    assert TimerPayload("timer-1", TimestampNs(10), 0).timer_id == "timer-1"
+    with pytest.raises(ValueError, match="timer_id"):
+        TimerPayload("", TimestampNs(10))
+    with pytest.raises(ValueError, match="recurrence_index"):
+        TimerPayload("timer-1", TimestampNs(10), -1)
+    with pytest.raises(ValueError, match="recurrence_index"):
+        TimerPayload("timer-1", TimestampNs(10), True)  # type: ignore[arg-type]
+
+    assert DataQualityPayload("GAP", "WARN", "gap found").anomaly_code == "GAP"
+    with pytest.raises(ValueError, match="anomaly code"):
+        DataQualityPayload("", "WARN", "gap found")
+    with pytest.raises(ValueError, match="description"):
+        DataQualityPayload("GAP", "WARN", "")
+
+    assert EntityReferencePayload("feature-1", "rev-1").entity_id == "feature-1"
+    with pytest.raises(ValueError, match="entity_id"):
+        EntityReferencePayload("")
+    with pytest.raises(ValueError, match="revision_id"):
+        EntityReferencePayload("feature-1", "")
+    assert SystemPayload("checkpoint").action == "checkpoint"
+    with pytest.raises(ValueError, match="action"):
+        SystemPayload("")
+
+
+def test_handler_registration_validates_all_configuration_fields() -> None:
+    callback = lambda _: HandlerResult("handler")
+    with pytest.raises(ValueError, match="handler_id"):
+        Registration("", frozenset({EventType.BAR_CLOSE}), 0, callback)
+    with pytest.raises(ValueError, match="subscribe"):
+        Registration("handler", frozenset(), 0, callback)
+    with pytest.raises(TypeError, match="EventType"):
+        Registration("handler", frozenset({"BAR_CLOSE"}), 0, callback)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="priority"):
+        Registration("handler", frozenset({EventType.BAR_CLOSE}), True, callback)
+    with pytest.raises(TypeError, match="callable"):
+        Registration("handler", frozenset({EventType.BAR_CLOSE}), 0, None)  # type: ignore[arg-type]
+
+
+def test_identity_helpers_reject_missing_identity_parts() -> None:
+    with pytest.raises(ValueError, match="identity inputs"):
+        market_data_event_id(
+            source_id=SOURCE,
+            instrument_id=INSTRUMENT,
+            interval="",
+            source_record_id="record",
+            source_revision_id="revision",
+        )
+    with pytest.raises(ValueError, match="handler_id"):
+        derived_event_id(
+            parent_event_id=EventId("parent"),
+            handler_id="",
+            derived_ordinal=0,
+            event_type=EventType.REPLAY_STARTED,
+        )
+    with pytest.raises(ValueError, match="derived_ordinal"):
+        derived_event_id(
+            parent_event_id=EventId("parent"),
+            handler_id="handler",
+            derived_ordinal=-1,
+            event_type=EventType.REPLAY_STARTED,
+        )
+
+
+def test_idempotency_snapshot_and_ledger_reject_invalid_state() -> None:
+    with pytest.raises(ValueError, match="schema version"):
+        IdempotencySnapshot(2, ())
+    with pytest.raises(ValueError, match="event IDs"):
+        IdempotencySnapshot(1, (("", None, "a" * 64),))
+    with pytest.raises(ValueError, match="keys"):
+        IdempotencySnapshot(1, (("event", " ", "a" * 64),))
+    with pytest.raises(ValueError, match="SHA-256"):
+        IdempotencySnapshot(1, (("event", None, "bad"),))
+    with pytest.raises(ValueError, match="positive integer"):
+        IdempotencyLedger(max_entries=0)
+    snapshot = IdempotencySnapshot(1, (("event", None, "a" * 64),))
+    with pytest.raises(ValueError, match="exceeds configured"):
+        IdempotencyLedger(max_entries=1, snapshot=IdempotencySnapshot(
+            1, (("event-1", None, "a" * 64), ("event-2", None, "b" * 64))
+        ))
+
+    ledger = IdempotencyLedger()
+    with pytest.raises(ValueError, match="no pending"):
+        ledger.commit(EventId("missing"))
+    with pytest.raises(ValueError, match="duplicate event"):
+        ledger.mark_applied(EventId("event"), None, "a" * 64)
+    ledger.abort(EventId("not-pending"))
+
+
+def test_idempotency_ledger_detects_conflicting_pending_and_committed_keys() -> None:
+    ledger = IdempotencyLedger()
+    first_digest = sha256_canonical({"value": 1})
+    other_digest = sha256_canonical({"value": 2})
+    assert ledger.begin(EventId("pending"), "pending-key", first_digest) is None
+    with pytest.raises(IdempotencyConflictError, match="pending event ID"):
+        ledger.begin(EventId("pending"), "pending-key", other_digest)
+    with pytest.raises(IdempotencyConflictError, match="pending idempotency key"):
+        ledger.begin(EventId("pending-2"), "pending-key", other_digest)
+    ledger.abort(EventId("pending"))
+    ledger.mark_applied(EventId("committed"), "committed-key", first_digest)
+    with pytest.raises(IdempotencyConflictError, match="event ID"):
+        ledger.begin(EventId("committed"), "other-key", other_digest)
+    with pytest.raises(IdempotencyConflictError, match="idempotency key"):
+        ledger.begin(EventId("committed-2"), "committed-key", other_digest)
+
+
+def test_event_definition_rejects_invalid_schema_contracts() -> None:
+    with pytest.raises(TypeError, match="EventType"):
+        EventDefinition("BAR_CLOSE", MarketPayload, 2, "market-data")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="payload_type"):
+        EventDefinition(EventType.BAR_CLOSE, "not-a-type", 2, "market-data")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="producer_category"):
+        EventDefinition(EventType.BAR_CLOSE, MarketPayload, 2, None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="schema version"):
+        EventDefinition(EventType.BAR_CLOSE, MarketPayload, True, "market-data")
+    with pytest.raises(ValueError, match="nonempty"):
+        EventDefinition(EventType.BAR_CLOSE, MarketPayload, 2, "")
+    with pytest.raises(ValueError, match="field names"):
+        EventDefinition(EventType.BAR_CLOSE, MarketPayload, 2, "market-data", (1,))  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="unique"):
+        EventDefinition(
+            EventType.BAR_CLOSE, MarketPayload, 2, "market-data", ("source_id", "source_id")
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class UnserializablePayload:
+    value: object
+
+
+def test_event_registry_rejects_unserializable_payload_and_invalid_inputs() -> None:
+    registry = EventRegistry()
+    registry.register(
+        EventDefinition(
+            EventType.BAR_CLOSE,
+            UnserializablePayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "market-data",
+        )
+    )
+    event = make_event(
+        "unserializable",
+        EventType.BAR_CLOSE,
+        UnserializablePayload(object()),
+        "market-data",
+    )
+    with pytest.raises(EventSchemaError, match="cannot be serialized"):
+        registry.validate(event)
+    with pytest.raises(TypeError, match="EventEnvelope"):
+        registry.validate(object())  # type: ignore[arg-type]
+    with pytest.raises(Exception):
+        registry.definition("BAR_CLOSE")  # type: ignore[arg-type]
+
+
+def test_dispatcher_rejects_bad_handler_results_and_duplicate_transition_ids() -> None:
+    bus = EventBus(build_default_event_registry())
+    bus.register_handler(
+        HandlerRegistration(
+            "wrong-result",
+            frozenset({EventType.BAR_CLOSE}),
+            0,
+            lambda _: HandlerResult("other-handler"),
+        )
+    )
+    with pytest.raises(HandlerExecutionError, match="result identity"):
+        bus.dispatch(make_event("wrong-result", EventType.BAR_CLOSE, market_payload(), "market-data"))
+
+    bus = EventBus(build_default_event_registry())
+    proposal = StateTransitionProposal("same-transition", "UPDATE", {"x": 1})
+    bus.register_handler(
+        HandlerRegistration(
+            "first",
+            frozenset({EventType.BAR_CLOSE}),
+            0,
+            lambda _: HandlerResult("first", transitions=(proposal,)),
+        )
+    )
+    bus.register_handler(
+        HandlerRegistration(
+            "second",
+            frozenset({EventType.BAR_CLOSE}),
+            1,
+            lambda _: HandlerResult("second", transitions=(proposal,)),
+        )
+    )
+    with pytest.raises(HandlerExecutionError, match="duplicate transition"):
+        bus.dispatch(make_event("duplicate-transition", EventType.BAR_CLOSE, market_payload(), "market-data"))
+
+
+def test_dispatcher_rejects_unregistered_derived_payload_and_invalid_commit_status() -> None:
+    parent = make_event("parent", EventType.BAR_CLOSE, market_payload(), "market-data")
+    child = EventEnvelope(
+        EventId("invalid-child"),
+        EventType.BAR_CLOSE,
+        SOURCE,
+        TimestampNs(30),
+        EVENT_ENVELOPE_SCHEMA_VERSION,
+        SystemPayload("wrong-payload"),
+        available_at_ns=TimestampNs(25),
+        barrier_ts_ns=TimestampNs(25),
+        correlation_id=parent.event_id,
+        causation_id=parent.event_id,
+        producer_category="market-data",
+    )
+    bus = EventBus(build_default_event_registry())
+    bus.register_handler(
+        HandlerRegistration(
+            "producer",
+            frozenset({EventType.BAR_CLOSE}),
+            0,
+            lambda _: HandlerResult("producer", derived_events=(child,)),
+        )
+    )
+    with pytest.raises(InvalidDerivedEventError, match="invalid derived"):
+        bus.dispatch(parent)
+    duplicate = Result(EventId("duplicate"), Status.DUPLICATE, duplicate_reason=DuplicateReason.EVENT_ID)
+    with pytest.raises(ValueError, match="prepared dispatch"):
+        bus.commit(duplicate)
+    with pytest.raises(ValueError, match="prepared dispatch"):
+        bus.abort(duplicate)
+
+
+def test_dispatcher_commit_and_abort_require_pending_reservation() -> None:
+    bus = EventBus(build_default_event_registry())
+    prepared = Result(EventId("not-pending"), Status.PREPARED)
+    with pytest.raises(ValueError, match="no pending"):
+        bus.commit(prepared)
+    bus.abort(prepared)
