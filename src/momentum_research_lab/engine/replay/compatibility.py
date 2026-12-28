@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from momentum_research_lab.engine.errors import CheckpointCompatibilityError
@@ -17,12 +18,21 @@ class ReplayCompatibility:
     require_exact_code_revision: bool = False
 
     def __post_init__(self) -> None:
+        if not re.fullmatch(r"[0-9a-f]{64}", self.config_sha256):
+            raise ValueError("compatibility configuration hash must be lowercase SHA-256")
+        if any(not item for item in self.dataset_revision_ids):
+            raise ValueError("expected dataset revision IDs must be nonempty")
         if len(self.dataset_revision_ids) != len(set(self.dataset_revision_ids)):
             raise ValueError("expected dataset revision IDs must be unique")
         if len(self.supported_component_schema_versions) != len(
             {name for name, _ in self.supported_component_schema_versions}
         ):
             raise ValueError("supported component schema names must be unique")
+        if any(
+            not name or isinstance(version, bool) or not isinstance(version, int) or version < 1
+            for name, version in self.supported_component_schema_versions
+        ):
+            raise ValueError("supported component schemas must have positive integer versions")
         if self.require_exact_code_revision and not self.code_revision:
             raise ValueError("exact code compatibility requires an expected code revision")
 
