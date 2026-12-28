@@ -41,6 +41,7 @@ class InstrumentRegistry:
         *,
         source_id: SourceId,
         revision_seq: int,
+        supersedes_revision_id: str | None = None,
     ) -> InstrumentSnapshotDocument:
         raw_reference = self.raw_store.put_bytes(
             snapshot.raw_response,
@@ -57,6 +58,7 @@ class InstrumentRegistry:
             source_id=source_id,
             raw_response_path=raw_reference.relative_path,
             revision_seq=revision_seq,
+            supersedes_revision_id=supersedes_revision_id,
         )
         self.register_snapshot(document)
         return document
@@ -149,13 +151,14 @@ class InstrumentRegistry:
         ]
         if not candidates:
             return None
-        return max(
+        winner = max(
             candidates,
             key=lambda item: (
                 item.knowledge_ts_ns.value if item.knowledge_ts_ns is not None else -1,
                 item.revision_seq,
             ),
         )
+        return None if winner.retracted else winner
 
     def _validate_identity_collision(self, candidate: InstrumentSnapshotDocument) -> None:
         new_identity = candidate.identity
