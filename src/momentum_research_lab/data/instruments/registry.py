@@ -14,6 +14,7 @@ from momentum_research_lab.data.instruments.snapshots import (
 from momentum_research_lab.data.storage.atomic_writer import AtomicFileWriter
 from momentum_research_lab.data.storage.paths import StorageLayout
 from momentum_research_lab.data.storage.raw_store import RawStore
+from momentum_research_lab.domain.enums import InstrumentStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
 from momentum_research_lab.domain.primitives import TimestampNs
@@ -168,6 +169,57 @@ class InstrumentRegistry:
 
     def list_revisions(self, instrument_id: InstrumentId) -> tuple[InstrumentMetadataRecord, ...]:
         return tuple(item.metadata for item in self.list_snapshots(instrument_id))
+
+    def close_identity_mapping(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        valid_to_ns: TimestampNs,
+        observed_at_ns: TimestampNs,
+        revision_seq: int,
+        evidence_reference: str,
+        delisted: bool = False,
+    ) -> InstrumentSnapshotDocument:
+        """Close a mapping only when an explicit source evidence reference is supplied."""
+        if not evidence_reference.strip():
+            raise ValueError("identity closure requires a source evidence reference")
+        existing = self.list_snapshots(instrument_id)
+        if not existing:
+            raise LookupError("cannot close an unknown instrument identity")
+        latest = max(existing, key=lambda item: item.metadata.revision_seq)
+        if valid_to_ns.value <= latest.metadata.valid_from_ns.value:
+            raise ValueError("mapping valid_to_ns must be after valid_from_ns")
+        if revision_seq <= latest.metadata.revision_seq:
+            raise ValueError("metadata revision sequence must increase monotonically")
+        digest = sha256_bytes(
+            canonical_json_bytes(
+                {
+                    "prior_revision_id": latest.metadata.revision_id,
+                    "valid_to_ns": valid_to_ns.value,
+                    "observed_at_ns": observed_at_ns.value,
+                    "evidence_reference": evidence_reference,
+                    "delisted": delisted,
+                }
+            )
+        )
+        closed_record = replace(
+            latest.metadata,
+            valid_to_ns=valid_to_ns,
+            as_of_ingest_ns=observed_at_ns,
+            knowledge_ts_ns=observed_at_ns,
+            physical_ingested_at_ns=observed_at_ns,
+            revision_id=f"meta-closure-{digest}",
+            revision_seq=revision_seq,
+            supersedes_revision_id=latest.metadata.revision_id,
+            delisted_at_ns=valid_to_ns if delisted else latest.metadata.delisted_at_ns,
+            current_eligible=False,
+            status=InstrumentStatus.DELISTED if delisted else latest.metadata.status,
+            historical_evidence=True,
+            validity_evidence_reference=evidence_reference,
+        )
+        document = replace(latest, metadata=closed_record)
+        self.register_snapshot(document)
+        return document
 
     def resolve_identity(
         self,
