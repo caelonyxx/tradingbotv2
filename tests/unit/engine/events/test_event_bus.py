@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError, dataclass
+from dataclasses import FrozenInstanceError, dataclass, replace
 from decimal import Decimal
 
 import pytest
@@ -542,3 +542,11 @@ def test_stage3_daily_bar_factory_preserves_availability_and_pinned_revision() -
     assert isinstance(first.payload, MarketDataReferencePayload)
     assert first.payload.dataset_revision_id == REVISION
     assert first.payload.source_revision_id == "source-revision-1"
+
+
+def test_registry_requires_barrier_for_dispatch_and_availability_for_market_data() -> None:
+    registry = build_default_event_registry()
+    with pytest.raises(EventSchemaError, match="envelope is missing"):
+        registry.validate(replace(event(), barrier_ts_ns=None))
+    with pytest.raises(EventSchemaError, match="envelope is missing"):
+        registry.validate(replace(event(), available_at_ns=None))
