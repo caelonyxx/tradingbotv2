@@ -137,9 +137,7 @@ def test_daily_gap_is_reported_without_forward_filling() -> None:
     result = engine().validate([first, third])
     assert result.accepted_candidates == (first, third)
     assert result.report.missing_intervals == 1
-    assert QualityAnomalyCode.MISSING_INTERVAL in {
-        item.anomaly_code for item in result.anomalies
-    }
+    assert QualityAnomalyCode.MISSING_INTERVAL in {item.anomaly_code for item in result.anomalies}
     assert result.report.acceptance_status is AcceptanceStatus.ACCEPTED_WITH_WARNINGS
 
 
