@@ -114,8 +114,7 @@ def test_daily_archive_locator_uses_official_path_and_date_specific_profile() ->
         )
     )
     assert locators[0].url == (
-        "https://data.binance.vision/data/spot/daily/klines/"
-        "BTCUSDT/1d/BTCUSDT-1d-2024-12-31.zip"
+        "https://data.binance.vision/data/spot/daily/klines/BTCUSDT/1d/BTCUSDT-1d-2024-12-31.zip"
     )
     assert locators[0].checksum_url.endswith(".zip.CHECKSUM")
     assert locators[0].ingestion_profile_name == "binance_spot_kline_ms"
@@ -438,8 +437,6 @@ def test_rest_candidates_pass_stage_3_2_precision_aware_quality_validation() -> 
         page_size=3,
     )
     fetched = adapter.fetch_bars(request())
-    quality = DataQualityEngine(
-        clock=FixedClock(TimestampNs(5 * DAY))
-    ).validate(fetched.candidates)
+    quality = DataQualityEngine(clock=FixedClock(TimestampNs(5 * DAY))).validate(fetched.candidates)
     assert quality.report.acceptance_status is AcceptanceStatus.ACCEPTED
     assert len(quality.accepted_candidates) == 3
