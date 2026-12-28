@@ -56,6 +56,7 @@ class EventEnvelope:
     run_id: RunId
     phase: EventPhase
     source_id: SourceId
+    producer_category: str
     source_rank: int
     source_priority: int
     ingest_sequence: int
@@ -88,6 +89,8 @@ class EventEnvelope:
             raise TypeError("phase must be an EventPhase")
         if not isinstance(self.source_id, SourceId):
             raise TypeError("source_id must be a SourceId")
+        if not isinstance(self.producer_category, str) or not self.producer_category.strip():
+            raise ValueError("producer_category must be nonempty")
         if self.instrument_id is not None and not isinstance(self.instrument_id, InstrumentId):
             raise TypeError("instrument_id must be an InstrumentId when supplied")
         if not isinstance(self.correlation_id, EventId):
