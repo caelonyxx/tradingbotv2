@@ -50,11 +50,12 @@ class EventJournal:
         replay_id: str | None = None,
     ) -> JournalRecord:
         """Append one immutable lifecycle record and fsync it before returning."""
-        self.registry.validate(event)
         if not isinstance(status, JournalStatus):
             raise TypeError("status must be a JournalStatus")
         provenance = tuple((str(key), str(value)) for key, value in source_provenance)
         metadata = tuple((str(key), str(value)) for key, value in transition_metadata)
+        if status not in {JournalStatus.RECEIVED, JournalStatus.REJECTED}:
+            self.registry.validate(event)
         with SingleWriterLock(self.lock_path):
             records = self.read_records()
             event_records = [item for item in records if item.event.event_id == event.event_id]
