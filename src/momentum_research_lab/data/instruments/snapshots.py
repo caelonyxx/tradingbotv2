@@ -80,12 +80,22 @@ def from_exchange_info(
         raise ValueError("exchangeInfo raw response hash mismatch")
     mapped = map_binance_filters(snapshot.filters_json)
     retrieved = snapshot.retrieved_at_ns
+    revision_digest = sha256_bytes(
+        canonical_json_bytes(
+            {
+                "response_sha256": snapshot.response_sha256,
+                "retrieved_at_ns": retrieved.value,
+                "source_documentation_commit": snapshot.source_documentation_commit,
+                "metadata_schema_version": 1,
+            }
+        )
+    )
     metadata = InstrumentMetadataRecord(
         instrument_id=identity.instrument_id,
         valid_from_ns=retrieved,
         valid_to_ns=None,
         as_of_ingest_ns=retrieved,
-        revision_id=f"meta-{snapshot.response_sha256}",
+        revision_id=f"meta-{revision_digest}",
         status=_status(snapshot.status),
         source_id=source_id,
         constraints=mapped.constraints,
