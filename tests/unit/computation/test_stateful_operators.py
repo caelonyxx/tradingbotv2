@@ -503,7 +503,16 @@ def test_rolling_minmax_property_matches_independent_reference(
 
 
 @given(
-    values=st.lists(st.floats(min_value=-100, max_value=100, allow_nan=False, allow_infinity=False), min_size=1, max_size=80),
+    values=st.lists(
+        st.floats(
+            min_value=-100,
+            max_value=100,
+            allow_nan=False,
+            allow_infinity=False,
+        ),
+        min_size=1,
+        max_size=80,
+    ),
     window=st.integers(min_value=1, max_value=15),
     quantile=st.floats(min_value=0, max_value=1, allow_nan=False, allow_infinity=False),
 )
