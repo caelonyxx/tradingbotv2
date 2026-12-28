@@ -180,3 +180,12 @@ The replay coordinator writes DISPATCHED before invoking the caller-owned state 
 ## D-026 — Checkpoint compatibility and recovery selection
 
 A checkpoint is compatible only when its configuration hash and ordered dataset revision references match the requested replay, and every component schema version is supported. Exact code-revision matching is configurable because some schema-compatible code updates may be safe; release/reproducibility workflows may require exact code identity. Recovery verifies journal continuity and that the checkpoint points to a matching COMMITTED journal record, then chooses the newest valid compatible checkpoint. Corrupt or incompatible candidates are rejected; full replay is an explicit fallback, never a silent downgrade.
+
+
+## D-027 — Journal timer admission before scheduler mutation
+
+Timer creation accepts a pre-commit callback after the deterministic timer event has been fully constructed but before the timer queue or timer-manager state is mutated. The replay coordinator uses this hook to durably append the ACCEPTED timer record, including recurrence metadata, before admitting the timer. If the journal append fails, no timer state is created; if queue admission fails after the journal append, the journal records FAILED and the timer remains retryable.
+
+**Alternatives considered:** append after scheduling (crash can lose an accepted timer); append before constructing the deterministic event (journal cannot record its exact identity/order key); serialize timer creation only in periodic checkpoints (loses timers scheduled since the last checkpoint).
+
+**Consequences:** timer admission has the same write-ahead durability boundary as external events. The callback is optional, so existing direct scheduler users retain the original behavior.
