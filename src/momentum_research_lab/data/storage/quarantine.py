@@ -14,9 +14,7 @@ from momentum_research_lab.infrastructure.serialization import canonical_json_by
 class QuarantineStore:
     """Persist quarantine batches as content-addressed canonical JSON documents."""
 
-    def __init__(
-        self, layout: StorageLayout, *, writer: AtomicFileWriter | None = None
-    ) -> None:
+    def __init__(self, layout: StorageLayout, *, writer: AtomicFileWriter | None = None) -> None:
         self.layout = layout
         self.writer = writer or AtomicFileWriter(layout)
 
