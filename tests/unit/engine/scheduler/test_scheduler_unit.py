@@ -1078,3 +1078,35 @@ def test_scheduler_rejects_events_at_completed_watermark_but_allows_duplicates()
     with pytest.raises(LateEventError):
         scheduler.schedule_timer("late-timer-at-boundary", TimestampNs(10))
     assert scheduler.anomalies[-1].code.value == "LATE_EVENT"
+
+
+def test_processed_ordering_keys_survive_pop_and_snapshot_restore() -> None:
+    from momentum_research_lab.engine.errors import OrderingConflictError
+
+    queue = EventQueue(REGISTRY)
+    processed = make_event("processed-key", 10, ingest_sequence=1)
+    queue.put(processed)
+    popped = queue.pop()
+    assert popped == processed
+    queue.mark_processed(popped)
+    restored = EventQueue.restore(queue.snapshot(), REGISTRY)
+    conflict = make_event("different-id-same-key", 10, ingest_sequence=1)
+    with pytest.raises(OrderingConflictError):
+        restored.put(conflict)
+
+
+def test_scheduler_rejects_same_complete_key_after_prior_event_commits() -> None:
+    from momentum_research_lab.engine.errors import OrderingConflictError
+
+    scheduler = make_scheduler(
+        handler=HandlerRegistration(
+            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            lambda _: HandlerResult("record"),
+        )
+    )
+    first = make_event("processed-first", 10, ingest_sequence=1)
+    scheduler.schedule(first)
+    scheduler.process_next(lambda _: None)
+    second = make_event("processed-second", 10, ingest_sequence=1)
+    with pytest.raises(OrderingConflictError):
+        scheduler.schedule(second)
