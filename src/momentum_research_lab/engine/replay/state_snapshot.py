@@ -10,8 +10,8 @@ from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.identifiers import EventId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.events.idempotency import IdempotencySnapshot
-from momentum_research_lab.engine.events.registry import EventRegistry
 from momentum_research_lab.engine.events.payloads import TimerPayload
+from momentum_research_lab.engine.events.registry import EventRegistry
 from momentum_research_lab.engine.replay.journal_records import event_from_primitive
 from momentum_research_lab.engine.scheduler.anomalies import (
     SchedulerAnomaly,
