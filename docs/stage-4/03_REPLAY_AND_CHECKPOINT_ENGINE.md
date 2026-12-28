@@ -30,11 +30,11 @@ The initial local journal is append-only UTF-8 JSON Lines. Each line is one immu
 
 The lifecycle distinguishes RECEIVED, VALIDATED, ACCEPTED, DISPATCHED, COMMITTED, REJECTED and FAILED. Event receipt is not equivalent to a committed state transition. A lifecycle transition table is enforced; event-ID reuse with changed semantic content is rejected.
 
-Each append takes the local single-writer lock, re-verifies the existing chain, appends the complete newline-terminated record and fsyncs the file before returning. Verification checks contiguous journal sequence, previous-record linkage, event digest, ordering key and record checksum. A missing line, malformed record, duplicate sequence, truncated tail or checksum mismatch is a hard integrity error; damaged records are never silently skipped.
+On first use and whenever the on-disk file signature changes, the journal verifies the existing chain. Sequential appends use the cached verified tail while holding the local single-writer lock, append the complete newline-terminated record and fsync the file before returning. A new process re-verifies the chain before its first append; replay and recovery always perform a full verification. Verification checks contiguous journal sequence, previous-record linkage, event digest, ordering key and record checksum. A missing line, malformed record, duplicate sequence, truncated tail or checksum mismatch is a hard integrity error; damaged records are never silently skipped.
 
 A trailing partial record may be removed only by the explicit `repair_trailing_partial_record()` operation. It truncates bytes after the last complete newline, fsyncs the file and re-verifies the remaining chain. It does not repair or skip a complete but corrupt record.
 
-The current implementation deliberately uses one local journal file and one writer. Journal rotation, archival segment compaction, retention/deletion policy and distributed writers are not implemented. These are operational extensions, not reasons to weaken append integrity.
+The current implementation deliberately uses one local journal file and one writer. A stale lock file left by process termination is not auto-expired; an operator must verify the prior writer is stopped before removing it. Journal rotation, archival segment compaction, retention/deletion policy and distributed writers are not implemented. These are operational extensions, not reasons to weaken append integrity.
 
 ## Replay
 
