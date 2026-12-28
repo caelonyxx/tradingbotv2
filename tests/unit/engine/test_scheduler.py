@@ -431,6 +431,9 @@ def test_scheduler_snapshot_restores_queue_clock_timers_and_watermarks() -> None
     bus = make_bus(registry, include_timer=True)
     queue = EventQueue(registry, max_pending=10)
     scheduler = EventScheduler(bus, queue, max_derived_events_per_dispatch=20)
+    processed = market_event("already-processed", 100, ingest_sequence=4)
+    scheduler.schedule(processed)
+    scheduler.process_next(lambda _: None)
     scheduler.schedule(market_event("pending-event", 200, ingest_sequence=5))
     scheduler.schedule_timer("pending-timer", TimestampNs(250))
     scheduler.mark_dataset_complete_through(TimestampNs(150))
@@ -443,3 +446,5 @@ def test_scheduler_snapshot_restores_queue_clock_timers_and_watermarks() -> None
     assert restored.watermarks.snapshot() == scheduler.watermarks.snapshot()
     assert restored._next_ingest_sequence == scheduler._next_ingest_sequence
     assert restored.max_derived_events_per_dispatch == 20
+    duplicate = restored.event_bus.dispatch(processed)
+    assert duplicate.status.value == "DUPLICATE"
