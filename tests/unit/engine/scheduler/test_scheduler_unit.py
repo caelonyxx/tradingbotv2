@@ -341,9 +341,9 @@ def test_snapshot_contracts_reject_invalid_versions_and_duplicates() -> None:
 
     event = make_event("snapshot-duplicate", 10)
     with pytest.raises(ValueError):
-        EventQueueSnapshot(2, ())
+        EventQueueSnapshot(3, ())
     with pytest.raises(ValueError):
-        EventQueueSnapshot(1, (event, event))
+        EventQueueSnapshot(2, (event, event))
     with pytest.raises(ValueError):
         SimulationClockSnapshot(2, None, None, 0)
     with pytest.raises(ValueError):
@@ -409,7 +409,7 @@ def test_queue_rejects_invalid_capacity_snapshot_and_unregistered_schema() -> No
     event = make_event("capacity", 1, ingest_sequence=1)
     second = make_event("capacity-second", 2, ingest_sequence=2)
     with pytest.raises(QueueCapacityExceededError):
-        EventQueue(REGISTRY, max_pending=1, snapshot=EventQueueSnapshot(1, (event, second)))
+        EventQueue(REGISTRY, max_pending=1, snapshot=EventQueueSnapshot(2, (event, second)))
     invalid = make_event("invalid-schema", 1, event_type=EventType.BAR_CLOSE)
     with pytest.raises(EventSchemaError):
         EventQueue(REGISTRY).put(invalid)
