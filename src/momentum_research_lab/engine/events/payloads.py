@@ -46,6 +46,7 @@ class MarketDataReferencePayload:
     source_id: SourceId
     source_record_id: str
     source_revision_id: str
+    interval: str
     event_kind: str
     valid_from_ns: TimestampNs
     valid_to_ns: TimestampNs | None = None
@@ -53,6 +54,7 @@ class MarketDataReferencePayload:
     def __post_init__(self) -> None:
         _nonempty(self.source_record_id, "source_record_id")
         _nonempty(self.source_revision_id, "source_revision_id")
+        _nonempty(self.interval, "interval")
         _nonempty(self.event_kind, "event_kind")
         if self.valid_to_ns is not None and self.valid_to_ns.value <= self.valid_from_ns.value:
             raise ValueError("market-data valid-to must follow valid-from")
