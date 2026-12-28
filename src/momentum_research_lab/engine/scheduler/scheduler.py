@@ -17,6 +17,7 @@ from momentum_research_lab.engine.errors import (
     SchedulerProcessingError,
 )
 from momentum_research_lab.engine.events.dispatcher import EventBus
+from momentum_research_lab.engine.events.idempotency import IdempotencyLedger, IdempotencySnapshot
 from momentum_research_lab.engine.events.payloads import TimerPayload
 from momentum_research_lab.engine.events.results import DispatchResult, DispatchStatus
 from momentum_research_lab.engine.scheduler.anomalies import (
@@ -435,6 +436,7 @@ class EventScheduler:
             self.barriers.snapshot(),
             self.watermarks.snapshot(),
             self.sequence_monitor.snapshot(),
+            self.event_bus.ledger.snapshot(),
             self._next_ingest_sequence,
             tuple(sorted(self._cascade_depths.items(), key=lambda item: str(item[0]))),
             tuple(self._anomalies),
@@ -462,8 +464,13 @@ class EventScheduler:
                 "scheduler snapshot has active timers missing from its event queue",
                 context={"missing_timer_events": sorted(str(item) for item in active_timer_ids - queued_ids)},
             )
+        restored_bus = EventBus(
+            event_bus.registry, IdempotencyLedger.restore(snapshot.idempotency)
+        )
+        for registration in event_bus._handlers.values():
+            restored_bus.register_handler(registration)
         return cls(
-            event_bus,
+            restored_bus,
             restored_queue,
             max_derived_events_per_dispatch=snapshot.max_derived_events_per_dispatch,
             max_cascade_depth=snapshot.max_cascade_depth,
