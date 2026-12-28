@@ -23,6 +23,8 @@ from momentum_research_lab.engine.errors import (
 )
 from momentum_research_lab.engine.events import (
     DataQualityPayload,
+    DispatchResult,
+    DispatchStatus,
     DuplicateReason,
     EntityReferencePayload,
     EventBus,
@@ -39,14 +41,6 @@ from momentum_research_lab.engine.events import (
     build_default_event_registry,
     derived_event_id,
     market_data_event_id,
-)
-from momentum_research_lab.engine.events.handlers import HandlerRegistration as Registration
-from momentum_research_lab.engine.events.payloads import (
-    MarketDataReferencePayload as MarketPayload,
-)
-from momentum_research_lab.engine.events.results import (
-    DispatchResult as Result,
-    DispatchStatus as Status,
 )
 from momentum_research_lab.infrastructure.hashing import sha256_canonical
 
@@ -90,7 +84,7 @@ def make_event(
 def test_payload_contracts_reject_invalid_required_values() -> None:
     base = market_payload()
     with pytest.raises(ValueError, match="source record"):
-        MarketPayload(
+        MarketDataReferencePayload(
             base.dataset_id,
             base.dataset_revision_id,
             base.instrument_id,
@@ -161,9 +155,9 @@ def test_payload_contracts_reject_invalid_required_values() -> None:
 
 def test_handler_registration_validates_all_configuration_fields() -> None:
     def callback(_: EventEnvelope) -> HandlerResult:
-        return HandlerResult("handler")
+        return HandlerDispatchResult("handler")
     with pytest.raises(ValueError, match="handler_id"):
-        Registration("", frozenset({EventType.BAR_CLOSE}), 0, callback)
+        HandlerRegistration("", frozenset({EventType.BAR_CLOSE}), 0, callback)
     with pytest.raises(ValueError, match="subscribe"):
         Registration("handler", frozenset(), 0, callback)
     with pytest.raises(TypeError, match="EventType"):
@@ -357,7 +351,7 @@ def test_dispatcher_rejects_unregistered_derived_payload_and_invalid_commit_stat
     with pytest.raises(InvalidDerivedEventError, match="invalid derived"):
         bus.dispatch(parent)
     duplicate = Result(
-        EventId("duplicate"), Status.DUPLICATE, duplicate_reason=DuplicateReason.EVENT_ID
+        EventId("duplicate"), DispatchStatus.DUPLICATE, duplicate_reason=DuplicateReason.EVENT_ID
     )
     with pytest.raises(ValueError, match="prepared dispatch"):
         bus.commit(duplicate)
