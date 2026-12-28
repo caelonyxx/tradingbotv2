@@ -52,9 +52,7 @@ class SequenceMonitor:
     """Track only authoritative source sequences; missing sequences stay missing."""
 
     def __init__(self, snapshot: SequenceMonitorSnapshot | None = None) -> None:
-        self._last = (
-            {} if snapshot is None else dict(snapshot.last_sequence_by_source)
-        )
+        self._last = {} if snapshot is None else dict(snapshot.last_sequence_by_source)
 
     def observe(self, event: EventEnvelope) -> SchedulerAnomaly | None:
         sequence = event.source_sequence
