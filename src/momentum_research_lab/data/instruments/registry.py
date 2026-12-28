@@ -52,6 +52,15 @@ class InstrumentRegistry:
             source_url=f"https://api.binance.com/api/v3/exchangeInfo?symbol={snapshot.symbol}",
             metadata=(("source_documentation_commit", snapshot.source_documentation_commit),),
         )
+        existing = self.list_snapshots(identity.instrument_id)
+        if supersedes_revision_id is None and existing:
+            same_revision = any(
+                item.metadata.revision_id == f"meta-{snapshot.response_sha256}"
+                for item in existing
+            )
+            if not same_revision:
+                latest = max(existing, key=lambda item: item.metadata.revision_seq)
+                supersedes_revision_id = latest.metadata.revision_id
         document = from_exchange_info(
             identity,
             snapshot,
@@ -73,15 +82,11 @@ class InstrumentRegistry:
         if same_revision:
             if same_revision[0] != document:
                 raise ValueError("metadata revision ID already exists with different content")
-        else:
-            if document.metadata.supersedes_revision_id is not None and not any(
-                item.metadata.revision_id == document.metadata.supersedes_revision_id
-                for item in existing
-            ):
-                raise ValueError("superseded metadata revision does not exist")
-            if existing and document.metadata.revision_seq <= max(
-                item.metadata.revision_seq for item in existing
-            ):
+        elif existing:
+            latest = max(existing, key=lambda item: item.metadata.revision_seq)
+            if document.metadata.supersedes_revision_id != latest.metadata.revision_id:
+                raise ValueError("new metadata revision must supersede the latest revision")
+            if document.metadata.revision_seq <= latest.metadata.revision_seq:
                 raise ValueError("metadata revision sequence must increase monotonically")
         path = self._snapshot_path(document)
         result = self.writer.write_bytes(path, document.to_bytes())
