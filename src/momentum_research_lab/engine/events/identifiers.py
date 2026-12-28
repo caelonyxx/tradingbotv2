@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from momentum_research_lab.domain.enums import EventType
+from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, InstrumentId, SourceId
 from momentum_research_lab.infrastructure.hashing import sha256_canonical
 
@@ -57,3 +58,27 @@ def derived_event_id(
 
 def event_idempotency_key(event_id: EventId) -> str:
     return f"event:{event_id}"
+
+
+
+def event_content_digest(event: EventEnvelope) -> str:
+    """Hash semantic envelope content while excluding delivery/event identity keys."""
+    return sha256_canonical(
+        {
+            "event_type": event.event_type.value,
+            "schema_version": event.schema_version,
+            "source_id": str(event.source_id),
+            "source_priority": event.source_priority,
+            "source_sequence": event.source_sequence,
+            "source_record_ordinal": event.source_record_ordinal,
+            "ingest_sequence": event.ingest_sequence,
+            "exchange_ts_ns": event.exchange_ts_ns,
+            "recv_ts_ns": event.recv_ts_ns,
+            "ingest_ts_ns": event.ingest_ts_ns,
+            "available_at_ns": event.available_at_ns,
+            "barrier_ts_ns": event.barrier_ts_ns,
+            "payload": event.payload,
+            "correlation_id": event.correlation_id,
+            "causation_id": event.causation_id,
+        }
+    )
