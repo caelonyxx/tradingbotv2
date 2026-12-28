@@ -31,9 +31,7 @@ class EventBus:
     call abort() so the event remains eligible for deterministic retry.
     """
 
-    def __init__(
-        self, registry: EventRegistry, ledger: IdempotencyLedger | None = None
-    ) -> None:
+    def __init__(self, registry: EventRegistry, ledger: IdempotencyLedger | None = None) -> None:
         self.registry = registry
         self.ledger = ledger if ledger is not None else IdempotencyLedger()
         self._handlers: dict[str, HandlerRegistration] = {}
@@ -49,11 +47,7 @@ class EventBus:
     def handlers_for(self, event_type: EventType) -> tuple[HandlerRegistration, ...]:
         return tuple(
             sorted(
-                (
-                    item
-                    for item in self._handlers.values()
-                    if event_type in item.event_types
-                ),
+                (item for item in self._handlers.values() if event_type in item.event_types),
                 key=lambda item: (item.priority, item.handler_id),
             )
         )
