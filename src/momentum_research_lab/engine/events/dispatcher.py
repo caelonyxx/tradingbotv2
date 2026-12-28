@@ -112,7 +112,7 @@ class EventBus:
                             "handler produced an invalid derived event",
                             context={"parent_event_id": str(event.event_id)},
                         ) from exc
-                    expected_correlation = event.correlation_id or event.event_id
+                    expected_correlation = event.correlation_id
                     if (
                         derived.causation_id != event.event_id
                         or derived.correlation_id != expected_correlation
