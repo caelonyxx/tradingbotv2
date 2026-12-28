@@ -325,13 +325,6 @@ class ReplayEngine:
                     replay_id=str(self.replay_id),
                 )
                 raise
-            self.journal.append(
-                current,
-                JournalStatus.COMMITTED,
-                processing_sequence=self.scheduler.clock.processed_event_count + 1,
-                replay_id=str(self.replay_id),
-            )
-
         try:
             step = self.scheduler.process_next(commit)
         except Exception:
