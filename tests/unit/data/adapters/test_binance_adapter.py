@@ -10,6 +10,8 @@ from typing import Mapping
 import pytest
 
 from momentum_research_lab.data.adapters.base import HistoricalBarsRequest
+from momentum_research_lab.data.quality.acceptance import DataQualityEngine
+from momentum_research_lab.data.quality.reports import AcceptanceStatus
 from momentum_research_lab.data.adapters.binance.archive import (
     ArchivePeriod,
     ArchiveRequest,
@@ -417,3 +419,23 @@ def test_missing_archive_is_reported_without_fabricating_data(tmp_path: Path) ->
     )
     assert result.manifests == ()
     assert len(result.missing_archive_urls) == 1
+
+
+
+def test_rest_candidates_pass_stage_3_2_precision_aware_quality_validation() -> None:
+    body = json.dumps([kline(0), kline(1), kline(2)]).encode()
+    client = BinanceRestClient(
+        transport=FakeTransport([response(body)]),
+        retry_policy=RetryPolicy(max_attempts=1),
+    )
+    adapter = BinanceSpotRestAdapter(
+        client,
+        clock=FixedClock(TimestampNs(5 * DAY)),
+        page_size=3,
+    )
+    fetched = adapter.fetch_bars(request())
+    quality = DataQualityEngine(
+        clock=FixedClock(TimestampNs(5 * DAY))
+    ).validate(fetched.candidates)
+    assert quality.report.acceptance_status is AcceptanceStatus.ACCEPTED
+    assert len(quality.accepted_candidates) == 3
