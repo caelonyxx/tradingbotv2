@@ -108,6 +108,15 @@ class EventRegistry:
                 context={"event_id": str(event.event_id), "expected_event_id": str(expected_event_id)},
             )
         definition = self.definition(event.event_type)
+        if event.producer_category != definition.producer_category:
+            raise EventSchemaError(
+                "event producer category is not approved for this event type",
+                context={
+                    "event_type": event.event_type.value,
+                    "expected_producer_category": definition.producer_category,
+                    "actual_producer_category": event.producer_category,
+                },
+            )
         if event.schema_version != definition.schema_version:
             raise EventSchemaError(
                 "unsupported event schema version",
