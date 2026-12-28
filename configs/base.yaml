@@ -69,3 +69,16 @@ validation:
   embargo_enabled: false
   strict_data_validation: true
   leakage_tests_enabled: true
+
+scheduler:
+  event_ordering_policy: BARRIER_PRIORITY_SEQUENCE_V1
+  queue_capacity: 1000000
+  late_event_policy: REJECT
+  derived_event_limit: 1000
+  max_cascade_depth: 100
+  watermark_policy: EXPLICIT_SOURCE_MIN
+  allowed_lateness_ns: 0
+  timer_policy: SIMULATION_TIME_ONLY
+  sequence_gap_policy: RECORD_ANOMALY
+  strict_deterministic_mode: true
+  default_source_priorities: {}
