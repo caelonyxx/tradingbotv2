@@ -1,5 +1,3 @@
-from datetime import UTC, datetime
-
 import pytest
 
 from momentum_research_lab.data.ingestion.records import TimestampUnit
