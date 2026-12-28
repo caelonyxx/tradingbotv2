@@ -77,7 +77,15 @@ def make_scheduler(registry):
     return EventScheduler(bus, EventQueue(registry)), bus
 
 
-def make_engine(scheduler, journal, applied, replay_id: str):
+def make_engine(
+    scheduler,
+    journal,
+    applied,
+    replay_id: str,
+    *,
+    checkpoint_origin: str | None = None,
+    snapshot_provider=None,
+):
     return ReplayEngine(
         scheduler,
         journal,
@@ -87,6 +95,8 @@ def make_engine(scheduler, journal, applied, replay_id: str):
         config_sha256=CONFIG_HASH,
         software_version="test",
         code_revision="abc123",
+        checkpoint_origin=checkpoint_origin,
+        snapshot_provider=snapshot_provider,
     )
 
 
@@ -292,7 +302,14 @@ def test_full_replay_and_checkpoint_replay_produce_identical_logical_state(
     restored_scheduler = recovery.restore_scheduler(restored_bus)
     applied_resumed = list(recovery.checkpoint.snapshot.application_state["applied"])
     resumed_engine = make_engine(
-        restored_scheduler, journal, applied_resumed, "resumed-run"
+        restored_scheduler,
+        journal,
+        applied_resumed,
+        "resumed-run",
+        checkpoint_origin=checkpoint.manifest.checkpoint_id,
+        snapshot_provider=lambda: make_snapshot(
+            restored_scheduler, {"applied": applied_resumed.copy()}
+        ),
     )
     resumed_report = resumed_engine.run(
         mode=ReplayMode.CHECKPOINT,
@@ -303,7 +320,15 @@ def test_full_replay_and_checkpoint_replay_produce_identical_logical_state(
 
     full_scheduler, _ = make_scheduler(registry)
     applied_full: list[str] = []
-    full_engine = make_engine(full_scheduler, journal, applied_full, "full-run")
+    full_engine = make_engine(
+        full_scheduler,
+        journal,
+        applied_full,
+        "full-run",
+        snapshot_provider=lambda: make_snapshot(
+            full_scheduler, {"applied": applied_full.copy()}
+        ),
+    )
     full_report = full_engine.run(mode=ReplayMode.FULL)
     assert full_report.processed_event_count == 2
     assert applied_full == applied_resumed
