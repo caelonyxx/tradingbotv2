@@ -15,6 +15,7 @@ class MetadataLookupStatus(StrEnum):
     UNKNOWN_AVAILABILITY = "UNKNOWN_AVAILABILITY"
     NOT_YET_KNOWN = "NOT_YET_KNOWN"
     OUTSIDE_SNAPSHOT = "OUTSIDE_SNAPSHOT"
+    RETRACTED = "RETRACTED"
 
 
 @dataclass(frozen=True, slots=True)
