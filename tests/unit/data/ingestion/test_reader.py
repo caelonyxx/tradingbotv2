@@ -216,7 +216,6 @@ def test_source_file_change_during_ingestion_is_detected(
         )
 
 
-
 def test_negative_trade_count_is_parsed_for_quality_validation(
     tmp_path: Path,
 ) -> None:
