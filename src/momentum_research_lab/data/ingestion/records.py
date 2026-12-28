@@ -23,6 +23,13 @@ class TimestampUnit(str, Enum):
     UNIX_NANOSECONDS = "ns"
 
 
+class ParsingStatus(str, Enum):
+    """Explicit parser disposition; quality acceptance is a later stage."""
+
+    PARSED_CANDIDATE = "PARSED_CANDIDATE"
+    REJECTED = "REJECTED"
+
+
 class RowParseError(ValueError):
     """A row-level parse failure with a stable machine-readable code."""
 
@@ -57,10 +64,13 @@ class ParsedBarCandidate:
     taker_buy_quote_volume: Decimal | None = None
     source_fields: tuple[tuple[str, str], ...] = ()
     ignored_fields: tuple[tuple[str, str], ...] = ()
+    parsing_status: ParsingStatus = ParsingStatus.PARSED_CANDIDATE
     parser_version: str = "1.0.0"
     schema_version: int = 1
 
     def __post_init__(self) -> None:
+        if self.parsing_status is not ParsingStatus.PARSED_CANDIDATE:
+            raise ValueError("candidate must have PARSED_CANDIDATE status")
         if not self.source_file:
             raise ValueError("source_file must be nonempty")
         if not _SHA256.fullmatch(self.source_file_hash):
@@ -85,6 +95,7 @@ class RejectedSourceRecord:
     raw_values: tuple[tuple[str, str], ...]
     error_code: str
     message: str
+    parsing_status: ParsingStatus = ParsingStatus.REJECTED
     parser_version: str = "1.0.0"
     schema_version: int = 1
 
@@ -93,5 +104,7 @@ class RejectedSourceRecord:
             raise ValueError("source_file_hash must be lowercase SHA-256")
         if self.source_row_number < 1:
             raise ValueError("source_row_number must be positive")
+        if self.parsing_status is not ParsingStatus.REJECTED:
+            raise ValueError("rejection must have REJECTED status")
         if not self.error_code or not self.message:
             raise ValueError("rejection requires an error code and message")
