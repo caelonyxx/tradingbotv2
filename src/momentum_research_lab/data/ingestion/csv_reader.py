@@ -122,7 +122,15 @@ class CSVReader:
                     schema_error="FIELD_COUNT_MISMATCH",
                 )
                 continue
-            fields = tuple(zip(profile.positional_fields, values, strict=True))
+            fields = tuple(
+                (
+                    _canonical_header(normalize_header(name)),
+                    value,
+                )
+                for name, value in zip(
+                    profile.positional_fields, values, strict=True
+                )
+            )
             ignored = tuple(
                 (name, value) for name, value in fields if name in profile.ignored_field_names
             )
