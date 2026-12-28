@@ -445,23 +445,32 @@ def test_symbol_reuse_requires_evidence_backed_prior_mapping_closure(tmp_path) -
     assert closure.metadata.valid_to_ns == TimestampNs(200)
     assert closure.metadata.validity_evidence_reference == "official-historical-listing-record"
     assert closure.metadata.delisted_at_ns == TimestampNs(200)
-    assert registry.resolve_identity(
-        VENUE,
-        "BTCUSDT",
-        valid_at_ns=TimestampNs(150),
-        decision_ts_ns=TimestampNs(250),
-        snapshot_cutoff_ns=TimestampNs(250),
-    ) == first.identity
-    assert registry.lookup(
-        INSTRUMENT,
-        valid_at_ns=TimestampNs(250),
-        decision_ts_ns=TimestampNs(300),
-        snapshot_cutoff_ns=TimestampNs(300),
-    ) is None
-    assert registry.resolve_identity(
-        VENUE,
-        "BTCUSDT",
-        valid_at_ns=TimestampNs(300),
-        decision_ts_ns=TimestampNs(300),
-        snapshot_cutoff_ns=TimestampNs(300),
-    ) == second.identity
+    assert (
+        registry.resolve_identity(
+            VENUE,
+            "BTCUSDT",
+            valid_at_ns=TimestampNs(150),
+            decision_ts_ns=TimestampNs(250),
+            snapshot_cutoff_ns=TimestampNs(250),
+        )
+        == first.identity
+    )
+    assert (
+        registry.lookup(
+            INSTRUMENT,
+            valid_at_ns=TimestampNs(250),
+            decision_ts_ns=TimestampNs(300),
+            snapshot_cutoff_ns=TimestampNs(300),
+        )
+        is None
+    )
+    assert (
+        registry.resolve_identity(
+            VENUE,
+            "BTCUSDT",
+            valid_at_ns=TimestampNs(300),
+            decision_ts_ns=TimestampNs(300),
+            snapshot_cutoff_ns=TimestampNs(300),
+        )
+        == second.identity
+    )
