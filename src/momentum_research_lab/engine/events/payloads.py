@@ -150,7 +150,11 @@ class BookSnapshotPayload:
     def __post_init__(self) -> None:
         if not isinstance(self.reference, MarketDataReferencePayload):
             raise TypeError("book snapshot requires a market-data reference")
-        if isinstance(self.sequence, bool) or not isinstance(self.sequence, int) or self.sequence < 0:
+        if (
+            isinstance(self.sequence, bool)
+            or not isinstance(self.sequence, int)
+            or self.sequence < 0
+        ):
             raise ValueError("book snapshot sequence must be a nonnegative integer")
         if any(not isinstance(item, BookLevel) for item in (*self.bids, *self.asks)):
             raise TypeError("book snapshot levels must be BookLevel values")
