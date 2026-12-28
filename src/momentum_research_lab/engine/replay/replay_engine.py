@@ -162,9 +162,7 @@ class ReplayEngine:
                 causation_id=event.causation_id,
                 producer_category=event.producer_category,
             )
-        self.journal.append(
-            assigned, JournalStatus.RECEIVED, source_provenance=source_provenance
-        )
+        self.journal.append(assigned, JournalStatus.RECEIVED, source_provenance=source_provenance)
         try:
             self.scheduler.queue.registry.validate(assigned)
         except Exception:
@@ -172,18 +170,12 @@ class ReplayEngine:
                 assigned, JournalStatus.REJECTED, source_provenance=source_provenance
             )
             raise
-        self.journal.append(
-            assigned, JournalStatus.VALIDATED, source_provenance=source_provenance
-        )
-        self.journal.append(
-            assigned, JournalStatus.ACCEPTED, source_provenance=source_provenance
-        )
+        self.journal.append(assigned, JournalStatus.VALIDATED, source_provenance=source_provenance)
+        self.journal.append(assigned, JournalStatus.ACCEPTED, source_provenance=source_provenance)
         try:
             self.scheduler.schedule(assigned)
         except Exception:
-            self.journal.append(
-                assigned, JournalStatus.FAILED, source_provenance=source_provenance
-            )
+            self.journal.append(assigned, JournalStatus.FAILED, source_provenance=source_provenance)
             raise
         self._known_events[str(assigned.event_id)] = assigned
         return assigned
@@ -422,9 +414,7 @@ class ReplayEngine:
             raise
         if step is not None:
             metadata = (
-                (("duplicate", "true"),)
-                if step.dispatch.status is DispatchStatus.DUPLICATE
-                else ()
+                (("duplicate", "true"),) if step.dispatch.status is DispatchStatus.DUPLICATE else ()
             )
             self.journal.append(
                 step.event,
