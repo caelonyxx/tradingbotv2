@@ -26,7 +26,7 @@ HEADER_ALIASES: Mapping[str, frozenset[str]] = {
 REQUIRED_HEADER_FIELDS = frozenset({"timestamp", "open", "high", "low", "close", "base_volume"})
 
 BINANCE_SPOT_KLINE_FIELDS = (
-    "timestamp",
+    "open_time",
     "open",
     "high",
     "low",
