@@ -340,9 +340,7 @@ def test_dispatcher_rejects_bad_handler_results_and_duplicate_transition_ids() -
     )
     with pytest.raises(HandlerExecutionError, match="duplicate transition"):
         bus.dispatch(
-            make_event(
-                "duplicate-transition", EventType.BAR_CLOSE, market_payload(), "market-data"
-            )
+            make_event("duplicate-transition", EventType.BAR_CLOSE, market_payload(), "market-data")
         )
 
 
@@ -492,9 +490,7 @@ def test_derived_event_ids_must_be_unique_across_handlers() -> None:
                 handler_id,
                 frozenset({EventType.BAR_CLOSE}),
                 0 if handler_id == "first-child" else 1,
-                lambda _, identity=handler_id: HandlerResult(
-                    identity, derived_events=(child,)
-                ),
+                lambda _, identity=handler_id: HandlerResult(identity, derived_events=(child,)),
             )
         )
     with pytest.raises(InvalidDerivedEventError, match="causal links"):
