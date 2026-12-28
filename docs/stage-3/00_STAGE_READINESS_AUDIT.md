@@ -1,7 +1,7 @@
 # Stage 3 — Stage Readiness Audit
 
-**Audit status:** Stage 2 acceptance passed; Stage 3 implementation may proceed within the supplied specification.
-**Scope:** Stage 3 Market Data Infrastructure, chunks 3.1–3.5.
+**Final audit status:** PASS_WITH_DOCUMENTED_LIMITATIONS — Stage 3.1–3.5 are merged and validated; Stage 4 may proceed.
+**Scope:** Final acceptance audit for Stage 3 Market Data Infrastructure, chunks 3.1–3.5.
 **Target repository:** caelonyxx/tradingbotv2.
 **Protected repository:** gedon111/python-backtest-bot-research-purposes — read-only; do not modify.
 
@@ -117,6 +117,14 @@ Before any Stage 3 code is added:
 - [x] Stage 2 completion report is updated to PASS_WITH_DOCUMENTED_LIMITATIONS.
 - [x] Existing DailyBar and InstrumentMetadataRecord schema evolution is documented; the schema-version bump and compatibility tests are mandatory first implementation work in the owning Stage 3 chunks.
 - [x] Binance official documentation was checked on 2026-12-28; exact upstream commit references and verified endpoint/archive contracts are recorded in DECISIONS.md D-010.
-- [ ] Source universe and historical date range remain explicit configuration; no all-symbol default is permitted.
+- [x] Source universe and historical date range remain explicit caller/configuration inputs; no all-symbol default is implied.
 
-**Current decision:** Stage 3 design/readiness and official source verification are complete. Stage 3 implementation is authorized by the readiness gate; implement schema evolution before relying on the new storage contracts.
+## 7. Final Stage 3 acceptance
+
+- PR #6 (3.1 ingestion), #7 (3.2 quality), #8 (3.3 Binance Spot adapter), #9 (3.4 immutable Parquet/PIT) and #10 (3.5 instrument metadata registry) are merged into main.
+- Each merge commit passed the Python 3.11, 3.12 and 3.13 quality matrix, including tests, Ruff lint, Ruff format and mypy.
+- The post-Stage-3.5 main commit passed the complete configured matrix.
+- Stage 3.5 adds immutable, retrieval-time-addressed instrument metadata revisions, explicit source-field preservation, collision protection, symbol-change handling and evidence-backed validity closure. Unknown historical listing/delisting and constraints remain unknown rather than fabricated.
+- The Stage 3 completion report records the exact merge SHAs, interfaces and remaining limitations.
+
+**Final decision:** Stage 3 is accepted as PASS_WITH_DOCUMENTED_LIMITATIONS. Stage 4 may proceed using the documented Stage 3 data, provenance, availability, PIT and instrument-registry contracts. The original Stage 1 source artifacts remain in the project Library and have not been copied as complete files into this repository; do not claim otherwise.
