@@ -18,9 +18,7 @@ class QuarantineStore:
         self.layout = layout
         self.writer = writer or AtomicFileWriter(layout)
 
-    def put_batch(
-        self, records: Sequence[Mapping[str, Any]], *, batch_id: str
-    ) -> tuple[str, str]:
+    def put_batch(self, records: Sequence[Mapping[str, Any]], *, batch_id: str) -> tuple[str, str]:
         if not batch_id.strip():
             raise ValueError("quarantine batch_id must be nonempty")
         payload = canonical_json_bytes(
