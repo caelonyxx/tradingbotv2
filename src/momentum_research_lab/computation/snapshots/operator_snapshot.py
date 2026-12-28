@@ -44,7 +44,7 @@ class OperatorSnapshot:
         )
 
     def __post_init__(self) -> None:
-        if self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or self.schema_version != 1:
             raise ValueError("unsupported operator snapshot schema")
         if not self.operator_type or not self.operator_version:
             raise ValueError("operator type and version are required")
