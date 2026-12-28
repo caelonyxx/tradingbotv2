@@ -33,7 +33,7 @@ class CheckpointManifest:
     creation_metadata: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
-        if self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or self.schema_version != 1:
             raise ValueError("unsupported checkpoint manifest schema version")
         if not _CHECKPOINT_ID.fullmatch(self.checkpoint_id):
             raise ValueError("invalid checkpoint ID")
