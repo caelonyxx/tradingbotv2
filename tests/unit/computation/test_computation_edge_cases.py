@@ -7,8 +7,6 @@ from dataclasses import replace
 
 import pytest
 
-from momentum_research_lab.infrastructure.errors import SerializationError
-
 from momentum_research_lab.computation import (
     EmaSeedPolicy,
     EWMACovariance,
@@ -25,6 +23,7 @@ from momentum_research_lab.computation import (
     WelfordAccumulator,
 )
 from momentum_research_lab.computation.base import BaseOperator, normalize_timestamp
+from momentum_research_lab.infrastructure.errors import SerializationError
 
 
 def _mutated_snapshot(operator, **state_changes) -> OperatorSnapshot:
