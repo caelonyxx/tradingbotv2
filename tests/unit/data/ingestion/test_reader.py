@@ -18,7 +18,7 @@ HEADER = "date,open,high,low,close,volume,quote volume,trades\n"
 def _reader(batch_size: int = 10_000) -> HistoricalFileReader:
     return HistoricalFileReader(
         batch_size=batch_size,
-        clock=FixedClock(TimestampNs(100), step_ns=1),
+        clock=FixedClock(TimestampNs(100)),
     )
 
 
@@ -52,7 +52,7 @@ def test_streaming_batches_and_ingestion_summary_are_deterministic(
     assert batches[0].candidates[0].base_volume == Decimal("100")
     assert batches[0].candidates[0].quote_volume == Decimal("1100")
     assert result.processing_started_at_ns == TimestampNs(100)
-    assert result.processing_completed_at_ns == TimestampNs(101)
+    assert result.processing_completed_at_ns == TimestampNs(100)
 
     repeated = _reader(batch_size=2).ingest_file(
         path,
