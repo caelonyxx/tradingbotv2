@@ -149,11 +149,17 @@ def test_pinned_stage3_parquet_and_pit_records_feed_numerical_operators(
     ]
     future_revision = replace(
         bars[0],
+        open=Price(Decimal("999")),
+        high=Price(Decimal("1000")),
+        low=Price(Decimal("998")),
         close=Price(Decimal("999")),
         revision_id="future-knowledge-revision",
     )
     after_snapshot_revision = replace(
         bars[1],
+        open=Price(Decimal("888")),
+        high=Price(Decimal("889")),
+        low=Price(Decimal("887")),
         close=Price(Decimal("888")),
         revision_id="after-snapshot-revision",
     )
