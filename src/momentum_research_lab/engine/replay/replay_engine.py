@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Callable
 
 from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EventEnvelope
@@ -208,7 +208,11 @@ class ReplayEngine:
     ) -> ReplayReport:
         if isinstance(max_events, bool) or (max_events is not None and max_events < 1):
             raise ValueError("max_events must be positive when supplied")
-        if mode is ReplayMode.PARTIAL_DIAGNOSTIC and max_events is None and through_timestamp_ns is None:
+        if (
+            mode is ReplayMode.PARTIAL_DIAGNOSTIC
+            and max_events is None
+            and through_timestamp_ns is None
+        ):
             raise ValueError("partial diagnostic replay requires an explicit boundary or limit")
         if mode is ReplayMode.VERIFICATION and expected_state_sha256 is None:
             raise ValueError("verification replay requires an expected state digest")
