@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId
 from momentum_research_lab.domain.primitives import TimestampNs
@@ -15,6 +16,7 @@ from momentum_research_lab.engine.errors import (
 )
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.results import DispatchResult, DispatchStatus
+from momentum_research_lab.engine.events.payloads import TimerPayload
 from momentum_research_lab.engine.scheduler.anomalies import (
     ClockSkewMonitor,
     SchedulerAnomaly,
@@ -129,10 +131,11 @@ class EventScheduler:
                     "simulation_time_ns": current.value,
                 },
             )
+        inserted = self.queue.put(event).value == "INSERTED"
         self._next_ingest_sequence = max(
             self._next_ingest_sequence, event.ingest_sequence + 1
         )
-        return self.queue.put(event).value == "INSERTED"
+        return inserted
 
     def process_next(
         self,
@@ -163,6 +166,7 @@ class EventScheduler:
 
             children: list[EventEnvelope] = []
             ordinal = 0
+            next_ingest_sequence = self._next_ingest_sequence
             parent_depth = self._cascade_depths.get(event.event_id, 0)
             for handler_result in dispatch.handler_results:
                 for child in handler_result.derived_events:
@@ -180,11 +184,19 @@ class EventScheduler:
                         )
                     child = replace(
                         child,
-                        ingest_sequence=self._next_ingest_sequence,
+                        ingest_sequence=next_ingest_sequence,
                         derived_event_ordinal=ordinal,
                     )
-                    self._next_ingest_sequence += 1
+                    next_ingest_sequence += 1
                     children.append(child)
+            timer_next_event: EventEnvelope | None = None
+            if event.event_type is EventType.TIMER_FIRED and isinstance(event.payload, TimerPayload):
+                timer_next_event = self.timers.plan_next(
+                    event, next_ingest_sequence=next_ingest_sequence
+                )
+                if timer_next_event is not None:
+                    children.append(timer_next_event)
+                    next_ingest_sequence += 1
             self.queue.validate_batch(children)
             try:
                 commit(dispatch)
@@ -193,8 +205,13 @@ class EventScheduler:
                 raise
             self.event_bus.commit(dispatch)
             self.queue.put_batch(children)
+            if event.event_type is EventType.TIMER_FIRED:
+                self.timers.commit_fired(event, timer_next_event)
+            self._next_ingest_sequence = next_ingest_sequence
             for child in children:
-                self._cascade_depths[child.event_id] = parent_depth + 1
+                if child.causation_id == event.event_id:
+                    self._cascade_depths[child.event_id] = parent_depth + 1
+            self._cascade_depths.pop(event.event_id, None)
             self.clock.advance_event(event)
             return SchedulerStep(
                 event,
