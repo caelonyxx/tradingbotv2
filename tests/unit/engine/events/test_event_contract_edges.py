@@ -257,17 +257,11 @@ def test_event_definition_rejects_invalid_schema_contracts() -> None:
     with pytest.raises(TypeError, match="EventType"):
         EventDefinition("BAR_CLOSE", MarketDataReferencePayload, 2, "market-data")
     with pytest.raises(TypeError, match="payload_type"):
-        EventDefinition(
-            EventType.BAR_CLOSE, "not-a-type", 2, "market-data"
-        )  # type: ignore[arg-type]
+        EventDefinition(EventType.BAR_CLOSE, "not-a-type", 2, "market-data")
     with pytest.raises(TypeError, match="producer_category"):
-        EventDefinition(
-            EventType.BAR_CLOSE, MarketDataReferencePayload, 2, None
-        )  # type: ignore[arg-type]
+        EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, 2, None)
     with pytest.raises(ValueError, match="schema version"):
-        EventDefinition(
-            EventType.BAR_CLOSE, MarketDataReferencePayload, True, "market-data"
-        )
+        EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, True, "market-data")
     with pytest.raises(ValueError, match="nonempty"):
         EventDefinition(EventType.BAR_CLOSE, MarketDataReferencePayload, 2, "")
     with pytest.raises(ValueError, match="field names"):
