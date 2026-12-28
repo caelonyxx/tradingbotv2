@@ -51,8 +51,7 @@ def lookup_metadata_as_of(
     visible = [
         item
         for item in known
-        if item.knowledge_ts_ns is not None
-        and item.knowledge_ts_ns.value <= decision_ts_ns.value
+        if item.knowledge_ts_ns is not None and item.knowledge_ts_ns.value <= decision_ts_ns.value
     ]
     if not visible:
         return MetadataLookupResult(MetadataLookupStatus.NOT_YET_KNOWN, None)
