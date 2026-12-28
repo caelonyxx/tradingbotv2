@@ -22,6 +22,7 @@ class ArchiveDownloadManifest:
     period: ArchivePeriod
     archive_date: str
     filename: str
+    ingestion_profile_name: str
     destination_path: str
     retrieved_at_ns: TimestampNs
     byte_size: int
@@ -39,3 +40,8 @@ class ArchiveDownloadManifest:
             raise ValueError("expected_sha256 must be a SHA-256 digest")
         if self.checksum_status is ChecksumStatus.VERIFIED and self.expected_sha256 is None:
             raise ValueError("verified archive requires an expected checksum")
+        if self.ingestion_profile_name not in {
+            "binance_spot_kline_ms",
+            "binance_spot_kline_us",
+        }:
+            raise ValueError("unknown Binance Spot archive ingestion profile")
