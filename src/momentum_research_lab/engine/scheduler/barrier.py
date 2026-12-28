@@ -88,9 +88,7 @@ class BarrierCoordinator:
                 "event is not eligible for this barrier",
                 context={"barrier_id": barrier_id, "event_id": str(event.event_id)},
             )
-        updated = replace(
-            barrier, processed_event_count=barrier.processed_event_count + 1
-        )
+        updated = replace(barrier, processed_event_count=barrier.processed_event_count + 1)
         self._barriers[barrier_id] = updated
         return updated
 
