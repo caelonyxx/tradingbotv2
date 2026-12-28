@@ -3,6 +3,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from momentum_research_lab.data.ingestion.reader import HistoricalFileReader
+from momentum_research_lab.data.ingestion.records import ParsingStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.clock import FixedClock
@@ -47,6 +48,7 @@ def test_streaming_batches_and_ingestion_summary_are_deterministic(
     assert result.rows_accepted_for_validation == 3
     assert result.rows_rejected == 0
     assert result.source_file_hashes == (sha256_file(path),)
+    assert batches[0].candidates[0].parsing_status is ParsingStatus.PARSED_CANDIDATE
     assert batches[0].candidates[0].base_volume == Decimal("100")
     assert batches[0].candidates[0].quote_volume == Decimal("1100")
     assert result.processing_started_at_ns == TimestampNs(100)
@@ -83,6 +85,7 @@ def test_parse_failure_is_preserved_as_rejection(tmp_path: Path) -> None:
     assert result.rows_parsed == 1
     assert result.rows_rejected == 1
     assert result.parsing_error_counts == (("INVALID_TIMESTAMP", 1),)
+    assert batches[0].rejected[0].parsing_status is ParsingStatus.REJECTED
     assert batches[0].rejected[0].raw_values[0][1] == "not-a-date"
 
 
