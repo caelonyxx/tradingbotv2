@@ -11,6 +11,7 @@ from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, RunId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.engine import replay
 from momentum_research_lab.engine.errors import (
     CheckpointCompatibilityError,
     CheckpointError,
@@ -24,7 +25,6 @@ from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.payloads import SystemPayload
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import HandlerResult
-from momentum_research_lab.engine import replay
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 
 
