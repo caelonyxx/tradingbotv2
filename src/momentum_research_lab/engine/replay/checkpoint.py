@@ -67,7 +67,7 @@ class CheckpointManifest:
             raise ValueError("snapshot path must be a safe relative path")
         if not self.code_revision.strip():
             raise ValueError("checkpoint code revision must be nonempty")
-        if any(not item for item in self.dataset_revision_ids):
+        if any(not isinstance(item, str) or not item for item in self.dataset_revision_ids):
             raise ValueError("checkpoint dataset revision references must be nonempty")
         if len(self.dataset_revision_ids) != len(set(self.dataset_revision_ids)):
             raise ValueError("checkpoint dataset revision references must be unique")
@@ -111,7 +111,7 @@ class CheckpointManifest:
                 dataset_revision_ids=tuple(value["dataset_revision_ids"]),
                 code_revision=value["code_revision"],
                 component_schema_versions=tuple(
-                    (str(item[0]), int(item[1])) for item in value["component_schema_versions"]
+                    (str(item[0]), item[1]) for item in value["component_schema_versions"]
                 ),
                 creation_metadata=tuple(
                     (str(item[0]), str(item[1])) for item in value["creation_metadata"]
