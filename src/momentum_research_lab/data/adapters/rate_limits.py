@@ -78,9 +78,7 @@ class RateLimitTracker:
                 or limit < 1
             ):
                 continue
-            suffix = {"SECOND": "s", "MINUTE": "m", "HOUR": "h", "DAY": "d"}.get(
-                interval.upper()
-            )
+            suffix = {"SECOND": "s", "MINUTE": "m", "HOUR": "h", "DAY": "d"}.get(interval.upper())
             if suffix is None:
                 continue
             header_name = f"x-mbx-used-weight-{interval_num}{suffix}"
@@ -123,9 +121,7 @@ class RateLimitTracker:
             observed_at = time.monotonic_ns()
             with self._lock:
                 self._used_weight.update(updates)
-                self._observed_at_ns.update(
-                    {name: observed_at for name in updates}
-                )
+                self._observed_at_ns.update({name: observed_at for name in updates})
 
     @property
     def used_weight(self) -> tuple[tuple[str, int], ...]:
