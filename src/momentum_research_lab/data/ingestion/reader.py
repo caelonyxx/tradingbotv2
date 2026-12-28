@@ -115,8 +115,8 @@ class HistoricalFileReader:
     ) -> IngestionResult:
         """Consume the stream through an optional batch sink and return its summary."""
         source_path = Path(path)
-        digest = sha256_file(source_path)
         started = self.clock.now_ns()
+        digest = sha256_file(source_path)
         rows_read = 0
         rows_parsed = 0
         rows_rejected = 0
