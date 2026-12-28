@@ -4,7 +4,6 @@ from momentum_research_lab.data.adapters.binance.exchange_info import ExchangeIn
 from momentum_research_lab.data.instruments.registry import InstrumentRegistry
 from momentum_research_lab.domain.identifiers import SourceId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
-from momentum_research_lab.infrastructure.clock import Clock
 
 
 def load_binance_instrument(
@@ -16,7 +15,7 @@ def load_binance_instrument(
     client: ExchangeInfoClient | None = None,
 ) -> str:
     """Fetch one public current exchangeInfo snapshot and persist its provenance."""
-    exchange_info = client or ExchangeInfoClient(clock=None if client is None else None)
+    exchange_info = client or ExchangeInfoClient()
     snapshot = exchange_info.fetch_symbol(identity.venue_symbol)
     document = registry.register_exchange_snapshot(
         identity,
