@@ -36,6 +36,7 @@ class EventEnvelope:
     idempotency_key: str | None = None
     correlation_id: EventId | None = None
     causation_id: EventId | None = None
+    producer_category: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.event_id, EventId):
@@ -93,3 +94,7 @@ class EventEnvelope:
             not isinstance(self.idempotency_key, str) or not self.idempotency_key.strip()
         ):
             raise ValueError("idempotency_key must be a nonempty string when supplied")
+        if self.producer_category is not None and (
+            not isinstance(self.producer_category, str) or not self.producer_category.strip()
+        ):
+            raise ValueError("producer_category must be a nonempty string when supplied")
