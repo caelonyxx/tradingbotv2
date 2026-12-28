@@ -51,8 +51,9 @@ class WatermarkTracker:
         if snapshot is not None:
             self.expected_sources = snapshot.expected_sources
             self.allowed_lateness_ns = snapshot.allowed_lateness_ns
-            self._watermarks = dict(snapshot.source_watermarks)
-            self._dataset_complete_through_ns = snapshot.dataset_complete_through_ns
+            self._watermarks.update(snapshot.source_watermarks)
+            if snapshot.dataset_complete_through_ns is not None:
+                self.mark_dataset_complete_through(snapshot.dataset_complete_through_ns)
             return
         sources = tuple(expected_sources)
         if len(sources) != len(set(sources)):
