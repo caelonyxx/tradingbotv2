@@ -1,8 +1,10 @@
 # Stage 2.3 Completion Report
 
-**Status:** IMPLEMENTED — VALIDATION NOT YET VERIFIED  
-**Branch:** stage-2/chunk-2.3-domain-models  
-**Base:** stage-2/chunk-2.2-typed-configuration
+## Status
+
+<badge>PASS</badge> **Implemented, validated and merged into main.**
+
+GitHub Actions quality run: 52269746978, commit 9f5d9232b4b57c8ca188b88abb7cd3e637303cb0. Python 3.11, 3.12 and 3.13 all passed the complete locked-dependency quality job. PR #3 was merged as commit f44132863606b1713996105d60cc3109191aabb8.
 
 ## Delivered
 
@@ -20,10 +22,15 @@
 - Python datetime conversions preserve microsecond precision only; integer nanoseconds remain authoritative.
 - Domain records use dataclasses; Pydantic remains at the configuration boundary.
 
+## Validation
+
+- Python 3.13: 47 tests passed.
+- Python 3.11, 3.12 and 3.13: complete CI jobs passed.
+- Ruff lint: passed.
+- Ruff format check: passed.
+- mypy: passed.
+- Dependency resolution: locked through uv.lock.
+
 ## Exclusions
 
 No ingestion, adapters, Parquet/Arrow persistence, PIT query engine, strategy calculations, portfolio valuation, accounting, OMS, event queue, or dispatcher is implemented.
-
-## Validation
-
-Tests are authored but not executed against the committed branch. Ruff, format, mypy, and supported-Python matrix results remain unverified. Do not mark this chunk complete or merge its PR until all required quality gates pass.

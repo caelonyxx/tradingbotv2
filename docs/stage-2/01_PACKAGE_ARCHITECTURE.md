@@ -2,7 +2,7 @@
 
 ## Status
 
-Chunk 2.1 implementation is scaffolded on the dedicated branch. The package was installed in editable mode and its five current tests passed in a local mirror of the authored files. A direct clone of the GitHub branch was unavailable because this execution environment could not resolve GitHub, so the test run is not represented as a run against a checked-out remote working tree. Ruff and mypy are not installed in this environment and remain unverified.
+**PASS â€” merged into main.** The package foundation passed the GitHub Actions quality matrix on Python 3.11, 3.12 and 3.13. The Python 3.13 job reported 5 passing tests, Ruff lint passed, Ruff formatting passed, and mypy passed. CI run: 52266158766.
 
 ## Packaging
 
@@ -86,4 +86,4 @@ Future modules are intentionally not created as empty placeholders. Chunks 2.2â€
 
 ## Versioning
 
-The current initial version is `0.1.0`. Update only `version.py`; setuptools reads that value dynamically. A release/tagging policy and generated dependency lock remain open implementation tasks, not claims of completion.
+The current initial version is `0.1.0`. Update only `version.py`; setuptools reads that value dynamically. A release/tagging policy remains open. The resolved dependency graph is committed in `uv.lock` and CI enforces locked installation.
