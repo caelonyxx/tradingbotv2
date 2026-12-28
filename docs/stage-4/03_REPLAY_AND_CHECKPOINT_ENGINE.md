@@ -101,7 +101,7 @@ Recovery first verifies the complete journal chain. It then discovers committed 
 
 A candidate must reference a verified COMMITTED journal record (or the explicit initial boundary zero). The newest valid compatible boundary is selected. Corrupt, missing, unsupported or incompatible checkpoints are rejected and an earlier valid candidate may be used. If none is available, the caller may explicitly permit full replay; otherwise recovery fails closed.
 
-The restored queue already contains all pending events captured by the checkpoint. Recovery schedules accepted events recorded after the checkpoint's committed journal boundary. The checkpoint also restores committed idempotency state, pending timers, watermarks and processed ordering-key history.
+The restored queue already contains all pending events captured by the checkpoint. Recovery schedules accepted inputs whose first acceptance or later lifecycle transition occurred after the checkpoint boundary, and also retains any still-pending ACCEPTED, DISPATCHED or FAILED input even when it was first accepted before the boundary. This closes the gap where an event was durably accepted but not yet present in the checkpoint queue. If the restored idempotency ledger already proves that such an event committed, scheduler admission deduplicates it without reapplying state. The checkpoint also restores committed idempotency state, pending timers, watermarks and processed ordering-key history.
 
 ## Failure semantics
 
