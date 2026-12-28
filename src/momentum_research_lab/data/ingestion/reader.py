@@ -278,7 +278,7 @@ class HistoricalFileReader:
             )
 
     @staticmethod
-    def _parse_decimal(value: str, profile: CSVFormatProfile):
+    def _parse_decimal(value: str, profile: CSVFormatProfile) -> Decimal:
         return parse_decimal(
             value,
             thousands_separator=profile.thousands_separator,
