@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from momentum_research_lab.engine.errors import CheckpointCompatibilityError, RecoveryError
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.idempotency import IdempotencyLedger
-from momentum_research_lab.engine.registry import EventRegistry
+from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.engine.replay.checkpoint import CheckpointBundle
 from momentum_research_lab.engine.replay.checkpoint_store import CheckpointStore
 from momentum_research_lab.engine.replay.compatibility import (
@@ -23,7 +23,7 @@ from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
 @dataclass(frozen=True, slots=True)
 class RecoveryPlan:
     checkpoint: CheckpointBundle | None
-    events_to_schedule: tuple
+    events_to_schedule: tuple[EventEnvelope, ...]
     journal_record_count: int
     used_full_replay: bool
     rejected_checkpoint_ids: tuple[str, ...] = ()
