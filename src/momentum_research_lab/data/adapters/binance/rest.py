@@ -70,18 +70,14 @@ class UrllibTransport:
                     max_response_bytes + 1 if max_response_bytes is not None else -1
                 )
                 if max_response_bytes is not None and len(body) > max_response_bytes:
-                    raise ResponseTooLargeError(
-                        "HTTP response exceeded configured byte limit"
-                    )
+                    raise ResponseTooLargeError("HTTP response exceeded configured byte limit")
                 return HttpResponse(
                     response.status,
                     dict(response.headers.items()),
                     body,
                 )
         except HTTPError as exc:
-            body = exc.read(
-                max_response_bytes + 1 if max_response_bytes is not None else -1
-            )
+            body = exc.read(max_response_bytes + 1 if max_response_bytes is not None else -1)
             if max_response_bytes is not None and len(body) > max_response_bytes:
                 raise ResponseTooLargeError(
                     "HTTP error response exceeded configured byte limit"
