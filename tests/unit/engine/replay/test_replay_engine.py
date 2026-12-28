@@ -22,6 +22,10 @@ from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.payloads import SystemPayload
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import HandlerResult
+from momentum_research_lab.engine.replay.journal_records import (
+    event_from_primitive,
+    event_to_primitive,
+)
 from momentum_research_lab.engine.replay import (
     CheckpointStore,
     EventJournal,
@@ -31,10 +35,6 @@ from momentum_research_lab.engine.replay import (
     ReplayEngine,
     ReplayMode,
     StateSnapshot,
-)
-from momentum_research_lab.engine.replay.journal_records import (
-    event_from_primitive,
-    event_to_primitive,
 )
 from momentum_research_lab.engine.scheduler import EventQueue, EventScheduler
 
