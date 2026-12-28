@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from functools import partial
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -93,23 +94,11 @@ class ParquetStore:
                         write_statistics=True,
                     )
 
-                def validate(
-                    path: Path, expected_chunk: tuple[DailyBar, ...] = chunk
-                ) -> None:
-                    persisted = pq.read_table(path)
-                    validate_arrow_schema(persisted.schema)
-                    if persisted.num_rows != len(expected_chunk):
-                        raise ParquetIntegrityError("Parquet row count changed during write")
-                    round_trip = table_to_bars(persisted)
-                    if round_trip != expected_chunk:
-                        raise ParquetIntegrityError(
-                            "Parquet round-trip changed canonical DailyBar values"
-                        )
 
                 result = self.writer.write_generated(
                     relative_path,
                     generate,
-                    validator=validate,
+                    validator=partial(self._validate_written_chunk, expected_chunk=chunk),
                 )
                 references.append(
                     ParquetFileReference(
@@ -124,6 +113,20 @@ class ParquetStore:
                     )
                 )
         return tuple(references)
+
+    @staticmethod
+    def _validate_written_chunk(
+        path: Path, *, expected_chunk: tuple[DailyBar, ...]
+    ) -> None:
+        persisted = pq.read_table(path)
+        validate_arrow_schema(persisted.schema)
+        if persisted.num_rows != len(expected_chunk):
+            raise ParquetIntegrityError("Parquet row count changed during write")
+        round_trip = table_to_bars(persisted)
+        if round_trip != expected_chunk:
+            raise ParquetIntegrityError(
+                "Parquet round-trip changed canonical DailyBar values"
+            )
 
     def read_files(
         self,
