@@ -178,6 +178,7 @@ class EventScheduler:
         event = self.queue.pop() if through is None else self.queue.pop_eligible(through)
         if event is None:
             return None
+        dispatch: DispatchResult | None = None
         try:
             current = self.clock.current_time_ns
             if event.barrier_ts_ns is None:
@@ -251,7 +252,7 @@ class EventScheduler:
                 self._observe_anomalies(event),
             )
         except Exception:
-            if "dispatch" in locals() and dispatch.status is DispatchStatus.PREPARED:
+            if dispatch is not None and dispatch.status is DispatchStatus.PREPARED:
                 try:
                     self.event_bus.abort(dispatch)
                 except Exception:
@@ -299,7 +300,7 @@ class EventScheduler:
 
     def try_complete_barrier(self, barrier_id: str) -> BarrierStatus:
         """Re-evaluate an open barrier after new watermark or dataset-completeness evidence."""
-        barrier = self.barriers.get(barrier_id)
+        self.barriers.get(barrier_id)
         return self.barriers.try_complete(
             barrier_id, self.queue, self.watermarks
         ).status
