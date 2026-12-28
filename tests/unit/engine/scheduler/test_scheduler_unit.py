@@ -1197,10 +1197,10 @@ def test_derived_event_identity_conflict_is_rejected_before_parent_commit() -> N
     )
     committed: list[EventId] = []
     scheduler.schedule(make_event("parent-one", 10, ingest_sequence=1))
-    scheduler.process_next(lambda result: committed.append(result.event.event_id))
-    scheduler.process_next(lambda result: committed.append(result.event.event_id))
+    scheduler.process_next(lambda result: committed.append(result.event_id))
+    scheduler.process_next(lambda result: committed.append(result.event_id))
     scheduler.schedule(make_event("parent-two", 20, ingest_sequence=3))
     with pytest.raises(IdempotencyConflictError):
-        scheduler.process_next(lambda result: committed.append(result.event.event_id))
+        scheduler.process_next(lambda result: committed.append(result.event_id))
     assert committed == [EventId("parent-one"), EventId("shared-child")]
     assert scheduler.queue.contains(EventId("parent-two"))
