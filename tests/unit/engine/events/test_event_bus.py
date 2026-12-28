@@ -583,9 +583,7 @@ def test_handler_failure_prevents_any_transition_commit_proposal_from_being_retu
     def fail(_: EventEnvelope) -> HandlerResult:
         raise RuntimeError("second handler failed")
 
-    bus.register_handler(
-        HandlerRegistration("second", frozenset({EventType.BAR_CLOSE}), 1, fail)
-    )
+    bus.register_handler(HandlerRegistration("second", frozenset({EventType.BAR_CLOSE}), 1, fail))
     with pytest.raises(HandlerExecutionError):
         result = bus.dispatch(event())
         committed.extend(item.transition_id for item in result.handler_results[0].transitions)
