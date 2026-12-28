@@ -106,7 +106,8 @@ class DataQualityEngine:
                         self._make_anomaly(
                             duplicate,
                             QualityAnomalyCode.DUPLICATE_IDENTICAL,
-                            "Identical bar key and market values; duplicate suppressed while provenance is retained in the report.",
+                            "Identical bar key and market values; duplicate suppressed while "
+                            "provenance is retained in the report.",
                             detected_at,
                             dataset_id,
                             AnomalySeverity.WARNING,
@@ -127,7 +128,8 @@ class DataQualityEngine:
                         self._make_anomaly(
                             conflict,
                             QualityAnomalyCode.DUPLICATE_CONFLICT,
-                            "Conflicting observations share the canonical bar identity; all members are quarantined.",
+                            "Conflicting observations share the canonical bar identity; "
+                            "all members are quarantined.",
                             detected_at,
                             dataset_id,
                             AnomalySeverity.ERROR,
