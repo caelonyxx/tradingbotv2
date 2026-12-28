@@ -351,7 +351,7 @@ def test_dispatcher_rejects_unregistered_derived_payload_and_invalid_commit_stat
     with pytest.raises(InvalidDerivedEventError, match="invalid derived"):
         bus.dispatch(parent)
     duplicate = DispatchResult(
-        EventId("duplicate"), DispatchDispatchStatus.DUPLICATE, duplicate_reason=DuplicateReason.EVENT_ID
+        EventId("duplicate"), DispatchStatus.DUPLICATE, duplicate_reason=DuplicateReason.EVENT_ID
     )
     with pytest.raises(ValueError, match="prepared dispatch"):
         bus.commit(duplicate)
@@ -429,11 +429,11 @@ def test_result_contracts_reject_invalid_transition_and_dispatch_results() -> No
     with pytest.raises(ValueError, match="transition IDs"):
         HandlerResult("handler", transitions=(proposal, proposal))
     with pytest.raises(ValueError, match="duplicate dispatch result"):
-        DispatchResult(EventId("duplicate-result"), Status.DUPLICATE)
+        DispatchResult(EventId("duplicate-result"), DispatchStatus.DUPLICATE)
     with pytest.raises(ValueError, match="prepared dispatch"):
         DispatchResult(
             EventId("prepared-result"),
-            Status.PREPARED,
+            DispatchStatus.PREPARED,
             duplicate_reason=DuplicateReason.EVENT_ID,
         )
 
@@ -481,7 +481,7 @@ def test_derived_event_ids_must_be_unique_across_handlers() -> None:
 
 def test_event_bus_commit_rejects_result_without_pending_dispatch() -> None:
     bus = EventBus(build_default_event_registry())
-    result = DispatchResult(EventId("not-pending"), Status.PREPARED)
+    result = DispatchResult(EventId("not-pending"), DispatchStatus.PREPARED)
     with pytest.raises(ValueError, match="no pending"):
         bus.commit(result)
 
