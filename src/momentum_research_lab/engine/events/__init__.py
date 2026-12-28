@@ -8,6 +8,7 @@ from momentum_research_lab.engine.events.idempotency import (
 )
 from momentum_research_lab.engine.events.identifiers import (
     derived_event_id,
+    event_content_digest,
     event_idempotency_key,
     market_data_event_id,
 )
@@ -50,6 +51,7 @@ __all__ = [
     "TimerPayload",
     "build_default_event_registry",
     "derived_event_id",
+    "event_content_digest",
     "event_idempotency_key",
     "market_data_event_id",
 ]
