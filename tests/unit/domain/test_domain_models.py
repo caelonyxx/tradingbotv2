@@ -334,7 +334,6 @@ def test_versioned_canonical_serialization_is_stable() -> None:
     assert versioned_domain_record(signal)["schema_version"] == 1
 
 
-
 def test_daily_bar_exposes_stage_1_as_of_alias_and_physical_ingestion() -> None:
     bar_end = TimestampNs(86_400_000_000_000)
     physical = TimestampNs(bar_end.value + 10_000_000)
