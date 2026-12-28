@@ -12,6 +12,7 @@ from momentum_research_lab.data.instruments.constraints import map_binance_filte
 from momentum_research_lab.domain.enums import InstrumentStatus
 from momentum_research_lab.domain.identifiers import SourceId
 from momentum_research_lab.domain.instruments import (
+    InstrumentConstraints,
     InstrumentIdentity,
     InstrumentMetadataRecord,
 )
