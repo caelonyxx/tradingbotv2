@@ -71,7 +71,6 @@ STRATEGY = StrategyId("momentum-28")
 SOURCE = SourceId("historical-bars")
 
 
-
 def test_identifier_validation_and_identity() -> None:
     assert InstrumentId(" BTC-USD ") == "BTC-USD"
     with pytest.raises(ValueError):
