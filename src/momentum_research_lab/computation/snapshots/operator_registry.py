@@ -25,11 +25,7 @@ class OperatorRegistry:
         self._factories[operator_type] = factory
 
     def restore(self, snapshot: OperatorSnapshot | bytes) -> BaseOperator:
-        value = (
-            OperatorSnapshot.from_bytes(snapshot)
-            if isinstance(snapshot, bytes)
-            else snapshot
-        )
+        value = OperatorSnapshot.from_bytes(snapshot) if isinstance(snapshot, bytes) else snapshot
         try:
             factory = self._factories[value.operator_type]
         except KeyError as exc:
