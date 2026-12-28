@@ -173,8 +173,8 @@ class EventJournal:
             last_record_hash=records[-1].record_hash if records else None,
         )
 
-    def accepted_events(self, *, after_journal_sequence: int = 0) -> tuple[EventEnvelope, ...]:
-        """Return accepted inputs, excluding events subsequently marked rejected."""
+    def accepted_records(self, *, after_journal_sequence: int = 0) -> tuple[JournalRecord, ...]:
+        """Return first ACCEPTED records whose latest lifecycle state is not REJECTED."""
         if isinstance(after_journal_sequence, bool) or after_journal_sequence < 0:
             raise ValueError("after_journal_sequence must be nonnegative")
         latest: dict[str, JournalRecord] = {}
@@ -191,8 +191,15 @@ class EventJournal:
             if latest_record.status is not JournalStatus.REJECTED
             and first_accepted[event_id].journal_sequence > after_journal_sequence
         ]
+        return tuple(sorted(selected, key=lambda item: item.journal_sequence))
+
+    def accepted_events(self, *, after_journal_sequence: int = 0) -> tuple[EventEnvelope, ...]:
+        """Return accepted inputs, excluding events subsequently marked rejected."""
+        if isinstance(after_journal_sequence, bool) or after_journal_sequence < 0:
+            raise ValueError("after_journal_sequence must be nonnegative")
         return tuple(
-            record.event for record in sorted(selected, key=lambda item: item.journal_sequence)
+            record.event
+            for record in self.accepted_records(after_journal_sequence=after_journal_sequence)
         )
 
     def repair_trailing_partial_record(self) -> int:
