@@ -26,8 +26,8 @@ from momentum_research_lab.domain.identifiers import SourceId, VenueId
 from momentum_research_lab.infrastructure.clock import Clock, SystemClock
 from momentum_research_lab.infrastructure.hashing import sha256_bytes
 
-SPOT_REST_DOC_COMMIT = "d5b6f12700648889535c0908d1239244ea5b7a9a"
-MARKET_DATA_ONLY_DOC_COMMIT = "b76644e5e34dc800d148f133620ed5798333163d"
+SPOT_REST_DOC_COMMIT = "0bdd70b9b4dc52631819a1cb57be5949602e0770"
+MARKET_DATA_ONLY_DOC_COMMIT = "0bdd70b9b4dc52631819a1cb57be5949602e0770"
 ADAPTER_VERSION = "1.0.0"
 _ALLOWED_HOSTS = frozenset({"data-api.binance.vision", "data.binance.vision"})
 _RETRYABLE_STATUS = frozenset({418, 429, 500, 502, 503, 504})
