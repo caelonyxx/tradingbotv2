@@ -66,12 +66,11 @@ class EventQueue:
         max_pending: int | None = None,
         snapshot: EventQueueSnapshot | None = None,
     ) -> None:
-        invalid_capacity = (
-            isinstance(max_pending, bool)
-            or not isinstance(max_pending, int)
-            or max_pending < 1
-        )
-        if max_pending is not None and invalid_capacity:
+        if max_pending is not None and not isinstance(max_pending, int):
+            raise ValueError("max_pending must be a positive integer when supplied")
+        if isinstance(max_pending, bool) or (
+            max_pending is not None and max_pending < 1
+        ):
             raise ValueError("max_pending must be a positive integer when supplied")
         self.registry = registry
         self.max_pending = max_pending
