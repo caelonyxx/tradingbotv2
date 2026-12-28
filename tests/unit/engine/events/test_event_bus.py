@@ -172,13 +172,9 @@ def event(
     selected_correlation = correlation_id or decision_cycle_id(RUN, barrier_ts_ns)
     ts_basis = EventTimestampBasis(
         exchange=(
-            TimestampBasis.SOURCE
-            if exchange_ts_ns is not None
-            else TimestampBasis.UNAVAILABLE
+            TimestampBasis.SOURCE if exchange_ts_ns is not None else TimestampBasis.UNAVAILABLE
         ),
-        receive=(
-            TimestampBasis.SYSTEM if recv_ts_ns is not None else TimestampBasis.UNAVAILABLE
-        ),
+        receive=(TimestampBasis.SYSTEM if recv_ts_ns is not None else TimestampBasis.UNAVAILABLE),
         ingest=(
             TimestampBasis.SYSTEM
             if ingest_ts_ns is not None
@@ -248,17 +244,24 @@ def test_envelope_preserves_distinct_time_and_sequence_domains() -> None:
         {"source_priority": 1},
         {"available_at_ns": TimestampNs(300), "barrier_ts_ns": TimestampNs(299)},
         {"idempotency_key": " "},
-        {"recv_ts_ns": None, "ts_basis": EventTimestampBasis(
-            TimestampBasis.SOURCE, TimestampBasis.SYSTEM, TimestampBasis.SYSTEM,
-            TimestampBasis.SOURCE, TimestampBasis.SIMULATED
-        )},
+        {
+            "recv_ts_ns": None,
+            "ts_basis": EventTimestampBasis(
+                TimestampBasis.SOURCE,
+                TimestampBasis.SYSTEM,
+                TimestampBasis.SYSTEM,
+                TimestampBasis.SOURCE,
+                TimestampBasis.SIMULATED,
+            ),
+        },
     ],
 )
 def test_envelope_rejects_invalid_ordering_metadata(kwargs: dict[str, object]) -> None:
-    values = event().__dict__ if hasattr(event(), "__dict__") else {
-        field: getattr(event(), field)
-        for field in EventEnvelope.__dataclass_fields__
-    }
+    values = (
+        event().__dict__
+        if hasattr(event(), "__dict__")
+        else {field: getattr(event(), field) for field in EventEnvelope.__dataclass_fields__}
+    )
     values.update(kwargs)
     with pytest.raises((ValueError, TypeError)):
         EventEnvelope(**values)  # type: ignore[arg-type]
@@ -274,10 +277,7 @@ def test_default_registry_is_complete_and_explicit() -> None:
     registry = build_default_event_registry()
     assert {item.event_type for item in registry.definitions} == set(EventType)
     assert registry.validate(event()).producer_category == "market-data"
-    assert (
-        registry.validate(event(event_type=EventType.DATA_GAP)).producer_category
-        == "data-quality"
-    )
+    assert registry.validate(event(event_type=EventType.DATA_GAP)).producer_category == "data-quality"
     assert registry.validate(event(event_type=EventType.BAR_OPEN)).payload_type is BarOpenPayload
 
 
@@ -382,9 +382,7 @@ def test_event_bus_uses_stable_priority_then_handler_identity_order() -> None:
                 handler_id,
                 frozenset({EventType.BAR_CLOSE}),
                 priority,
-                lambda item, identity=handler_id: (
-                    calls.append(identity) or HandlerResult(identity)
-                ),
+                lambda item, identity=handler_id: calls.append(identity) or HandlerResult(identity),
             )
         )
     result = bus.dispatch(event())
@@ -422,9 +420,7 @@ def test_event_bus_handler_failure_releases_pending_idempotency_reservation() ->
     def fail(_: EventEnvelope) -> HandlerResult:
         raise RuntimeError("handler failed")
 
-    bus.register_handler(
-        HandlerRegistration("failing", frozenset({EventType.BAR_CLOSE}), 0, fail)
-    )
+    bus.register_handler(HandlerRegistration("failing", frozenset({EventType.BAR_CLOSE}), 0, fail))
     with pytest.raises(HandlerExecutionError):
         bus.dispatch(event())
     assert len(bus.ledger) == 0
@@ -520,10 +516,7 @@ def test_idempotency_snapshot_restores_committed_keys_only() -> None:
     pending = ledger.begin(EventId("two"), "key-two", "b" * 64)
     assert pending is None
     restored = IdempotencyLedger.restore(ledger.snapshot(), max_entries=3)
-    assert (
-        restored.duplicate_reason(EventId("one"), "key-one", "a" * 64)
-        is DuplicateReason.EVENT_ID
-    )
+    assert restored.duplicate_reason(EventId("one"), "key-one", "a" * 64) is DuplicateReason.EVENT_ID
     assert restored.duplicate_reason(EventId("two"), "key-two", "b" * 64) is None
     assert len(restored) == 1
 
