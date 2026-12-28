@@ -11,6 +11,7 @@ from momentum_research_lab.engine.errors import (
     UnhandledEventError,
 )
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
+from momentum_research_lab.engine.events.identifiers import event_content_digest
 from momentum_research_lab.engine.events.idempotency import IdempotencyLedger
 from momentum_research_lab.engine.events.registry import EventRegistry
 from momentum_research_lab.engine.events.results import (
@@ -18,7 +19,6 @@ from momentum_research_lab.engine.events.results import (
     DispatchStatus,
     HandlerResult,
 )
-from momentum_research_lab.infrastructure.hashing import sha256_canonical
 
 
 class EventBus:
@@ -60,7 +60,7 @@ class EventBus:
 
     def dispatch(self, event: EventEnvelope) -> DispatchResult:
         self.registry.validate(event)
-        event_digest = sha256_canonical(event)
+        event_digest = event_content_digest(event)
         duplicate = self.ledger.begin(event.event_id, event.idempotency_key, event_digest)
         if duplicate is not None:
             return DispatchResult(
