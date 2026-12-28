@@ -355,7 +355,13 @@ class EventScheduler:
                         derived_event_ordinal=ordinal,
                     )
                     next_ingest_sequence += 1
-                    children.append(child)
+                    duplicate_reason = self.event_bus.ledger.duplicate_reason(
+                        child.event_id,
+                        child.idempotency_key,
+                        event_content_digest(child),
+                    )
+                    if duplicate_reason is None:
+                        children.append(child)
             timer_next_event: EventEnvelope | None = None
             if event.event_type is EventType.TIMER_FIRED and isinstance(
                 event.payload, TimerPayload
