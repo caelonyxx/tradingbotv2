@@ -5,16 +5,16 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.data.storage.atomic_writer import AtomicFileWriter
 from momentum_research_lab.data.storage.paths import StorageLayout
 from momentum_research_lab.domain.identifiers import EventId, ExperimentId, RunId
-from momentum_research_lab.engine.errors import CheckpointError, JournalIntegrityError
+from momentum_research_lab.engine.errors import CheckpointError
 from momentum_research_lab.engine.events.registry import EventRegistry
 from momentum_research_lab.engine.replay.checkpoint import CheckpointBundle, CheckpointManifest
 from momentum_research_lab.engine.replay.journal import EventJournal
 from momentum_research_lab.engine.replay.journal_records import JournalStatus
 from momentum_research_lab.engine.replay.state_snapshot import StateSnapshot
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
 class CheckpointStore:
@@ -53,7 +53,9 @@ class CheckpointStore:
         else:
             records = journal.read_records()
             if last_committed_journal_sequence > len(records):
-                raise CheckpointError("checkpoint references a journal sequence that does not exist")
+                raise CheckpointError(
+                    "checkpoint references a journal sequence that does not exist"
+                )
             record = records[last_committed_journal_sequence - 1]
             if (
                 record.status is not JournalStatus.COMMITTED
@@ -120,7 +122,12 @@ class CheckpointStore:
         )
 
     def load(self, checkpoint_id: str) -> CheckpointBundle:
-        if not checkpoint_id or "/" in checkpoint_id or "\\" in checkpoint_id or ".." in checkpoint_id:
+        if (
+            not checkpoint_id
+            or "/" in checkpoint_id
+            or "\\" in checkpoint_id
+            or ".." in checkpoint_id
+        ):
             raise CheckpointError("invalid checkpoint ID")
         directory = self.root / checkpoint_id
         try:
