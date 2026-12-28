@@ -64,7 +64,11 @@ class EventJournal:
                 raise JournalError("event identity was reused with different journal content")
             prior_status = event_records[-1].status if event_records else None
             allowed = {
-                None: {JournalStatus.RECEIVED, JournalStatus.ACCEPTED},
+                None: {
+                    JournalStatus.RECEIVED,
+                    JournalStatus.ACCEPTED,
+                    JournalStatus.DISPATCHED,
+                },
                 JournalStatus.RECEIVED: {JournalStatus.VALIDATED, JournalStatus.REJECTED},
                 JournalStatus.VALIDATED: {JournalStatus.ACCEPTED, JournalStatus.REJECTED},
                 JournalStatus.ACCEPTED: {
