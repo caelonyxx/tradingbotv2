@@ -84,7 +84,8 @@ class InstrumentRegistry:
                 key=lambda item: (
                     str(item.identity.instrument_id),
                     item.metadata.knowledge_ts_ns.value
-                    if item.metadata.knowledge_ts_ns is not None else -1,
+                    if item.metadata.knowledge_ts_ns is not None
+                    else -1,
                     item.metadata.revision_seq,
                     item.metadata.revision_id,
                 ),
