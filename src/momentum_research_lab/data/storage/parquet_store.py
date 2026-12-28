@@ -143,9 +143,7 @@ class ParquetStore:
                 continue
             path = self.layout.resolve(reference.relative_path)
             if sha256_file(path) != reference.sha256:
-                raise ParquetIntegrityError(
-                    f"Parquet SHA-256 mismatch: {reference.relative_path}"
-                )
+                raise ParquetIntegrityError(f"Parquet SHA-256 mismatch: {reference.relative_path}")
             table = pq.read_table(path)
             validate_arrow_schema(table.schema)
             if table.num_rows != reference.record_count:
