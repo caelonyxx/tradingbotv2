@@ -1,4 +1,4 @@
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -8,7 +8,9 @@ from hypothesis import strategies as st
 
 from momentum_research_lab.domain.enums import (
     AvailabilityBasis,
+    EventPhase,
     EventType,
+    TimestampBasis,
     ExecutionModel,
     InstrumentStatus,
     MarketDataInterval,
@@ -17,12 +19,14 @@ from momentum_research_lab.domain.enums import (
     OrderType,
     SignalDirection,
 )
-from momentum_research_lab.domain.events import EventEnvelope
+from momentum_research_lab.domain.events import EventEnvelope, EventTimestampBasis
 from momentum_research_lab.domain.experiments import ExperimentManifest
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
     EventId,
+    DatasetId,
+    DatasetRevisionId,
     ExperimentId,
     FillId,
     InstrumentId,
@@ -38,6 +42,12 @@ from momentum_research_lab.domain.instruments import (
     InstrumentMetadataRecord,
 )
 from momentum_research_lab.domain.market_data import DailyBar
+from momentum_research_lab.engine.events.identifiers import (
+    canonical_event_id,
+    decision_cycle_id,
+    market_data_idempotency_key,
+)
+from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload
 from momentum_research_lab.domain.orders import ExecutionReport, Fill, OrderIntent
 from momentum_research_lab.domain.portfolio import (
     CashBalance,
@@ -295,28 +305,72 @@ def test_experiment_manifest_and_event_envelope() -> None:
         "deadbeef",
         TimestampNs(3),
     )
+    run_id = RunId("run1")
+    barrier = TimestampNs(3)
+    source_rank = 0
+    source_priority = EventPhase.BAR_CLOSE.value * 1000 + source_rank
+    source_sequence = -1
+    ingest_sequence = 1
+    event_id = canonical_event_id(
+        run_id=run_id,
+        barrier_ts_ns=barrier,
+        source_priority=source_priority,
+        source_sequence=source_sequence,
+        ingest_sequence=ingest_sequence,
+        event_type=EventType.BAR_AVAILABLE,
+        instrument_id=IID,
+    )
+    reference = MarketDataReferencePayload(
+        dataset_id=DatasetId("dataset1"),
+        dataset_revision_id=DatasetRevisionId("rev1"),
+        instrument_id=IID,
+        source_id=SOURCE,
+        source_record_id="row-1",
+        source_revision_id="source-rev-1",
+        interval="1d",
+        event_kind="BAR_AVAILABLE",
+        valid_from_ns=TimestampNs(1),
+    )
     event = EventEnvelope(
-        EventId("event1"),
-        EventType.BAR_AVAILABLE,
-        SOURCE,
-        TimestampNs(3),
-        1,
-        {"instrument": str(IID)},
+        event_id=event_id,
+        event_type=EventType.BAR_AVAILABLE,
+        run_id=run_id,
+        phase=EventPhase.BAR_CLOSE,
+        source_id=SOURCE,
+        producer_category="market-data",
+        source_rank=source_rank,
+        source_priority=source_priority,
+        ingest_sequence=ingest_sequence,
+        ingest_ts_ns=TimestampNs(3),
+        barrier_ts_ns=barrier,
+        schema_version=1,
+        payload=reference,
+        idempotency_key=market_data_idempotency_key(
+            source_id=SOURCE,
+            instrument_id=IID,
+            interval="1d",
+            source_record_id="row-1",
+            source_revision_id="source-rev-1",
+        ),
+        correlation_id=decision_cycle_id(run_id, barrier),
+        ts_basis=EventTimestampBasis(
+            exchange=TimestampBasis.SOURCE,
+            receive=TimestampBasis.SYSTEM,
+            ingest=TimestampBasis.SYSTEM,
+            availability=TimestampBasis.SOURCE,
+            barrier=TimestampBasis.SIMULATED,
+        ),
+        source_sequence=source_sequence,
+        source_record_ordinal=0,
+        instrument_id=IID,
         exchange_ts_ns=TimestampNs(1),
         recv_ts_ns=TimestampNs(2),
+        available_at_ns=TimestampNs(3),
     )
     assert manifest.execution_model is ExecutionModel.NEXT_BAR_OPEN
     assert event.ingest_ts_ns.value == 3
     with pytest.raises(ValueError):
-        EventEnvelope(
-            EventId("event2"),
-            event.event_type,
-            SOURCE,
-            TimestampNs(1),
-            1,
-            {},
-            exchange_ts_ns=TimestampNs(2),
-        )
+        replace(event, ingest_ts_ns=TimestampNs(1))
 
 
 def test_versioned_canonical_serialization_is_stable() -> None:
