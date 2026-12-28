@@ -346,6 +346,29 @@ class ValidationConfig(StrictModel):
         return self
 
 
+class SchedulerConfig(StrictModel):
+    """Deterministic scheduler policies; all result-affecting values are immutable."""
+
+    event_ordering_policy: Literal["BARRIER_PRIORITY_SEQUENCE_V1"] = "BARRIER_PRIORITY_SEQUENCE_V1"
+    queue_capacity: StrictInt = Field(default=1_000_000, ge=1)
+    late_event_policy: Literal["REJECT", "REQUIRE_REPLAY"] = "REJECT"
+    derived_event_limit: StrictInt = Field(default=1_000, ge=1)
+    max_cascade_depth: StrictInt = Field(default=100, ge=1)
+    watermark_policy: Literal["EXPLICIT_SOURCE_MIN", "DATASET_BOUNDARY"] = "EXPLICIT_SOURCE_MIN"
+    allowed_lateness_ns: StrictInt = Field(default=0, ge=0)
+    timer_policy: Literal["SIMULATION_TIME_ONLY"] = "SIMULATION_TIME_ONLY"
+    sequence_gap_policy: Literal["RECORD_ANOMALY", "FAIL"] = "RECORD_ANOMALY"
+    strict_deterministic_mode: StrictBool = True
+    default_source_priorities: dict[StrictStr, StrictInt] = Field(default_factory=dict)
+
+    @field_validator("default_source_priorities", mode="after")
+    @classmethod
+    def freeze_source_priorities(cls, value: dict[str, int]) -> dict[str, int]:
+        if any(not key.strip() for key in value):
+            raise ValueError("source priority identifiers must be nonempty")
+        return FrozenDict(value)
+
+
 class AppConfig(StrictModel):
     """Complete, immutable application configuration."""
 
@@ -358,6 +381,7 @@ class AppConfig(StrictModel):
     portfolio: PortfolioConfig = Field(default_factory=PortfolioConfig)
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     validation: ValidationConfig = Field(default_factory=ValidationConfig)
+    scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
 
     @model_validator(mode="after")
     def cross_section_consistency(self) -> AppConfig:
