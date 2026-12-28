@@ -84,7 +84,7 @@ class ParquetStore:
                 )
                 table = bars_to_table(chunk)
 
-                def generate(path: Path, table=table) -> None:
+                def generate(path: Path, table: pa.Table = table) -> None:
                     pq.write_table(
                         table,
                         path,
