@@ -5,6 +5,7 @@ from __future__ import annotations
 import zipfile
 from collections import Counter
 from collections.abc import Callable, Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
 
@@ -200,26 +201,29 @@ class HistoricalFileReader:
                 if close_time_text and close_time_text.strip()
                 else None
             )
-            numeric_options = {
-                "thousands_separator": profile.thousands_separator,
-                "allow_scientific_notation": profile.allow_scientific_notation,
-                "max_decimal_places": profile.max_decimal_places,
-            }
-            open_value = parse_decimal(fields.get("open", ""), **numeric_options)
-            high_value = parse_decimal(fields.get("high", ""), **numeric_options)
-            low_value = parse_decimal(fields.get("low", ""), **numeric_options)
-            close_value = parse_decimal(fields.get("close", ""), **numeric_options)
-            base_volume = parse_decimal(
-                fields.get("base_volume", ""), **numeric_options
+            open_value = HistoricalFileReader._parse_decimal(
+                fields.get("open", ""), profile
+            )
+            high_value = HistoricalFileReader._parse_decimal(
+                fields.get("high", ""), profile
+            )
+            low_value = HistoricalFileReader._parse_decimal(
+                fields.get("low", ""), profile
+            )
+            close_value = HistoricalFileReader._parse_decimal(
+                fields.get("close", ""), profile
+            )
+            base_volume = HistoricalFileReader._parse_decimal(
+                fields.get("base_volume", ""), profile
             )
             quote_volume = HistoricalFileReader._optional_decimal(
-                fields, "quote_volume", numeric_options
+                fields, "quote_volume", profile
             )
             taker_buy_base = HistoricalFileReader._optional_decimal(
-                fields, "taker_buy_base_volume", numeric_options
+                fields, "taker_buy_base_volume", profile
             )
             taker_buy_quote = HistoricalFileReader._optional_decimal(
-                fields, "taker_buy_quote_volume", numeric_options
+                fields, "taker_buy_quote_volume", profile
             )
             trade_count_text = fields.get("trade_count")
             trade_count = (
@@ -274,12 +278,21 @@ class HistoricalFileReader:
             )
 
     @staticmethod
+    def _parse_decimal(value: str, profile: CSVFormatProfile):
+        return parse_decimal(
+            value,
+            thousands_separator=profile.thousands_separator,
+            allow_scientific_notation=profile.allow_scientific_notation,
+            max_decimal_places=profile.max_decimal_places,
+        )
+
+    @staticmethod
     def _optional_decimal(
         fields: dict[str, str],
         field_name: str,
-        numeric_options: dict[str, object],
-    ):
+        profile: CSVFormatProfile,
+    ) -> Decimal | None:
         value = fields.get(field_name)
         if value is None or not value.strip():
             return None
-        return parse_decimal(value, **numeric_options)
+        return HistoricalFileReader._parse_decimal(value, profile)
