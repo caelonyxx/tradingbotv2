@@ -317,6 +317,7 @@ class EventScheduler:
                 )
             dispatch = self.event_bus.dispatch(event)
             if dispatch.status is DispatchStatus.DUPLICATE:
+                self.queue.mark_processed(event)
                 self.clock.advance_event(event)
                 return SchedulerStep(event, dispatch, 0, self._observe_anomalies(event))
 
