@@ -1,0 +1,158 @@
+import json
+
+import pytest
+
+from momentum_research_lab.data.adapters.binance.exchange_info import InstrumentMetadataSnapshot
+from momentum_research_lab.data.instruments.constraints import map_binance_filters
+from momentum_research_lab.data.instruments.history import MetadataLookupStatus, lookup_metadata_as_of
+from momentum_research_lab.data.instruments.mappings import create_identity
+from momentum_research_lab.data.instruments.registry import InstrumentRegistry
+from momentum_research_lab.data.instruments.snapshots import (
+    from_exchange_info,
+    snapshot_from_bytes,
+)
+from momentum_research_lab.data.storage.paths import StorageLayout
+from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
+from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.infrastructure.hashing import sha256_bytes
+
+SOURCE = SourceId("binance-spot")
+VENUE = VenueId("BINANCE")
+INSTRUMENT = InstrumentId("binance:btc-usdt")
+
+
+def identity(instrument_id: InstrumentId = INSTRUMENT, symbol: str = "BTCUSDT"):
+    return create_identity(
+        instrument_id=instrument_id,
+        venue_id=VENUE,
+        canonical_symbol="BTC/USDT",
+        venue_symbol=symbol,
+        base_asset="BTC",
+        quote_asset="USDT",
+    )
+
+
+def exchange_snapshot(retrieved_at: int, *, include_filters: bool = True):
+    raw = json.dumps({"retrieved_at": retrieved_at}, sort_keys=True).encode()
+    filters = (
+        (
+            '{"filterType":"PRICE_FILTER","minPrice":"0.01000000",'
+            '"maxPrice":"1000000.00000000","tickSize":"0.01000000"}',
+            '{"filterType":"LOT_SIZE","minQty":"0.00100000",'
+            '"maxQty":"100000.00000000","stepSize":"0.00100000"}',
+            '{"filterType":"MARKET_LOT_SIZE","minQty":"0.00100000",'
+            '"maxQty":"50000.00000000","stepSize":"0.00100000"}',
+            '{"filterType":"MIN_NOTIONAL","minNotional":"5.00000000",'
+            '"applyToMarket":true,"avgPriceMins":5}',
+            '{"filterType":"FUTURE_UNKNOWN_FILTER","custom":"keep-me"}',
+        )
+        if include_filters else ()
+    )
+    return InstrumentMetadataSnapshot(
+        symbol="BTCUSDT",
+        status="TRADING",
+        base_asset="BTC",
+        quote_asset="USDT",
+        permissions=("SPOT",),
+        filters_json=filters,
+        retrieved_at_ns=TimestampNs(retrieved_at),
+        response_sha256=sha256_bytes(raw),
+        raw_response=raw,
+        source_documentation_commit="binance-docs-commit",
+    )
+
+
+def test_filter_mapping_preserves_unknown_source_filters() -> None:
+    mapped = map_binance_filters(exchange_snapshot(100).filters_json)
+    assert mapped.constraints.tick_size is not None
+    assert mapped.constraints.tick_size.amount.as_tuple().exponent == -8
+    assert mapped.constraints.quantity_step is not None
+    assert mapped.constraints.market_quantity_step is not None
+    assert mapped.constraints.minimum_notional is not None
+    assert mapped.constraints.minimum_notional == 5
+    assert len(mapped.unknown_source_filters) == 1
+    assert mapped.unknown_source_filters[0] == exchange_snapshot(100).filters_json[-1]
+
+
+def test_registry_persists_immutable_snapshot_and_resolves_as_of(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    first = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    assert first.metadata.historical_evidence is False
+    assert first.metadata.raw_response_path is not None
+    loaded = registry.list_snapshots(INSTRUMENT)[0]
+    assert snapshot_from_bytes(loaded.to_bytes()) == loaded
+
+    result = lookup_metadata_as_of(
+        registry,
+        INSTRUMENT,
+        valid_at_ns=TimestampNs(150),
+        decision_ts_ns=TimestampNs(150),
+        snapshot_cutoff_ns=TimestampNs(150),
+    )
+    assert result.status is MetadataLookupStatus.FOUND
+    assert result.record == first.metadata
+
+
+def test_registry_excludes_future_metadata_and_unknown_constraints(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100, include_filters=False),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    record = registry.lookup(
+        INSTRUMENT,
+        valid_at_ns=TimestampNs(150),
+        decision_ts_ns=TimestampNs(99),
+        snapshot_cutoff_ns=TimestampNs(150),
+    )
+    assert record is None
+    historical = registry.lookup(
+        INSTRUMENT,
+        valid_at_ns=TimestampNs(150),
+        decision_ts_ns=TimestampNs(150),
+        snapshot_cutoff_ns=TimestampNs(150),
+    )
+    assert historical is not None
+    assert historical.constraints.tick_size is None
+    assert historical.constraints.quantity_step is None
+
+
+def test_registry_rejects_overlapping_symbol_identity_collision(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    with pytest.raises(ValueError, match="symbol collision"):
+        registry.register_exchange_snapshot(
+            identity(InstrumentId("binance:other-id")),
+            exchange_snapshot(200),
+            source_id=SOURCE,
+            revision_seq=1,
+        )
+
+
+def test_current_exchange_snapshot_is_not_backdated(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    document = registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(500),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    assert document.metadata.valid_from_ns == TimestampNs(500)
+    assert registry.lookup(
+        INSTRUMENT,
+        valid_at_ns=TimestampNs(499),
+        decision_ts_ns=TimestampNs(600),
+        snapshot_cutoff_ns=TimestampNs(600),
+    ) is None
