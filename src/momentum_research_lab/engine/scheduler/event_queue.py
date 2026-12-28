@@ -35,7 +35,7 @@ class EventQueueSnapshot:
         if (
             isinstance(self.schema_version, bool)
             or not isinstance(self.schema_version, int)
-            or self.schema_version != 1
+            or self.schema_version != 2
         ):
             raise ValueError("unsupported event queue snapshot schema version")
         event_ids = [str(item.event_id) for item in self.events]
@@ -244,7 +244,7 @@ class EventQueue:
         seen_keys = tuple(
             sorted(self._seen_keys.items(), key=lambda item: item[0])
         )
-        return EventQueueSnapshot(1, self.pending_events, seen_keys)
+        return EventQueueSnapshot(2, self.pending_events, seen_keys)
 
     def __len__(self) -> int:
         return len(self._heap)
