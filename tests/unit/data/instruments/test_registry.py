@@ -166,7 +166,6 @@ def test_current_exchange_snapshot_is_not_backdated(tmp_path) -> None:
     )
 
 
-
 def test_metadata_revisions_record_supersession_and_retraction(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
     first = registry.register_exchange_snapshot(
