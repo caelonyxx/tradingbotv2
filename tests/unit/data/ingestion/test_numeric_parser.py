@@ -5,7 +5,7 @@ import pytest
 from momentum_research_lab.data.ingestion.numeric_parser import (
     NumericParseError,
     parse_decimal,
-    parse_nonnegative_integer,
+    parse_integer,
 )
 
 
@@ -44,9 +44,8 @@ def test_scientific_notation_and_excess_precision_follow_profile() -> None:
     assert parse_decimal("1.20", max_decimal_places=2) == Decimal("1.20")
 
 
-def test_trade_count_requires_nonnegative_integer_text() -> None:
-    assert parse_nonnegative_integer("123") == 123
+def test_integer_parser_preserves_signed_integer_for_quality_validation() -> None:
+    assert parse_integer("123") == 123
+    assert parse_integer("-1") == -1
     with pytest.raises(NumericParseError):
-        parse_nonnegative_integer("-1")
-    with pytest.raises(NumericParseError):
-        parse_nonnegative_integer("1.0")
+        parse_integer("1.0")
