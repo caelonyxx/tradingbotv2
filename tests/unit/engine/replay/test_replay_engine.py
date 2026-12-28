@@ -1362,7 +1362,7 @@ def test_replay_engine_rejects_stale_snapshot_provider(tmp_path: Path) -> None:
         ),
     )
     engine.accept(make_event("stale-snapshot-event", 10))
-    with pytest.raises(replay.ReplayEngineError):
+    with pytest.raises(ReplayEngineError):
         engine.run()
 
 
@@ -1406,7 +1406,7 @@ def test_replay_engine_recreates_timer_and_rejects_identity_mismatch(tmp_path: P
         ),
     )
     engine = make_engine(scheduler, journal, [], "timer-mismatch")
-    with pytest.raises(replay.ReplayEngineError):
+    with pytest.raises(ReplayEngineError):
         engine.run()
 
 
