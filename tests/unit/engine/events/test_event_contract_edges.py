@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 
@@ -495,3 +495,47 @@ def test_event_bus_commit_rejects_result_without_pending_dispatch() -> None:
 def test_registry_rejects_invalid_event_definition_input_types() -> None:
     with pytest.raises(UnsupportedEventError):
         EventRegistry().definition("BAR_CLOSE")  # type: ignore[arg-type]
+
+
+def test_event_envelope_rejects_invalid_types_and_timestamp_relationships() -> None:
+    base = make_event("envelope-base", EventType.BAR_CLOSE, market_payload(), "market-data")
+    with pytest.raises(TypeError, match="event_id"):
+        replace(base, event_id="bad")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="event_type"):
+        replace(base, event_type="BAR_CLOSE")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="source_id"):
+        replace(base, source_id="source")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="ingest_ts_ns"):
+        replace(base, ingest_ts_ns=30)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="schema version"):
+        replace(base, schema_version=0)
+    with pytest.raises(ValueError, match="schema version"):
+        replace(base, schema_version=True)
+    with pytest.raises(TypeError, match="exchange_ts_ns"):
+        replace(base, exchange_ts_ns=10)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="correlation_id"):
+        replace(base, correlation_id="correlation")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="source_sequence"):
+        replace(base, source_sequence=1.5)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="source_priority"):
+        replace(base, source_priority=True)
+    with pytest.raises(ValueError, match="receive timestamp"):
+        replace(
+            base,
+            exchange_ts_ns=TimestampNs(20),
+            recv_ts_ns=TimestampNs(19),
+            ingest_ts_ns=TimestampNs(30),
+        )
+    with pytest.raises(ValueError, match="ingestion timestamp"):
+        replace(
+            base,
+            exchange_ts_ns=TimestampNs(20),
+            recv_ts_ns=TimestampNs(25),
+            ingest_ts_ns=TimestampNs(24),
+        )
+    with pytest.raises(ValueError, match="barrier"):
+        replace(base, available_at_ns=TimestampNs(26), barrier_ts_ns=TimestampNs(25))
+    with pytest.raises(ValueError, match="idempotency_key"):
+        replace(base, idempotency_key=" ")
+    with pytest.raises(ValueError, match="producer_category"):
+        replace(base, producer_category=" ")
