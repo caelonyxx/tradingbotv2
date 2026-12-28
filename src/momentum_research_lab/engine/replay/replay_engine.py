@@ -253,7 +253,15 @@ class ReplayEngine:
             if self.scheduler.queue.contains(record.event.event_id):
                 self._known_events[str(record.event.event_id)] = record.event
                 continue
-            self._schedule_record(record)
+            try:
+                self._schedule_record(record)
+            except Exception:
+                self.journal.append(
+                    record.event,
+                    JournalStatus.FAILED,
+                    replay_id=str(self.replay_id),
+                )
+                raise
         processed: list[str] = []
         duplicates = 0
         failures = 0
