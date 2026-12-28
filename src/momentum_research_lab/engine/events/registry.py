@@ -117,9 +117,7 @@ class EventRegistry:
                 },
             )
         missing_envelope_fields = [
-            name
-            for name in definition.required_envelope_fields
-            if getattr(event, name) is None
+            name for name in definition.required_envelope_fields if getattr(event, name) is None
         ]
         if missing_envelope_fields:
             raise EventSchemaError(
