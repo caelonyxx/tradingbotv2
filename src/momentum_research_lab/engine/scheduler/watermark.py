@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 
 from momentum_research_lab.domain.identifiers import SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
