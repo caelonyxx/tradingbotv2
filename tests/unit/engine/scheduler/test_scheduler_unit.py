@@ -794,6 +794,7 @@ def test_scheduler_timer_cancel_and_late_timer_anomaly() -> None:
 
 def test_scheduler_snapshot_rejects_timer_missing_from_queue() -> None:
     from dataclasses import replace
+
     from momentum_research_lab.engine.errors import SchedulerProcessingError
 
     scheduler = make_scheduler()
@@ -982,6 +983,7 @@ def test_scheduler_collects_sequence_and_clock_skew_anomalies() -> None:
 
 def test_timer_snapshot_duplicate_active_state_and_restore_requeues_missing_event() -> None:
     from dataclasses import replace
+
     from momentum_research_lab.engine.scheduler.timers import (
         TimerManager,
         TimerSnapshot,
@@ -1036,6 +1038,7 @@ def test_watermark_effective_lookup_for_unseen_source_returns_none() -> None:
 
 def test_queue_batch_conflicts_are_checked_before_mutation() -> None:
     from dataclasses import replace
+
     from momentum_research_lab.engine.errors import (
         IdempotencyConflictError,
         OrderingConflictError,
