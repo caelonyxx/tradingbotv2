@@ -66,7 +66,6 @@ def exchange_snapshot(retrieved_at: int, *, include_filters: bool = True):
         source_documentation_commit="binance-docs-commit",
     )
 
-
 def test_filter_mapping_preserves_unknown_source_filters() -> None:
     mapped = map_binance_filters(exchange_snapshot(100).filters_json)
     assert mapped.constraints.tick_size is not None
@@ -77,7 +76,6 @@ def test_filter_mapping_preserves_unknown_source_filters() -> None:
     assert mapped.constraints.minimum_notional == 5
     assert len(mapped.unknown_source_filters) == 1
     assert mapped.unknown_source_filters[0] == exchange_snapshot(100).filters_json[-1]
-
 
 def test_registry_persists_immutable_snapshot_and_resolves_as_of(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
@@ -101,7 +99,6 @@ def test_registry_persists_immutable_snapshot_and_resolves_as_of(tmp_path) -> No
     )
     assert result.status is MetadataLookupStatus.FOUND
     assert result.record == first.metadata
-
 
 def test_registry_excludes_future_metadata_and_unknown_constraints(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
@@ -128,7 +125,6 @@ def test_registry_excludes_future_metadata_and_unknown_constraints(tmp_path) -> 
     assert historical.constraints.tick_size is None
     assert historical.constraints.quantity_step is None
 
-
 def test_registry_rejects_overlapping_symbol_identity_collision(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
     registry.register_exchange_snapshot(
@@ -144,7 +140,6 @@ def test_registry_rejects_overlapping_symbol_identity_collision(tmp_path) -> Non
             source_id=SOURCE,
             revision_seq=1,
         )
-
 
 def test_current_exchange_snapshot_is_not_backdated(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
@@ -164,7 +159,6 @@ def test_current_exchange_snapshot_is_not_backdated(tmp_path) -> None:
         )
         is None
     )
-
 
 def test_metadata_revisions_record_supersession_and_retraction(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
@@ -202,8 +196,6 @@ def test_metadata_revisions_record_supersession_and_retraction(tmp_path) -> None
     assert result.status is MetadataLookupStatus.RETRACTED
     assert result.record is None
 
-
-
 def test_unknown_metadata_availability_is_explicit(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
     document = from_exchange_info(
@@ -225,7 +217,6 @@ def test_unknown_metadata_availability_is_explicit(tmp_path) -> None:
     assert result.status is MetadataLookupStatus.UNKNOWN_AVAILABILITY
     assert result.record is None
 
-
 def test_metadata_outside_snapshot_is_not_visible(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
     registry.register_exchange_snapshot(
@@ -243,7 +234,6 @@ def test_metadata_outside_snapshot_is_not_visible(tmp_path) -> None:
     )
     assert result.status is MetadataLookupStatus.OUTSIDE_SNAPSHOT
 
-
 def test_explicit_identity_rejects_base_quote_collision() -> None:
     with pytest.raises(ValueError, match="base and quote currencies must differ"):
         create_identity(
@@ -254,8 +244,6 @@ def test_explicit_identity_rejects_base_quote_collision() -> None:
             base_asset="BTC",
             quote_asset="BTC",
         )
-
-
 
 def test_registry_resolves_explicit_venue_symbol_mapping(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
@@ -273,7 +261,6 @@ def test_registry_resolves_explicit_venue_symbol_mapping(tmp_path) -> None:
         snapshot_cutoff_ns=TimestampNs(150),
     )
     assert resolved == identity()
-
 
 def test_exchange_info_currency_mismatch_is_rejected(tmp_path) -> None:
     registry = InstrumentRegistry(StorageLayout(tmp_path))
