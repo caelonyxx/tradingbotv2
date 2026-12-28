@@ -104,6 +104,8 @@ class RejectedSourceRecord:
     """A row that could not be parsed; raw values and provenance are retained."""
 
     source_id: SourceId
+    venue_id: VenueId
+    instrument_id: InstrumentId
     source_file: str
     source_file_hash: str
     source_row_number: int
