@@ -75,8 +75,10 @@ class EventJournal:
                 JournalStatus.RECEIVED: {JournalStatus.VALIDATED, JournalStatus.REJECTED},
                 JournalStatus.VALIDATED: {JournalStatus.ACCEPTED, JournalStatus.REJECTED},
                 JournalStatus.ACCEPTED: {
-                    JournalStatus.DISPATCHED, JournalStatus.COMMITTED,
-                    JournalStatus.REJECTED, JournalStatus.FAILED,
+                    JournalStatus.DISPATCHED,
+                    JournalStatus.COMMITTED,
+                    JournalStatus.REJECTED,
+                    JournalStatus.FAILED,
                 },
                 JournalStatus.DISPATCHED: {
                     JournalStatus.DISPATCHED,
@@ -89,7 +91,9 @@ class EventJournal:
                     JournalStatus.FAILED,
                 },
                 JournalStatus.COMMITTED: {
-                    JournalStatus.RECEIVED, JournalStatus.DISPATCHED, JournalStatus.COMMITTED,
+                    JournalStatus.RECEIVED,
+                    JournalStatus.DISPATCHED,
+                    JournalStatus.COMMITTED,
                 },
                 JournalStatus.REJECTED: set(),
             }
@@ -107,11 +111,15 @@ class EventJournal:
             ordering_key = None
             if event.barrier_ts_ns is not None and event.ingest_sequence is not None:
                 ordering_key = EventOrderingKey.from_event(event)
-            if status in {
-                JournalStatus.ACCEPTED,
-                JournalStatus.DISPATCHED,
-                JournalStatus.COMMITTED,
-            } and ordering_key is None:
+            if (
+                status
+                in {
+                    JournalStatus.ACCEPTED,
+                    JournalStatus.DISPATCHED,
+                    JournalStatus.COMMITTED,
+                }
+                and ordering_key is None
+            ):
                 raise JournalError(
                     "accepted or processed journal events require a complete ordering key"
                 )
@@ -211,9 +219,7 @@ class EventJournal:
                     raise ValueError("journal previous-record hash does not match chain")
                 if record.content_digest != event_content_digest(record.event):
                     raise ValueError("journal event content digest mismatch")
-                expected_hash = sha256_bytes(
-                    canonical_json_bytes(record.hash_payload())
-                )
+                expected_hash = sha256_bytes(canonical_json_bytes(record.hash_payload()))
                 if record.record_hash != expected_hash:
                     raise ValueError("journal record checksum mismatch")
                 if record.ordering_key is not None:
