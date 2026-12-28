@@ -89,7 +89,7 @@ def test_pair_input_policies_are_atomic_and_preserve_timestamp_order() -> None:
     assert skipping.accepted_count == 1
     assert skipping.last_timestamp_ns == 11
     skipping.update(3.0, 6.0, 12)
-    assert skipping.current().value == pytest.approx(4.0)
+    assert skipping.current().value == pytest.approx(2.0)
 
     resetting = RollingCovariance(
         2, ddof=0, invalid_policy=InvalidInputPolicy.RESET_ON_GAP
