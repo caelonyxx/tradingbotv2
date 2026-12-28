@@ -12,6 +12,7 @@ from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import (
     BarrierStateError,
     EventCascadeLimitError,
+    InvalidDerivedEventError,
     LateEventError,
     SchedulerProcessingError,
 )
@@ -21,6 +22,7 @@ from momentum_research_lab.engine.events.payloads import TimerPayload
 from momentum_research_lab.engine.scheduler.anomalies import (
     ClockSkewMonitor,
     SchedulerAnomaly,
+    SchedulerAnomalyCode,
     SequenceMonitor,
     SequenceMonitorSnapshot,
 )
@@ -54,6 +56,10 @@ class SchedulerSnapshot:
     sequences: SequenceMonitorSnapshot
     next_ingest_sequence: int
     cascade_depths: tuple[tuple[EventId, int], ...]
+    anomalies: tuple[SchedulerAnomaly, ...] = ()
+    max_derived_events_per_dispatch: int = 1_000
+    max_cascade_depth: int = 100
+    max_receive_skew_ns: int | None = None
 
     def __post_init__(self) -> None:
         if self.schema_version != 1:
@@ -65,8 +71,29 @@ class SchedulerSnapshot:
         ):
             raise ValueError("next_ingest_sequence must be nonnegative")
         ids = [item[0] for item in self.cascade_depths]
-        if len(ids) != len(set(ids)) or any(depth < 0 for _, depth in self.cascade_depths):
+        if len(ids) != len(set(ids)) or any(
+            isinstance(depth, bool) or not isinstance(depth, int) or depth < 0
+            for _, depth in self.cascade_depths
+        ):
             raise ValueError("invalid cascade-depth snapshot")
+        if (
+            isinstance(self.max_derived_events_per_dispatch, bool)
+            or not isinstance(self.max_derived_events_per_dispatch, int)
+            or self.max_derived_events_per_dispatch < 1
+        ):
+            raise ValueError("max_derived_events_per_dispatch must be positive")
+        if (
+            isinstance(self.max_cascade_depth, bool)
+            or not isinstance(self.max_cascade_depth, int)
+            or self.max_cascade_depth < 1
+        ):
+            raise ValueError("max_cascade_depth must be positive")
+        if self.max_receive_skew_ns is not None and (
+            isinstance(self.max_receive_skew_ns, bool)
+            or not isinstance(self.max_receive_skew_ns, int)
+            or self.max_receive_skew_ns < 0
+        ):
+            raise ValueError("max_receive_skew_ns must be nonnegative")
 
 
 class EventScheduler:
@@ -88,8 +115,21 @@ class EventScheduler:
         next_ingest_sequence: int = 0,
         snapshot: SchedulerSnapshot | None = None,
     ) -> None:
-        if max_derived_events_per_dispatch < 1 or max_cascade_depth < 1:
-            raise ValueError("derived-event limits must be positive")
+        if (
+            isinstance(max_derived_events_per_dispatch, bool)
+            or not isinstance(max_derived_events_per_dispatch, int)
+            or max_derived_events_per_dispatch < 1
+            or isinstance(max_cascade_depth, bool)
+            or not isinstance(max_cascade_depth, int)
+            or max_cascade_depth < 1
+        ):
+            raise ValueError("derived-event limits must be positive integers")
+        if (
+            isinstance(next_ingest_sequence, bool)
+            or not isinstance(next_ingest_sequence, int)
+            or next_ingest_sequence < 0
+        ):
+            raise ValueError("next_ingest_sequence must be nonnegative")
         self.event_bus = event_bus
         self.queue = queue
         self.clock = clock or SimulationClock()
@@ -102,6 +142,7 @@ class EventScheduler:
         self.max_cascade_depth = max_cascade_depth
         self._next_ingest_sequence = next_ingest_sequence
         self._cascade_depths: dict[EventId, int] = {}
+        self._anomalies: list[SchedulerAnomaly] = []
         if snapshot is not None:
             self.clock = SimulationClock.restore(snapshot.clock)
             self.timers = TimerManager.restore(snapshot.timers, queue)
@@ -110,6 +151,12 @@ class EventScheduler:
             self.sequence_monitor = SequenceMonitor.restore(snapshot.sequences)
             self._next_ingest_sequence = snapshot.next_ingest_sequence
             self._cascade_depths = dict(snapshot.cascade_depths)
+            self._anomalies = list(snapshot.anomalies)
+            self.clock_skew_monitor = ClockSkewMonitor(snapshot.max_receive_skew_ns)
+
+    @property
+    def anomalies(self) -> tuple[SchedulerAnomaly, ...]:
+        return tuple(self._anomalies)
 
     def schedule(self, event: EventEnvelope) -> bool:
         if event.barrier_ts_ns is None:
@@ -117,13 +164,17 @@ class EventScheduler:
                 "scheduled event requires a barrier timestamp",
                 context={"event_id": str(event.event_id)},
             )
-        if event.ingest_sequence is None:
-            raise SchedulerProcessingError(
-                "scheduled event requires an internal ingestion sequence",
-                context={"event_id": str(event.event_id)},
-            )
         current = self.clock.current_time_ns
         if current is not None and event.barrier_ts_ns.value < current.value:
+            self._anomalies.append(
+                SchedulerAnomaly(
+                    SchedulerAnomalyCode.LATE_EVENT,
+                    "event arrived behind committed simulation time",
+                    event.event_id,
+                    event.source_id,
+                    observed_at_ns=event.barrier_ts_ns,
+                )
+            )
             raise LateEventError(
                 "late event cannot be inserted into committed simulation history",
                 context={
@@ -132,11 +183,22 @@ class EventScheduler:
                     "simulation_time_ns": current.value,
                 },
             )
-        inserted = self.queue.put(event).value == "INSERTED"
-        self._next_ingest_sequence = max(
-            self._next_ingest_sequence, event.ingest_sequence + 1
+        assigned = (
+            event
+            if event.ingest_sequence is not None
+            else replace(event, ingest_sequence=self._next_ingest_sequence)
         )
+        inserted = self.queue.put(assigned).value == "INSERTED"
+        if inserted:
+            self._next_ingest_sequence = max(
+                self._next_ingest_sequence, (assigned.ingest_sequence or 0) + 1
+            )
         return inserted
+
+    def submit_for_replay(self, event: EventEnvelope) -> bool:
+        """Replay insertion is allowed only on a scheduler restored before the event."""
+        return self.schedule(event)
+
 
     def schedule_timer(
         self,
@@ -214,6 +276,17 @@ class EventScheduler:
                             "derived-event cascade depth exceeds the configured limit",
                             context={"event_id": str(event.event_id), "depth": depth},
                         )
+                    if (
+                        child.barrier_ts_ns is None
+                        or child.barrier_ts_ns.value < event.barrier_ts_ns.value
+                    ):
+                        raise InvalidDerivedEventError(
+                            "derived event cannot be scheduled before its causal parent",
+                            context={
+                                "parent_event_id": str(event.event_id),
+                                "derived_event_id": str(child.event_id),
+                            },
+                        )
                     child = replace(
                         child,
                         ingest_sequence=next_ingest_sequence,
@@ -241,7 +314,10 @@ class EventScheduler:
                 self.timers.commit_fired(event, timer_next_event)
             self._next_ingest_sequence = next_ingest_sequence
             for child in children:
-                if child.causation_id == event.event_id:
+                if (
+                    child.causation_id == event.event_id
+                    and child.event_type is not EventType.TIMER_FIRED
+                ):
                     self._cascade_depths[child.event_id] = parent_depth + 1
             self._cascade_depths.pop(event.event_id, None)
             self.clock.advance_event(event)
@@ -291,8 +367,8 @@ class EventScheduler:
                 self.barriers.record_processed(barrier_id, step.event)
                 steps.append(step)
             completed = self.barriers.try_complete(barrier_id, self.queue, self.watermarks)
-            if completed.status is not BarrierStatus.COMPLETED:
-                return tuple(steps)
+            if completed.status is BarrierStatus.COMPLETED:
+                self.clock.advance_to(boundary)
             return tuple(steps)
         except Exception as exc:
             self.barriers.fail(barrier_id, str(exc) or type(exc).__name__)
@@ -301,9 +377,12 @@ class EventScheduler:
     def try_complete_barrier(self, barrier_id: str) -> BarrierStatus:
         """Re-evaluate an open barrier after new watermark or dataset-completeness evidence."""
         self.barriers.get(barrier_id)
-        return self.barriers.try_complete(
+        status = self.barriers.try_complete(
             barrier_id, self.queue, self.watermarks
         ).status
+        if status is BarrierStatus.COMPLETED:
+            self.clock.advance_to(barrier.boundary)
+        return status
 
     def mark_dataset_complete_through(self, boundary: TimestampNs) -> None:
         self.watermarks.mark_dataset_complete_through(boundary)
@@ -316,6 +395,7 @@ class EventScheduler:
         skew = self.clock_skew_monitor.observe(event)
         if skew is not None:
             anomalies.append(skew)
+        self._anomalies.extend(anomalies)
         return tuple(anomalies)
 
     def snapshot(self) -> SchedulerSnapshot:
@@ -329,6 +409,10 @@ class EventScheduler:
             self.sequence_monitor.snapshot(),
             self._next_ingest_sequence,
             tuple(sorted(self._cascade_depths.items(), key=lambda item: str(item[0]))),
+            tuple(self._anomalies),
+            self.max_derived_events_per_dispatch,
+            self.max_cascade_depth,
+            self.clock_skew_monitor.max_receive_skew_ns,
         )
 
     @classmethod
@@ -356,7 +440,7 @@ class EventScheduler:
         return cls(
             event_bus,
             restored_queue,
-            max_derived_events_per_dispatch=max_derived_events_per_dispatch,
-            max_cascade_depth=max_cascade_depth,
+            max_derived_events_per_dispatch=snapshot.max_derived_events_per_dispatch,
+            max_cascade_depth=snapshot.max_cascade_depth,
             snapshot=snapshot,
         )
