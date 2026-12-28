@@ -5,10 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
+from momentum_research_lab.data.storage.atomic_writer import SingleWriterLock
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.engine.errors import JournalError, JournalIntegrityError
 from momentum_research_lab.engine.events.identifiers import event_content_digest
@@ -18,7 +19,6 @@ from momentum_research_lab.engine.replay.journal_records import (
     JournalStatus,
 )
 from momentum_research_lab.engine.scheduler.ordering import EventOrderingKey
-from momentum_research_lab.data.storage.atomic_writer import SingleWriterLock
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
@@ -97,7 +97,9 @@ class EventJournal:
                 JournalStatus.DISPATCHED,
                 JournalStatus.COMMITTED,
             } and ordering_key is None:
-                raise JournalError("accepted or processed journal events require a complete ordering key")
+                raise JournalError(
+                    "accepted or processed journal events require a complete ordering key"
+                )
             base = {
                 "schema_version": 1,
                 "journal_sequence": sequence,
@@ -170,7 +172,9 @@ class EventJournal:
                     raise ValueError("journal previous-record hash does not match chain")
                 if record.content_digest != event_content_digest(record.event):
                     raise ValueError("journal event content digest mismatch")
-                expected_hash = hashlib.sha256(canonical_json_bytes(record.hash_payload())).hexdigest()
+                expected_hash = hashlib.sha256(
+                    canonical_json_bytes(record.hash_payload())
+                ).hexdigest()
                 if record.record_hash != expected_hash:
                     raise ValueError("journal record checksum mismatch")
                 if record.ordering_key is not None:
