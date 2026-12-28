@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from momentum_research_lab.domain.enums import MarketDataInterval
 
@@ -31,6 +31,8 @@ class ArchiveRequest:
             raise ValueError("initial adapter archive profile supports only 1d")
         if self.end_date < self.start_date:
             raise ValueError("end_date must not precede start_date")
+        if not isinstance(self.period, ArchivePeriod):
+            raise ValueError("period must be an ArchivePeriod")
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +45,13 @@ class ArchiveLocator:
     url: str
     checksum_url: str
 
+    @property
+    def ingestion_profile_name(self) -> str:
+        """Select the explicit Spot archive timestamp profile by archive date."""
+        if self.archive_date >= date(2025, 1, 1):
+            return "binance_spot_kline_us"
+        return "binance_spot_kline_ms"
+
 
 def _month_start(value: date) -> date:
     return date(value.year, value.month, 1)
@@ -54,8 +63,9 @@ def build_archive_locators(
     base_url: str = "https://data.binance.vision",
 ) -> tuple[ArchiveLocator, ...]:
     """Build exact official Spot archive URLs; no universe-wide defaults."""
-    if not base_url.startswith("https://"):
-        raise ValueError("archive base URL must use HTTPS")
+    parsed_base = urlsplit(base_url)
+    if parsed_base.scheme != "https" or parsed_base.hostname != "data.binance.vision":
+        raise ValueError("archive base URL must be the official HTTPS Binance Vision host")
     symbol = quote(request.symbol, safe="")
     interval = quote(request.interval, safe="")
     if request.period is ArchivePeriod.DAILY:
