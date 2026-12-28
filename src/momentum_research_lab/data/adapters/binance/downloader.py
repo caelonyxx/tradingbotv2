@@ -18,7 +18,6 @@ from momentum_research_lab.data.adapters.binance.source_manifest import (
     ArchiveDownloadManifest,
     ChecksumStatus,
 )
-from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.clock import Clock, SystemClock
 from momentum_research_lab.infrastructure.hashing import sha256_bytes, sha256_file
 
