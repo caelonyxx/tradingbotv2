@@ -5,7 +5,7 @@ from __future__ import annotations
 import heapq
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Iterable
+from collections.abc import Iterable
 
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId
