@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from momentum_research_lab.domain.enums import EventType
-from momentum_research_lab.domain.events import EventEnvelope
+from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.engine.errors import EventSchemaError, UnsupportedEventError
 from momentum_research_lab.engine.events.payloads import (
     DataQualityPayload,
@@ -184,7 +184,7 @@ def build_default_event_registry() -> EventRegistry:
         EventDefinition(
             item,
             MarketDataReferencePayload,
-            1,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
             "market-data",
             (
                 "dataset_id",
@@ -201,12 +201,12 @@ def build_default_event_registry() -> EventRegistry:
         for item in market_types
     )
     definitions.extend(
-        EventDefinition(item, TimerPayload, 1, "timer", ("timer_id", "scheduled_at_ns"))
+        EventDefinition(item, TimerPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "timer", ("timer_id", "scheduled_at_ns"))
         for item in (EventType.TIMER_FIRED, EventType.SCHEDULED_TASK_READY)
     )
     definitions.extend(
         EventDefinition(
-            item, DataQualityPayload, 1, "data-quality", ("anomaly_code", "severity", "description")
+            item, DataQualityPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "data-quality", ("anomaly_code", "severity", "description")
         )
         for item in (
             EventType.DATA_GAP,
@@ -237,11 +237,12 @@ def build_default_event_registry() -> EventRegistry:
         EventType.CANCEL_REJECTED,
     )
     definitions.extend(
-        EventDefinition(item, EntityReferencePayload, 1, "domain-reference", ("entity_id",))
+        EventDefinition(
+            item, EntityReferencePayload, EVENT_ENVELOPE_SCHEMA_VERSION, "domain-reference", ("entity_id",))
         for item in reference_types
     )
     definitions.extend(
-        EventDefinition(item, SystemPayload, 1, "system", ("action",))
+        EventDefinition(item, SystemPayload, EVENT_ENVELOPE_SCHEMA_VERSION, "system", ("action",))
         for item in (
             EventType.CONFIG_CHANGED,
             EventType.CHECKPOINT_CREATED,
