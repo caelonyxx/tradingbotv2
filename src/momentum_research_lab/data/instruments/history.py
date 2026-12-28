@@ -41,9 +41,7 @@ def lookup_metadata_as_of(
     ]
     if not valid:
         return MetadataLookupResult(MetadataLookupStatus.NO_VALID_RECORD, None)
-    in_snapshot = [
-        item for item in valid if item.as_of_ingest_ns.value <= snapshot_cutoff_ns.value
-    ]
+    in_snapshot = [item for item in valid if item.as_of_ingest_ns.value <= snapshot_cutoff_ns.value]
     if not in_snapshot:
         return MetadataLookupResult(MetadataLookupStatus.OUTSIDE_SNAPSHOT, None)
     known = [item for item in in_snapshot if item.knowledge_ts_ns is not None]
