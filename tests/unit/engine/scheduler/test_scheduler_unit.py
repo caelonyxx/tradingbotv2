@@ -794,3 +794,233 @@ def test_scheduler_snapshot_rejects_timer_missing_from_queue() -> None:
     broken_snapshot = replace(snapshot, queue=broken_queue)
     with pytest.raises(SchedulerProcessingError):
         EventScheduler.restore(broken_snapshot, scheduler.event_bus, scheduler.queue)
+
+
+def test_scheduler_snapshot_rejects_invalid_idempotency_limits_and_depths() -> None:
+    from dataclasses import replace
+    from momentum_research_lab.engine.scheduler.scheduler import SchedulerSnapshot
+
+    scheduler = make_scheduler()
+    snapshot = scheduler.snapshot()
+    with pytest.raises(TypeError):
+        replace(snapshot, idempotency=object())
+    with pytest.raises(ValueError):
+        replace(snapshot, next_ingest_sequence=-1)
+    with pytest.raises(ValueError):
+        replace(snapshot, next_ingest_sequence=True)
+    with pytest.raises(ValueError):
+        replace(snapshot, cascade_depths=((EventId("same"), 0), (EventId("same"), 1)))
+    with pytest.raises(ValueError):
+        replace(snapshot, cascade_depths=((EventId("bad"), -1),))
+    with pytest.raises(ValueError):
+        replace(snapshot, max_derived_events_per_dispatch=0)
+    with pytest.raises(ValueError):
+        replace(snapshot, max_cascade_depth=0)
+    with pytest.raises(ValueError):
+        replace(snapshot, max_receive_skew_ns=-1)
+    with pytest.raises(TypeError):
+        EventScheduler.restore(object(), scheduler.event_bus, scheduler.queue)  # type: ignore[arg-type]
+
+
+def test_scheduler_schedule_requires_barrier_and_deduplicates_pending_event() -> None:
+    from momentum_research_lab.engine.errors import SchedulerProcessingError
+
+    scheduler = make_scheduler()
+    missing_barrier = EventEnvelope(
+        event_id=EventId("schedule-no-barrier"),
+        event_type=EventType.REPLAY_STARTED,
+        source_id=SOURCE,
+        ingest_ts_ns=TimestampNs(1),
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+        payload=SystemPayload("replay"),
+        producer_category="system",
+    )
+    with pytest.raises(SchedulerProcessingError):
+        scheduler.schedule(missing_barrier)
+    event = make_event("pending-duplicate", 5)
+    assert scheduler.schedule(event)
+    assert not scheduler.schedule(event)
+    assert scheduler.submit_for_replay(make_event("replay-submit", 6))
+
+
+def test_scheduler_rejects_corrupt_queued_late_and_missing_barrier_events() -> None:
+    from momentum_research_lab.engine.errors import SchedulerProcessingError
+    from momentum_research_lab.engine.scheduler.event_queue import QueueInsertStatus
+
+    scheduler = make_scheduler()
+    late = make_event("queued-late", 5, ingest_sequence=1)
+    scheduler.schedule(late)
+    scheduler.clock.advance_to(TimestampNs(6))
+    with pytest.raises(LateEventError):
+        scheduler.process_next(lambda _: None)
+    assert scheduler.queue.contains(late.event_id)
+
+    missing_barrier = EventEnvelope(
+        event_id=EventId("corrupt-queued"),
+        event_type=EventType.REPLAY_STARTED,
+        source_id=SOURCE,
+        ingest_ts_ns=TimestampNs(1),
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+        payload=SystemPayload("replay"),
+        producer_category="system",
+    )
+    other = make_scheduler()
+    other.queue.pop = lambda: missing_barrier  # type: ignore[method-assign]
+    other.queue.put = lambda _: QueueInsertStatus.INSERTED  # type: ignore[method-assign]
+    with pytest.raises(SchedulerProcessingError, match="queued event has no barrier"):
+        other.process_next(lambda _: None)
+
+
+def test_scheduler_abort_and_requeue_failure_paths_are_explicit() -> None:
+    from momentum_research_lab.engine.errors import SchedulerProcessingError
+    from momentum_research_lab.engine.scheduler.event_queue import QueueInsertStatus
+
+    scheduler = make_scheduler()
+    event = make_event("abort-error", 5, ingest_sequence=1)
+    scheduler.schedule(event)
+    scheduler.event_bus.abort = lambda _: (_ for _ in ()).throw(RuntimeError("abort"))  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="transaction"):
+        scheduler.process_next(
+            lambda _: (_ for _ in ()).throw(RuntimeError("transaction"))
+        )
+    assert scheduler.queue.contains(event.event_id)
+
+    full = make_scheduler(max_pending=1)
+    original = make_event("requeue-original", 10, ingest_sequence=1)
+    filler = make_event("requeue-filler", 20, ingest_sequence=2)
+    full.schedule(original)
+
+    def fill_then_fail(_: object) -> None:
+        full.queue.put(filler)
+        raise RuntimeError("commit failed")
+
+    with pytest.raises(SchedulerProcessingError, match="could not be returned"):
+        full.process_next(fill_then_fail)  # type: ignore[arg-type]
+    assert full.queue.contains(filler.event_id)
+
+
+def test_scheduler_barrier_failure_mismatch_and_terminal_recheck() -> None:
+    from momentum_research_lab.engine.errors import BarrierStateError
+    from momentum_research_lab.engine.scheduler.barrier import BarrierCoordinator
+
+    scheduler = make_scheduler(
+        handler=HandlerRegistration(
+            "fail-handler",
+            frozenset({EventType.REPLAY_STARTED}),
+            0,
+            lambda _: (_ for _ in ()).throw(RuntimeError("handler failure")),
+        )
+    )
+    scheduler.barriers.create("existing", TimestampNs(10))
+    with pytest.raises(BarrierStateError):
+        scheduler.process_barrier("existing", TimestampNs(11), lambda _: None)
+    scheduler.schedule(make_event("barrier-failure", 10, ingest_sequence=1))
+    with pytest.raises(RuntimeError, match="handler failure"):
+        scheduler.process_barrier("failed", TimestampNs(10), lambda _: None)
+    assert scheduler.barriers.get("failed").status is BarrierStatus.FAILED
+
+    completed = make_scheduler()
+    completed.mark_dataset_complete_through(TimestampNs(10))
+    completed.process_barrier("complete", TimestampNs(10), lambda _: None)
+    assert completed.try_complete_barrier("complete") is BarrierStatus.COMPLETED
+
+
+def test_scheduler_collects_sequence_and_clock_skew_anomalies() -> None:
+    from momentum_research_lab.engine.scheduler.anomalies import ClockSkewMonitor
+
+    scheduler = make_scheduler(
+        handler=HandlerRegistration(
+            "record", frozenset({EventType.REPLAY_STARTED}), 0,
+            lambda _: HandlerResult("record"),
+        )
+    )
+    scheduler.clock_skew_monitor = ClockSkewMonitor(5)
+    first = make_event("anomaly-seq-1", 10, sequence=1, ingest_sequence=1)
+    second = EventEnvelope(
+        event_id=EventId("anomaly-seq-3"),
+        event_type=EventType.REPLAY_STARTED,
+        source_id=SOURCE,
+        ingest_ts_ns=TimestampNs(30),
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+        payload=SystemPayload("replay"),
+        source_sequence=3,
+        exchange_ts_ns=TimestampNs(10),
+        recv_ts_ns=TimestampNs(20),
+        available_at_ns=TimestampNs(20),
+        barrier_ts_ns=TimestampNs(20),
+        ingest_sequence=2,
+        producer_category="system",
+    )
+    scheduler.schedule(first)
+    scheduler.schedule(second)
+    scheduler.process_next(lambda _: None)
+    step = scheduler.process_next(lambda _: None)
+    assert step is not None
+    assert {item.code.value for item in step.anomalies} == {"GAP_DETECTED", "CLOCK_DRIFT"}
+    assert len(scheduler.anomalies) == 2
+
+
+def test_timer_snapshot_duplicate_active_state_and_restore_requeues_missing_event() -> None:
+    from momentum_research_lab.engine.scheduler.timers import (
+        TimerManager,
+        TimerSnapshot,
+        TimerState,
+    )
+
+    state = TimerState(
+        "duplicate", EventId("timer-one"), TimestampNs(10), None, 0, 0, 0, 1,
+        EventId("timer-one"), None,
+    )
+    duplicate = replace(
+        state,
+        event_id=EventId("timer-two"),
+        correlation_id=EventId("timer-two"),
+    )
+    with pytest.raises(ValueError):
+        TimerSnapshot(1, (state, duplicate), ("duplicate",))
+    snapshot = TimerSnapshot(1, (state,), ("duplicate",))
+    queue = EventQueue(REGISTRY)
+    restored = TimerManager.restore(snapshot, queue)
+    assert queue.contains(state.event_id)
+    assert restored.snapshot() == snapshot
+
+
+def test_timer_manager_rejects_invalid_count_priority_and_firing_type() -> None:
+    from momentum_research_lab.engine.errors import TimerError
+    from momentum_research_lab.engine.scheduler.timers import TimerManager
+
+    queue = EventQueue(REGISTRY)
+    timers = TimerManager(queue)
+    with pytest.raises(TimerError):
+        timers.schedule("negative-count", TimestampNs(1), ingest_sequence=1, recurrence_interval_ns=1, recurrence_count=-1)
+    with pytest.raises(TimerError):
+        timers.schedule("boolean-priority", TimestampNs(1), ingest_sequence=1, source_priority=True)
+    timer = timers.schedule("valid", TimestampNs(2), ingest_sequence=2)
+    with pytest.raises(TimerError):
+        timers.plan_next(make_event("not-a-timer", 2), next_ingest_sequence=3)
+    assert timer.event_type is EventType.TIMER_FIRED
+
+
+def test_watermark_effective_lookup_for_unseen_source_returns_none() -> None:
+    tracker = WatermarkTracker((SOURCE,))
+    assert tracker.effective_watermark(SOURCE) is None
+    assert tracker.effective_watermark(SourceId("not-registered")) is None
+
+
+def test_queue_batch_conflicts_are_checked_before_mutation() -> None:
+    from dataclasses import replace
+    from momentum_research_lab.engine.errors import (
+        IdempotencyConflictError,
+        OrderingConflictError,
+    )
+
+    queue = EventQueue(REGISTRY)
+    first = make_event("batch-duplicate", 10, ingest_sequence=1)
+    changed = replace(first, payload=SystemPayload("changed"))
+    with pytest.raises(IdempotencyConflictError):
+        queue.validate_batch((first, changed))
+    left = make_event("batch-key-left", 20, ingest_sequence=2)
+    right = make_event("batch-key-right", 20, ingest_sequence=2)
+    with pytest.raises(OrderingConflictError):
+        queue.validate_batch((left, right))
+    assert len(queue) == 0
