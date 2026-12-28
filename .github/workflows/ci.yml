@@ -66,6 +66,8 @@ jobs:
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/engine/replay
+      - name: Diagnose replay test import sorting
+        run: uv run --locked python -m ruff check --fix --diff tests/unit/engine/replay/test_replay_engine.py || true
       - name: Check lint
         run: uv run --locked python -m ruff check .
       - name: Check formatting
