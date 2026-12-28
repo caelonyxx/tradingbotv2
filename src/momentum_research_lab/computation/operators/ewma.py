@@ -25,11 +25,7 @@ class EWMAVariance(BaseOperator):
         invalid_policy: InvalidInputPolicy = InvalidInputPolicy.REJECT,
     ) -> None:
         super().__init__(invalid_policy)
-        if (
-            isinstance(decay, bool)
-            or not isinstance(decay, (int, float))
-            or not 0 <= decay < 1
-        ):
+        if isinstance(decay, bool) or not isinstance(decay, (int, float)) or not 0 <= decay < 1:
             raise ValueError("decay must be in [0, 1)")
         self.decay = float(decay)
         self.mean_treatment = EWMAMeanTreatment(mean_treatment)
@@ -44,21 +40,14 @@ class EWMAVariance(BaseOperator):
         if observation is None:
             return self._result(None, OperatorStatus.INVALID_INPUT)
         if self.accepted_count == 1:
-            self._mean = (
-                observation
-                if self.mean_treatment is EWMAMeanTreatment.RECURSIVE_MEAN
-                else 0.0
-            )
+            self._mean = observation if self.mean_treatment is EWMAMeanTreatment.RECURSIVE_MEAN else 0.0
             self._variance = (
                 0.0
                 if self.mean_treatment is EWMAMeanTreatment.RECURSIVE_MEAN
                 else observation * observation
             )
         elif self.mean_treatment is EWMAMeanTreatment.ZERO_MEAN:
-            self._variance = (
-                self.decay * self._variance
-                + (1.0 - self.decay) * observation * observation
-            )
+            self._variance = self.decay * self._variance + (1.0 - self.decay) * observation * observation
         else:
             delta = observation - self._mean
             self._variance = self.decay * self._variance + (1.0 - self.decay) * delta * delta
@@ -93,11 +82,7 @@ class EWMAVariance(BaseOperator):
     def _restore_state(self, state: dict[str, Any]) -> None:
         self._restore_base_state(state)
         self._mean, self._variance = float(state["mean"]), float(state["variance"])
-        if (
-            not math.isfinite(self._mean)
-            or not math.isfinite(self._variance)
-            or self._variance < 0
-        ):
+        if not math.isfinite(self._mean) or not math.isfinite(self._variance) or self._variance < 0:
             raise ValueError("invalid EWMA variance snapshot")
 
 
@@ -137,10 +122,7 @@ class EWMACovariance(BaseOperator):
                 self._mean_x, self._mean_y = value_x, value_y
                 self._covariance = 0.0
         elif self.mean_treatment is EWMAMeanTreatment.ZERO_MEAN:
-            self._covariance = (
-                self.decay * self._covariance
-                + (1.0 - self.decay) * value_x * value_y
-            )
+            self._covariance = self.decay * self._covariance + (1.0 - self.decay) * value_x * value_y
         else:
             dx, dy = value_x - self._mean_x, value_y - self._mean_y
             self._covariance = self.decay * self._covariance + (1.0 - self.decay) * dx * dy
