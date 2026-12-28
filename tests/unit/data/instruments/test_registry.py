@@ -256,3 +256,41 @@ def test_explicit_identity_rejects_base_quote_collision() -> None:
             base_asset="BTC",
             quote_asset="BTC",
         )
+
+
+
+def test_registry_resolves_explicit_venue_symbol_mapping(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    registry.register_exchange_snapshot(
+        identity(),
+        exchange_snapshot(100),
+        source_id=SOURCE,
+        revision_seq=1,
+    )
+    resolved = registry.resolve_identity(
+        VENUE,
+        "BTCUSDT",
+        valid_at_ns=TimestampNs(150),
+        decision_ts_ns=TimestampNs(150),
+        snapshot_cutoff_ns=TimestampNs(150),
+    )
+    assert resolved == identity()
+
+
+def test_exchange_info_currency_mismatch_is_rejected(tmp_path) -> None:
+    registry = InstrumentRegistry(StorageLayout(tmp_path))
+    mismatched = create_identity(
+        instrument_id=INSTRUMENT,
+        venue_id=VENUE,
+        canonical_symbol="ETH/USDT",
+        venue_symbol="BTCUSDT",
+        base_asset="ETH",
+        quote_asset="USDT",
+    )
+    with pytest.raises(ValueError, match="base currency mapping"):
+        registry.register_exchange_snapshot(
+            mismatched,
+            exchange_snapshot(100),
+            source_id=SOURCE,
+            revision_seq=1,
+        )
