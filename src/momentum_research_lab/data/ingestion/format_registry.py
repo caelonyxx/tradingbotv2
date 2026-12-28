@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from momentum_research_lab.data.ingestion.records import (
     CloseTimeConvention,
+    TimestampRole,
     TimestampUnit,
 )
 from momentum_research_lab.domain.enums import MarketDataInterval
@@ -59,6 +60,7 @@ class CSVFormatProfile:
     name: str
     has_header: bool
     timestamp_unit: TimestampUnit
+    timestamp_role: TimestampRole
     interval: MarketDataInterval
     close_time_convention: CloseTimeConvention = CloseTimeConvention.UNSPECIFIED
     delimiter: str = ","
@@ -132,30 +134,35 @@ def build_default_registry() -> FormatRegistry:
                 name="headered_ohlcv_iso8601",
                 has_header=True,
                 timestamp_unit=TimestampUnit.ISO8601,
+                timestamp_role=TimestampRole.BAR_OPEN,
                 interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
                 name="headered_ohlcv_unix_s",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_SECONDS,
+                timestamp_role=TimestampRole.BAR_OPEN,
                 interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
                 name="headered_ohlcv_unix_ms",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_MILLISECONDS,
+                timestamp_role=TimestampRole.BAR_OPEN,
                 interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
                 name="headered_ohlcv_unix_us",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_MICROSECONDS,
+                timestamp_role=TimestampRole.BAR_OPEN,
                 interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
                 name="headered_ohlcv_unix_ns",
                 has_header=True,
                 timestamp_unit=TimestampUnit.UNIX_NANOSECONDS,
+                timestamp_role=TimestampRole.BAR_OPEN,
                 interval=MarketDataInterval.ONE_DAY,
             ),
             CSVFormatProfile(
