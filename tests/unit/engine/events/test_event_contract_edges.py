@@ -255,9 +255,7 @@ def test_idempotency_ledger_detects_conflicting_pending_and_committed_keys() -> 
 
 def test_event_definition_rejects_invalid_schema_contracts() -> None:
     with pytest.raises(TypeError, match="EventType"):
-        EventDefinition(
-            "BAR_CLOSE", MarketDataReferencePayload, 2, "market-data"
-        )  # type: ignore[arg-type]
+        EventDefinition("BAR_CLOSE", MarketDataReferencePayload, 2, "market-data")
     with pytest.raises(TypeError, match="payload_type"):
         EventDefinition(
             EventType.BAR_CLOSE, "not-a-type", 2, "market-data"
