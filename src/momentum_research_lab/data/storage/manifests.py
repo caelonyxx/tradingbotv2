@@ -204,9 +204,7 @@ class DatasetManifest:
                         retrieval_method=item["retrieval_method"],
                         checksum_status=item["checksum_status"],
                         source_url=item["source_url"],
-                        metadata=tuple(
-                            (str(pair[0]), str(pair[1])) for pair in item["metadata"]
-                        ),
+                        metadata=tuple((str(pair[0]), str(pair[1])) for pair in item["metadata"]),
                     )
                     for item in data["raw_objects"]
                 ),
