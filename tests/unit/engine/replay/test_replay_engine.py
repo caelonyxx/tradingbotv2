@@ -579,3 +579,44 @@ def test_checkpoint_compatibility_rejects_missing_component_schema(tmp_path: Pat
     )
     with pytest.raises(CheckpointCompatibilityError):
         replay.validate_checkpoint_compatibility(bundle.manifest, incompatible)
+
+
+def test_timer_is_journaled_before_queue_and_timer_state_mutation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
+    engine = make_engine(scheduler, journal, [], "timer-atomic-run")
+    original_append = journal.append
+
+    def append_before_timer_state(*args, **kwargs):
+        record = original_append(*args, **kwargs)
+        assert scheduler.queue.peek() is None
+        assert scheduler.timers.snapshot().states == ()
+        return record
+
+    monkeypatch.setattr(journal, "append", append_before_timer_state)
+    event = engine.schedule_timer("atomic-timer", TimestampNs(10))
+    assert scheduler.queue.peek() == event
+    assert len(scheduler.timers.snapshot().states) == 1
+    assert journal.read_records()[0].status is replay.JournalStatus.ACCEPTED
+
+
+def test_failed_timer_journal_append_leaves_scheduler_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = build_default_event_registry()
+    scheduler, _ = make_scheduler(registry)
+    journal = replay.EventJournal(tmp_path / "events.jsonl", registry)
+    engine = make_engine(scheduler, journal, [], "timer-atomic-failure")
+
+    def fail_append(*args, **kwargs):
+        raise RuntimeError("journal unavailable")
+
+    monkeypatch.setattr(journal, "append", fail_append)
+    with pytest.raises(RuntimeError):
+        engine.schedule_timer("unpersisted-timer", TimestampNs(10))
+    assert scheduler.queue.peek() is None
+    assert scheduler.timers.snapshot().states == ()
+    assert scheduler.snapshot().next_ingest_sequence == 0
