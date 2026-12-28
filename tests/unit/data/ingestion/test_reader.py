@@ -193,7 +193,6 @@ def test_invalid_numeric_row_is_quarantined_not_silently_repaired(
     assert batches[0].rejected[0].raw_values[1][1] == "NaN"
 
 
-
 def test_source_file_change_during_ingestion_is_detected(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
