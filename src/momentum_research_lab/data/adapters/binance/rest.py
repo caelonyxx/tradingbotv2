@@ -210,10 +210,8 @@ class BinanceRestClient:
         return url
 
     def _backoff(self, attempt: int) -> float:
-        return min(
-            self.retry_policy.backoff_base_seconds * (2 ** (attempt - 1)),
-            self.retry_policy.backoff_max_seconds,
-        )
+        delay: float = self.retry_policy.backoff_base_seconds * float(2 ** (attempt - 1))
+        return min(delay, self.retry_policy.backoff_max_seconds)
 
 
 class BinanceSpotRestAdapter:
@@ -252,7 +250,7 @@ class BinanceSpotRestAdapter:
         row_number = 1
 
         for page_index in range(self.max_pages):
-            params = {
+            params: dict[str, str | int] = {
                 "symbol": request.symbol,
                 "interval": "1d",
                 "startTime": cursor_us,
