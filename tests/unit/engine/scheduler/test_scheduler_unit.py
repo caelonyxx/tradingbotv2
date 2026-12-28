@@ -26,7 +26,6 @@ from momentum_research_lab.engine.scheduler import (
     EventScheduler,
     SequenceMonitor,
     SimulationClock,
-    TimerManager,
     WatermarkTracker,
 )
 
@@ -418,11 +417,11 @@ def test_queue_rejects_invalid_capacity_snapshot_and_unregistered_schema() -> No
 
 def test_queue_batch_idempotency_conflict_capacity_pop_and_remove() -> None:
     from dataclasses import replace
+
     from momentum_research_lab.engine.errors import (
         IdempotencyConflictError,
         QueueCapacityExceededError,
     )
-    from momentum_research_lab.engine.scheduler.event_queue import QueueInsertStatus
 
     queue = EventQueue(REGISTRY, max_pending=2)
     first = make_event("batch-a", 10, ingest_sequence=1)
@@ -634,7 +633,10 @@ def test_timer_validation_cancel_and_snapshot_restore() -> None:
         TimerSnapshot(2, (), ())
     with pytest.raises(ValueError):
         TimerSnapshot(1, (), ("dup", "dup"))
-    state = TimerState("active", EventId("active-event"), TimestampNs(1), None, 0, 0, 0, 1, EventId("active-event"), None)
+    state = TimerState(
+        "active", EventId("active-event"), TimestampNs(1), None, 0, 0, 0, 1,
+        EventId("active-event"), None,
+    )
     with pytest.raises(ValueError):
         TimerSnapshot(1, (state,), ())
     scheduler = make_scheduler()
@@ -644,14 +646,17 @@ def test_timer_validation_cancel_and_snapshot_restore() -> None:
     with pytest.raises(TimerError):
         manager.schedule("bad-count", TimestampNs(1), ingest_sequence=1, recurrence_count=1)
     with pytest.raises(TimerError):
-        manager.schedule("bad-interval", TimestampNs(1), ingest_sequence=1, recurrence_interval_ns=0)
+        manager.schedule(
+            "bad-interval", TimestampNs(1), ingest_sequence=1, recurrence_interval_ns=0
+        )
     with pytest.raises(TimerError):
         manager.schedule("bad-seq", TimestampNs(1), ingest_sequence=-1)
     timer = manager.schedule("cancel-me", TimestampNs(5), ingest_sequence=2)
     assert not manager.cancel("missing")
     assert manager.cancel("cancel-me")
     assert not scheduler.queue.contains(timer.event_id)
-    assert TimerManager.restore(manager.snapshot(), scheduler.queue).snapshot() == manager.snapshot()
+    restored = TimerManager.restore(manager.snapshot(), scheduler.queue)
+    assert restored.snapshot() == manager.snapshot()
 
 
 def test_timer_plan_commit_and_invalid_firing_contracts() -> None:
@@ -680,7 +685,11 @@ def test_timer_plan_commit_and_invalid_firing_contracts() -> None:
 
 def test_scheduler_configuration_validation_and_automatic_ingest_sequence() -> None:
     with pytest.raises(ValueError):
-        EventScheduler(make_scheduler().event_bus, EventQueue(REGISTRY), max_derived_events_per_dispatch=0)
+        EventScheduler(
+            make_scheduler().event_bus,
+            EventQueue(REGISTRY),
+            max_derived_events_per_dispatch=0,
+        )
     with pytest.raises(ValueError):
         EventScheduler(make_scheduler().event_bus, EventQueue(REGISTRY), max_cascade_depth=0)
     with pytest.raises(ValueError):
@@ -798,7 +807,6 @@ def test_scheduler_snapshot_rejects_timer_missing_from_queue() -> None:
 
 def test_scheduler_snapshot_rejects_invalid_idempotency_limits_and_depths() -> None:
     from dataclasses import replace
-    from momentum_research_lab.engine.scheduler.scheduler import SchedulerSnapshot
 
     scheduler = make_scheduler()
     snapshot = scheduler.snapshot()
@@ -912,7 +920,6 @@ def test_scheduler_abort_and_requeue_failure_paths_are_explicit() -> None:
 
 def test_scheduler_barrier_failure_mismatch_and_terminal_recheck() -> None:
     from momentum_research_lab.engine.errors import BarrierStateError
-    from momentum_research_lab.engine.scheduler.barrier import BarrierCoordinator
 
     scheduler = make_scheduler(
         handler=HandlerRegistration(
@@ -1006,7 +1013,13 @@ def test_timer_manager_rejects_invalid_count_priority_and_firing_type() -> None:
     queue = EventQueue(REGISTRY)
     timers = TimerManager(queue)
     with pytest.raises(TimerError):
-        timers.schedule("negative-count", TimestampNs(1), ingest_sequence=1, recurrence_interval_ns=1, recurrence_count=-1)
+        timers.schedule(
+            "negative-count",
+            TimestampNs(1),
+            ingest_sequence=1,
+            recurrence_interval_ns=1,
+            recurrence_count=-1,
+        )
     with pytest.raises(TimerError):
         timers.schedule("boolean-priority", TimestampNs(1), ingest_sequence=1, source_priority=True)
     timer = timers.schedule("valid", TimestampNs(2), ingest_sequence=2)
@@ -1040,7 +1053,7 @@ def test_queue_batch_conflicts_are_checked_before_mutation() -> None:
     assert len(queue) == 0
 
 
-def test_scheduler_rejects_new_events_at_or_before_completed_watermark_but_allows_duplicates() -> None:
+def test_scheduler_rejects_events_at_completed_watermark_but_allows_duplicates() -> None:
     from momentum_research_lab.engine.errors import LateEventError
 
     scheduler = make_scheduler(
