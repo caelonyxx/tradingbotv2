@@ -8,8 +8,8 @@ from momentum_research_lab.data.adapters.binance.archive import (
 )
 from momentum_research_lab.data.adapters.binance.downloader import (
     ArchiveChecksumMismatch,
-    ArchiveDownloadResult,
     ArchiveDownloader,
+    ArchiveDownloadResult,
 )
 from momentum_research_lab.data.adapters.binance.exchange_info import (
     ExchangeInfoClient,
