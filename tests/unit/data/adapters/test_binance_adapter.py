@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from decimal import Decimal
 import json
 from datetime import date
 from pathlib import Path
@@ -36,7 +37,7 @@ from momentum_research_lab.data.adapters.rate_limits import (
     RetryPolicy,
 )
 from momentum_research_lab.domain.enums import MarketDataInterval
-from momentum_research_lab.domain.identifiers import InstrumentId
+from momentum_research_lab.domain.identifiers import InstrumentId, SourceId, VenueId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.clock import FixedClock
 
@@ -165,7 +166,7 @@ def test_rest_adapter_paginates_and_preserves_raw_pages() -> None:
     assert len(result.candidates) == 3
     assert result.raw_response_count == 2
     assert tuple(page.body for page in result.raw_responses) == (first_body, second_body)
-    assert result.candidates[0].open.as_tuple().digits == (1, 0, 0, 0, 0, 0, 0, 0)
+    assert result.candidates[0].open == Decimal("10.00000000")
     assert result.candidates[0].original_timestamp_unit.value == "us"
     assert transport.calls[0][1]["X-MBX-TIME-UNIT"] == "MICROSECOND"
     assert "timeZone=0" in transport.calls[0][0]
@@ -207,14 +208,8 @@ def test_rest_adapter_uses_exact_decimal_values_and_rejects_float_prices() -> No
         map_kline_rows(
             rows,
             request=request(0, 0),
-            source_id=__import__(
-                "momentum_research_lab.domain.identifiers",
-                fromlist=["SourceId"],
-            ).SourceId("binance-spot-rest"),
-            venue_id=__import__(
-                "momentum_research_lab.domain.identifiers",
-                fromlist=["VenueId"],
-            ).VenueId("BINANCE_SPOT"),
+            source_id=SourceId("binance-spot-rest"),
+            venue_id=VenueId("BINANCE_SPOT"),
             response_body=body,
             page_index=0,
             first_source_row=1,
@@ -292,7 +287,7 @@ def test_exchange_info_snapshot_preserves_raw_response_and_configures_limits() -
     }
     raw = json.dumps(payload).encode()
     client = BinanceRestClient(
-        transport=FakeTransport([response(raw)]),
+        transport=FakeTransport([response(raw, headers={"X-MBX-USED-WEIGHT-1M": "20"})]),
         retry_policy=RetryPolicy(max_attempts=1),
     )
     snapshot = ExchangeInfoClient(
@@ -303,7 +298,7 @@ def test_exchange_info_snapshot_preserves_raw_response_and_configures_limits() -
     assert snapshot.base_asset == "BTC"
     assert snapshot.raw_response == raw
     assert snapshot.filters_json == ('{"filterType":"PRICE_FILTER","tickSize":"0.01"}',)
-    assert client.rate_limits.used_weight == (("x-mbx-used-weight-1m", 0),)
+    assert client.rate_limits.used_weight == (("x-mbx-used-weight-1m", 20),)
 
 
 def test_archive_downloader_verifies_checksum_and_records_profile(tmp_path: Path) -> None:
