@@ -43,9 +43,7 @@ class RollingMean(BaseOperator):
         self._compensation = (total - self._sum) - adjusted
         self._sum = total
 
-    def update(
-        self, value: float | int | None, timestamp_ns: int | None = None
-    ) -> OperatorResult:
+    def update(self, value: float | int | None, timestamp_ns: int | None = None) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:
             return self._result(
