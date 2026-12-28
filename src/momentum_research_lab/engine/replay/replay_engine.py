@@ -13,6 +13,7 @@ from momentum_research_lab.domain.identifiers import RunId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.errors import ReplayEngineError
 from momentum_research_lab.engine.events.results import DispatchResult, DispatchStatus
+from momentum_research_lab.engine.replay.integrity import sha256_bytes
 from momentum_research_lab.engine.replay.journal import EventJournal
 from momentum_research_lab.engine.replay.journal_records import JournalRecord, JournalStatus
 from momentum_research_lab.engine.replay.state_snapshot import StateSnapshot
@@ -242,7 +243,7 @@ class ReplayEngine:
             schema_version=1,
             replay_id=self.replay_id,
             dataset_revision_ids=self.dataset_revision_ids,
-            journal_identity=verification.last_record_hash or hashlib.sha256(b"").hexdigest(),
+            journal_identity=verification.last_record_hash or sha256_bytes(b""),
             event_ordering_policy="barrier_ts/source_priority/source_sequence/source_id/ordinal/ingest/derived",
             config_sha256=self.config_sha256,
             software_version=self.software_version,
@@ -298,7 +299,7 @@ class ReplayEngine:
         )
         if state_snapshot.scheduler != self.scheduler.snapshot():
             raise ReplayEngineError("snapshot provider returned a stale scheduler snapshot")
-        final_digest = hashlib.sha256(state_snapshot.to_bytes()).hexdigest()
+        final_digest = sha256_bytes(state_snapshot.to_bytes())
         complete = self.scheduler.queue.peek() is None
         parity = None if expected_state_sha256 is None else final_digest == expected_state_sha256
         return ReplayReport(
