@@ -57,13 +57,6 @@ jobs:
           --cov=momentum_research_lab.engine.scheduler
           --cov-report=term-missing
           --cov-fail-under=95
-          tests/unit/engine/test_scheduler.py
-      - name: Check Stage 4 scheduler coverage
-        run: >-
-          uv run --locked python -m pytest
-          --cov=momentum_research_lab.engine.scheduler
-          --cov-report=term-missing
-          --cov-fail-under=95
           tests/unit/engine/scheduler
           tests/unit/engine/test_scheduler_integration.py
       - name: Check lint
