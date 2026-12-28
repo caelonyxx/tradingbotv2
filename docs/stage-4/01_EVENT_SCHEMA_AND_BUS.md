@@ -2,7 +2,7 @@
 
 ## Scope and compatibility
 
-Stage 4.1 evolves the existing Stage 2 `domain.events.EventEnvelope` and `domain.enums.EventType`. It does not introduce a second envelope, event identifier or timestamp primitive. Existing serialized enum values, including `BAR_AVAILABLE`, remain available.
+Stage 4.1 evolves the existing Stage 2 `domain.events.EventEnvelope` and `domain.enums.EventType`. It does not introduce a second envelope, event identifier or timestamp primitive. Existing serialized enum values, including `BAR_AVAILABLE`, remain available. The expanded envelope is schema version 2; the Stage 4 registry accepts only registered version-2 event payload contracts and rejects unsupported versions.
 
 The canonical envelope separates:
 
