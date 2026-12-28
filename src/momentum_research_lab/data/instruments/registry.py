@@ -105,7 +105,8 @@ class InstrumentRegistry:
         snapshot_cutoff_ns: TimestampNs,
     ) -> InstrumentIdentity | None:
         matches = [
-            item for item in self.list_snapshots()
+            item
+            for item in self.list_snapshots()
             if item.identity.venue_id == venue_id
             and item.identity.venue_symbol == venue_symbol
             and self._eligible(
