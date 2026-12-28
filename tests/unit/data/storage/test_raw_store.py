@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from momentum_research_lab.data.storage.raw_store import RawStore
 from momentum_research_lab.data.storage.paths import StorageLayout
+from momentum_research_lab.data.storage.raw_store import RawStore
 from momentum_research_lab.domain.identifiers import SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
 
