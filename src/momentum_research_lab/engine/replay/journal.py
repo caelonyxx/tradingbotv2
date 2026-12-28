@@ -274,6 +274,7 @@ class EventJournal:
             }
             if (
                 first_record.journal_sequence <= after_journal_sequence
+                and latest_record.journal_sequence <= after_journal_sequence
                 and not pending_before_boundary
             ):
                 continue
