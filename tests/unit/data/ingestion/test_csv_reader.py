@@ -17,7 +17,7 @@ from momentum_research_lab.data.ingestion.format_registry import (
 def test_header_aliases_and_bom_are_normalized() -> None:
     profile = build_default_registry().get("headered_ohlcv_iso8601")
     stream = StringIO(
-        "\ufeffDate,Open,High,Low,Close,Volume,Quote Volume,Number of Trades\n"
+        " \ufeffDate,Open,High,Low,Close,Volume,Quote Volume,Number of Trades\n"
         "2024-01-01T00:00:00Z,10,12,9,11,100,1100,5\n"
     )
     rows = list(CSVReader().iter_rows(stream, profile))
