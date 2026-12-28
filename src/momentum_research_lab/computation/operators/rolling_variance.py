@@ -124,9 +124,13 @@ class RollingVariance(BaseOperator):
     @property
     def standard_deviation(self) -> float | None:
         result = self.current()
-        return (
-            None if not result.is_valid or result.value is None else math.sqrt(float(result.value))
-        )
+        if (
+            not result.is_valid
+            or result.value is None
+            or isinstance(result.value, tuple)
+        ):
+            return None
+        return math.sqrt(float(result.value))
 
     def snapshot(self) -> OperatorSnapshot:
         return self._snapshot(
