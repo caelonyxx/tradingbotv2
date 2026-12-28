@@ -12,8 +12,8 @@ from momentum_research_lab.data.storage.pit import (
     PITQueryResult,
     PointInTimeSelector,
 )
-from momentum_research_lab.data.storage.query import DatasetQuery, MarketDataQueryService
 from momentum_research_lab.data.storage.quarantine import QuarantineStore
+from momentum_research_lab.data.storage.query import DatasetQuery, MarketDataQueryService
 from momentum_research_lab.data.storage.raw_store import RawStore
 from momentum_research_lab.data.storage.revisions import RevisionInputs, create_revision_id
 
