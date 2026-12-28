@@ -121,9 +121,7 @@ class ParquetStore:
             raise ParquetIntegrityError("Parquet row count changed during write")
         round_trip = table_to_bars(persisted)
         if round_trip != expected_chunk:
-            raise ParquetIntegrityError(
-                "Parquet round-trip changed canonical DailyBar values"
-            )
+            raise ParquetIntegrityError("Parquet round-trip changed canonical DailyBar values")
 
     def read_files(
         self,
