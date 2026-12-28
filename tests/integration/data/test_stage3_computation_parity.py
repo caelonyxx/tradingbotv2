@@ -111,8 +111,7 @@ def test_pinned_stage3_parquet_and_pit_records_feed_numerical_operators(
     tmp_path: Path,
 ) -> None:
     bars = tuple(
-        _bar(index, value)
-        for index, value in enumerate(("100", "102", "99", "105", "108"))
+        _bar(index, value) for index, value in enumerate(("100", "102", "99", "105", "108"))
     )
     layout = StorageLayout(tmp_path / "market-data").ensure()
     parquet = ParquetStore(layout)
