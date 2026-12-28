@@ -1168,3 +1168,39 @@ def test_scheduler_rejects_same_complete_key_after_prior_event_commits() -> None
     second = make_event("processed-second", 10, ingest_sequence=1)
     with pytest.raises(OrderingConflictError):
         scheduler.schedule(second)
+
+
+def test_derived_event_identity_conflict_is_rejected_before_parent_commit() -> None:
+    from momentum_research_lab.engine.errors import IdempotencyConflictError
+
+    def derive(event: EventEnvelope) -> HandlerResult:
+        if event.event_id == EventId("shared-child"):
+            return HandlerResult("derive")
+        payload = (
+            SystemPayload("original")
+            if event.event_id == EventId("parent-one")
+            else SystemPayload("changed")
+        )
+        child = make_event(
+            "shared-child",
+            event.barrier_ts_ns.value if event.barrier_ts_ns is not None else 0,
+            payload=payload,
+            correlation_id=event.event_id,
+            causation_id=event.event_id,
+        )
+        return HandlerResult("derive", derived_events=(child,))
+
+    scheduler = make_scheduler(
+        handler=HandlerRegistration(
+            "derive", frozenset({EventType.REPLAY_STARTED}), 0, derive
+        )
+    )
+    committed: list[EventId] = []
+    scheduler.schedule(make_event("parent-one", 10, ingest_sequence=1))
+    scheduler.process_next(lambda result: committed.append(result.event.event_id))
+    scheduler.process_next(lambda result: committed.append(result.event.event_id))
+    scheduler.schedule(make_event("parent-two", 20, ingest_sequence=3))
+    with pytest.raises(IdempotencyConflictError):
+        scheduler.process_next(lambda result: committed.append(result.event.event_id))
+    assert committed == [EventId("parent-one"), EventId("shared-child")]
+    assert scheduler.queue.contains(EventId("parent-two"))
