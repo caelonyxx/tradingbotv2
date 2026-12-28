@@ -7,8 +7,8 @@ import re
 from dataclasses import dataclass
 
 from momentum_research_lab.data.adapters.binance.rest import (
-    BinanceRestClient,
     SPOT_REST_DOC_COMMIT,
+    BinanceRestClient,
 )
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.clock import Clock, SystemClock
@@ -70,7 +70,9 @@ class ExchangeInfoClient:
         if not isinstance(filters, list) or any(not isinstance(item, dict) for item in filters):
             raise ValueError("exchangeInfo filters must be a list of objects")
         permissions = record.get("permissions", [])
-        if not isinstance(permissions, list) or any(not isinstance(item, str) for item in permissions):
+        if not isinstance(permissions, list) or any(
+            not isinstance(item, str) for item in permissions
+        ):
             permissions = []
         return InstrumentMetadataSnapshot(
             symbol=symbol,
