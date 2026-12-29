@@ -245,6 +245,38 @@ class PortfolioLedger:
         self._state = next_state
         return tx
 
+    def record_valuation_update(
+        self,
+        timestamp_ns: TimestampNs,
+        *,
+        source_reference: str,
+        idempotency_key: str,
+        event_id: str | None = None,
+    ) -> LedgerTransaction:
+        """Journal a valuation boundary without mutating financial balances."""
+        next_state = replace(
+            self._state,
+            ledger_sequence=self._state.ledger_sequence + 1,
+        )
+        tx = self._append_transaction(
+            transaction_type=TransactionType.VALUATION_UPDATE,
+            timestamp_ns=timestamp_ns,
+            quantity_delta=Decimal(0),
+            cash_delta=Decimal(0),
+            fee_amount=Decimal(0),
+            cost_basis_delta=Decimal(0),
+            realized_pnl_delta=Decimal(0),
+            source_reference=source_reference,
+            idempotency_key=idempotency_key,
+            instrument_id=None,
+            order_id=None,
+            fill_id=None,
+            event_id=event_id,
+            next_state=next_state,
+        )
+        self._state = next_state
+        return tx
+
     def apply_correction(
         self,
         original_transaction_id: str,
