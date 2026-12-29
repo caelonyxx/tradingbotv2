@@ -122,6 +122,33 @@ class CovarianceDiagnostics:
     regularization_applied: bool
     numerical_tolerance: float = 1e-12
 
+    def __post_init__(self) -> None:
+        counts = (
+            self.input_observation_count,
+            self.observation_count,
+            self.future_observation_count,
+            self.invalid_observation_count,
+            self.incomplete_timestamp_count,
+        )
+        if any(count < 0 for count in counts):
+            raise ValueError("covariance diagnostic counts must be nonnegative")
+        if self.observation_count > self.input_observation_count:
+            raise ValueError("complete observation count cannot exceed input count")
+        if any(count < 0 for _, count in self.missing_by_instrument):
+            raise ValueError("missing observation counts must be nonnegative")
+        if not math.isfinite(self.symmetry_error) or self.symmetry_error < 0:
+            raise ValueError("covariance symmetry error must be finite and nonnegative")
+        if not math.isfinite(self.numerical_tolerance) or self.numerical_tolerance <= 0:
+            raise ValueError("covariance numerical tolerance must be finite and positive")
+        if not math.isfinite(self.raw_minimum_eigenvalue):
+            raise ValueError("raw minimum eigenvalue must be finite")
+        if not math.isfinite(self.final_minimum_eigenvalue):
+            raise ValueError("final minimum eigenvalue must be finite")
+        if not math.isfinite(self.maximum_eigenvalue):
+            raise ValueError("maximum eigenvalue must be finite")
+        if math.isnan(self.condition_number) or self.condition_number < 0:
+            raise ValueError("condition number must be nonnegative or positive infinity")
+
 
 @dataclass(frozen=True, slots=True)
 class CovarianceEstimate:
