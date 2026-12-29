@@ -4,7 +4,7 @@
 **Chunk:** 8.1 — Mathematical and Numerical Verification  
 **Tested commit:** `0b3b72126eee26ed7dffb8d9f71bcb63df7ac018`  
 **CI run:** [52490304640](https://github.com/caelonyxx/tradingbotv2/actions/runs/52490304640)  
-**Status:** PARTIAL — implemented calculation surfaces verified; mandatory Stage 4 backtesting/performance surface is absent  
+**Status:** PARTIAL — implemented calculation surfaces verified; Stage 6.5 is validated separately but not integrated into this release candidate  
 **Release impact:** Stage 8.1 is not formally accepted; full Stage 8 certification remains blocked by the documented HIGH-severity gap.
 
 ## 1. Automated validation
