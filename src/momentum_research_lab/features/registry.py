@@ -57,10 +57,14 @@ class FeatureRegistry:
         if not isinstance(metadata, FeatureMetadata):
             raise TypeError("feature metadata must be a FeatureMetadata")
         if not feature.implementation_version.strip() or not feature.reference_id.strip():
-            raise ValueError("feature implementation and independent reference identifiers are required")
+            raise ValueError(
+                "feature implementation and independent reference identifiers are required"
+            )
         key = (metadata.feature_id, metadata.feature_version)
         if key in self._registrations:
-            raise ValueError(f"feature already registered: {metadata.feature_id}@{metadata.feature_version}")
+            raise ValueError(
+                f"feature already registered: {metadata.feature_id}@{metadata.feature_version}"
+            )
         validated = parameter_schema.validate(parameters)
         registration = FeatureRegistration(
             feature=feature,
@@ -79,7 +83,9 @@ class FeatureRegistry:
             raise LookupError(f"feature not registered: {feature_id}@{feature_version}") from exc
 
     def versions(self, feature_id: FeatureId) -> tuple[str, ...]:
-        return tuple(sorted(version for item_id, version in self._registrations if item_id == feature_id))
+        return tuple(
+            sorted(version for item_id, version in self._registrations if item_id == feature_id)
+        )
 
     def by_category(self, category: FeatureCategory) -> tuple[FeatureRegistration, ...]:
         return tuple(sorted(
