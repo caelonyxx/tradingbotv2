@@ -702,7 +702,7 @@ def test_volatility_regime_rejects_negative_rv_and_invalid_snapshot() -> None:
         (RollingQuantile(252, 0.5).snapshot(),),
         (),
     )
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="missing lineage"):
         feature.restore_state(missing_lineage)
 
 
@@ -1053,7 +1053,7 @@ def test_volatility_regime_rejects_inconsistent_full_window_and_missing_snapshot
             (dep(item, "volatility.realized_log_return.20d", 0.2),),
             inconsistent,
         )
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="missing lineage"):
         feature.restore_state(FeatureStateSnapshot(1, (RollingQuantile(252, 0.5).snapshot(),), ()))
 
 
