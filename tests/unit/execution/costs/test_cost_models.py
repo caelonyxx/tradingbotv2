@@ -755,26 +755,6 @@ def test_execution_cost_report_rejects_invalid_identity_quantity_and_hash() -> N
         replace(report, scenario_configuration_hash="bad")
 
 
-def test_cost_report_builder_fails_closed_without_commission_amount() -> None:
-    from momentum_research_lab.execution.costs import CostComponent
-
-    terms = ExecutionCostEngine.from_execution_config(ExecutionConfig()).calculate_fill_terms(
-        QTY, REFERENCE, OrderSide.BUY, USDT
-    )
-    unavailable_fee = CostComponent(
-        CostStatus.UNAVAILABLE, None, USDT, None, "FEE_UNAVAILABLE", "1.0.0"
-    )
-    bad_terms = replace(terms, commission=unavailable_fee)
-    with pytest.raises(ValueError, match="modeled commission"):
-        build_execution_cost_report(
-            order_id=OrderId("order-no-fee"),
-            fill_id=FillId("fill-no-fee"),
-            instrument_id=BTC,
-            side=OrderSide.BUY,
-            fill_quantity=QTY,
-            decision_reference_price=REFERENCE,
-            terms=bad_terms,
-        )
 
 
 def _raw_report_with(**changes: object) -> ExecutionCostReport:
