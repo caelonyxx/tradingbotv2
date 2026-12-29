@@ -325,3 +325,17 @@ def test_missing_execution_provenance_is_rejected_before_order_creation() -> Non
     oms.submit(invalid, DECISION)
     with pytest.raises(Exception, match="eligible execution timestamp"):
         oms.process_all()
+
+
+def test_combined_execution_checkpoint_restores_scheduler_oms_and_ledger() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    fill = make_fill(accepted)
+    oms.schedule_fill(fill, identity())
+    oms.process_all()
+    checkpoint = oms.checkpoint()
+    restored = OrderManager.restore(ledger.account, checkpoint)
+    assert restored.orders == oms.orders
+    assert restored.fills == oms.fills
+    assert restored.ledger.state == ledger.state
+    assert restored.reconcile().passed
