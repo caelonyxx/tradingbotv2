@@ -15,7 +15,7 @@ Live exchange trading, private account access and live order submission are excl
 | 3 | Market-data ingestion, quality validation, Binance Spot historical adapter, immutable Parquet/PIT storage and instrument metadata registry | PASS_WITH_DOCUMENTED_LIMITATIONS — 3.1–3.5 integrated; full CI matrix passed |
 | 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **PASS_WITH_DOCUMENTED_LIMITATIONS — 4.1–4.5 merged; post-merge main Python 3.11/3.12/3.13 CI passed on 2026-12-29** |
 | 5 | Quantitative research and alpha engine: feature registry/library, 28-day momentum strategy and multi-instrument target proposals | **COMPLETE WITH DOCUMENTED LIMITATIONS — 5.1–5.4 accepted; final release audit passed** |
-| 6 | Portfolio accounting and deterministic historical execution simulation | **COMPLETE WITH DOCUMENTED OFFLINE-SIMULATION LIMITATIONS — 6.1–6.4 accepted; PR #27 merged; post-merge Python 3.11/3.12/3.13 CI passed on 2026-12-29** |
+| 6 | Portfolio accounting and deterministic historical execution simulation | **6.1–6.4 ACCEPTED; 6.5 HISTORICAL BACKTEST ORCHESTRATION & PERFORMANCE ANALYTICS AUTHORIZED / IN PROGRESS** |
 | 7 | Portfolio optimization and risk management | **ACCEPTED — 7.1–7.3 and combined Stage 7 acceptance report accepted** |
 | 8 | Independent validation, system integrity and release certification | **IMPLEMENTATION VALIDATED — full Python 3.11/3.12/3.13 matrix passed; platform release BLOCKED by mandatory Stage 4 analytics gap** |
 
