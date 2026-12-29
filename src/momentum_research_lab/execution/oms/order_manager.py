@@ -71,7 +71,8 @@ from momentum_research_lab.infrastructure.serialization import canonical_json_by
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.snapshots import build_snapshot
-from momentum_research_lab.portfolio.valuation import ValuationError, ValuationMark, ValuationMode
+from momentum_research_lab.portfolio.errors import ValuationError
+from momentum_research_lab.portfolio.valuation import ValuationMark, ValuationMode
 
 if TYPE_CHECKING:
     from momentum_research_lab.execution.oms.reconciliation import OmsReconciliation
@@ -116,7 +117,7 @@ class OrderManager:
         self._event_digests: dict[str, str] = {}
         self._fill_idempotency = FillIdempotencyLedger()
         self._halted = False
-        self._last_reconciliation = None
+        self._last_reconciliation: OmsReconciliation | None = None
         self._pending_batch_plans: dict[str, PendingBatchPlan] = {}
         self._batch_event_to_batch: dict[str, str] = {}
         self._batch_results: dict[str, BatchExecutionResult] = {}
@@ -1113,6 +1114,8 @@ class OrderManager:
         if plan.actual_post_sell_cash is None:
             plan = replace(plan, actual_post_sell_cash=self.ledger.available_cash)
             self._pending_batch_plans[batch_id] = plan
+        actual_post_sell_cash = plan.actual_post_sell_cash
+        assert actual_post_sell_cash is not None
         reconciliation = self._assert_reconciled()
         timestamp = plan.timestamp_ns
         ledger_state = self.ledger.state
@@ -1179,7 +1182,7 @@ class OrderManager:
             plan.accepted_buy_quantities,
             target_deviations,
             plan.batch.post_sell_available_cash,
-            plan.actual_post_sell_cash,
+            actual_post_sell_cash,
             post_snapshot,
             reconciliation,
         )
@@ -1275,10 +1278,10 @@ class OrderManager:
 
             # Record planner rejections as immutable rejected OMS orders.
             for rejection in batch.sell_rejections:
-                intent = sell_intents_by_instrument.get(str(rejection.instrument_id))
-                if intent is None:
+                rejection_intent = sell_intents_by_instrument.get(str(rejection.instrument_id))
+                if rejection_intent is None:
                     raise ValueError("sell planning rejection has no matching original intent")
-                record = self.submit(intent, decision_timestamp)
+                record = self.submit(rejection_intent, decision_timestamp)
                 if record.state is OrderState.NEW_PENDING:
                     self.reject(
                         record.intent.order_id,
@@ -1291,10 +1294,10 @@ class OrderManager:
             for rejection in batch.buy_rejections:
                 if getattr(rejection.code, "value", "") not in hard_buy_rejection_codes:
                     continue
-                intent = buy_intents_by_instrument.get(str(rejection.instrument_id))
-                if intent is None:
+                rejection_intent = buy_intents_by_instrument.get(str(rejection.instrument_id))
+                if rejection_intent is None:
                     raise ValueError("buy planning rejection has no matching original intent")
-                record = self.submit(intent, decision_timestamp)
+                record = self.submit(rejection_intent, decision_timestamp)
                 rejected_buy_ids.add(str(record.intent.order_id))
                 if record.state is OrderState.NEW_PENDING:
                     self.reject(
@@ -1579,7 +1582,10 @@ class OrderManager:
             terms = self.cost_engine.calculate_fill_terms(
                 Quantity(candidate_quantity), price.price, OrderSide.BUY, identity.quote_currency
             )
-            required = terms.fill_price.amount * candidate_quantity + terms.commission.amount
+            commission_amount = terms.commission.amount
+            if commission_amount is None:
+                raise ValueError("buy affordability estimate is missing commission")
+            required = terms.fill_price.amount * candidate_quantity + commission_amount
             if not required.is_finite() or required <= 0:
                 raise ValueError("buy affordability estimate is invalid")
             total_required += required
@@ -1643,7 +1649,10 @@ class OrderManager:
                 terms = self.cost_engine.calculate_fill_terms(
                     Quantity(quantity), price.price, OrderSide.BUY, identity.quote_currency
                 )
-                total += terms.fill_price.amount * quantity + terms.commission.amount
+                commission_amount = terms.commission.amount
+                if commission_amount is None:
+                    raise ValueError("buy affordability estimate is missing commission")
+                total += terms.fill_price.amount * quantity + commission_amount
             return total
 
         # Decimal fee rounding can add a few atoms after proportional flooring.
@@ -1736,9 +1745,12 @@ class OrderManager:
                 derived=True,
             )
             derived_events.extend(fills)
-            filled_quantity = sum(
-                (Decimal(item.payload.fill_quantity) for item in fills), Decimal(0)
-            )
+            fill_quantities: list[Decimal] = []
+            for item in fills:
+                if not isinstance(item.payload, SimulatedFillPayload):
+                    raise TypeError("derived OMS fill event has an invalid payload")
+                fill_quantities.append(Decimal(item.payload.fill_quantity))
+            filled_quantity = sum(fill_quantities, Decimal(0))
             if filled_quantity < quantity:
                 expiry_payload = OrderLifecyclePayload(
                     order_id,
