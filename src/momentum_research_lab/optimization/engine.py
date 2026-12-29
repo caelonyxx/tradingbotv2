@@ -4,21 +4,23 @@ from __future__ import annotations
 
 import math
 import platform
-from decimal import Decimal, localcontext
+from decimal import Decimal
+from hashlib import sha256
 from itertools import combinations
 from math import comb
-from typing import Callable
+from typing import Any, Callable
 
 import numpy as np
 import scipy
 from numpy.typing import NDArray
 
-from momentum_research_lab.domain.enums import SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.optimization.alpha import (
+    AlphaEstimate,
     AlphaInputError,
+    AlphaInputFailureCode,
     validate_alpha_estimates,
 )
 from momentum_research_lab.optimization.constraints import (
@@ -27,11 +29,14 @@ from momentum_research_lab.optimization.constraints import (
     ConstraintEvaluationInput,
     ConstraintEvaluationReport,
     ConstraintOutcome,
+    ConstraintRule,
     ConstraintSeverity,
     LiquidityCapacity,
     PortfolioConstraintEvaluator,
+    TransitionCostEstimate,
     TurnoverConvention,
 )
+from momentum_research_lab.optimization.covariance import CovarianceEstimate
 from momentum_research_lab.optimization.problem import OptimizationProblem
 from momentum_research_lab.optimization.results import (
     CovarianceMetadata,
@@ -83,7 +88,7 @@ class OptimizationEngine:
         except AlphaInputError as exc:
             code = (
                 OptimizationFailureCode.MISSING_ALPHA
-                if exc.code.value == "MISSING_FORECAST"
+                if exc.code is AlphaInputFailureCode.MISSING_FORECAST
                 else OptimizationFailureCode.INVALID_INPUT
             )
             return self._failure(problem, code, exc.diagnostic)
@@ -190,13 +195,13 @@ class OptimizationEngine:
 
         candidate_cache: dict[
             tuple[float, ...],
-            tuple[tuple[AllocationWeight, ...], object],
+            tuple[tuple[AllocationWeight, ...], TransitionCostEstimate],
         ] = {}
         cost_errors: list[str] = []
 
         def candidate_state(
             values: NDArray[np.float64],
-        ) -> tuple[tuple[AllocationWeight, ...], object]:
+        ) -> tuple[tuple[AllocationWeight, ...], TransitionCostEstimate]:
             key = tuple(float(value) for value in values)
             cached = candidate_cache.get(key)
             if cached is not None:
@@ -242,7 +247,13 @@ class OptimizationEngine:
         solver = ScipySLSQPSolver(problem.solver_configuration)
         solver_results: list[SolverResult] = []
         valid_candidates: list[
-            tuple[float, SolverResult, tuple[AllocationWeight, ...], object, ConstraintEvaluationReport]
+            tuple[
+                float,
+                SolverResult,
+                tuple[AllocationWeight, ...],
+                TransitionCostEstimate,
+                ConstraintEvaluationReport,
+            ]
         ] = []
         latest_report: ConstraintEvaluationReport | None = None
 
@@ -312,8 +323,6 @@ class OptimizationEngine:
             if report.outcome is not ConstraintOutcome.SATISFIED:
                 continue
             expected_return = float(alpha_values @ vector)
-            variance = portfolio_variance(solver_result.weights, covariance)
-            risk_metrics = portfolio_risk_metrics(solver_result.weights, covariance)
             cost_ratio = float(cost.amount.amount / problem.portfolio_state.nav.amount)
             objective_value = (
                 expected_return
@@ -370,7 +379,9 @@ class OptimizationEngine:
         )
         risk_metrics = portfolio_risk_metrics(best_solver.weights, covariance)
         expected_return = float(alpha_values @ np.asarray(best_solver.weights, dtype=np.float64))
-        reproducibility = self._reproducibility_metadata(problem, alpha, best_solver)
+        reproducibility = self._reproducibility_metadata(
+            problem, alpha, best_solver, covariance
+        )
         return OptimizationResult.create(
             input_snapshot_id=problem.input_snapshot_id,
             decision_timestamp=problem.decision_timestamp,
@@ -449,7 +460,7 @@ class OptimizationEngine:
     @staticmethod
     def _instrument_bounds(
         instrument_ids: tuple[InstrumentId, ...],
-        rules: tuple[object, ...],
+        rules: tuple[ConstraintRule, ...],
         long_only: bool,
     ) -> tuple[tuple[float | None, float | None], ...]:
         bounds: list[tuple[float | None, float | None]] = []
@@ -474,10 +485,10 @@ class OptimizationEngine:
     @staticmethod
     def _initial_weights(
         instrument_ids: tuple[InstrumentId, ...],
-        alpha: tuple[object, ...],
+        alpha: tuple[AlphaEstimate, ...],
         current_weights: dict[InstrumentId, Decimal],
         bounds: tuple[tuple[float | None, float | None], ...],
-        rules: tuple[object, ...],
+        rules: tuple[ConstraintRule, ...],
         long_only: bool,
     ) -> tuple[float, ...]:
         initial: list[float] = []
@@ -513,7 +524,7 @@ class OptimizationEngine:
         current_by_id: dict[InstrumentId, Decimal],
         capacity_by_id: dict[InstrumentId, LiquidityCapacity],
         candidate_state: Callable[
-            [NDArray[np.float64]], tuple[tuple[AllocationWeight, ...], object]
+            [NDArray[np.float64]], tuple[tuple[AllocationWeight, ...], TransitionCostEstimate]
         ],
         long_only: bool,
     ) -> tuple[dict[str, object], ...]:
@@ -522,7 +533,9 @@ class OptimizationEngine:
         available_cash = problem.portfolio_state.available_cash.amount
         turnover_convention = problem.constraint_configuration.turnover_convention
 
-        def maps(values: NDArray[np.float64]) -> tuple[dict[InstrumentId, Decimal], object]:
+        def maps(
+            values: NDArray[np.float64],
+        ) -> tuple[dict[InstrumentId, Decimal], TransitionCostEstimate]:
             target_weights, cost = candidate_state(values)
             return ({item.instrument_id: item.weight for item in target_weights}, cost)
 
@@ -710,14 +723,15 @@ class OptimizationEngine:
     @staticmethod
     def _reproducibility_metadata(
         problem: OptimizationProblem,
-        alpha: tuple[object, ...],
+        alpha: tuple[AlphaEstimate, ...],
         solver_result: SolverResult,
+        covariance: CovarianceEstimate,
     ) -> tuple[tuple[str, str], ...]:
         alpha_model = alpha[0]
-        constraint_hash = __import__("hashlib").sha256(
+        constraint_hash = sha256(
             canonical_json_bytes(problem.constraint_configuration)
         ).hexdigest()
-        solver_hash = __import__("hashlib").sha256(
+        solver_hash = sha256(
             canonical_json_bytes(problem.solver_configuration)
         ).hexdigest()
         return tuple(
@@ -728,7 +742,7 @@ class OptimizationEngine:
                     ("alpha_configuration_hash", alpha_model.configuration_hash),
                     ("constraint_configuration_hash", constraint_hash),
                     ("constraint_policy_version", problem.constraint_configuration.policy_version),
-                    ("covariance_configuration_hash", problem.covariance_estimate.configuration_hash),
+                    ("covariance_configuration_hash", covariance.configuration_hash),
                     ("cost_model_id", problem.cost_model.model_identity[0]),
                     ("cost_model_version", problem.cost_model.model_identity[1]),
                     ("cost_scenario_id", problem.cost_model.model_identity[2]),
