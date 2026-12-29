@@ -382,7 +382,7 @@ def test_minimum_diversification_is_not_applicable_when_no_valid_long_exists() -
 
 
 def test_liquidity_capacity_cannot_use_future_observations() -> None:
-    with pytest.raises(ValueError, match="after the decision timestamp"):
+    with pytest.raises(ValueError, match="not logically available"):
         inputs(
             (weight(A, "0.2"),),
             (long(A),),
