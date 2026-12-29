@@ -638,8 +638,6 @@ def test_execution_cost_report_rejects_empty_model_identity() -> None:
     with pytest.raises(ValueError, match="model identity"):
         replace(make_report(), cost_model_id=" ")
 
-
-
 def test_execution_cost_report_uses_canonical_domain_serialization() -> None:
     import json
 
@@ -839,7 +837,9 @@ def test_scenario_contract_rejects_wrong_types_and_unknown_names() -> None:
         ExecutionCostScenario("BASELINE", Decimal("10"), Decimal("5"))  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="must use Decimal"):
         ExecutionCostScenario(
-            ExecutionCostScenarioName.CUSTOM, 10, Decimal("5")  # type: ignore[arg-type]
+            ExecutionCostScenarioName.CUSTOM,
+            10,
+            Decimal("5"),  # type: ignore[arg-type]
         )
     with pytest.raises(ValueError):
         ExecutionCostScenario.named("NOT_A_SCENARIO")
@@ -892,9 +892,7 @@ def test_execution_cost_terms_reject_mismatched_component_rate_and_unmodeled_fee
     )
     with pytest.raises(ValueError, match="equal modeled component rates"):
         replace(terms, total_adverse_rate_bps=Decimal("6"))
-    unavailable_fee = CostComponent(
-        CostStatus.UNAVAILABLE, None, USDT, None, "FEE", "1.0.0"
-    )
+    unavailable_fee = CostComponent(CostStatus.UNAVAILABLE, None, USDT, None, "FEE", "1.0.0")
     with pytest.raises(ValueError, match="commission must be modeled"):
         replace(terms, commission=unavailable_fee)
 
@@ -927,13 +925,9 @@ def test_cost_report_validator_rejects_nonfinite_commission_and_opportunity_cost
     from momentum_research_lab.execution.costs.validation import validate_execution_cost_report
 
     with pytest.raises(ValueError, match="commission amount"):
-        validate_execution_cost_report(
-            _raw_report_with(commission_amount=Decimal("NaN"))
-        )
+        validate_execution_cost_report(_raw_report_with(commission_amount=Decimal("NaN")))
     with pytest.raises(ValueError, match="commission rate"):
-        validate_execution_cost_report(
-            _raw_report_with(commission_rate_bps=Decimal("Infinity"))
-        )
+        validate_execution_cost_report(_raw_report_with(commission_rate_bps=Decimal("Infinity")))
     with pytest.raises(ValueError, match="opportunity cost must be finite"):
         validate_execution_cost_report(
             _raw_report_with(
