@@ -27,7 +27,10 @@ from momentum_research_lab.engine.events.payloads import MarketDataReferencePayl
 from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
 from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
 from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
-from momentum_research_lab.features.event_handler import FeatureBarCloseHandler, PinnedRevisionBarResolver
+from momentum_research_lab.features.event_handler import (
+    FeatureBarCloseHandler,
+    PinnedRevisionBarResolver,
+)
 from momentum_research_lab.features.events import (
     FeatureInvalidatedPayload,
     FeatureUpdatedPayload,
