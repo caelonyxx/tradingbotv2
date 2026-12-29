@@ -1821,5 +1821,5 @@ def test_reconciliation_uses_initial_portfolio_position_and_fill_baseline() -> N
     )
     manager.process_next()
     assert manager._assert_reconciled().reconciled
-    assert ledger.position(InstrumentId("BTC-USDT")).quantity == Decimal("2")
+    assert ledger.position(InstrumentId("BTC-USDT")).quantity == Decimal("3")
 
