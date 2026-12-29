@@ -44,7 +44,6 @@ from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.snapshots import build_snapshot
 from momentum_research_lab.portfolio.valuation import ValuationMark
-from momentum_research_lab.portfolio.valuation import ValuationMark
 from momentum_research_lab.strategies.multi_instrument import (
     MultiInstrumentProposalEngine,
     TargetPortfolioProposal,
@@ -686,7 +685,7 @@ def test_precision_helpers_reject_invalid_inputs_and_constraints() -> None:
         Decimal("0.1"), Decimal("1"), Decimal("100"), None, Decimal("50")
     )
     assert "maximum notional" in validate_market_order(Decimal("10"), price, maximum_notional)
-    assert validate_market_order(Decimal("5"), price, constraints) is None
+    assert validate_market_order(Decimal("10"), price, constraints) is None
 
 
 def test_planner_isolates_missing_identity_wrong_identity_and_missing_close() -> None:
@@ -886,3 +885,14 @@ def test_rebalance_plan_validates_order_identity_and_decision_values() -> None:
 
 def test_dataset_revision_reference_is_canonical() -> None:
     assert dataset_revision_reference(DATASET, REVISION) == "daily-bars:revision-a"
+
+
+def test_sizing_helpers_reject_invalid_target_and_current_quantities() -> None:
+    from momentum_research_lab.execution.sizing import order_delta, target_quantity
+
+    with pytest.raises(ValueError, match="target weight"):
+        target_quantity(Decimal("-0.1"), Decimal("100"), Price(Decimal("10")), Decimal("0.1"))
+    with pytest.raises(ValueError, match="NAV"):
+        target_quantity(Decimal("0.5"), Decimal("0"), Price(Decimal("10")), Decimal("0.1"))
+    with pytest.raises(ValueError, match="target and current"):
+        order_delta(Decimal("1"), Decimal("-1"), Decimal("0.1"))
