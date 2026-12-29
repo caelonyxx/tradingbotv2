@@ -464,7 +464,11 @@ class MomentumStrategyConfig(StrictModel):
 
 
 class StrategyEngineConfig(StrictModel):
-    """Explicit multi-instrument proposal policy."""
+    """Explicit multi-instrument proposal policy.
+
+    STRICT_ALL_ELIGIBLE governs unknown historical universe membership only;
+    per-instrument feature/decision invalidity is always isolated by ADR D-042.
+    """
 
     instrument_universe: tuple[StrictStr, ...] = ()
     quote_currency: Literal["USDT"] = "USDT"
