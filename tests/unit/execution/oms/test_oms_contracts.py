@@ -508,6 +508,112 @@ def test_order_submission_rejects_invalid_contracts(intent, created_at, expected
 
 
 
+
+def test_order_manager_ack_reject_cancel_replace_and_recovery_error_paths() -> None:
+    for accepted, expected in (
+        (Quantity(Decimal("3")), "no greater than requested"),
+        (Quantity(Decimal("1.05")), "quantity step"),
+    ):
+        manager = _new_manager()
+        record = manager.submit(_intent(), TimestampNs(11))
+        with pytest.raises(ValueError, match=expected):
+            manager.acknowledge(record.intent.order_id, TimestampNs(12), accepted_quantity=accepted)
+
+    for intent_update, accepted, expected in (
+        ({"minimum_quantity": Quantity(Decimal("3"))}, None, "minimum quantity"),
+        ({"minimum_notional": Decimal("300")}, None, "minimum notional"),
+        ({"decision_reference_price": None}, None, "pinned decision reference"),
+    ):
+        manager = _new_manager()
+        record = manager.submit(_intent(), TimestampNs(11))
+        updated_intent = replace(record.intent, **intent_update)
+        manager._orders[str(record.intent.order_id)] = replace(record, intent=updated_intent)
+        with pytest.raises(ValueError, match=expected):
+            manager.acknowledge(
+                record.intent.order_id, TimestampNs(12), accepted_quantity=accepted
+            )
+
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    with pytest.raises(ValueError, match="rejection reason"):
+        manager.reject(
+            record.intent.order_id, OrderRejectionCode.INVALID_PROPOSAL, "", TimestampNs(12)
+        )
+    manager.acknowledge(record.intent.order_id, TimestampNs(12))
+    with pytest.raises(ValueError, match="only NEW_PENDING"):
+        manager.reject(
+            record.intent.order_id, OrderRejectionCode.INVALID_PROPOSAL, "late", TimestampNs(13)
+        )
+
+    manager, record = _active_manager()
+    no_leaves = replace(
+        record,
+        state=OrderState.CANCEL_PENDING,
+        accepted_quantity=Quantity(Decimal(0)),
+        leaves_quantity=Quantity(Decimal(0)),
+        pending_cancel=True,
+    )
+    manager._orders[str(record.intent.order_id)] = no_leaves
+    with pytest.raises(ValueError, match="no leaves"):
+        manager.acknowledge_cancel(record.intent.order_id, TimestampNs(13))
+
+    manager, record = _active_manager()
+    with pytest.raises(ValueError, match="no matching pending request"):
+        manager.acknowledge_replace(record.intent.order_id, 1, TimestampNs(13))
+
+    manager, record = _active_manager()
+    manager.schedule_fills(
+        record.intent.order_id,
+        ExecutionPrice(
+            Price(Decimal("100")), TimestampNs(20),
+            DatasetRevisionId("revision-1"), "late-replace-open"
+        ),
+    )
+    manager.process_next()
+    late = manager.reject_replace(record.intent.order_id, 0, TimestampNs(21))
+    assert late.state is OrderState.FILLED
+
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    with pytest.raises(ValueError, match="only active accepted orders"):
+        manager.expire(record.intent.order_id, TimestampNs(20), "no open")
+    with pytest.raises(ValueError, match="accepted nonterminal"):
+        manager.mark_orphaned(record.intent.order_id, TimestampNs(12), "orphaned")
+
+    assert OrderManager._map_planning_rejection("unrecognized-code") is OrderRejectionCode.INVALID_PROPOSAL
+    with pytest.raises(ValueError, match="unsupported OMS lifecycle event"):
+        manager.schedule_lifecycle_event(
+            EventType.SIMULATED_FILL_RECORDED,
+            OrderLifecyclePayload(str(record.intent.order_id), "unsupported-event"),
+            TimestampNs(12),
+        )
+
+
+def test_order_manager_fill_builder_rejects_invalid_models_and_commissions() -> None:
+    manager, record = _active_manager()
+    manager.fill_model = SimpleNamespace(
+        model_id=record.intent.execution_model_id,
+        model_version="1",
+        generate=lambda context: (
+            FillSlice(Quantity(context.order.leaves_quantity.amount + Decimal("1")), 0),
+        ),
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "oversize-open"
+    )
+    with pytest.raises(ValueError, match="beyond accepted leaves"):
+        manager._build_fill_events(record, price, source_priority=0, source_sequence=0)
+
+    manager, record = _active_manager()
+    manager.cost_engine = SimpleNamespace(
+        calculate_fill_terms=lambda *args: SimpleNamespace(
+            fill_price=Price(Decimal("100")),
+            commission=SimpleNamespace(amount=Decimal("-1")),
+        )
+    )
+    with pytest.raises(ValueError, match="finite nonnegative amount"):
+        manager._build_fill_events(record, price, source_priority=0, source_sequence=0)
+
 def test_oms_lifecycle_and_batch_events_round_trip_through_journal_decoder() -> None:
     manager = _new_manager()
     lifecycle = manager.schedule_lifecycle_event(
