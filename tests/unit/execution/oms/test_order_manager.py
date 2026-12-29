@@ -387,9 +387,7 @@ def test_unsupported_order_type_is_rejected_with_structured_reason() -> None:
 def test_insufficient_cash_fill_is_rejected_without_ledger_mutation() -> None:
     oms, ledger = manager()
     accepted = accept_order(oms)
-    expensive = ExecutionPrice(
-        Price(Decimal("10000")), OPEN, REVISION, "market-open-expensive"
-    )
+    expensive = ExecutionPrice(Price(Decimal("10000")), OPEN, REVISION, "market-open-expensive")
     oms.process_open(accepted.order_id, expensive, identity())
     oms.process_all()
     order = oms.order(accepted.order_id)
@@ -423,9 +421,10 @@ def test_explicit_rejection_retains_original_request_and_reason() -> None:
     oms.process_all()
     assert oms.order(accepted.order_id).state is OrderState.REJECTED
     assert oms.rejections[-1].code is RejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
-    assert oms.rejections[-1].original_request_digest == sha256(
-        canonical_json_bytes(accepted.intent)
-    ).hexdigest()
+    assert (
+        oms.rejections[-1].original_request_digest
+        == sha256(canonical_json_bytes(accepted.intent)).hexdigest()
+    )
 
 
 def test_execution_report_contains_weighted_average_fill_price() -> None:
@@ -484,27 +483,49 @@ def test_fill_processing_rejects_timestamp_revision_identity_and_quantity_mismat
     allocation = FillAllocation(Quantity(Decimal("1")), True)
     with pytest.raises(ValueError, match="eligible next-open"):
         build_simulated_fill(
-            accepted, allocation,
+            accepted,
+            allocation,
             ExecutionPrice(Price(Decimal("100")), TimestampNs(201), REVISION, "late-open"),
-            identity(), engine, fill_sequence=1, model_id="M", model_version="1",
+            identity(),
+            engine,
+            fill_sequence=1,
+            model_id="M",
+            model_version="1",
         )
     with pytest.raises(ValueError, match="dataset revision"):
         build_simulated_fill(
-            accepted, allocation,
+            accepted,
+            allocation,
             ExecutionPrice(Price(Decimal("100")), OPEN, DatasetRevisionId("other-r1"), "wrong-rev"),
-            identity(), engine, fill_sequence=1, model_id="M", model_version="1",
+            identity(),
+            engine,
+            fill_sequence=1,
+            model_id="M",
+            model_version="1",
         )
     wrong_identity = replace(identity(), instrument_id=InstrumentId("ETHUSDT"))
     with pytest.raises(ValueError, match="instrument identity"):
         build_simulated_fill(
-            accepted, allocation, price(), wrong_identity, engine,
-            fill_sequence=1, model_id="M", model_version="1",
+            accepted,
+            allocation,
+            price(),
+            wrong_identity,
+            engine,
+            fill_sequence=1,
+            model_id="M",
+            model_version="1",
         )
     oversized = FillAllocation(Quantity(Decimal("2")), False)
     with pytest.raises(ValueError, match="exceeds"):
         build_simulated_fill(
-            accepted, oversized, price(), identity(), engine,
-            fill_sequence=1, model_id="M", model_version="1",
+            accepted,
+            oversized,
+            price(),
+            identity(),
+            engine,
+            fill_sequence=1,
+            model_id="M",
+            model_version="1",
         )
 
 
@@ -534,9 +555,7 @@ def test_order_history_is_append_only_and_detects_conflicts() -> None:
 
 def test_expiration_policy_respects_boundary_and_valid_open() -> None:
     accepted = accept_order(manager()[0])
-    assert not evaluate_expiration(
-        accepted, TimestampNs(199), valid_open_available=False
-    ).expired
+    assert not evaluate_expiration(accepted, TimestampNs(199), valid_open_available=False).expired
     assert not evaluate_expiration(accepted, OPEN, valid_open_available=True).expired
     assert evaluate_expiration(accepted, OPEN, valid_open_available=False).expired
     assert not evaluate_expiration(
@@ -585,15 +604,25 @@ def test_rejection_and_execution_report_validation() -> None:
         OrderRejection(accepted.order_id, RejectionCode.INVALID_PROPOSAL, "bad", 1, "bad")
     with pytest.raises(ValueError, match="quantity conservation"):
         OmsExecutionReport(
-            accepted.order_id, OrderState.ACKED, Quantity(Decimal("1")),
-            Quantity(Decimal("0.2")), Quantity(Decimal("0.7")), None,
-            DECISION, TimestampNs(110),
+            accepted.order_id,
+            OrderState.ACKED,
+            Quantity(Decimal("1")),
+            Quantity(Decimal("0.2")),
+            Quantity(Decimal("0.7")),
+            None,
+            DECISION,
+            TimestampNs(110),
         )
     with pytest.raises(ValueError, match="timestamp regressed"):
         OmsExecutionReport(
-            accepted.order_id, OrderState.ACKED, Quantity(Decimal("1")),
-            Quantity(Decimal(0)), Quantity(Decimal("1")), None,
-            TimestampNs(110), DECISION,
+            accepted.order_id,
+            OrderState.ACKED,
+            Quantity(Decimal("1")),
+            Quantity(Decimal(0)),
+            Quantity(Decimal("1")),
+            None,
+            TimestampNs(110),
+            DECISION,
         )
 
 
@@ -930,7 +959,9 @@ def test_duplicate_order_identity_and_invalid_replace_ack_are_fail_closed() -> N
     oms2, _ = manager()
     accepted2 = accept_order(oms2)
     oms2.acknowledge_replace(
-        accepted2.order_id, TimestampNs(130), None  # type: ignore[arg-type]
+        accepted2.order_id,
+        TimestampNs(130),
+        None,  # type: ignore[arg-type]
     )
     oms2.process_all()
     assert "mismatched" in oms2.history[-1].reason
@@ -1130,9 +1161,7 @@ def test_fill_rejects_wrong_identity_timestamp_revision_and_order_state() -> Non
     oms3, _ = manager()
     accepted3 = accept_order(oms3)
     simulated3 = make_fill(accepted3)
-    wrong_revision = replace(
-        simulated3, dataset_revision_id=DatasetRevisionId("wrong-revision")
-    )
+    wrong_revision = replace(simulated3, dataset_revision_id=DatasetRevisionId("wrong-revision"))
     oms3.schedule_fill(wrong_revision, identity(), delivery_id="wrong-revision")
     with pytest.raises(HandlerExecutionError):
         oms3.process_all()
@@ -1191,21 +1220,21 @@ def test_conflicting_ledger_fill_id_is_an_integrity_failure() -> None:
     changed_price = Price(Decimal("101"))
     conflicting_fill = replace(original.fill, fill_price=changed_price)
     conflicting_report = replace(original.cost_report, fill_price=changed_price)
-    conflicting = replace(
-        original, fill=conflicting_fill, cost_report=conflicting_report
-    )
+    conflicting = replace(original, fill=conflicting_fill, cost_report=conflicting_report)
     oms.schedule_fill(conflicting, identity(), delivery_id="conflicting-replay")
     with pytest.raises(HandlerExecutionError):
         oms.process_all()
 
 
 def test_transition_reject_recovery_and_terminal_reject_branches() -> None:
-    assert next_state(
-        OrderState.CANCEL_PENDING, OmsAction.CANCEL_REJECT, fully_filled=True
-    ) is OrderState.FILLED
-    assert next_state(
-        OrderState.REPLACE_PENDING, OmsAction.REPLACE_REJECT, fully_filled=True
-    ) is OrderState.FILLED
+    assert (
+        next_state(OrderState.CANCEL_PENDING, OmsAction.CANCEL_REJECT, fully_filled=True)
+        is OrderState.FILLED
+    )
+    assert (
+        next_state(OrderState.REPLACE_PENDING, OmsAction.REPLACE_REJECT, fully_filled=True)
+        is OrderState.FILLED
+    )
 
 
 def test_replace_ack_with_non_monotonic_sequence_is_audited() -> None:
@@ -1216,9 +1245,7 @@ def test_replace_ack_with_non_monotonic_sequence_is_audited() -> None:
     )
     oms.request_replace(accepted.order_id, TimestampNs(120), request)
     oms.process_all()
-    oms._orders[accepted.order_id] = replace(
-        oms.order(accepted.order_id), replacement_sequence=1
-    )
+    oms._orders[accepted.order_id] = replace(oms.order(accepted.order_id), replacement_sequence=1)
     count = len(oms.history)
     oms.acknowledge_replace(accepted.order_id, TimestampNs(130), request)
     oms.process_all()
@@ -1280,9 +1307,7 @@ def test_realized_pnl_reconciles_after_buy_and_sell_fills() -> None:
     oms.process_all()
     oms.process_open(buy.order_id, price(), identity())
     oms.process_all()
-    sell_open = ExecutionPrice(
-        Price(Decimal("110")), OPEN, REVISION, "market-open-sell"
-    )
+    sell_open = ExecutionPrice(Price(Decimal("110")), OPEN, REVISION, "market-open-sell")
     oms.process_open(sell.order_id, sell_open, identity())
     oms.process_all()
     assert ledger.position(BTC).quantity == 0
