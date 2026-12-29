@@ -45,7 +45,7 @@ The Stage 8.6 evidence/registry/certification combined coverage was 96.70%, abov
 
 ## 5. Release classification
 
-The Stage 8.6 policy requires fresh passing evidence for every mandatory category and blocks unresolved HIGH-severity findings. The Stage 4 calculation gap is mandatory and HIGH severity. Therefore:
+The Stage 8.6 policy requires fresh passing evidence for every mandatory category and blocks unresolved HIGH-severity findings. The missing Stage 6.5 calculation layer is mandatory and HIGH severity. Therefore:
 
 - Release status: **BLOCKED**.
 - Certification: **NOT GRANTED**.
