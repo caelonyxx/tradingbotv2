@@ -324,7 +324,7 @@ class OrderManager:
             self._append_transition(
                 record, record.state, LifecycleEvent.CANCEL_ACK, record.state, timestamp_ns,
                 record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                Decimal(0), Decimal(0),
+                record.leaves_quantity.amount, record.leaves_quantity.amount,
                 "late cancel acknowledgment after full fill" if record.state is OrderState.FILLED else "duplicate cancel acknowledgment",
             )
             return record
