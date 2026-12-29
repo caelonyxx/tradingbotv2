@@ -49,7 +49,7 @@ class FeatureOrchestrator:
 
     def __init__(self, registry: FeatureRegistry, cache: FeatureCache | None = None) -> None:
         self.registry = registry
-        self.cache = cache or FeatureCache()
+        self.cache = cache if cache is not None else FeatureCache()
         self._states: dict[FeatureStateKey, FeatureState] = {}
         self._processed: dict[EventId, tuple[str, FeatureBatch]] = {}
         self._last_observation: dict[FeatureStateKey, int] = {}
