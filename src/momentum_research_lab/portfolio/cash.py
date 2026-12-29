@@ -14,9 +14,7 @@ class CashState:
     reserved: Decimal = Decimal(0)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.available, Decimal) or not isinstance(
-            self.reserved, Decimal
-        ):
+        if not isinstance(self.available, Decimal) or not isinstance(self.reserved, Decimal):
             raise TypeError("cash balances must use Decimal")
         if any(not x.is_finite() or x < 0 for x in (self.available, self.reserved)):
             raise ValueError("cash balances must be finite and nonnegative")
