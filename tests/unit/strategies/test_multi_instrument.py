@@ -953,3 +953,14 @@ def test_target_proposal_is_immutable_and_content_digest_detects_tampering() -> 
         outcome.proposal.proposal_reason = "mutated"
     with pytest.raises(ValueError, match="content digest mismatch"):
         replace(outcome.proposal, decision_ts_ns=TimestampNs(999))
+
+
+def test_known_ineligible_universe_returns_no_eligible_instruments() -> None:
+    outcome = propose(
+        [member("BTCUSDT", status=InstrumentStatus.DELISTED)],
+        [],
+    )
+    assert outcome.proposal is None
+    assert outcome.rejection_reason_code == "NO_ELIGIBLE_INSTRUMENTS"
+    assert outcome.audit.eligible_count == 0
+    assert outcome.audit.excluded_count == 1
