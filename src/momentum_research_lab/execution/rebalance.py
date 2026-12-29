@@ -51,6 +51,8 @@ class RebalancePlan:
     same_timestamp_phase_ordered: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.same_timestamp_phase_ordered, bool):
+            raise TypeError("same_timestamp_phase_ordered must be boolean")
         if self.eligible_execution_ts_ns.value < self.decision_ts_ns.value:
             raise ValueError("rebalance execution cannot precede its decision boundary")
         if (
