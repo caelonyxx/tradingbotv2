@@ -16,6 +16,7 @@ from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.idempotency import IdempotencyLedger
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
+from momentum_research_lab.engine.events.payloads import OmsEventPayload
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import (
     DispatchResult,
@@ -25,7 +26,6 @@ from momentum_research_lab.engine.events.results import (
 from momentum_research_lab.engine.scheduler.event_queue import EventQueue
 from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
 from momentum_research_lab.execution.oms.checkpoint import ExecutionCheckpoint
-from momentum_research_lab.execution.oms.events import OmsEventPayload
 from momentum_research_lab.execution.oms.fills import SimulatedFill
 from momentum_research_lab.execution.oms.history import OrderHistory
 from momentum_research_lab.execution.oms.idempotency import FillIdempotency
@@ -332,7 +332,7 @@ class OrderManager:
         )
 
     def _prepare(self, payload: OmsEventPayload, event_id: str) -> OmsCommitProposal:
-        action = payload.action
+        action = OmsAction(payload.action)
         if action is OmsAction.NEW:
             assert payload.order_intent is not None
             intent = payload.order_intent
@@ -372,7 +372,7 @@ class OrderManager:
         if action is OmsAction.FILL:
             assert payload.simulated_fill is not None
             assert payload.instrument_identity is not None
-            simulated = payload.simulated_fill
+            simulated = cast(SimulatedFill, payload.simulated_fill)
             fill = simulated.fill
             duplicate = self._fill_idempotency.check(fill)
             if duplicate:
@@ -412,7 +412,7 @@ class OrderManager:
         if action is OmsAction.CANCEL_ACK and current.state is OrderState.FILLED:
             return OmsCommitProposal(current, None)
         if action is OmsAction.REPLACE_ACK:
-            request = payload.replace_request
+            request = cast(ReplaceRequest | None, payload.replace_request)
             if request is None or current.pending_replace != request:
                 return OmsCommitProposal(current, None)
             if request.replacement_sequence <= current.replacement_sequence:
@@ -441,7 +441,7 @@ class OrderManager:
             return OmsCommitProposal(updated, transition)
 
         if action is OmsAction.REPLACE_REQUEST:
-            request = payload.replace_request
+            request = cast(ReplaceRequest | None, payload.replace_request)
             assert request is not None
             if current.state not in (OrderState.ACKED, OrderState.PARTIALLY_FILLED):
                 raise ValueError("replace request requires a working order")
