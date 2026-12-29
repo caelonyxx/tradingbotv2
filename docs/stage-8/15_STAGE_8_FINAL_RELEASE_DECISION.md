@@ -10,7 +10,7 @@
 
 ## 1. Executive decision
 
-The integrated Stage 8 verification implementation passed the complete Python 3.11/3.12/3.13 quality matrix. This validates the independent checks that can be performed against the repository's existing Stage 1–7 surfaces. It does **not** establish full platform readiness. Stage 4 is accepted and does not own the portfolio backtest runner. The required Stage 6.5 historical backtest and performance-calculation layer was absent from the validated Stage 8 code commit, so a required verification target cannot be evaluated. The release therefore remains BLOCKED and must not be represented as CERTIFIED.
+The integrated Stage 8 verification implementation passed the complete Python 3.11/3.12/3.13 quality matrix. Stage 4 is accepted and does not own the portfolio backtest runner. Stage 6.5 has since been implemented and independently validated on a separate branch and draft PR #38 (1,319 full-suite tests and 105 dedicated tests per Python version; 98.62% coverage). However, that implementation is not present in this Stage 8 release-candidate branch or its validated commit. The release therefore remains BLOCKED until Stage 6.5 is integrated and the complete Stage 8 evidence matrix is rerun against the exact integrated commit.
 
 ## 2. Final CI evidence
 
@@ -38,7 +38,7 @@ The Stage 8.6 evidence/registry/certification combined coverage was 96.70%, abov
 
 ## 4. Mandatory blockers
 
-1. **HIGH — Stage 6.5 historical backtest and performance analytics were absent from the validated Stage 8 commit.** The repository does not contain the required backtest runner/equity curve, trade aggregation or performance-metrics subsystem. Return, equity-curve, position-state, cash/valuation, signal/entry/exit, trade-statistic and performance calculations therefore cannot all be independently verified. This is INDETERMINATE, not PASS.
+1. **HIGH — Stage 6.5 is not integrated into the validated Stage 8 release candidate.** The historical backtest runner, equity curve, trade aggregation and performance-metrics subsystem have been implemented and independently validated in draft PR #38 (implementation commit `88ac01a29ae53fb4bfa4a8934a088a20db583341`; Actions run `52546019072`). Until that code is integrated into this release-candidate branch and Stage 8 is rerun against the integrated commit, this release candidate does not contain the required calculation surfaces. The finding remains INDETERMINATE / HIGH for this release candidate.
 2. **INDETERMINATE — Multi-timeframe temporal behavior.** Only daily UTC market-data and feature contracts are available.
 3. **INDETERMINATE — Research-selection diagnostics.** Experiment registry, multiple-testing correction and walk-forward research-selection services are not present.
 4. **INDETERMINATE — Stage 7 optimizer to Stage 6 execution lineage.** The accepted Stage 6 RebalancePlanner consumes Stage 5 target proposals; no optimizer/risk decision is wired into that contract. Stage 8 records this gap rather than inferring lineage or modifying accepted execution behavior.
@@ -54,7 +54,7 @@ The Stage 8.6 policy requires fresh passing evidence for every mandatory categor
 
 ## 6. Required next authorization
 
-To move beyond BLOCKED, the separately authorized Stage 6.5 extension must implement the historical backtest/performance-calculation surfaces, pass its independent validation matrix and be integrated into the release candidate, followed by independent Stage 8 verification. Stage 8 itself must not invent those calculations as a certification workaround. After resolution, the full Stage 8 evidence matrix must be rerun against the resulting exact release-candidate commit.
+To move beyond BLOCKED, draft PR #38 must complete review and be integrated into the release candidate. Its independent matrix has passed; the next required action is to rerun Stage 8.1–8.6 against the exact integrated commit. Stage 8 itself must not invent calculations as a certification workaround. Other blockers (multi-timeframe parity, research-selection diagnostics and optimizer-to-execution lineage) remain unresolved and must also be addressed or explicitly retained as release-blocking evidence.
 
 ---
 
