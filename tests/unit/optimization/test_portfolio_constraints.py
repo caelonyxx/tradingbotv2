@@ -435,7 +435,7 @@ def test_liquidity_capacity_requires_availability_not_before_observation() -> No
         )
 
 
-def test_liquidity_capacity_requires_content_addressed_source_revision() -> None:
+def test_liquidity_capacity_requires_sha256_formatted_source_revision() -> None:
     with pytest.raises(ValueError, match="lowercase SHA-256"):
         LiquidityCapacity(
             A,
