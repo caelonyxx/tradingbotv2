@@ -134,8 +134,6 @@ def test_all_long_allocation_is_permutation_invariant_and_bounded(
     assert reverse.proposal is not None
     assert forward.proposal.proposal_id == reverse.proposal.proposal_id
     assert forward.proposal.weights == reverse.proposal.weights
-    expected = (Decimal(1) / Decimal(len(symbols))).quantize(
-        QUANTUM, rounding=ROUND_DOWN
-    )
+    expected = (Decimal(1) / Decimal(len(symbols))).quantize(QUANTUM, rounding=ROUND_DOWN)
     assert all(weight.value == expected for _, weight in forward.proposal.weights)
     assert sum((weight.value for _, weight in forward.proposal.weights), Decimal(0)) <= 1
