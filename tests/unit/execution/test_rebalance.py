@@ -431,8 +431,7 @@ def test_cash_scaling_rejects_zero_affordable_quantity_and_missing_open() -> Non
     assert result.scaled_buy_intents == ()
     assert len(result.rejected_buys) == 2
     assert all(
-        item.code is PlanningRejectionCode.INSUFFICIENT_CASH
-        for item in result.rejected_buys
+        item.code is PlanningRejectionCode.INSUFFICIENT_CASH for item in result.rejected_buys
     )
     with pytest.raises(MissingExecutionPriceError, match="missing eligible open price"):
         scale_buy_intents(plan.buy_intents, Money(Decimal("1000"), USDT), {}, ExecutionConfig())
@@ -887,8 +886,7 @@ def test_planner_rejects_unknown_mandatory_filter() -> None:
         ExecutionConfig(),
     )
     assert any(
-        item.code is PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY
-        for item in plan.rejections
+        item.code is PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY for item in plan.rejections
     )
 
 
