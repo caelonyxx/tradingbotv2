@@ -88,7 +88,12 @@ class ScipySLSQPSolver:
                 SolverStatus.INVALID_INPUT,
                 "initial weights and bounds must have the same nonzero dimension",
             )
-        if any(not math.isfinite(value) for value in initial_weights):
+        if any(
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            for value in initial_weights
+        ):
             return self._failure(SolverStatus.INVALID_INPUT, "initial weights must be finite")
         for lower, upper in bounds:
             if lower is not None and not math.isfinite(lower):
@@ -128,7 +133,10 @@ class ScipySLSQPSolver:
                     raw_status_code=int(result.status),
                     iterations=int(getattr(result, "nit", 0)),
                 )
-            violation = self._constraint_violation(constraints, vector)
+            violation = max(
+                self._constraint_violation(constraints, vector),
+                self._bound_violation(bounds, vector),
+            )
             jacobian = getattr(result, "jac", None)
             gradient_norm = (
                 float(np.linalg.norm(np.asarray(jacobian, dtype=np.float64)))
@@ -164,6 +172,19 @@ class ScipySLSQPSolver:
             return self._failure(SolverStatus.NUMERICAL_FAILURE, str(exc))
         except (TypeError, ValueError) as exc:
             return self._failure(SolverStatus.SOLVER_FAILURE, str(exc))
+
+    @staticmethod
+    def _bound_violation(
+        bounds: tuple[tuple[float | None, float | None], ...],
+        weights: NDArray[np.float64],
+    ) -> float:
+        maximum = 0.0
+        for value, (lower, upper) in zip(weights, bounds):
+            if lower is not None:
+                maximum = max(maximum, lower - float(value))
+            if upper is not None:
+                maximum = max(maximum, float(value) - upper)
+        return max(maximum, 0.0)
 
     def _constraint_violation(
         self,
