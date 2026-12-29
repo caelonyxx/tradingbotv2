@@ -100,7 +100,9 @@ class RollingCovariance(BaseOperator):
         self._mean_x_delta += delta_x / count
         self._mean_y_delta += delta_y / count
         self._co_moment += delta_x * ((value_y - self._origin_y) - self._mean_y_delta)
-        if self.accepted_count % self.REBASE_INTERVAL == 0:
+        if self.window_size <= 16 or self.accepted_count % self.REBASE_INTERVAL == 0:
+            # Small windows use the direct bounded reference path. This avoids
+            # reversible-update cancellation dominating their low-magnitude outputs.
             self._recompute()
         else:
             current_x, current_y = self._x.to_tuple(), self._y.to_tuple()
