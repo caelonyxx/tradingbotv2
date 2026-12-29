@@ -36,6 +36,12 @@ QTY = Quantity(Decimal("2"))
 REFERENCE = Price(Decimal("100"))
 
 
+def unsafe_quantity(amount: Decimal) -> Quantity:
+    value = object.__new__(Quantity)
+    object.__setattr__(value, "amount", amount)
+    return value
+
+
 def test_commission_is_calculated_per_executed_fill() -> None:
     model = BpsCommissionModel(Decimal("10"))
     fee = model.calculate(QTY, REFERENCE, USDT)
@@ -80,7 +86,7 @@ def test_commission_rejects_non_decimal_rate_and_empty_identity() -> None:
 def test_commission_is_not_calculated_for_zero_quantity() -> None:
     with pytest.raises(ValueError, match="positive executed quantity"):
         BpsCommissionModel(Decimal("10")).calculate(
-            Quantity(Decimal(0)), REFERENCE, USDT
+            unsafe_quantity(Decimal(0)), REFERENCE, USDT
         )
 
 
@@ -115,7 +121,7 @@ def test_slippage_rejects_invalid_rate(rate: Decimal) -> None:
 def test_slippage_requires_positive_executed_quantity() -> None:
     with pytest.raises(ValueError, match="positive executed quantity"):
         FixedAdverseSlippageModel(Decimal("5")).adjust(
-            Quantity(Decimal(0)), REFERENCE, OrderSide.BUY
+            unsafe_quantity(Decimal(0)), REFERENCE, OrderSide.BUY
         )
 
 
@@ -355,7 +361,7 @@ def test_opportunity_cost_can_represent_a_favorable_signed_move() -> None:
 def test_opportunity_cost_rejects_negative_unfilled_quantity() -> None:
     with pytest.raises(ValueError, match="nonnegative"):
         calculate_opportunity_cost(
-            Quantity(Decimal("-1")), OrderSide.BUY, REFERENCE, REFERENCE
+            unsafe_quantity(Decimal("-1")), OrderSide.BUY, REFERENCE, REFERENCE
         )
 
 
@@ -742,7 +748,7 @@ def test_opportunity_cost_estimate_rejects_status_amount_conflicts() -> None:
 def test_execution_cost_report_rejects_invalid_identity_quantity_and_hash() -> None:
     report = make_report()
     with pytest.raises(ValueError, match="positive fill quantity"):
-        replace(report, fill_quantity=Quantity(Decimal(0)))
+        replace(report, fill_quantity=unsafe_quantity(Decimal(0)))
     with pytest.raises(ValueError, match="scenario identity"):
         replace(report, scenario_id=" ")
     with pytest.raises(ValueError, match="SHA-256"):
@@ -782,7 +788,7 @@ def _raw_report_with(**changes: object) -> ExecutionCostReport:
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
-        ({"fill_quantity": Quantity(Decimal(0))}, "positive fill quantity"),
+        ({"fill_quantity": unsafe_quantity(Decimal(0))}, "positive fill quantity"),
         ({"commission_amount": Decimal("-1")}, "commission amount"),
         ({"commission_rate_bps": Decimal("-1")}, "commission rate"),
         (
