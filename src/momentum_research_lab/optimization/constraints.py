@@ -194,8 +194,7 @@ class InstrumentEligibility:
             raise ValueError("invalid instrument requires a structured reason")
         for reference in (self.source_decision_id, self.source_feature_result_id):
             if reference is not None and (
-                len(reference) != 64
-                or any(char not in "0123456789abcdef" for char in reference)
+                len(reference) != 64 or any(char not in "0123456789abcdef" for char in reference)
             ):
                 raise ValueError("Stage 5 provenance references must be lowercase SHA-256")
         if self.source_exclusion_refs != tuple(sorted(set(self.source_exclusion_refs))):
@@ -269,9 +268,11 @@ class TransitionCostEstimate:
         )
         if any(item.amount.currency != self.amount.currency for item in self.instrument_costs):
             raise ValueError("instrument transition cost currencies must match total estimate")
-        if self.instrument_costs and sum(
-            (item.amount.amount for item in self.instrument_costs), Decimal(0)
-        ) != self.amount.amount:
+        if (
+            self.instrument_costs
+            and sum((item.amount.amount for item in self.instrument_costs), Decimal(0))
+            != self.amount.amount
+        ):
             raise ValueError("instrument transition costs must reconcile to total estimate")
         if (
             not self.model_id.strip()
@@ -511,9 +512,7 @@ class PortfolioConstraintEvaluator:
             current_weights=tuple(
                 sorted(inputs.current_weights, key=lambda item: str(item.instrument_id))
             ),
-            eligibility=tuple(
-                sorted(inputs.eligibility, key=lambda item: str(item.instrument_id))
-            ),
+            eligibility=tuple(sorted(inputs.eligibility, key=lambda item: str(item.instrument_id))),
             liquidity_capacities=tuple(
                 sorted(inputs.liquidity_capacities, key=lambda item: str(item.instrument_id))
             ),
@@ -522,8 +521,7 @@ class PortfolioConstraintEvaluator:
         current = {item.instrument_id: item.weight for item in inputs.current_weights}
         eligibility = {item.instrument_id: item for item in inputs.eligibility}
         capacities = {
-            item.instrument_id: item.maximum_trade_notional
-            for item in inputs.liquidity_capacities
+            item.instrument_id: item.maximum_trade_notional for item in inputs.liquidity_capacities
         }
         preflight = self.preflight(inputs.eligibility, inputs.decision_timestamp)
         gross = sum((abs(value) for value in target.values()), Decimal(0))
@@ -789,9 +787,7 @@ class PortfolioConstraintEvaluator:
                     rule, inputs, "liquidity capacity currency does not match account currency"
                 )
             missing = tuple(
-                item
-                for item in rule.scope
-                if item not in capacities or item not in target
+                item for item in rule.scope if item not in capacities or item not in target
             )
             if missing:
                 return self._missing(
@@ -819,20 +815,32 @@ class PortfolioConstraintEvaluator:
                 return self._missing(
                     rule, inputs, "cash feasibility requires an explicit Stage 6 cost estimate"
                 )
-            buy_notional = sum(
-                (
-                    max(target.get(item, Decimal(0)) - current.get(item, Decimal(0)), Decimal(0))
-                    for item in sorted(set(target) | set(current), key=str)
-                ),
-                Decimal(0),
-            ) * inputs.nav.amount
-            sell_notional = sum(
-                (
-                    max(current.get(item, Decimal(0)) - target.get(item, Decimal(0)), Decimal(0))
-                    for item in sorted(set(target) | set(current), key=str)
-                ),
-                Decimal(0),
-            ) * inputs.nav.amount
+            buy_notional = (
+                sum(
+                    (
+                        max(
+                            target.get(item, Decimal(0)) - current.get(item, Decimal(0)),
+                            Decimal(0),
+                        )
+                        for item in sorted(set(target) | set(current), key=str)
+                    ),
+                    Decimal(0),
+                )
+                * inputs.nav.amount
+            )
+            sell_notional = (
+                sum(
+                    (
+                        max(
+                            current.get(item, Decimal(0)) - target.get(item, Decimal(0)),
+                            Decimal(0),
+                        )
+                        for item in sorted(set(target) | set(current), key=str)
+                    ),
+                    Decimal(0),
+                )
+                * inputs.nav.amount
+            )
             measured = (
                 inputs.available_cash.amount
                 + sell_notional
