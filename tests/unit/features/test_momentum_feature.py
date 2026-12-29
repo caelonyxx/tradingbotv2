@@ -104,12 +104,14 @@ def test_momentum_requires_29_closes_and_warms_up_explicitly() -> None:
     assert result.value == 0.0
 
 
-def test_invalid_close_resets_state_without_zero_substitution() -> None:
+def test_unrepresentable_close_resets_state_without_zero_substitution() -> None:
     feature = Momentum28Feature()
     state = feature.initialize(observation(1, "100"))
-    bad = observation(1, "0")
+    bad = observation(1, "100")
+    huge = Price(Decimal("1e10000"))
+    bad = replace(bad, bar=replace(bad.bar, close=huge))
     result = feature.update(bad, (), state)
-    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
     assert result.value is None
     assert len(result.state.ring_buffer) == 0
 
@@ -152,9 +154,11 @@ def test_feature_uses_latest_input_availability_and_complete_lineage() -> None:
     for day in range(1, 30):
         item = observation(day, "100")
         if day == 12:
+            later_availability = TimestampNs(item.context.available_at_ns.value + 100)
             item = replace(
                 item,
-                context=replace(item.context, available_at_ns=TimestampNs(item.context.available_at_ns.value + 100)),
+                bar=replace(item.bar, available_at_ns=later_availability),
+                context=replace(item.context, available_at_ns=later_availability),
             )
         last = feature.update(item, (), state)
         state = last.state
