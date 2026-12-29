@@ -153,7 +153,7 @@ def make_proposal(
 ) -> TargetPortfolioProposal:
     records = tuple(metadata(item) for item in items)
     outcome = MultiInstrumentProposalEngine().propose(
-        tuple(UniverseInstrument(item, record) for item, record in zip(items, records)),
+        tuple(UniverseInstrument(item, record) for item, record in zip(items, records, strict=True)),
         tuple(decision(item) for item in items),
         instrument_failures=(),
         strategy_id=str(STRATEGY),
@@ -250,7 +250,14 @@ def test_future_or_wrong_revision_decision_price_is_rejected() -> None:
     future[btc_id] = DecisionPrice(Price(Decimal("100")), TimestampNs(1001), REVISION, "future")
     with pytest.raises(InconsistentDecisionBoundaryError, match="timestamp mismatch"):
         RebalancePlanner().plan(
-            proposal, account, snapshot, future, registry, identities, RunId("run-1"), ExecutionConfig()
+            proposal,
+            account,
+            snapshot,
+            future,
+            registry,
+            identities,
+            RunId("run-1"),
+            ExecutionConfig(),
         )
     wrong_revision = dict(prices)
     wrong_revision[btc_id] = DecisionPrice(
@@ -285,7 +292,10 @@ def test_inactive_and_unknown_historical_constraints_are_rejected() -> None:
     plan = RebalancePlanner().plan(
         proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
     )
-    assert any(item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS for item in plan.rejections)
+    assert any(
+        item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
+        for item in plan.rejections
+    )
 
 
 def test_missing_quantity_step_and_below_minimum_notional_are_rejected() -> None:
@@ -295,12 +305,18 @@ def test_missing_quantity_step_and_below_minimum_notional_are_rejected() -> None
     plan = RebalancePlanner().plan(
         proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
     )
-    assert any(item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS for item in plan.rejections)
+    assert any(
+        item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
+        for item in plan.rejections
+    )
     registry.records[btc_id] = metadata(identities[btc_id], minimum_notional="6000")
     plan = RebalancePlanner().plan(
         proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
     )
-    assert any(item.code is PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL for item in plan.rejections)
+    assert any(
+        item.code is PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL
+        for item in plan.rejections
+    )
 
 
 def test_snapshot_must_match_proposal_decision_boundary_and_revision() -> None:
@@ -311,7 +327,14 @@ def test_snapshot_must_match_proposal_decision_boundary_and_revision() -> None:
     )
     with pytest.raises(InconsistentDecisionBoundaryError, match="timestamps differ"):
         RebalancePlanner().plan(
-            proposal, account, stale, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+            proposal,
+            account,
+            stale,
+            prices,
+            registry,
+            identities,
+            RunId("run-1"),
+            ExecutionConfig(),
         )
     wrong_revision = build_snapshot(
         account, snapshot_to_state(account), DECISION, {},
@@ -349,7 +372,7 @@ def test_proportional_buy_scaling_preserves_cash_and_is_deterministic() -> None:
     assert len(scaling.scaled_buy_intents) == 2
     assert all(
         scaled.requested_quantity.amount < original.requested_quantity.amount
-        for original, scaled in zip(scaling.original_buy_intents, scaling.scaled_buy_intents)
+        for original, scaled in zip(scaling.original_buy_intents, scaling.scaled_buy_intents, strict=True)
     )
     assert all(value > 0 for _, value in scaling.discarded_quantities)
     assert batch.original_buy_intents == plan.buy_intents
@@ -359,10 +382,16 @@ def test_proportional_buy_scaling_preserves_cash_and_is_deterministic() -> None:
 def test_cash_scaling_preserves_full_quantities_when_fully_funded() -> None:
     _, _, _, _, _, _, plan = plan_default()
     prices = {
-        InstrumentId("BTCUSDT"): ExecutionPrice(Price(Decimal("100")), EXECUTION, REVISION, "open-btc"),
-        InstrumentId("ETHUSDT"): ExecutionPrice(Price(Decimal("50")), EXECUTION, REVISION, "open-eth"),
+        InstrumentId("BTCUSDT"): ExecutionPrice(
+            Price(Decimal("100")), EXECUTION, REVISION, "open-btc"
+        ),
+        InstrumentId("ETHUSDT"): ExecutionPrice(
+            Price(Decimal("50")), EXECUTION, REVISION, "open-eth"
+        ),
     }
-    result = scale_buy_intents(plan.buy_intents, Money(Decimal("20000"), USDT), prices, ExecutionConfig())
+    result = scale_buy_intents(
+        plan.buy_intents, Money(Decimal("20000"), USDT), prices, ExecutionConfig()
+    )
     assert result.scaling_factor == Decimal(1)
     assert result.scaled_buy_intents == plan.buy_intents
     assert result.residual_cash > 0
@@ -371,10 +400,16 @@ def test_cash_scaling_preserves_full_quantities_when_fully_funded() -> None:
 def test_cash_scaling_rejects_zero_affordable_quantity_and_missing_open() -> None:
     _, _, _, _, _, _, plan = plan_default()
     prices = {
-        InstrumentId("BTCUSDT"): ExecutionPrice(Price(Decimal("100")), EXECUTION, REVISION, "open-btc"),
-        InstrumentId("ETHUSDT"): ExecutionPrice(Price(Decimal("50")), EXECUTION, REVISION, "open-eth"),
+        InstrumentId("BTCUSDT"): ExecutionPrice(
+            Price(Decimal("100")), EXECUTION, REVISION, "open-btc"
+        ),
+        InstrumentId("ETHUSDT"): ExecutionPrice(
+            Price(Decimal("50")), EXECUTION, REVISION, "open-eth"
+        ),
     }
-    result = scale_buy_intents(plan.buy_intents, Money(Decimal("0"), USDT), prices, ExecutionConfig())
+    result = scale_buy_intents(
+        plan.buy_intents, Money(Decimal("0"), USDT), prices, ExecutionConfig()
+    )
     assert result.scaling_factor == 0
     assert result.scaled_buy_intents == ()
     assert len(result.rejected_buys) == 2
@@ -387,8 +422,12 @@ def test_cash_scaling_rejects_zero_affordable_quantity_and_missing_open() -> Non
 def test_execution_batch_rejects_wrong_open_timestamp_or_revision() -> None:
     _, _, _, _, _, _, plan = plan_default()
     prices = {
-        InstrumentId("BTCUSDT"): ExecutionPrice(Price(Decimal("100")), TimestampNs(2001), REVISION, "open-btc"),
-        InstrumentId("ETHUSDT"): ExecutionPrice(Price(Decimal("50")), EXECUTION, REVISION, "open-eth"),
+        InstrumentId("BTCUSDT"): ExecutionPrice(
+            Price(Decimal("100")), TimestampNs(2001), REVISION, "open-btc"
+        ),
+        InstrumentId("ETHUSDT"): ExecutionPrice(
+            Price(Decimal("50")), EXECUTION, REVISION, "open-eth"
+        ),
     }
     with pytest.raises(MissingExecutionPriceError, match="timestamp mismatch"):
         build_execution_batch(plan, Money(Decimal("10000"), USDT), prices, ExecutionConfig())
@@ -479,8 +518,12 @@ def test_execution_batch_preserves_sell_first_ordering() -> None:
         proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
     )
     open_prices = {
-        InstrumentId("BTCUSDT"): ExecutionPrice(Price(Decimal("100")), EXECUTION, REVISION, "open-btc"),
-        InstrumentId("ETHUSDT"): ExecutionPrice(Price(Decimal("50")), EXECUTION, REVISION, "open-eth"),
+        InstrumentId("BTCUSDT"): ExecutionPrice(
+            Price(Decimal("100")), EXECUTION, REVISION, "open-btc"
+        ),
+        InstrumentId("ETHUSDT"): ExecutionPrice(
+            Price(Decimal("50")), EXECUTION, REVISION, "open-eth"
+        ),
         sol.instrument_id: ExecutionPrice(Price(Decimal("20")), EXECUTION, REVISION, "open-sol"),
     }
     batch, _ = build_execution_batch(
@@ -711,7 +754,10 @@ def test_planner_isolates_missing_identity_wrong_identity_and_missing_close() ->
         proposal, account, snapshot, missing_price, registry, identities, RunId("run-1"),
         ExecutionConfig(),
     )
-    assert any(item.code is PlanningRejectionCode.MISSING_DECISION_PRICE for item in plan.rejections)
+    assert any(
+        item.code is PlanningRejectionCode.MISSING_DECISION_PRICE
+        for item in plan.rejections
+    )
 
 
 @pytest.mark.parametrize(
@@ -753,7 +799,10 @@ def test_planner_rejects_unknown_mandatory_filter_and_maximum_constraints() -> N
         proposal, account, snapshot, prices, registry, identities, RunId("run-1"),
         ExecutionConfig(),
     )
-    assert any(item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS for item in plan.rejections)
+    assert any(
+        item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
+        for item in plan.rejections
+    )
     registry.records[btc_id] = replace(
         metadata(identities[btc_id]), constraints=InstrumentConstraints(
             market_quantity_step=Quantity(Decimal("0.1")),
@@ -766,7 +815,11 @@ def test_planner_rejects_unknown_mandatory_filter_and_maximum_constraints() -> N
         ExecutionConfig(),
     )
     assert any(
-        item.code in (PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY, PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL)
+        item.code
+        in (
+            PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY,
+            PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL,
+        )
         for item in plan.rejections
     )
 
@@ -801,7 +854,11 @@ def test_planner_rejects_inconsistent_global_inputs(mutation, error) -> None:
     elif mutation == "timestamp":
         snapshot = replace(snapshot, timestamp_ns=TimestampNs(999))
     elif mutation == "eligibility":
-        object.__setattr__(proposal, "eligible_execution_ts_ns", TimestampNs(2 * 86_400_000_000_000))
+        object.__setattr__(
+            proposal,
+            "eligible_execution_ts_ns",
+            TimestampNs(2 * 86_400_000_000_000),
+        )
     elif mutation == "stale_valuation":
         snapshot = replace(snapshot, valuation_status="STALE_INDICATIVE")
     elif mutation == "revision":
@@ -826,13 +883,28 @@ def test_cash_scaling_rejects_negative_cash_non_buy_and_missing_step() -> None:
         for intent in plan.buy_intents
     }
     with pytest.raises(ValueError, match="nonnegative"):
-        scale_buy_intents(plan.buy_intents, Money(Decimal("-1"), USDT), execution_prices, ExecutionConfig())
+        scale_buy_intents(
+            plan.buy_intents,
+            Money(Decimal("-1"), USDT),
+            execution_prices,
+            ExecutionConfig(),
+        )
     sell_intent = replace(plan.buy_intents[0], side=OrderSide.SELL)
     with pytest.raises(ValueError, match="buy intents only"):
-        scale_buy_intents((sell_intent,), Money(Decimal("1000"), USDT), execution_prices, ExecutionConfig())
+        scale_buy_intents(
+            (sell_intent,),
+            Money(Decimal("1000"), USDT),
+            execution_prices,
+            ExecutionConfig(),
+        )
     no_step = replace(plan.buy_intents[0], quantity_step=None)
     with pytest.raises(ValueError, match="quantity step"):
-        scale_buy_intents((no_step,), Money(Decimal("1000"), USDT), execution_prices, ExecutionConfig())
+        scale_buy_intents(
+            (no_step,),
+            Money(Decimal("1000"), USDT),
+            execution_prices,
+            ExecutionConfig(),
+        )
 
 
 def test_cash_scaling_classifies_all_rejection_reasons_and_empty_batch() -> None:
