@@ -494,6 +494,13 @@ class MultiInstrumentProposalEngine:
                 canonical_exclusions,
                 "UNIVERSE_COMPLETENESS_UNPROVEN",
             )
+        if not eligible:
+            return ProposalOutcome(
+                None,
+                audit,
+                canonical_exclusions,
+                "NO_ELIGIBLE_INSTRUMENTS",
+            )
         if not long_ids:
             return ProposalOutcome(None, audit, canonical_exclusions, "NO_VALID_LONG_INSTRUMENTS")
 
