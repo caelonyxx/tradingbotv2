@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from decimal import Decimal
 
-from momentum_research_lab.features.base import FeatureComputation
+from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
@@ -75,7 +75,7 @@ class RollingDrawdownFeature:
         self,
         observation: FeatureObservation,
         dependencies: tuple[FeatureResult, ...],
-        state: None,
+        state: FeatureState | None,
     ) -> FeatureComputation:
         if state is not None or len(dependencies) != 1:
             raise ValueError("drawdown requires one rolling-high dependency")
@@ -145,5 +145,5 @@ class RollingDrawdownFeature:
             None,
         )
 
-    def restore_state(self, snapshot):
+    def restore_state(self, snapshot: FeatureStateSnapshot) -> FeatureState:
         raise ValueError("stateless drawdown feature has no restorable state")
