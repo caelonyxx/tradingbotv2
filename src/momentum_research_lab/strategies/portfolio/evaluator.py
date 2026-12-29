@@ -7,6 +7,7 @@ from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.strategies.context import StrategyContext
 from momentum_research_lab.strategies.portfolio.completeness import (
     InstrumentEvaluation,
+    InstrumentEvaluationStatus,
     classify_evaluation,
 )
 from momentum_research_lab.strategies.registry import StrategyRegistry
@@ -54,9 +55,6 @@ def evaluate_universe(
             continue
         context = by_id.get(member.instrument_id)
         if context is None:
-            from momentum_research_lab.strategies.portfolio.completeness import (
-                InstrumentEvaluationStatus,
-            )
             evaluations.append(
                 InstrumentEvaluation(
                     member.instrument_id, member.status, InstrumentEvaluationStatus.INVALID,
