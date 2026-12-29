@@ -128,7 +128,7 @@ def test_equity_curve_rejects_return_after_zero_nav() -> None:
 
 def test_equity_curve_rejects_nonfinite_nav() -> None:
     invalid = snapshot(0, "100", 1)
-    object.__setattr__(invalid, "nav", Money(Decimal("NaN"), USDT))
+    object.__setattr__(invalid.nav, "amount", Decimal("NaN"))
     with pytest.raises(ValueError, match="finite and nonnegative"):
         build_equity_curve((invalid, snapshot(DAY, "100", 2)))
 
@@ -150,7 +150,8 @@ def test_trade_aggregation_handles_partial_close_full_close_and_reopen() -> None
     assert closed.realized_pnl == Decimal("4")
     assert closed.exit_timestamp_ns == 30
     assert opened.status is TradeStatus.OPEN
-    assert opened.quantity_remaining if hasattr(opened, "quantity_remaining") else opened.quantity_bought == Decimal("1")
+    assert opened.quantity_bought == Decimal("1")
+    assert opened.quantity_sold == 0
 
 
 def test_trade_aggregation_rejects_unmatched_sale_and_correction() -> None:
