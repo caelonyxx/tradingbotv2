@@ -495,7 +495,7 @@ class OrderManager:
                 intent.eligible_execution_timestamp_ns,
                 intent.execution_model_id or "NEXT_OPEN_ASSUMED_FULL_FILL",
                 intent,
-                OrderState.REJECTED if unsupported else OrderState.NEW_PENDING,
+                OrderState.REJECTED if unsupported or wrong_account else OrderState.NEW_PENDING,
                 intent.requested_quantity,
                 type(intent.requested_quantity)(Decimal(0)),
                 intent.requested_quantity,
