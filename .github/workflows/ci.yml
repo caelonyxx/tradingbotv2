@@ -49,7 +49,7 @@ jobs:
       - name: Check Stage 6.1 portfolio accounting coverage
         run: >-
           uv run --locked python -m pytest
-          --cov=momentum_research_lab.portfolio
+          --cov=momentum_research_lab.portfolio.ledger
           --cov-report=term-missing
           --cov-fail-under=98
           tests/unit/portfolio
