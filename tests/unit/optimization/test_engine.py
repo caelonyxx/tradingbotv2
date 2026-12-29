@@ -29,9 +29,14 @@ from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureValueType
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
-from momentum_research_lab.optimization.alpha import AlphaEstimate
+from momentum_research_lab.optimization.alpha import (
+    AlphaEstimate,
+    validate_alpha_estimates,
+)
 from momentum_research_lab.optimization.constraints import (
     AllocationWeight,
+    ConstraintEvaluationInput,
+    PortfolioConstraintEvaluator,
     ConstraintCategory,
     ConstraintConfiguration,
     ConstraintRule,
@@ -50,12 +55,15 @@ from momentum_research_lab.optimization.engine import OptimizationEngine
 from momentum_research_lab.optimization.portfolio_state import PortfolioState
 from momentum_research_lab.optimization.problem import OptimizationProblem
 from momentum_research_lab.optimization.results import (
+    CovarianceMetadata,
     OptimizationFailure,
     OptimizationFailureCode,
     OptimizationNoAllocation,
     OptimizationResult,
 )
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
+from momentum_research_lab.optimization.risk import portfolio_risk_metrics
+from momentum_research_lab.optimization.solver import SolverResult, SolverStatus
 from momentum_research_lab.optimization.validation import (
     IndependentRiskValidationEngine,
     RiskDecision,
@@ -440,6 +448,103 @@ def test_fractional_minimum_positions_are_rejected_at_policy_boundary() -> None:
         )
 
 
+def make_optimization_result(problem: OptimizationProblem) -> OptimizationResult:
+    covariance = problem.covariance_estimate
+    assert covariance is not None
+    alpha = validate_alpha_estimates(
+        problem.eligible_long_instrument_ids,
+        problem.alpha_estimates,
+        decision_timestamp=problem.decision_timestamp,
+        return_convention=covariance.return_convention,
+        frequency=covariance.frequency,
+    )
+    target_by_id = {
+        instrument_id: Decimal("0.3") for instrument_id in covariance.instrument_ids
+    }
+    target_weights = tuple(
+        AllocationWeight(
+            item.instrument_id,
+            target_by_id.get(item.instrument_id, Decimal(0)),
+        )
+        for item in problem.eligibility
+    )
+    current_weights = problem.portfolio_state.current_weights
+    transition_cost = problem.cost_model.estimate(
+        target_weights,
+        current_weights,
+        problem.portfolio_state.nav,
+        decision_timestamp=problem.decision_timestamp,
+    )
+    constraint_report = PortfolioConstraintEvaluator(
+        problem.constraint_configuration
+    ).evaluate(
+        ConstraintEvaluationInput(
+            problem.decision_timestamp,
+            problem.input_snapshot_id,
+            target_weights,
+            current_weights,
+            problem.eligibility,
+            problem.portfolio_state.nav,
+            problem.portfolio_state.available_cash,
+            problem.liquidity_capacities,
+            transition_cost,
+        )
+    )
+    assert constraint_report.outcome.value == "SATISFIED"
+    weights = tuple(target_by_id[instrument_id] for instrument_id in covariance.instrument_ids)
+    risk_metrics = portfolio_risk_metrics(
+        tuple(float(weight) for weight in weights),
+        covariance,
+    )
+    expected_return = math.fsum(
+        item.expected_return_per_period * float(target_by_id[item.instrument_id])
+        for item in alpha
+        if item.expected_return_per_period is not None
+    )
+    cost_ratio = float(
+        transition_cost.amount.amount / problem.portfolio_state.nav.amount
+    )
+    objective = (
+        expected_return
+        - (problem.risk_aversion / 2.0) * risk_metrics.variance
+        - cost_ratio
+    )
+    solver_result = SolverResult(
+        SolverStatus.OPTIMAL,
+        tuple(float(weight) for weight in weights),
+        -objective,
+        1,
+        "deterministic test fixture",
+        0.0,
+        0.0,
+        0,
+        "scipy.optimize.SLSQP/test-fixture",
+    )
+    reproducibility = OptimizationEngine._reproducibility_metadata(
+        problem, alpha, solver_result, covariance
+    )
+    return OptimizationResult.create(
+        input_snapshot_id=problem.input_snapshot_id,
+        decision_timestamp=problem.decision_timestamp,
+        portfolio_id=problem.portfolio_state.portfolio_id,
+        target_weights=target_weights,
+        current_weights=current_weights,
+        expected_return_per_period=expected_return,
+        estimated_portfolio_variance=risk_metrics.variance,
+        estimated_portfolio_volatility=risk_metrics.volatility,
+        annualized_volatility=risk_metrics.annualized_volatility,
+        estimated_transition_cost=transition_cost,
+        turnover=constraint_report.turnover,
+        solver_result=solver_result,
+        constraint_report=constraint_report,
+        covariance_metadata=CovarianceMetadata.from_estimate(covariance),
+        risk_metrics=risk_metrics,
+        alpha_estimate_ids=tuple(item.alpha_estimate_id for item in alpha),
+        reproducibility_metadata=reproducibility,
+        objective_value=objective,
+    )
+
+
 def _recreate_result(
     result: OptimizationResult,
     **overrides: object,
@@ -470,8 +575,7 @@ def _recreate_result(
 
 def test_independent_risk_validation_approves_and_is_deterministic() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     validator = IndependentRiskValidationEngine()
     first = validator.validate(problem, result)
     second = validator.validate(problem, result)
@@ -484,8 +588,7 @@ def test_independent_risk_validation_approves_and_is_deterministic() -> None:
 
 def test_independent_risk_validation_rejects_tampered_risk_contributions() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     contributions = result.risk_metrics.marginal_contributions
     assert contributions is not None
     tampered_metrics = replace(
@@ -500,8 +603,7 @@ def test_independent_risk_validation_rejects_tampered_risk_contributions() -> No
 
 def test_independent_risk_validation_rejects_solver_target_weight_mismatch() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     tampered_weights = tuple(
         AllocationWeight(
             item.instrument_id,
@@ -517,8 +619,7 @@ def test_independent_risk_validation_rejects_solver_target_weight_mismatch() -> 
 
 def test_independent_risk_validation_rejects_snapshot_and_lineage_mismatch() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     metadata = tuple(
         sorted(
             (
@@ -563,8 +664,7 @@ def test_risk_validation_configuration_rejects_nonfinite_tolerances() -> None:
 
 def test_independent_risk_validation_rejects_expected_return_tampering() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     tampered = _recreate_result(
         result,
         expected_return_per_period=result.expected_return_per_period + 0.01,
@@ -576,8 +676,7 @@ def test_independent_risk_validation_rejects_expected_return_tampering() -> None
 
 def test_independent_risk_validation_rejects_transition_cost_tampering() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     tampered_cost = replace(
         result.estimated_transition_cost,
         amount=Money(
@@ -594,8 +693,7 @@ def test_independent_risk_validation_rejects_transition_cost_tampering() -> None
 
 def test_independent_risk_validation_rejects_nonlong_instrument_allocation() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     tampered_weights = tuple(
         AllocationWeight(
             item.instrument_id,
@@ -611,8 +709,7 @@ def test_independent_risk_validation_rejects_nonlong_instrument_allocation() -> 
 
 def test_independent_risk_validation_rejects_constraint_report_tampering() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     tampered_report = replace(
         result.constraint_report,
         evaluated_at=TimestampNs(result.decision_timestamp.value - 1),
@@ -625,8 +722,7 @@ def test_independent_risk_validation_rejects_constraint_report_tampering() -> No
 
 def test_risk_validation_report_rejects_content_tampering() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     report = IndependentRiskValidationEngine().validate(problem, result)
     with pytest.raises(ValueError, match="ID does not match"):
         replace(report, diagnostics=("tampered validation diagnostic",))
@@ -634,8 +730,7 @@ def test_risk_validation_report_rejects_content_tampering() -> None:
 
 def test_independent_risk_validation_reports_unavailable_cost_as_indeterminate_evidence() -> None:
     original_problem = make_problem()
-    result = OptimizationEngine().optimize(original_problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(original_problem)
     unavailable_problem = make_problem(unavailable_spread=True)
     report = IndependentRiskValidationEngine().validate(unavailable_problem, result)
     assert report.decision is RiskDecision.REJECTED
@@ -645,8 +740,7 @@ def test_independent_risk_validation_reports_unavailable_cost_as_indeterminate_e
 
 def test_independent_risk_validation_requires_original_covariance_input() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     problem_without_covariance = OptimizationProblem.create(
         decision_timestamp=problem.decision_timestamp,
         portfolio_state=problem.portfolio_state,
@@ -666,8 +760,7 @@ def test_independent_risk_validation_requires_original_covariance_input() -> Non
 
 def test_independent_risk_validation_rejects_objective_tampering() -> None:
     problem = make_problem()
-    result = OptimizationEngine().optimize(problem)
-    assert isinstance(result, OptimizationResult)
+    result = make_optimization_result(problem)
     tampered = _recreate_result(result, objective_value=result.objective_value + 0.01)
     report = IndependentRiskValidationEngine().validate(problem, tampered)
     assert report.decision is RiskDecision.REJECTED
