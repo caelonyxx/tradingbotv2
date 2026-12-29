@@ -169,6 +169,7 @@ class Momentum28Feature:
                 "source close cannot be represented as a positive finite float64",
                 len(state.ring_buffer),
                 TimestampNs(result_availability),
+                tuple(state.source_record_ids) + (observation.source_record_id,),
             )
 
         state.ring_buffer.append(
@@ -206,6 +207,7 @@ class Momentum28Feature:
                 "lookback close is not a positive finite float64",
                 observed,
                 TimestampNs(result_availability),
+                tuple(state.source_record_ids),
             )
         momentum = current_float / prior_float - 1.0
         if not math.isfinite(momentum):
@@ -215,6 +217,7 @@ class Momentum28Feature:
                 "28-day return is not finite in float64",
                 observed,
                 TimestampNs(result_availability),
+                tuple(state.source_record_ids),
             )
 
         prior_decimal = Decimal(state.decimal_closes[0])
