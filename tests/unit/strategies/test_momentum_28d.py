@@ -8,14 +8,12 @@ from momentum_research_lab.domain.enums import MarketDataInterval, SignalDirecti
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
-    EventId,
     InstrumentId,
     RunId,
     StrategyId,
     VenueId,
 )
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
-from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureValueType
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
@@ -23,13 +21,13 @@ from momentum_research_lab.strategies.context import StrategyContext
 from momentum_research_lab.strategies.momentum_28d.reference import (
     calculate_momentum_28d_reference,
 )
-from momentum_research_lab.strategies.momentum_28d.timing import (
-    next_daily_open_at_or_after,
-)
 from momentum_research_lab.strategies.momentum_28d.strategy import (
     MOMENTUM_FEATURE_ID,
     MOMENTUM_FEATURE_VERSION,
     Momentum28Strategy,
+)
+from momentum_research_lab.strategies.momentum_28d.timing import (
+    next_daily_open_at_or_after,
 )
 from momentum_research_lab.strategies.validation import StrategyInputError
 
