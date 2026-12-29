@@ -108,15 +108,15 @@ class BacktestDay:
             keys = tuple(str(item[0]) for item in pairs)
             if keys != tuple(sorted(set(keys))):
                 raise ValueError(f"{name} must have unique, canonically ordered instrument IDs")
-        for _instrument, price in self.decision_prices:
-            if price.timestamp_ns != self.proposal.decision_ts_ns:
+        for _instrument, decision_price in self.decision_prices:
+            if decision_price.timestamp_ns != self.proposal.decision_ts_ns:
                 raise ValueError("decision price is not at the strategy decision boundary")
-            if price.dataset_revision_id != self.proposal.dataset_revision_id:
+            if decision_price.dataset_revision_id != self.proposal.dataset_revision_id:
                 raise ValueError("decision price dataset revision differs from the proposal")
-        for _instrument, price in self.execution_prices:
-            if price.timestamp_ns.value != execution_ns:
+        for _instrument, execution_price in self.execution_prices:
+            if execution_price.timestamp_ns.value != execution_ns:
                 raise ValueError("execution price is not at the eligible next-open boundary")
-            if price.dataset_revision_id != self.proposal.dataset_revision_id:
+            if execution_price.dataset_revision_id != self.proposal.dataset_revision_id:
                 raise ValueError("execution price dataset revision differs from the proposal")
         for _instrument, mark in self.decision_marks:
             if mark.timestamp_ns != self.proposal.decision_ts_ns:
