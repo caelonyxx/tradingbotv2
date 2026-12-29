@@ -260,6 +260,9 @@ class RebalancePlanner:
                 ),
                 minimum_notional=constraints.minimum_notional,
                 maximum_notional=constraints.maximum_notional,
+                same_timestamp_phase_ordered=(
+                    proposal.eligible_execution_ts_ns == proposal.decision_ts_ns
+                ),
             )
             (buys if side is OrderSide.BUY else sells).append(intent)
         ordered_sells = tuple(sorted(sells, key=lambda item: str(item.instrument_id)))
