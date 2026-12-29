@@ -216,6 +216,20 @@ def test_certification_rejects_future_and_wrong_commit_evidence() -> None:
     assert any(item.code == "COMMIT_MISMATCH" for item in mismatch.findings)
 
 
+def test_outstanding_defects_block_even_a_scoped_certification() -> None:
+    registry = EvidenceRegistry().append(_record())
+    decision = _release(
+        registry.snapshot(),
+        outstanding_defects=("Stage 4 backtest and performance analytics are absent.",),
+    )
+    assert decision.status is ReleaseStatus.BLOCKED
+    assert any(
+        item.code == "UNRESOLVED_OUTSTANDING_DEFECTS"
+        and item.severity is EvidenceSeverity.HIGH
+        for item in decision.findings
+    )
+
+
 def test_certification_is_deterministic_and_emits_complete_report() -> None:
     registry = EvidenceRegistry().append(_record())
     first = _release(registry.snapshot())
