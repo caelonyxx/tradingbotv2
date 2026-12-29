@@ -1,4 +1,4 @@
-"""Exact OMS-to-ledger fill, cash, fee, and inventory reconciliation."""
+"""Exact OMS-to-ledger fill, cash, fee, inventory, and realized-PnL reconciliation."""
 
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
@@ -6,6 +6,7 @@ from decimal import Decimal, localcontext
 from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.execution.oms.fills import SimulatedFill
 from momentum_research_lab.execution.oms.order_records import OrderRecord
+from momentum_research_lab.portfolio.cost_basis import purchase_cost_basis, sale_cost_basis
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 
 
@@ -19,6 +20,7 @@ class OmsReconciliation:
     cash_residual: Decimal = Decimal(0)
     fee_residual: Decimal = Decimal(0)
     inventory_residuals: tuple[tuple[str, Decimal], ...] = ()
+    pnl_residual: Decimal = Decimal(0)
 
     @property
     def passed(self) -> bool:
@@ -29,6 +31,7 @@ class OmsReconciliation:
             and self.cash_residual == 0
             and self.fee_residual == 0
             and not any(value != 0 for _, value in self.inventory_residuals)
+            and self.pnl_residual == 0
         )
 
 
@@ -41,13 +44,13 @@ def reconcile_orders(
     expected_inventory: dict[str, Decimal] = {}
     expected_cash_delta = Decimal(0)
     expected_fees = Decimal(0)
-    fill_ids: set[str] = set()
+    fill_by_id: dict[str, SimulatedFill] = {}
     for item in fills:
         fill = item.fill
         fill_id = str(fill.fill_id)
-        if fill_id in fill_ids:
+        if fill_id in fill_by_id:
             raise ValueError("OMS reconciliation received duplicate fill IDs")
-        fill_ids.add(fill_id)
+        fill_by_id[fill_id] = item
         key = str(fill.order_id)
         by_order[key] = by_order.get(key, Decimal(0)) + fill.fill_quantity.amount
         instrument = str(fill.instrument_id)
@@ -74,10 +77,11 @@ def reconcile_orders(
     ledger_mismatches: list[str] = []
     cash_residual = Decimal(0)
     fee_residual = Decimal(0)
+    pnl_residual = Decimal(0)
     inventory_residuals: list[tuple[str, Decimal]] = []
     if ledger is not None:
         ledger_ids = {fill_id for fill_id, _ in ledger.state.applied_fills}
-        ledger_mismatches.extend(sorted(ledger_ids.symmetric_difference(fill_ids)))
+        ledger_mismatches.extend(sorted(ledger_ids.symmetric_difference(fill_by_id)))
         with localcontext() as ctx:
             ctx.prec = 34
             expected_cash = ledger.account.initial_capital.amount + expected_cash_delta
@@ -93,6 +97,40 @@ def reconcile_orders(
                 if residual != 0:
                     inventory_residuals.append((instrument, residual))
 
+            ordered_ids = [fill_id for fill_id, _ in ledger.state.applied_fills]
+            ordered_ids.extend(sorted(set(fill_by_id) - set(ordered_ids)))
+            quantities: dict[str, Decimal] = {}
+            bases: dict[str, Decimal] = {}
+            expected_realized = Decimal(0)
+            for fill_id in ordered_ids:
+                item = fill_by_id.get(fill_id)
+                if item is None:
+                    continue
+                fill = item.fill
+                instrument = str(fill.instrument_id)
+                old_quantity = quantities.get(instrument, Decimal(0))
+                old_basis = bases.get(instrument, Decimal(0))
+                if fill.side is OrderSide.BUY:
+                    result = purchase_cost_basis(
+                        old_quantity,
+                        old_basis,
+                        fill.fill_quantity.amount,
+                        fill.fill_price.amount,
+                        fill.fee,
+                    )
+                else:
+                    result = sale_cost_basis(
+                        old_quantity,
+                        old_basis,
+                        fill.fill_quantity.amount,
+                        fill.fill_price.amount,
+                        fill.fee,
+                    )
+                quantities[instrument] = result.quantity
+                bases[instrument] = result.cost_basis
+                expected_realized += result.realized_pnl_delta
+            pnl_residual = ledger.state.realized_pnl - expected_realized
+
     return OmsReconciliation(
         len(orders),
         len(fills),
@@ -102,4 +140,5 @@ def reconcile_orders(
         cash_residual,
         fee_residual,
         tuple(inventory_residuals),
+        pnl_residual,
     )
