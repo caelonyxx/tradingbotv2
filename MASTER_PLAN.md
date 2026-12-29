@@ -67,7 +67,7 @@ Stage 4's authoritative state-transition path remains single-threaded. Event ord
 3. 6.3 Transaction-cost framework: per-fill commission, adverse slippage, explicit spread/impact status and implementation-shortfall attribution.
 4. 6.4 Order lifecycle and fill simulation: deterministic OMS state machine, next-open fill model, partial-fill fixtures, cancel/replace races, idempotency and ledger reconciliation.
 
-Stage 6 must reuse accepted Stage 2 domain types, Stage 3 point-in-time market data/metadata, Stage 4 event/replay infrastructure and Stage 5 target proposals. It remains an offline simulation; no private exchange connectivity, credentials or real order routing are permitted. The Stage 6.1 ledger has a dedicated 98% coverage gate. Stage 6.2 is accepted with a dedicated 95% execution-planning coverage gate (96.11% achieved) and a passing Python 3.11/3.12/3.13 quality matrix. The complete stage requires the full Python 3.11/3.12/3.13 quality matrix and end-to-end deterministic replay/accounting reconciliation.
+Stage 6 must reuse accepted Stage 2 domain types, Stage 3 point-in-time market data/metadata, Stage 4 event/replay infrastructure and Stage 5 target proposals. It remains an offline simulation; no private exchange connectivity, credentials or real order routing are permitted. The Stage 6.1 ledger has a dedicated 98% coverage gate and is accepted/merged in PR #23. Stage 6.2 is accepted/merged in PR #24 with a dedicated 95% execution-planning coverage gate (96.11% achieved). Post-merge main CI run `52454196519` passed on Python 3.11, 3.12 and 3.13. Chunks 6.3 and 6.4 remain pending. The complete stage requires end-to-end deterministic replay/accounting reconciliation.
 
 ## Stage 5 entry requirements
 
