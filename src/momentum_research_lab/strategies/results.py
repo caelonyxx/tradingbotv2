@@ -66,7 +66,7 @@ class StrategyDecision:
                 raise ValueError("valid decision requires a valid domain StrategySignal")
             if self.momentum_value is None or not math.isfinite(self.momentum_value):
                 raise ValueError("valid decision requires a finite momentum value")
-            if self.exact_sign not in (-1, 0, 1):
+            if isinstance(self.exact_sign, bool) or self.exact_sign not in (-1, 0, 1):
                 raise ValueError("valid decision requires an exact Decimal sign")
             expected = SignalDirection.LONG if self.exact_sign == 1 else SignalDirection.FLAT
             if self.signal.signal_direction is not expected:
