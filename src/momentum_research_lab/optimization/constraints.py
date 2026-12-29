@@ -10,6 +10,11 @@ from momentum_research_lab.domain.enums import SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import Currency, Money, TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.optimization.contracts import (
+    ConstraintUnit,
+    validate_constraint_dimensions,
+    validate_liquidity_provenance,
+)
 
 
 class ConstraintCategory(StrEnum):
@@ -58,14 +63,6 @@ class TurnoverConvention(StrEnum):
     ONE_WAY_HALF_L1 = "ONE_WAY_HALF_L1"
 
 
-class ConstraintUnit(StrEnum):
-    """Physical or mathematical dimension associated with a rule threshold."""
-
-    PORTFOLIO_WEIGHT = "PORTFOLIO_WEIGHT"
-    CURRENCY_AMOUNT = "CURRENCY_AMOUNT"
-    COUNT = "COUNT"
-
-
 @dataclass(frozen=True, slots=True)
 class ConstraintRule:
     """One declarative rule with an explicit, serializable mathematical definition."""
@@ -85,32 +82,7 @@ class ConstraintRule:
     def __post_init__(self) -> None:
         if not self.constraint_id.strip():
             raise ValueError("constraint_id must be nonempty")
-        expected_units = {
-            ConstraintCategory.INSTRUMENT_WEIGHT: ConstraintUnit.PORTFOLIO_WEIGHT,
-            ConstraintCategory.GROSS_EXPOSURE: ConstraintUnit.PORTFOLIO_WEIGHT,
-            ConstraintCategory.NET_EXPOSURE: ConstraintUnit.PORTFOLIO_WEIGHT,
-            ConstraintCategory.GROUP_EXPOSURE: ConstraintUnit.PORTFOLIO_WEIGHT,
-            ConstraintCategory.TURNOVER: ConstraintUnit.PORTFOLIO_WEIGHT,
-            ConstraintCategory.FULLY_INVESTED: ConstraintUnit.PORTFOLIO_WEIGHT,
-            ConstraintCategory.TRANSACTION_COST: ConstraintUnit.CURRENCY_AMOUNT,
-            ConstraintCategory.INSTRUMENT_TRANSACTION_COST: ConstraintUnit.CURRENCY_AMOUNT,
-            ConstraintCategory.LIQUIDITY: ConstraintUnit.CURRENCY_AMOUNT,
-            ConstraintCategory.CASH_BALANCE: ConstraintUnit.CURRENCY_AMOUNT,
-            ConstraintCategory.CASH_FEASIBILITY: ConstraintUnit.CURRENCY_AMOUNT,
-            ConstraintCategory.MIN_POSITIONS: ConstraintUnit.COUNT,
-        }
-        expected_unit = expected_units.get(self.category)
-        if expected_unit is None:
-            if self.unit is not None or self.currency is not None:
-                raise ValueError("long-only rule does not accept a threshold unit or currency")
-        elif self.unit is not expected_unit:
-            raise ValueError(
-                f"{self.category.value} requires unit {expected_unit.value}"
-            )
-        if expected_unit is ConstraintUnit.CURRENCY_AMOUNT and self.currency is None:
-            raise ValueError(f"{self.category.value} requires an explicit currency")
-        if expected_unit is not ConstraintUnit.CURRENCY_AMOUNT and self.currency is not None:
-            raise ValueError(f"{self.category.value} must not specify a currency")
+        validate_constraint_dimensions(self.category.value, self.unit, self.currency)
         if not self.definition.strip():
             definitions = {
                 ConstraintCategory.INSTRUMENT_WEIGHT: "minimum_i <= abs(w_i) <= maximum_i",
@@ -272,12 +244,9 @@ class LiquidityCapacity:
             raise ValueError("liquidity participation limit must be between zero and one")
         if not self.observation_window.strip() or not self.source_reference.strip():
             raise ValueError("liquidity capacity requires observation-window and source provenance")
-        if self.available_at.value < self.observed_at.value:
-            raise ValueError("liquidity capacity availability cannot precede its observation")
-        if len(self.source_revision_id) != 64 or any(
-            char not in "0123456789abcdef" for char in self.source_revision_id
-        ):
-            raise ValueError("liquidity source revision ID must be lowercase SHA-256")
+        validate_liquidity_provenance(
+            self.observed_at, self.available_at, self.source_revision_id
+        )
 
 
 @dataclass(frozen=True, slots=True)
