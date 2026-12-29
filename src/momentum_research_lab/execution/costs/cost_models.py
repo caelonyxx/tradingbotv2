@@ -100,6 +100,25 @@ class ExecutionCostEngine:
         slippage_result = self.slippage_model.adjust(quantity, reference_price, side)
         impact_result = self.market_impact_model.adjust(quantity, reference_price, side)
         assumptions = (spread_result, slippage_result, impact_result)
+        sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
+        for result in assumptions:
+            if result.reference_price_amount != reference_price.amount:
+                raise ValueError("cost model returned a mismatched reference price")
+            if result.status in (CostStatus.ZERO, CostStatus.ESTIMATED):
+                assert result.rate_bps is not None
+                with localcontext() as ctx:
+                    ctx.prec = 34
+                    expected_price = reference_price.amount * (
+                        Decimal(1) + sign * result.rate_bps / Decimal("10000")
+                    )
+                    expected_cost = (
+                        quantity.amount
+                        * reference_price.amount
+                        * result.rate_bps
+                        / Decimal("10000")
+                    )
+                if result.adjusted_price_amount != expected_price or result.cost_amount != expected_cost:
+                    raise ValueError("cost model price and amount do not reconcile to its rate")
         rates = [
             item.rate_bps
             for item in assumptions
@@ -110,7 +129,6 @@ class ExecutionCostEngine:
         with localcontext() as ctx:
             ctx.prec = 34
             total_rate = sum((rate for rate in rates if rate is not None), Decimal(0))
-            sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
             fill_amount = reference_price.amount * (
                 Decimal(1) + sign * total_rate / Decimal("10000")
             )
