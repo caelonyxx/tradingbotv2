@@ -783,8 +783,15 @@ class OrderManager:
         fill_digest = sha256(canonical_json_bytes(fill)).hexdigest()
         prior_record = self._fills.get(str(fill_id))
         if prior_record is not None:
-            if sha256(canonical_json_bytes(prior_record.fill)).hexdigest() != fill_digest:
-                raise ValueError("fill ID was reused with conflicting content")
+            if (
+                prior_record.fill != fill
+                or prior_record.reference_price != reference_price
+                or prior_record.market_data_event_id != payload.market_data_event_id
+                or prior_record.execution_model_id != payload.execution_model_id
+                or prior_record.execution_model_version != payload.execution_model_version
+                or prior_record.dataset_revision_id != payload.dataset_revision_id
+            ):
+                raise ValueError("fill ID was reused with conflicting content or provenance")
             return
         if timestamp.value < record.updated_at_ns.value:
             raise ValueError("fill event is older than current order state; process lifecycle events chronologically")
