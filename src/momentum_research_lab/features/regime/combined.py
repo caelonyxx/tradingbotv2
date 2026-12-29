@@ -263,10 +263,14 @@ class VolatilityRegimeFeature:
         if len(snapshot.operator_snapshots) != 1:
             raise ValueError("volatility regime snapshot requires one quantile operator")
         values = dict(snapshot.scalar_state)
-        availability_json = values.get("available_at_ns_json")
-        result_ids_json = values.get("prior_result_ids_json")
+        if "available_at_ns_json" not in values:
+            raise KeyError("available_at_ns_json")
+        if "prior_result_ids_json" not in values:
+            raise KeyError("prior_result_ids_json")
+        availability_json = values["available_at_ns_json"]
+        result_ids_json = values["prior_result_ids_json"]
         if not isinstance(availability_json, str) or not isinstance(result_ids_json, str):
-            raise ValueError("volatility regime snapshot is missing lineage")
+            raise ValueError("volatility regime snapshot lineage must be JSON text")
         availability = json.loads(availability_json)
         result_ids = json.loads(result_ids_json)
         return VolatilityRegimeState(
