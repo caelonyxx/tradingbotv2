@@ -110,9 +110,8 @@ class ExecutionCostTerms:
             or not self.scenario_id.strip()
         ):
             raise ValueError("execution cost model identity must be nonempty")
-        if (
-            len(self.scenario_configuration_hash) != 64
-            or any(char not in "0123456789abcdef" for char in self.scenario_configuration_hash)
+        if len(self.scenario_configuration_hash) != 64 or any(
+            char not in "0123456789abcdef" for char in self.scenario_configuration_hash
         ):
             raise ValueError("scenario configuration hash must be lowercase SHA-256")
         currencies = {
@@ -174,9 +173,8 @@ class ExecutionCostEngine:
                 f"{impact_rate}"
             )
             scenario_configuration_hash = sha256(payload.encode("utf-8")).hexdigest()
-        if (
-            len(scenario_configuration_hash) != 64
-            or any(char not in "0123456789abcdef" for char in scenario_configuration_hash)
+        if len(scenario_configuration_hash) != 64 or any(
+            char not in "0123456789abcdef" for char in scenario_configuration_hash
         ):
             raise ValueError("scenario configuration hash must be lowercase SHA-256")
         self.scenario_configuration_hash = scenario_configuration_hash
@@ -263,12 +261,7 @@ class ExecutionCostEngine:
             rate = result.rate_bps / Decimal("10000")
             sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
             expected_price = reference_price.amount * (Decimal(1) + sign * rate)
-            expected_cost = (
-                quantity.amount
-                * reference_price.amount
-                * result.rate_bps
-                / Decimal("10000")
-            )
+            expected_cost = quantity.amount * reference_price.amount * result.rate_bps / Decimal("10000")
         if result.adjusted_price_amount != expected_price or result.cost_amount != expected_cost:
             raise ValueError("cost model adjustment does not reconcile to its rate and quantity")
 
