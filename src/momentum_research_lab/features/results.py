@@ -53,8 +53,18 @@ class FeatureResult:
         if self.validity.is_valid:
             if self.value is None:
                 raise ValueError("valid feature result must contain a value")
-            if isinstance(self.value, float) and not math.isfinite(self.value):
-                raise ValueError("valid numeric feature value must be finite")
+            if self.value_type is FeatureValueType.NUMERIC:
+                if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
+                    raise ValueError("numeric feature result must be a number")
+                if isinstance(self.value, float) and not math.isfinite(self.value):
+                    raise ValueError("valid numeric feature value must be finite")
+            elif self.value_type is FeatureValueType.INTEGER:
+                if isinstance(self.value, bool) or not isinstance(self.value, int):
+                    raise ValueError("integer feature result must be an integer")
+            elif self.value_type is FeatureValueType.BOOLEAN and not isinstance(self.value, bool):
+                raise ValueError("boolean feature result must be boolean")
+            elif self.value_type is FeatureValueType.CATEGORICAL and not isinstance(self.value, str):
+                raise ValueError("categorical feature result must be text")
         elif self.value is not None:
             raise ValueError("invalid feature result must not contain a substitute value")
         if self.input_count < 0 or self.warmup_required < 0 or self.warmup_observed < 0:
