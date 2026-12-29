@@ -1,0 +1,309 @@
+"""Stage 8.1 independent mathematical and numerical verification."""
+
+from __future__ import annotations
+
+import math
+import statistics
+from decimal import Decimal
+
+import pytest
+
+from momentum_research_lab.computation import (
+    EWMAMeanTreatment,
+    EWMAVariance,
+    RollingCovariance,
+    RollingMean,
+    RollingMinMax,
+    RollingQuantile,
+    RollingVariance,
+    WelfordAccumulator,
+)
+from momentum_research_lab.domain.identifiers import InstrumentId, VenueId
+from momentum_research_lab.domain.primitives import Currency, Price
+from momentum_research_lab.features.references import (
+    price_reference,
+    regime_reference,
+    trend_reference,
+    volatility_reference,
+    volume_reference,
+)
+from momentum_research_lab.optimization.covariance import (
+    CovarianceDiagnostics,
+    CovarianceEstimate,
+    CovarianceRegularization,
+    MissingDataPolicy,
+)
+from momentum_research_lab.optimization.returns import ReturnConvention
+from momentum_research_lab.optimization.risk import portfolio_risk_metrics
+from momentum_research_lab.portfolio.cash import CashState
+from momentum_research_lab.portfolio.cost_basis import purchase_cost_basis, sale_cost_basis
+from momentum_research_lab.portfolio.nav import calculate_nav
+from momentum_research_lab.portfolio.positions import PositionState
+from momentum_research_lab.verification import references as ref
+
+
+def test_all_stage5_feature_formula_references_match_independent_rederivation() -> None:
+    closes = tuple(100.0 + 0.25 * index for index in range(101))
+    for window in (7, 14, 28, 56, 90):
+        expected = closes[window] / closes[0] - 1.0
+        assert ref.close_momentum(closes[: window + 1]) == pytest.approx(expected)
+        assert price_reference.momentum(closes[: window + 1], window) == pytest.approx(expected)
+
+    previous, current = 101.25, 103.5
+    assert price_reference.simple_return(previous, current) == pytest.approx(
+        ref.simple_return(previous, current)
+    )
+    assert price_reference.log_return(previous, current) == pytest.approx(
+        ref.log_return(previous, current)
+    )
+
+    returns = tuple(math.log(closes[index] / closes[index - 1]) for index in range(1, 62))
+    daily_volatility = statistics.stdev(returns[-20:])
+    assert volatility_reference.realized_log_return_volatility(returns[-20:]) == pytest.approx(
+        ref.sample_volatility(returns[-20:])
+    )
+    assert volatility_reference.annualized_volatility(daily_volatility) == pytest.approx(
+        ref.annualized_volatility(daily_volatility)
+    )
+    ewma_returns = returns[:34]
+    assert volatility_reference.zero_mean_ewma_volatility(ewma_returns) == pytest.approx(
+        ref.zero_mean_ewma_volatility(ewma_returns)
+    )
+
+    for window in (20, 50, 100):
+        expected_sma = math.fsum(closes[-window:]) / window
+        assert trend_reference.simple_moving_average(closes[-window:], window) == pytest.approx(
+            ref.simple_moving_average(closes[-window:])
+        )
+        assert expected_sma == pytest.approx(ref.simple_moving_average(closes[-window:]))
+
+    fast = ref.simple_moving_average(closes[-20:])
+    slow = ref.simple_moving_average(closes[-50:])
+    spread = fast / slow - 1.0
+    assert trend_reference.sma_spread(fast, slow) == pytest.approx(ref.sma_spread(fast, slow))
+    assert trend_reference.trend_regime(spread) == ref.trend_regime(spread)
+
+    volumes = tuple(float(index * index + 1) for index in range(1, 61))
+    assert volume_reference.log_quote_volume(100.0) == pytest.approx(ref.log_quote_volume(100.0))
+    for window in (20, 30, 60):
+        values = volumes[-window:]
+        assert volume_reference.quote_volume_mean(values) == pytest.approx(
+            ref.quote_volume_mean(values)
+        )
+        assert volume_reference.quote_volume_median(values) == pytest.approx(
+            ref.quote_volume_median(values)
+        )
+    prior = volumes[:30]
+    assert volume_reference.causal_quote_volume_zscore(prior, volumes[30]) == pytest.approx(
+        ref.quote_volume_zscore(prior, volumes[30])
+    )
+
+    highs = tuple(100.0 + index for index in range(90))
+    high = max(highs)
+    assert price_reference.rolling_high(highs) == pytest.approx(ref.rolling_high(highs))
+    assert price_reference.drawdown(175.0, high) == pytest.approx(
+        ref.close_drawdown(175.0, high)
+    )
+
+    prior_volatility = tuple(index / 1000 for index in range(252))
+    current_volatility = 0.2
+    assert volatility_reference.prior_median_volatility_regime(
+        prior_volatility, current_volatility
+    ) == ref.volatility_regime(prior_volatility, current_volatility)
+    assert ref.momentum_regime(Decimal("100"), Decimal("101")) == "POSITIVE"
+    assert ref.momentum_regime(Decimal("100"), Decimal("100")) == "NON_POSITIVE"
+    assert regime_reference.combined_market_state("UP", "HIGH", "POSITIVE") == (
+        ref.combined_market_state("UP", "HIGH", "POSITIVE")
+    )
+
+
+def test_stage4_rolling_and_expanding_operators_match_batch_references() -> None:
+    values = (1.0, 2.0, 4.0, 8.0)
+    rolling_mean = RollingMean(3)
+    rolling_variance = RollingVariance(3, ddof=1)
+    welford = WelfordAccumulator()
+    for value in values[:3]:
+        mean_result = rolling_mean.update(value)
+        variance_result = rolling_variance.update(value)
+        welford.update(value)
+    assert mean_result.value == pytest.approx(statistics.fmean(values[:3]))
+    assert variance_result.value == pytest.approx(statistics.variance(values[:3]))
+    assert welford.mean == pytest.approx(statistics.fmean(values[:3]))
+    assert welford.sample_variance == pytest.approx(statistics.variance(values[:3]))
+
+    rolling_mean.update(values[3])
+    rolling_variance.update(values[3])
+    assert rolling_mean.current().value == pytest.approx(statistics.fmean(values[1:]))
+    assert rolling_variance.current().value == pytest.approx(statistics.variance(values[1:]))
+
+    pairs = ((1.0, 2.0), (2.0, 1.0), (3.0, 4.0))
+    covariance = RollingCovariance(3, ddof=1)
+    for x_value, y_value in pairs:
+        result = covariance.update(x_value, y_value)
+    x_values, y_values = tuple(pair[0] for pair in pairs), tuple(pair[1] for pair in pairs)
+    x_mean, y_mean = statistics.fmean(x_values), statistics.fmean(y_values)
+    expected_covariance = math.fsum(
+        (x_value - x_mean) * (y_value - y_mean) for x_value, y_value in pairs
+    ) / 2
+    assert result.value == pytest.approx(expected_covariance)
+
+    quantile = RollingQuantile(4, 0.5)
+    extrema = RollingMinMax(4)
+    for value in values:
+        quantile_result = quantile.update(value)
+        extrema_result = extrema.update(value)
+    assert quantile_result.value == pytest.approx(statistics.median(values))
+    assert extrema_result.value == (min(values), max(values))
+
+    ewma = EWMAVariance(0.5, EWMAMeanTreatment.ZERO_MEAN)
+    ewma.update(2.0)
+    ewma.update(4.0)
+    result = ewma.update(6.0)
+    expected_variance = 0.5 * (0.5 * 4.0 + 0.5 * 16.0) + 0.5 * 36.0
+    assert result.value == pytest.approx(expected_variance)
+
+
+def test_stage6_decimal_cost_basis_and_nav_match_independent_conservation_model() -> None:
+    quantity, basis, average = ref.purchase_cost_basis(
+        Decimal("0"), Decimal("0"), Decimal("2"), Decimal("100"), Decimal("2")
+    )
+    actual = purchase_cost_basis(
+        Decimal("0"), Decimal("0"), Decimal("2"), Decimal("100"), Decimal("2")
+    )
+    assert (actual.quantity, actual.cost_basis, actual.average_cost) == (quantity, basis, average)
+
+    quantity, basis, average = ref.purchase_cost_basis(
+        quantity, basis, Decimal("1"), Decimal("110"), Decimal("1")
+    )
+    actual = purchase_cost_basis(
+        actual.quantity, actual.cost_basis, Decimal("1"), Decimal("110"), Decimal("1")
+    )
+    assert (actual.quantity, actual.cost_basis, actual.average_cost) == (quantity, basis, average)
+
+    remaining, remaining_basis, realized = ref.sale_cost_basis(
+        quantity, basis, Decimal("1"), Decimal("120"), Decimal("1")
+    )
+    sold = sale_cost_basis(quantity, basis, Decimal("1"), Decimal("120"), Decimal("1"))
+    assert (sold.quantity, sold.cost_basis, sold.realized_pnl_delta) == (
+        remaining,
+        remaining_basis,
+        realized,
+    )
+
+    usdt, btc = Currency("USDT"), Currency("BTC")
+    position = PositionState(
+        InstrumentId("BTCUSDT"),
+        VenueId("BINANCE"),
+        btc,
+        usdt,
+        quantity=remaining,
+        cost_basis=remaining_basis,
+        market_price=Price(Decimal("115")),
+        valuation_timestamp_ns=10,
+        valuation_status="VALID",
+    )
+    cash = CashState(usdt, Decimal("9806"))
+    nav = calculate_nav(cash, (position,))
+    independent_nav = ref.net_asset_value(Decimal("9806"), (Decimal("230"),))
+    assert nav.nav.amount == independent_nav == Decimal("10036")
+
+
+def _covariance_estimate(matrix: tuple[tuple[float, ...], ...]) -> CovarianceEstimate:
+    identifiers = (InstrumentId("BTCUSDT"), InstrumentId("ETHUSDT"))
+    diagonal = tuple(matrix[index][index] for index in range(2))
+    correlations = tuple(
+        tuple(
+            matrix[row][column] / math.sqrt(diagonal[row] * diagonal[column])
+            for column in range(2)
+        )
+        for row in range(2)
+    )
+    diagnostics = CovarianceDiagnostics(
+        4, 4, 0, 0, 0, ((identifiers[0], 0), (identifiers[1], 0)),
+        0.0, 0.0, 0.0, max(diagonal), 2.0, True, False,
+    )
+    return CovarianceEstimate(
+        identifiers,
+        matrix,
+        matrix,
+        correlations,
+        diagonal,
+        4,
+        __import__("momentum_research_lab.domain.primitives", fromlist=["TimestampNs"]).TimestampNs(1),
+        __import__("momentum_research_lab.domain.primitives", fromlist=["TimestampNs"]).TimestampNs(4),
+        ReturnConvention.SIMPLE,
+        __import__("momentum_research_lab.domain.enums", fromlist=["MarketDataInterval"]).MarketDataInterval.ONE_DAY,
+        MissingDataPolicy.COMPLETE_CASE,
+        365,
+        CovarianceRegularization.NONE,
+        0.0,
+        "a" * 64,
+        ("b" * 64,),
+        "c" * 64,
+        diagnostics,
+    )
+
+
+def test_stage7_portfolio_risk_matches_independent_matrix_reference() -> None:
+    matrix = ((0.04, 0.01), (0.01, 0.09))
+    weights = (0.6, 0.4)
+    variance, volatility, marginal, component = ref.portfolio_risk(weights, matrix)
+    actual = portfolio_risk_metrics(weights, _covariance_estimate(matrix))
+    assert actual.variance == pytest.approx(variance, rel=1e-12)
+    assert actual.volatility == pytest.approx(volatility, rel=1e-12)
+    assert actual.marginal_contributions == pytest.approx(marginal, rel=1e-12)
+    assert actual.component_contributions == pytest.approx(component, rel=1e-12)
+    assert math.fsum(actual.component_contributions or ()) == pytest.approx(volatility, rel=1e-12)
+
+    expected_covariance = ref.sample_covariance(
+        ((0.01, 0.02), (0.02, 0.01), (0.03, 0.04), (0.04, 0.03))
+    )
+    assert expected_covariance[0][0] == pytest.approx(statistics.variance((0.01, 0.02, 0.03, 0.04)))
+
+
+def test_stage7_turnover_and_stage5_allocation_reference_invariants() -> None:
+    assert ref.turnover_l1((0.5, 0.5, 0.0), (0.25, 0.5, 0.25)) == pytest.approx(0.5)
+    weights = ref.equal_weight_long_only((1, None, 0, 1))
+    assert weights == (Decimal("0.5"), Decimal(0), Decimal(0), Decimal("0.5"))
+    assert sum(weights, Decimal(0)) == Decimal(1)
+    assert ref.equal_weight_long_only((None, 0, -1)) == (
+        Decimal(0), Decimal(0), Decimal(0)
+    )
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: ref.simple_return(0.0, 1.0),
+        lambda: ref.log_return(1.0, math.inf),
+        lambda: ref.close_momentum((1.0,)),
+        lambda: ref.sample_volatility((1.0,)),
+        lambda: ref.annualized_volatility(-1.0),
+        lambda: ref.zero_mean_ewma_volatility((1.0,), seed_count=30),
+        lambda: ref.simple_moving_average(()),
+        lambda: ref.sma_spread(0.0, 1.0),
+        lambda: ref.trend_regime(math.nan),
+        lambda: ref.log_quote_volume(-1.0),
+        lambda: ref.quote_volume_mean(()),
+        lambda: ref.quote_volume_median((-1.0,)),
+        lambda: ref.quote_volume_zscore((1.0,) * 29, 2.0),
+        lambda: ref.rolling_high((1.0,) * 89),
+        lambda: ref.close_drawdown(2.0, 1.0),
+        lambda: ref.volatility_regime((1.0,) * 251, 1.0),
+        lambda: ref.momentum_regime(Decimal("0"), Decimal("1")),
+        lambda: ref.combined_market_state("SIDEWAYS", "HIGH", "POSITIVE"),
+        lambda: ref.sample_covariance(((1.0,),)),
+        lambda: ref.portfolio_risk((1.0,), ()),
+        lambda: ref.turnover_l1((1.0,), ()),
+        lambda: ref.purchase_cost_basis(
+            Decimal("0"), Decimal("0"), Decimal("0"), Decimal("1"), Decimal("0")
+        ),
+        lambda: ref.sale_cost_basis(
+            Decimal("0"), Decimal("0"), Decimal("1"), Decimal("1"), Decimal("0")
+        ),
+        lambda: ref.net_asset_value(Decimal("1"), (Decimal("NaN"),)),
+    ],
+)
+def test_independent_reference_models_fail_closed_on_invalid_inputs(call) -> None:
+    with pytest.raises(ValueError):
+        call()
