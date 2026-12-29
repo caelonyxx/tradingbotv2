@@ -332,12 +332,11 @@ def test_execution_report_rejects_invalid_identity_and_reconciliation() -> None:
 
 
 def test_rejected_execution_report_requires_reason() -> None:
-    report = OrderExecutionReport(
-        "order", OrderState.REJECTED, Quantity(Decimal(0)), Quantity(Decimal(0)),
-        Quantity(Decimal(0)), None, TimestampNs(10), TimestampNs(10)
-    )
     with pytest.raises(ValueError, match="structured reason"):
-        report
+        OrderExecutionReport(
+            "order", OrderState.REJECTED, Quantity(Decimal(0)), Quantity(Decimal(0)),
+            Quantity(Decimal(0)), None, TimestampNs(10), TimestampNs(10)
+        )
 
 
 def test_idempotency_snapshot_rejects_duplicate_and_invalid_entries() -> None:
