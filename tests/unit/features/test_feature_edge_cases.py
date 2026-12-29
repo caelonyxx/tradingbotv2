@@ -375,3 +375,70 @@ def test_feature_computation_rejects_invalid_counts_values_and_lineage() -> None
             None,
             dependency_result_ids=("",),
         )
+
+
+def test_operator_window_feature_rejects_dependencies_state_missing_and_float_overflow() -> None:
+    feature = RollingMarketFieldFeature(
+        feature_id="volume.quote_mean.20d",
+        name="quote mean",
+        description="quote mean",
+        category=FeatureCategory.VOLUME,
+        field="quote_volume",
+        window=20,
+        unit="USDT",
+        operator_kind="mean",
+        formula_reference="test",
+    )
+    item = obs(1)
+    state = feature.initialize(item)
+    with pytest.raises(ValueError, match="no feature dependencies"):
+        feature.update(item, (dep(item, "f.dep", 1.0),), state)
+    with pytest.raises(ValueError, match="state is incompatible"):
+        feature.update(item, (), None)
+    missing = obs(1)
+    object.__setattr__(missing.bar, "quote_volume", None)
+    assert feature.update(missing, (), state).validity.status is FeatureValidityStatus.INVALID_INPUT
+    huge = obs(1)
+    object.__setattr__(huge.bar, "quote_volume", Decimal("1e10000"))
+    assert feature.update(huge, (), state).validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+
+
+def test_operator_window_feature_rejects_unsupported_operator_kind_and_window_restore() -> None:
+    with pytest.raises(ValueError, match="unsupported rolling operator"):
+        RollingMarketFieldFeature(
+            feature_id="f.unsupported",
+            name="unsupported",
+            description="unsupported",
+            category=FeatureCategory.PRICE,
+            field="close",
+            window=5,
+            unit="price",
+            operator_kind="sum",
+            formula_reference="test",
+        )
+    feature = RollingMarketFieldFeature(
+        feature_id="trend.sma.close.20d",
+        name="SMA20",
+        description="SMA20",
+        category=FeatureCategory.TREND,
+        field="close",
+        window=20,
+        unit="price",
+        operator_kind="mean",
+        formula_reference="test",
+        nonnegative=False,
+    )
+    other = RollingMarketFieldFeature(
+        feature_id="trend.sma.close.10d",
+        name="SMA10",
+        description="SMA10",
+        category=FeatureCategory.TREND,
+        field="close",
+        window=10,
+        unit="price",
+        operator_kind="mean",
+        formula_reference="test",
+        nonnegative=False,
+    )
+    with pytest.raises(ValueError, match="window mismatch"):
+        feature.restore_state(other.initialize(obs(1)).snapshot())
