@@ -609,7 +609,7 @@ class OrderManager:
                 fill_price=format(terms.fill_price.amount, "f"),
                 reference_price=format(execution_price.price.amount, "f"),
                 commission=format(commission, "f"),
-                commission_currency=str(identity.quote_currency),
+                commission_currency=identity.quote_currency.code,
                 execution_timestamp_ns=execution_price.timestamp_ns.value,
                 market_data_event_id=execution_price.market_data_event_id,
                 execution_model_id=self.fill_model.model_id,
