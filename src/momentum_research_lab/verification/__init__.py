@@ -1,4 +1,4 @@
-""""Independent verification references and read-only audit contracts."""
+"""Independent verification references and read-only audit contracts."""
 
 from momentum_research_lab.verification.accounting import (
     ReferenceFill,
