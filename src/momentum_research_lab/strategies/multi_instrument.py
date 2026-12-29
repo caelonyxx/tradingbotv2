@@ -489,40 +489,67 @@ class MultiInstrumentProposalEngine:
             )
             for member in ordered_universe
         )
+        eligible_ids = {member.identity.instrument_id for member in eligible}
         decision_refs = tuple(
             (item.instrument_id, item.decision_id, item.feature_result_id)
             for item in ordered_decisions
+            if item.instrument_id in eligible_ids
         )
+        typed_strategy_id = StrategyId(strategy_id)
+        typed_dataset_id = DatasetId(dataset_id)
+        typed_dataset_revision_id = DatasetRevisionId(dataset_revision_id)
+        dataset_revisions = ((typed_dataset_id, typed_dataset_revision_id),)
+        quote_currency = Currency(self.quote_currency)
+        completeness_status = (
+            "VALID_WITH_EXCLUSIONS" if canonical_exclusions else "COMPLETE"
+        )
+        proposal_validity = "VALID"
+        feature_lineage_digest = sha256(canonical_json_bytes(decision_refs)).hexdigest()
+        proposal_reason = "EQUAL_WEIGHT_VALID_LONG_ONLY"
         payload = {
-            "strategy_id": strategy_id,
+            "strategy_id": typed_strategy_id,
             "strategy_version": strategy_version,
             "decision_ts_ns": decision_ts_ns,
             "snapshot_cutoff_ns": snapshot_cutoff_ns,
             "eligible_execution_ts_ns": eligible_execution_ts_ns,
-            "dataset_id": dataset_id,
-            "dataset_revision_id": dataset_revision_id,
+            "quote_currency": quote_currency,
+            "dataset_id": typed_dataset_id,
+            "dataset_revision_id": typed_dataset_revision_id,
+            "dataset_revisions": dataset_revisions,
             "configuration_hash": configuration_hash,
             "universe_revision": universe_revision,
+            "completeness_policy": self.completeness_policy,
+            "completeness_status": completeness_status,
+            "proposal_validity": proposal_validity,
             "weights": weights,
             "decision_refs": decision_refs,
+            "feature_lineage_digest": feature_lineage_digest,
             "audit": audit,
             "exclusions": canonical_exclusions,
+            "proposal_reason": proposal_reason,
         }
         proposal = TargetPortfolioProposal(
             proposal_id=sha256(canonical_json_bytes(payload)).hexdigest(),
-            strategy_id=strategy_id,
+            strategy_id=typed_strategy_id,
             strategy_version=strategy_version,
             decision_ts_ns=decision_ts_ns,
             snapshot_cutoff_ns=snapshot_cutoff_ns,
             eligible_execution_ts_ns=eligible_execution_ts_ns,
-            dataset_id=dataset_id,
-            dataset_revision_id=dataset_revision_id,
+            quote_currency=quote_currency,
+            dataset_id=typed_dataset_id,
+            dataset_revision_id=typed_dataset_revision_id,
+            dataset_revisions=dataset_revisions,
             configuration_hash=configuration_hash,
             universe_revision=universe_revision,
+            completeness_policy=self.completeness_policy,
+            completeness_status=completeness_status,
+            proposal_validity=proposal_validity,
             weights=weights,
             decision_refs=decision_refs,
+            feature_lineage_digest=feature_lineage_digest,
             audit=audit,
             exclusions=canonical_exclusions,
+            proposal_reason=proposal_reason,
         )
         return ProposalOutcome(proposal, audit, canonical_exclusions)
 
