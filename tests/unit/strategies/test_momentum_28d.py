@@ -233,3 +233,17 @@ def test_strategy_registry_validates_feature_and_parameter_contract() -> None:
     decision = registry.evaluate(context(feature_result(sign=1, value=0.1)))
     assert decision.is_valid
     assert decision.signal_direction is SignalDirection.LONG
+
+
+def test_next_daily_open_eligibility_uses_availability_ceil_semantics() -> None:
+    from momentum_research_lab.strategies.momentum_28d.timing import (
+        DAY_NS,
+        next_daily_open_at_or_after,
+    )
+
+    assert next_daily_open_at_or_after(TimestampNs(0)) == TimestampNs(0)
+    assert next_daily_open_at_or_after(TimestampNs(DAY_NS)) == TimestampNs(DAY_NS)
+    assert next_daily_open_at_or_after(TimestampNs(DAY_NS + 1)) == TimestampNs(2 * DAY_NS)
+    assert next_daily_open_at_or_after(TimestampNs(2 * DAY_NS - 1)) == TimestampNs(
+        2 * DAY_NS
+    )
