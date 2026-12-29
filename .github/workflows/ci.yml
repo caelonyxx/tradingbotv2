@@ -117,6 +117,13 @@ jobs:
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/verification
+      - name: Check Stage 8.2 temporal-integrity coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.verification.temporal
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/verification/test_stage8_temporal_integrity.py
       - name: Check Stage 4 event-engine coverage
         run: >-
           uv run --locked python -m pytest
