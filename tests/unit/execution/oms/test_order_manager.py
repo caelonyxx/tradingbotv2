@@ -1266,3 +1266,27 @@ def test_fill_for_another_order_is_rejected() -> None:
     oms.schedule_fill(wrong_order_fill, identity(), delivery_id="wrong-order")
     with pytest.raises(HandlerExecutionError):
         oms.process_all()
+
+
+def test_realized_pnl_reconciles_after_buy_and_sell_fills() -> None:
+    oms, ledger = manager()
+    buy = intent("order-buy", OrderSide.BUY)
+    sell = intent("order-sell", OrderSide.SELL)
+    oms.submit(buy, DECISION)
+    oms.submit(sell, DECISION)
+    oms.process_all()
+    oms.validate(buy.order_id, TimestampNs(110))
+    oms.validate(sell.order_id, TimestampNs(110))
+    oms.process_all()
+    oms.process_open(buy.order_id, price(), identity())
+    oms.process_all()
+    sell_open = ExecutionPrice(
+        Price(Decimal("110")), OPEN, REVISION, "market-open-sell"
+    )
+    oms.process_open(sell.order_id, sell_open, identity())
+    oms.process_all()
+    assert ledger.position(BTC).quantity == 0
+    assert ledger.state.realized_pnl > 0
+    result = oms.reconcile()
+    assert result.passed
+    assert result.pnl_residual == 0
