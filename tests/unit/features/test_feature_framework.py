@@ -29,11 +29,11 @@ from momentum_research_lab.features.metadata import (
     AvailabilityPolicy, FeatureCategory, FeatureDependency, FeatureMetadata,
     FeatureValueType, MissingDataPolicy, WindowSemantics,
 )
-from momentum_research_lab.features.orchestration import FeatureOrchestrator
+from momentum_research_lab.features.orchestration import FeatureOrchestrator, FeatureStateKey
 from momentum_research_lab.features.parameters import (
     FeatureParameterSchema, ParameterConstraint, ParameterField, ParameterRelation, ParameterType,
 )
-from momentum_research_lab.features.registry import FeatureRegistry
+from momentum_research_lab.features.registry import FeatureRegistry, FeatureRegistrySnapshot
 from momentum_research_lab.features.snapshots import FeatureSnapshot
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
@@ -620,7 +620,7 @@ def test_feature_context_rejects_empty_versions(field, value) -> None:
     ("field", "value", "message"),
     [
         ("venue_id", VenueId("other"), "venue"),
-        ("interval", MarketDataInterval.ONE_HOUR, "interval"),
+        ("interval", "1h", "interval"),
         ("bar_end_ns", TimestampNs(DAY_NS - 1), "bar end"),
         ("available_at_ns", TimestampNs(DAY_NS + 2), "availability"),
     ],
@@ -748,7 +748,7 @@ def test_feature_orchestrator_rejects_stateless_restore_and_parameter_mismatch()
         FeatureOrchestrator(changed_registry).restore(snapshot)
 
     stateless_registry = FeatureRegistry()
-    register(stateless_registry, DummyFeature("f.stateless"))
+    register(stateless_registry, DummyFeature("f.restore"))
     stateless_engine = FeatureOrchestrator(stateless_registry)
     stateless_result = stateless_engine.process(
         observation, computed_at_ns=observation.context.available_at_ns
