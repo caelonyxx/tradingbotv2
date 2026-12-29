@@ -85,6 +85,12 @@ def build_execution_cost_report(
 ) -> ExecutionCostReport:
     if terms.reference_price != execution_reference_price:
         raise ValueError("cost terms use a different execution reference price")
+    if (
+        terms.commission.status not in (CostStatus.ZERO, CostStatus.ESTIMATED)
+        or terms.commission.amount is None
+        or terms.commission.rate_bps is None
+    ):
+        raise ValueError("commission must be explicitly modeled for an executed fill")
     shortfall = calculate_implementation_shortfall(
         fill_quantity,
         side,
