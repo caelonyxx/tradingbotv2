@@ -2564,7 +2564,7 @@ def test_fill_quantity_step_and_minimum_constraints_reject_without_booking() -> 
     price = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open-20"
     )
-    event = manager.schedule_fills(record.intent.order_id, price)[0]
+    manager.schedule_fills(record.intent.order_id, price)[0]
     manager.process_next()
     updated = manager.get_order(record.intent.order_id)
     assert updated.state is OrderState.REJECTED
@@ -2605,7 +2605,7 @@ def test_partial_fill_then_invalid_remainder_cancels_only_leaves() -> None:
     price = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open-20"
     )
-    events = manager.schedule_fills(record.intent.order_id, price)
+    manager.schedule_fills(record.intent.order_id, price)
     manager.process_next()
     partial = manager.get_order(record.intent.order_id)
     manager._orders[str(record.intent.order_id)] = replace(
