@@ -13,8 +13,8 @@ from momentum_research_lab.domain.identifiers import (
     DatasetId, DatasetRevisionId, EventId, InstrumentId, RunId, SourceId, VenueId,
 )
 from momentum_research_lab.domain.market_data import DailyBar
-from momentum_research_lab.engine.events.payloads import SystemPayload
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
+from momentum_research_lab.engine.events.payloads import SystemPayload
 from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
 from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
 from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
@@ -29,12 +29,15 @@ from momentum_research_lab.features.metadata import (
     AvailabilityPolicy, FeatureCategory, FeatureDependency, FeatureMetadata,
     FeatureValueType, MissingDataPolicy, WindowSemantics,
 )
-from momentum_research_lab.features.orchestration import FeatureBatch, FeatureOrchestrator, FeatureStateKey
+from momentum_research_lab.features.orchestration import (
+    FeatureBatch,
+    FeatureOrchestrator,
+    FeatureStateKey,
+)
 from momentum_research_lab.features.parameters import (
     FeatureParameterSchema, ParameterConstraint, ParameterField, ParameterRelation, ParameterType,
 )
 from momentum_research_lab.features.registry import FeatureRegistry, FeatureRegistrySnapshot
-from momentum_research_lab.features.snapshots import FeatureSnapshot
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
 
@@ -179,8 +182,14 @@ def test_dependency_graph_is_deterministic_and_rejects_missing_or_cycle() -> Non
     with pytest.raises(ValueError, match="missing feature dependency"):
         FeatureDependencyGraph((registry.get(FeatureId("f.child"), "1.0.0"),))
     cycle_registry = FeatureRegistry()
-    register(cycle_registry, DummyFeature("f.a", dependencies=(FeatureDependency(FeatureId("f.b"), "1.0.0"),)))
-    register(cycle_registry, DummyFeature("f.b", dependencies=(FeatureDependency(FeatureId("f.a"), "1.0.0"),)))
+    register(
+        cycle_registry,
+        DummyFeature("f.a", dependencies=(FeatureDependency(FeatureId("f.b"), "1.0.0"),)),
+    )
+    register(
+        cycle_registry,
+        DummyFeature("f.b", dependencies=(FeatureDependency(FeatureId("f.a"), "1.0.0"),)),
+    )
     with pytest.raises(ValueError, match="cycle"):
         FeatureDependencyGraph(cycle_registry.all())
 
@@ -239,7 +248,9 @@ def test_cache_identity_and_revision_invalidation() -> None:
     register(registry, DummyFeature("f.value"))
     engine = FeatureOrchestrator(registry)
     observation = make_observation()
-    result = engine.process(observation, computed_at_ns=observation.context.available_at_ns).results[0]
+    result = engine.process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ).results[0]
     lineage = FeatureLineage(
         str(observation.context.event_id), str(observation.context.dataset_id),
         str(observation.context.dataset_revision_id), observation.source_record_id, (),
@@ -247,7 +258,8 @@ def test_cache_identity_and_revision_invalidation() -> None:
     key = FeatureCacheKey(
         result.feature_id, result.feature_version, result.parameter_hash,
         str(result.instrument_id), result.observation_ts_ns.value, str(result.dataset_id),
-        str(result.dataset_revision_id), lineage.digest, "numeric-v1", result.implementation_version,
+        str(result.dataset_revision_id), lineage.digest, "numeric-v1",
+        result.implementation_version,
     )
     cache = FeatureCache()
     cache.put(key, result)
@@ -438,8 +450,12 @@ def test_registry_snapshot_is_stable_and_feature_events_are_causal() -> None:
     register(registry, DummyFeature("f.snapshot"))
     snapshot = registry.snapshot()
     assert snapshot.schema_version == 1
-    assert snapshot.registrations[0][:3] == ("f.snapshot", "1.0.0", registry.all()[0].parameter_hash)
-    assert snapshot.registrations[0][3:5] == ("test-implementation-1", "test-independent-reference-1")
+    assert snapshot.registrations[0][:3] == (
+        "f.snapshot", "1.0.0", registry.all()[0].parameter_hash
+    )
+    assert snapshot.registrations[0][3:5] == (
+        "test-implementation-1", "test-independent-reference-1"
+    )
 
     observation = make_observation()
     feature_registry = FeatureRegistry()
@@ -784,7 +800,10 @@ def test_parameter_fields_enforce_types_ranges_allowed_values_and_relations() ->
         with pytest.raises(ValueError):
             schema.validate({"p": value})
     bounded = FeatureParameterSchema((
-        ParameterField("p", ParameterType.INTEGER, 2, minimum=1, maximum=3, allowed_values=(1, 2, 3)),
+        ParameterField(
+            "p", ParameterType.INTEGER, 2, minimum=1, maximum=3,
+            allowed_values=(1, 2, 3),
+        ),
     ))
     assert bounded.validate() == {"p": 2}
     for bad in (0, 4, 5):
@@ -968,7 +987,11 @@ def test_parameter_allowed_values_and_cross_parameter_failure_are_enforced() -> 
             (ParameterField("p", ParameterType.INTEGER, 1),),
             (ParameterConstraint("p", relation, 1),),
         )
-        if relation in (ParameterRelation.NOT_EQUAL, ParameterRelation.LESS_THAN, ParameterRelation.GREATER_THAN):
+        if relation in (
+            ParameterRelation.NOT_EQUAL,
+            ParameterRelation.LESS_THAN,
+            ParameterRelation.GREATER_THAN,
+        ):
             with pytest.raises(ValueError):
                 schema.validate()
         else:
