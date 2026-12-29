@@ -14,11 +14,6 @@ from momentum_research_lab.domain.identifiers import (
     SourceId,
 )
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.engine.events.payloads import (
-    OrderBatchReadyPayload,
-    OrderLifecyclePayload,
-    SimulatedFillPayload,
-)
 from momentum_research_lab.engine.errors import (
     EventSchemaError,
     HandlerExecutionError,
@@ -46,6 +41,11 @@ from momentum_research_lab.engine.events import (
     build_default_event_registry,
     derived_event_id,
     market_data_event_id,
+)
+from momentum_research_lab.engine.events.payloads import (
+    OrderBatchReadyPayload,
+    OrderLifecyclePayload,
+    SimulatedFillPayload,
 )
 from momentum_research_lab.infrastructure.hashing import sha256_canonical
 
