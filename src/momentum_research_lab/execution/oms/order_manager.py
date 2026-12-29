@@ -1255,7 +1255,7 @@ class OrderManager:
         for order_id in plan.buy_order_ids:
             record = self.get_order(order_id)
             candidate = next(
-                item for item in plan.batch.scaled_buy_intents
+                item for item in plan.batch.original_buy_intents
                 if str(item.order_id) == order_id
             )
             price = references[record.intent.instrument_id]
