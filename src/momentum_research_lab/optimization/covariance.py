@@ -188,7 +188,7 @@ class CovarianceEstimate:
                 raise ValueError("covariance matrices must contain only finite values")
             matrix_scale = max(
                 max(abs(value) for row in matrix for value in row),
-                float(np.finfo(np.float64).tiny),
+                float(float(np.finfo(np.float64).tiny)),
             )
             if any(
                 abs(matrix[row][column] - matrix[column][row])
@@ -351,7 +351,7 @@ class SampleCovarianceEstimator:
                 )
             raw_eigenvalues = np.linalg.eigvalsh(raw)
             raw_minimum = float(raw_eigenvalues[0])
-            scale = max(float(np.max(np.abs(raw_eigenvalues))), np.finfo(np.float64).tiny)
+            scale = max(float(np.max(np.abs(raw_eigenvalues))), float(np.finfo(np.float64).tiny))
             tolerance = self.configuration.psd_tolerance * scale
 
             if self.configuration.regularization is CovarianceRegularization.NONE:
