@@ -80,9 +80,10 @@ class BacktestDay:
                 raise TypeError("decision BAR_CLOSE event requires market-data reference payload")
             if (
                 event.payload.event_kind != EventType.BAR_CLOSE.value
-                or event.payload.valid_to_ns != self.proposal.decision_ts_ns
+                or event.payload.valid_to_ns is None
+                or event.payload.valid_to_ns.value > decision_ns
             ):
-                raise ValueError("decision BAR_CLOSE valid-time interval does not end at decision")
+                raise ValueError("decision BAR_CLOSE valid-time interval extends beyond decision")
             if (
                 event.payload.dataset_id != self.proposal.dataset_id
                 or event.payload.dataset_revision_id != self.proposal.dataset_revision_id
