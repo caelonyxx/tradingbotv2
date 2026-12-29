@@ -3,7 +3,10 @@
 from dataclasses import dataclass
 
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.execution.oms.order_records import OrderRecord, OrderState, TERMINAL_STATES
+from momentum_research_lab.execution.oms.order_records import (
+    OrderRecord,
+    TERMINAL_STATES,
+)
 
 
 @dataclass(frozen=True, slots=True)
