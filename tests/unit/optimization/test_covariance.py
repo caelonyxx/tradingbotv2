@@ -251,9 +251,7 @@ def test_diagonal_loading_regularizes_singular_covariance_deterministically() ->
 
 
 def test_eigenvalue_floor_is_explicit_and_recorded() -> None:
-    rows = make_rows(
-        {A: (0.01, 0.02, 0.03), B: (0.02, 0.04, 0.06)}
-    )
+    rows = make_rows({A: (0.01, 0.02, 0.03), B: (0.02, 0.04, 0.06)})
     estimate = SampleCovarianceEstimator(
         config(
             window_size=3,
@@ -281,9 +279,9 @@ def test_window_uses_latest_configured_observation_timestamps() -> None:
     rows = make_rows(
         {A: (0.01, 0.02, 0.03, 0.04, 0.05), B: (0.02, 0.03, 0.04, 0.05, 0.06)}
     )
-    estimate = SampleCovarianceEstimator(
-        config(window_size=3, minimum_observations=3)
-    ).estimate((A, B), rows, decision_timestamp=decision_after(5))
+    estimate = SampleCovarianceEstimator(config(window_size=3, minimum_observations=3)).estimate(
+        (A, B), rows, decision_timestamp=decision_after(5)
+    )
     assert estimate.observation_count == 3
     assert estimate.window_start == TimestampNs(BASE + 2 * DAY_NS)
     assert estimate.window_end == TimestampNs(BASE + 4 * DAY_NS)
