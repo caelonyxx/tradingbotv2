@@ -594,7 +594,7 @@ def test_expiration_is_idempotent_and_respects_pending_operations() -> None:
     assert manager.expire(record.intent.order_id, TimestampNs(20), "missing open") == expired
     manager2, record2 = _active_manager()
     manager2.request_cancel(record2.intent.order_id, TimestampNs(13))
-    with pytest.raises(ValueError, match="only active accepted orders"):
+    with pytest.raises(ValueError, match="pending cancel or replace"):
         manager2.expire(record2.intent.order_id, TimestampNs(20), "missing open")
 
 
