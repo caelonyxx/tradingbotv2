@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -125,27 +126,17 @@ def test_independent_mark_to_market_matches_nav_and_pnl_conservation() -> None:
         ledger.apply_fill(fill, _identity(), source_reference="stage-8.3-nav-test")
     position = ledger.position(InstrumentId("BTC-USDT"))
     assert position is not None
-    from dataclasses import replace
-
     marked = replace(
         position,
         market_price=Price(Decimal("140")),
         valuation_timestamp_ns=5,
         valuation_status="VALID",
     )
-    from momentum_research_lab.portfolio.cash import CashState
-
-    nav = calculate_nav(
-        ledger.state.cash,
-        (marked,),
-    )
+    nav = calculate_nav(ledger.state.cash, (marked,))
     assert nav.inventory_value == expected.inventory_value
     assert nav.nav.amount == expected.nav
     assert marked.unrealized_pnl == expected.unrealized_pnl
-    assert (
-        ledger.state.realized_pnl + marked.unrealized_pnl
-        == expected.total_pnl
-    )
+    assert ledger.state.realized_pnl + marked.unrealized_pnl == expected.total_pnl
 
 
 def test_reference_replay_rejects_overdrawn_purchase_and_oversold_inventory() -> None:
