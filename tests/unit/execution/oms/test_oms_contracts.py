@@ -746,3 +746,160 @@ def test_order_transition_timestamp_cannot_move_backwards() -> None:
     manager, record = _active_manager()
     with pytest.raises(ValueError, match="cannot move backwards"):
         manager.request_cancel(record.intent.order_id, TimestampNs(11))
+
+
+def _pending_fill_event(manager: OrderManager):
+    record = manager.get_order("contract-order")
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open-20"
+    )
+    return manager.schedule_fills(record.intent.order_id, price)[0]
+
+
+def test_duplicate_fill_event_after_filled_state_is_exactly_once() -> None:
+    manager, record = _active_manager()
+    event = _pending_fill_event(manager)
+    manager.process_next()
+    manager._apply_fill_event(event)
+    assert manager.get_order(record.intent.order_id).state is OrderState.FILLED
+    assert len(manager.fills) == 1
+    assert len(manager.ledger.state.applied_fills) == 1
+
+
+def test_conflicting_replay_of_existing_fill_id_is_rejected() -> None:
+    manager, _ = _active_manager()
+    event = _pending_fill_event(manager)
+    manager.process_next()
+    conflict = replace(event, payload=replace(event.payload, fill_price="101"))
+    with pytest.raises(ValueError, match="conflicting content"):
+        manager._apply_fill_event(conflict)
+
+
+def test_fill_older_than_current_order_state_is_not_applied() -> None:
+    manager, record = _active_manager()
+    event = _pending_fill_event(manager)
+    manager.request_cancel(record.intent.order_id, TimestampNs(21))
+    with pytest.raises(ValueError, match="process lifecycle events chronologically"):
+        manager._apply_fill_event(event)
+    assert manager.fills == ()
+
+
+def test_terminal_order_cannot_receive_a_new_fill() -> None:
+    manager, record = _active_manager()
+    event = _pending_fill_event(manager)
+    manager.request_cancel(record.intent.order_id, TimestampNs(13))
+    manager.acknowledge_cancel(record.intent.order_id, TimestampNs(14))
+    with pytest.raises(ValueError, match="terminal or recovery-state"):
+        manager._apply_fill_event(event)
+
+
+@pytest.mark.parametrize(
+    "payload_changes, message",
+    [
+        ({"order_id": "unknown-order"}, "unknown order"),
+        ({"instrument_id": "ETH-USDT"}, "instrument differs"),
+        ({"side": "SELL"}, "side differs"),
+        ({"execution_timestamp_ns": 21}, "exact eligible"),
+        ({"dataset_revision_id": "other-revision"}, "dataset revision"),
+        ({"execution_model_id": "OTHER"}, "execution model identity"),
+        ({"execution_model_version": "2.0.0"}, "execution model identity"),
+        ({"fill_quantity": "3"}, "exceeds accepted order leaves"),
+        ({"fill_price": "101"}, "deterministic cost model"),
+        ({"commission": "1"}, "deterministic cost model"),
+        ({"commission_currency": "USD"}, "commission currency"),
+    ],
+)
+def test_fill_event_rejects_conflicting_provenance_and_economics(
+    payload_changes, message
+) -> None:
+    manager, _ = _active_manager()
+    event = _pending_fill_event(manager)
+    bad_event = replace(event, payload=replace(event.payload, **payload_changes))
+    with pytest.raises((ValueError, KeyError), match=message):
+        manager._apply_fill_event(bad_event)
+    assert manager.fills == ()
+
+
+def test_fill_event_rejects_ingestion_and_barrier_timestamp_mismatch() -> None:
+    manager, _ = _active_manager()
+    event = _pending_fill_event(manager)
+    with pytest.raises(ValueError, match="ingestion timestamps"):
+        manager._apply_fill_event(replace(event, ingest_ts_ns=TimestampNs(19)))
+    with pytest.raises(ValueError, match="exact execution timestamp"):
+        manager._apply_fill_event(replace(event, barrier_ts_ns=TimestampNs(21)))
+
+
+def test_fill_event_rejects_wrong_payload_type_and_unknown_order() -> None:
+    manager, _ = _active_manager()
+    event = _pending_fill_event(manager)
+    with pytest.raises(TypeError, match="payload is invalid"):
+        manager._apply_fill_event(replace(event, payload=object()))
+    with pytest.raises(KeyError, match="unknown order"):
+        manager._apply_fill_event(replace(
+            event, payload=replace(event.payload, order_id="unknown-order")
+        ))
+
+
+def test_partial_replace_ack_and_rejection_preserve_cumulative_fills() -> None:
+    partial_model = DeterministicPartialFillModel((Decimal("0.5"),))
+    manager, record = _active_manager(fill_model=partial_model)
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open-20"
+    )
+    manager.request_replace(
+        record.intent.order_id, "client-partial", Quantity(Decimal("1")), TimestampNs(13)
+    )
+    manager.schedule_fills(record.intent.order_id, price)
+    manager.process_next()
+    partial = manager.get_order(record.intent.order_id)
+    assert partial.state is OrderState.REPLACE_PENDING
+    assert partial.cumulative_filled_quantity.amount == Decimal("0.5")
+    replaced = manager.acknowledge_replace(record.intent.order_id, 1, TimestampNs(21))
+    assert replaced.state is OrderState.PARTIALLY_FILLED
+    assert replaced.accepted_quantity.amount == Decimal("1.5")
+    assert replaced.leaves_quantity.amount == Decimal("1")
+
+
+def test_partial_replace_rejection_restores_partially_filled_state() -> None:
+    partial_model = DeterministicPartialFillModel((Decimal("0.5"),))
+    manager, record = _active_manager(fill_model=partial_model)
+    manager.request_replace(
+        record.intent.order_id, "client-partial", Quantity(Decimal("1")), TimestampNs(13)
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open-20"
+    )
+    manager.schedule_fills(record.intent.order_id, price)
+    manager.process_next()
+    rejected = manager.reject_replace(record.intent.order_id, 1, TimestampNs(21))
+    assert rejected.state is OrderState.PARTIALLY_FILLED
+    assert rejected.cumulative_filled_quantity.amount == Decimal("0.5")
+    assert rejected.leaves_quantity.amount == Decimal("1.5")
+
+
+def test_partial_recovery_returns_to_partially_filled_state() -> None:
+    partial_model = DeterministicPartialFillModel((Decimal("0.5"),))
+    manager, record = _active_manager(fill_model=partial_model)
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open-20"
+    )
+    manager.schedule_fills(record.intent.order_id, price)
+    manager.process_next()
+    manager.mark_orphaned(record.intent.order_id, TimestampNs(21), "checkpoint mismatch")
+    recovered = manager.reconcile_recovery_state(
+        record.intent.order_id, TimestampNs(22), accepted=True
+    )
+    assert recovered.state is OrderState.PARTIALLY_FILLED
+    assert recovered.cumulative_filled_quantity.amount == Decimal("0.5")
+
+
+def test_partial_recovery_transition_table_is_explicit() -> None:
+    assert OrderStateMachine.transition(
+        OrderState.UNKNOWN_RECONCILE, LifecycleEvent.RECONCILED_PARTIAL
+    ) is OrderState.PARTIALLY_FILLED
+    assert OrderStateMachine.transition(
+        OrderState.REPLACE_PENDING, LifecycleEvent.REPLACE_ACK_PARTIAL
+    ) is OrderState.PARTIALLY_FILLED
+    assert OrderStateMachine.transition(
+        OrderState.REPLACE_PENDING, LifecycleEvent.REPLACE_REJECT_PARTIAL
+    ) is OrderState.PARTIALLY_FILLED
