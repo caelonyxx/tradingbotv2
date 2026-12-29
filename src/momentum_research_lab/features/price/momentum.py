@@ -66,8 +66,7 @@ class Momentum28State:
         if any(value < 0 for value in self.available_at_ns):
             raise ValueError("momentum input availability timestamps must be nonnegative")
         if any(
-            not Decimal(value).is_finite() or Decimal(value) <= 0
-            for value in self.decimal_closes
+            not Decimal(value).is_finite() or Decimal(value) <= 0 for value in self.decimal_closes
         ):
             raise ValueError("momentum Decimal history must contain positive finite closes")
 
@@ -175,9 +174,7 @@ class Momentum28Feature:
                 tuple(state.source_record_ids) + (observation.source_record_id,),
             )
 
-        state.ring_buffer.append(
-            close_float, observation.context.observation_ts_ns.value
-        )
+        state.ring_buffer.append(close_float, observation.context.observation_ts_ns.value)
         state.decimal_closes.append(str(close))
         state.available_at_ns.append(current_availability)
         state.source_record_ids.append(observation.source_record_id)
@@ -226,9 +223,7 @@ class Momentum28Feature:
         prior_decimal = Decimal(state.decimal_closes[0])
         current_decimal = Decimal(state.decimal_closes[-1])
         exact_sign = (
-            1 if current_decimal > prior_decimal
-            else -1 if current_decimal < prior_decimal
-            else 0
+            1 if current_decimal > prior_decimal else -1 if current_decimal < prior_decimal else 0
         )
         return FeatureComputation(
             value=momentum,
@@ -257,8 +252,7 @@ class Momentum28Feature:
             raise ValueError("invalid momentum ring-buffer snapshot state")
         values = tuple(float(value) for value in state_values["values"])
         timestamps = tuple(
-            None if value is None else int(value)
-            for value in state_values["timestamps_ns"]
+            None if value is None else int(value) for value in state_values["timestamps_ns"]
         )
         ring_snapshot = RingBufferSnapshot(
             schema_version=int(state_values["schema_version"]),
@@ -282,7 +276,8 @@ class Momentum28Feature:
         )
         availability = deque(
             (int(value) for value in encoded_availability.split("|"))
-            if encoded_availability else [],
+            if encoded_availability
+            else [],
             maxlen=REQUIRED_CLOSES,
         )
         decoded_record_ids = json.loads(encoded_record_ids)
@@ -292,9 +287,7 @@ class Momentum28Feature:
             raise ValueError("momentum snapshot source record lineage is invalid")
         source_record_ids = deque(decoded_record_ids, maxlen=REQUIRED_CLOSES)
         ring_buffer = RingBuffer.from_snapshot(ring_snapshot)
-        return Momentum28State(
-            ring_buffer, decimal_closes, availability, source_record_ids
-        )
+        return Momentum28State(ring_buffer, decimal_closes, availability, source_record_ids)
 
     def _invalid(
         self,
