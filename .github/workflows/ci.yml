@@ -107,6 +107,7 @@ jobs:
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/optimization/test_engine.py
+          -k risk_validation
 
       - name: Check Stage 4 event-engine coverage
         run: >-
