@@ -19,9 +19,11 @@ from momentum_research_lab.optimization.constraints import (
     TransitionCostEstimate,
     TurnoverConvention,
 )
+from momentum_research_lab.optimization.eligibility import build_instrument_eligibility
 
 __all__ = [
     "AllocationWeight",
+    "build_instrument_eligibility",
     "ConstraintCategory",
     "ConstraintConfiguration",
     "ConstraintEvaluationInput",
