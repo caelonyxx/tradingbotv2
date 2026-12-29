@@ -22,7 +22,7 @@ The account starts with a zero-cash pre-state and a ledger-backed initial-capita
 
 ## Journal and identity
 
-Each committed transaction has a deterministic content identity, idempotency key, contiguous ledger sequence, previous/resulting state digests, and a SHA-256 record-chain link. Duplicate fill IDs are rejected; reusing a fill ID with different content is an integrity failure. The ledger state is immutable and checkpointable. Checkpoint restoration validates account/configuration identity, journal sequence, account ownership and the final state digest.
+Each committed transaction has a deterministic content identity, idempotency key, contiguous ledger sequence, previous/resulting state digests, and a SHA-256 record-chain link. Explicit corrections append a new record referencing the original transaction, reason, correcting event and operator/system source; original transactions are never overwritten. Duplicate fill IDs are rejected; reusing a fill ID with different content is an integrity failure. The ledger state is immutable and checkpointable. Checkpoint restoration validates account/configuration identity, journal sequence, account ownership and the final state digest.
 
 `LedgerJournal` supports an append-only JSONL file with a single-writer lock, fsync after each transaction, deterministic hash-chain validation, exact reopen/reload, and fail-closed rejection of an incomplete trailing record. The journal and Stage 4 event journal do not share a transaction; account callbacks remain idempotent and checkpoint state is validated against the ledger journal. No cross-store exactly-once guarantee is claimed.
 
@@ -44,10 +44,10 @@ All accounting reconciliation is exact Decimal equality; no unexplained residual
 
 ## Validation coverage added
 
-Unit tests cover initial capital/NAV, multiple purchases and weighted-average cost, entry fees, partial sale, full liquidation, exit fees, realized/unrealized PnL, duplicate and conflicting fill IDs, insufficient cash, insufficient inventory, strict missing-mark rejection, indicative stale marks, reservation/release cash conservation, Stage 2 snapshot adaptation, and exact ledger checkpoint restoration.
+Unit tests cover initial capital/NAV, multiple purchases and weighted-average cost, entry fees, partial sale, full liquidation, exit fees, realized/unrealized PnL, duplicate and conflicting fill IDs, insufficient cash, insufficient inventory, strict missing-mark rejection, indicative stale marks, reservation/release cash conservation, Stage 2 snapshot adaptation, exact ledger checkpoint restoration, durable journal reopen/corruption detection, and append-only correction transactions.
 
 ## Remaining 6.1 release work
 
 - CI must pass across Python 3.11, 3.12 and 3.13 with Ruff, formatting and strict mypy.
-- Add explicit correction transaction workflow and stronger property/adversarial coverage.
+- Expand property/adversarial coverage and connect the ledger to the full historical execution/replay pipeline.
 - Complete end-to-end dataset/revision-pinned valuation and replay integration.
