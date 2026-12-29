@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, localcontext
+from decimal import localcontext
 from hashlib import sha256
 
 from momentum_research_lab.domain.identifiers import InstrumentId
