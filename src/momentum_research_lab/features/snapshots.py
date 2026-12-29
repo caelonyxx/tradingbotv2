@@ -1,5 +1,7 @@
 """Feature-state snapshots composed from explicit Stage 4 operator snapshots."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from hashlib import sha256
 
