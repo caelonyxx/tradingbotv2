@@ -386,7 +386,8 @@ class IndependentRiskValidationEngine:
         ):
             reject(
                 RiskValidationCode.SOLVER_WEIGHT_MISMATCH,
-                "solver vector does not reconcile with target weights in covariance instrument order",
+                "solver vector does not reconcile with target weights "
+                "in covariance instrument order",
             )
         if result.covariance_metadata != CovarianceMetadata.from_estimate(covariance):
             reject(
@@ -411,7 +412,8 @@ class IndependentRiskValidationEngine:
             if tuple(sorted(item.alpha_estimate_id for item in alpha)) != result.alpha_estimate_ids:
                 reject(
                     RiskValidationCode.ALPHA_REFERENCE_MISMATCH,
-                    "optimization alpha estimate references differ from the immutable problem inputs",
+                    "optimization alpha estimate references differ from the immutable "
+                    "problem inputs",
                 )
             if any(item.expected_return_per_period is None for item in alpha):
                 raise ValueError("alpha forecast is missing its expected-return value")
@@ -426,7 +428,8 @@ class IndependentRiskValidationEngine:
             if not self._close(expected_return, result.expected_return_per_period):
                 reject(
                     RiskValidationCode.EXPECTED_RETURN_MISMATCH,
-                    "independently recomputed expected return does not reconcile with the optimizer result",
+                    "independently recomputed expected return does not reconcile with "
+                    "the optimizer result",
                 )
         except (AlphaInputError, ArithmeticError, KeyError, TypeError, ValueError) as exc:
             defer(
@@ -455,9 +458,16 @@ class IndependentRiskValidationEngine:
             ):
                 reject(
                     RiskValidationCode.RISK_METRIC_MISMATCH,
-                    "top-level optimizer risk fields do not reconcile with independent calculations",
+                    "top-level optimizer risk fields do not reconcile with independent "
+                    "calculations",
                 )
-        except (ArithmeticError, FloatingPointError, TypeError, ValueError, np.linalg.LinAlgError) as exc:
+        except (
+            ArithmeticError,
+            FloatingPointError,
+            TypeError,
+            ValueError,
+            np.linalg.LinAlgError,
+        ) as exc:
             defer(
                 RiskValidationCode.INVALID_COVARIANCE,
                 f"independent covariance/risk calculation could not complete: {exc}",
@@ -555,13 +565,15 @@ class IndependentRiskValidationEngine:
             if not self._close(objective, result.objective_value):
                 reject(
                     RiskValidationCode.OBJECTIVE_MISMATCH,
-                    "independently recomputed mean-variance objective differs from the optimizer result",
+                    "independently recomputed mean-variance objective differs from "
+                    "the optimizer result",
                 )
             solver_objective = result.solver_result.objective_value
             if solver_objective is None or not self._close(-objective, solver_objective):
                 reject(
                     RiskValidationCode.OBJECTIVE_MISMATCH,
-                    "solver minimization objective does not reconcile with independently recomputed utility",
+                    "solver minimization objective does not reconcile with independently "
+                    "recomputed utility",
                 )
 
         expected_metadata = dict(result.reproducibility_metadata)
