@@ -13,8 +13,8 @@ from momentum_research_lab.strategies.portfolio.completeness import (
     classify_evaluation,
 )
 from momentum_research_lab.strategies.registry import StrategyRegistry
-from momentum_research_lab.strategies.validation import StrategyValidationError
 from momentum_research_lab.strategies.universe import UniverseSnapshot
+from momentum_research_lab.strategies.validation import StrategyValidationError
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,9 +73,6 @@ def evaluate_universe(
             or context.universe_revision != universe.revision
             or context.instrument_metadata_revision != (member.metadata_revision or "")
         ):
-            from momentum_research_lab.strategies.portfolio.completeness import (
-                InstrumentEvaluationStatus,
-            )
             evaluations.append(
                 InstrumentEvaluation(
                     member.instrument_id, member.status, InstrumentEvaluationStatus.INVALID,
@@ -86,7 +83,7 @@ def evaluate_universe(
             continue
         try:
             decision = strategy_registry.evaluate(context)
-        except (LookupError, StrategyValidationError) as exc:
+        except StrategyValidationError as exc:
             from momentum_research_lab.strategies.portfolio.completeness import (
                 InstrumentEvaluationStatus,
             )
