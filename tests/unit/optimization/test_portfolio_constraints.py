@@ -332,6 +332,9 @@ def test_constraint_report_serialization_is_canonical_and_repeatable() -> None:
     assert first == second
     decoded = json.loads(first)
     assert decoded["outcome"] == "SATISFIED"
+    assert decoded["input_snapshot_id"] == "snapshot-1"
+    assert decoded["configuration"]["rules"][0]["definition"] == "sum_i(abs(w_i)) <= threshold"
+    assert decoded["evaluation_input"]["eligibility"][0]["instrument_id"] == "BTCUSDT"
     assert decoded["configuration"]["rules"][0]["definition"] == "sum_i(abs(w_i)) <= threshold"
 
 
