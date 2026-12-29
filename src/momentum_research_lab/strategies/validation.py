@@ -1,6 +1,5 @@
 """Structured strategy contract and input errors."""
 
-
 class StrategyValidationError(ValueError):
     """Base error for invalid strategy definitions or contexts."""
 
