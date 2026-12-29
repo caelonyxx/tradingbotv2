@@ -12,22 +12,20 @@ from momentum_research_lab.domain.identifiers import (
     StrategyId,
     VenueId,
 )
-from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.domain.primitives import Currency, Money, TimestampNs
 from momentum_research_lab.domain.signals import StrategySignal
 from momentum_research_lab.features.validity import FeatureValidityStatus
-from momentum_research_lab.optimization.constraints import ConstraintOutcome
-from momentum_research_lab.optimization.eligibility import build_instrument_eligibility
 from momentum_research_lab.optimization.constraints import (
     AllocationWeight,
     ConstraintConfiguration,
     ConstraintEvaluationInput,
+    ConstraintOutcome,
     InstrumentEligibility,
     PortfolioConstraintEvaluator,
 )
-from momentum_research_lab.domain.primitives import Currency, Money
+from momentum_research_lab.optimization.eligibility import build_instrument_eligibility
 from momentum_research_lab.strategies.multi_instrument import InstrumentExclusion
 from momentum_research_lab.strategies.results import StrategyDecision
-
 USDT = Currency("USDT")
 NOW = TimestampNs(1_000)
 A = InstrumentId("BTCUSDT")
