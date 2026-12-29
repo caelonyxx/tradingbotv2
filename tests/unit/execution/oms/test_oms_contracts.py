@@ -122,16 +122,18 @@ def test_public_oms_contract_exports_are_stable() -> None:
 
 
 @pytest.mark.parametrize(
-    "replacement, message",
+    "client_id, sequence, quantity, message",
     [
-        (PendingReplacement("", 1, Quantity(Decimal("1")), TimestampNs(10)), "client order ID"),
-        (PendingReplacement("new", 0, Quantity(Decimal("1")), TimestampNs(10)), "sequence"),
-        (PendingReplacement("new", 1, Quantity(Decimal(0)), TimestampNs(10)), "positive"),
+        ("", 1, Decimal("1"), "client order ID"),
+        ("new", 0, Decimal("1"), "sequence"),
+        ("new", 1, Decimal(0), "positive"),
     ],
 )
-def test_pending_replacement_rejects_invalid_identity_or_quantity(replacement, message) -> None:
+def test_pending_replacement_rejects_invalid_identity_or_quantity(
+    client_id, sequence, quantity, message
+) -> None:
     with pytest.raises(ValueError, match=message):
-        replacement
+        PendingReplacement(client_id, sequence, Quantity(quantity), TimestampNs(10))
 
 
 def test_pending_replacement_rejects_boolean_sequence() -> None:
