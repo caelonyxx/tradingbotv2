@@ -35,10 +35,6 @@ def build_simulated_fill(
         raise ValueError("fill dataset revision differs from accepted order")
     if identity.instrument_id != intent.instrument_id:
         raise ValueError("fill instrument identity differs from accepted order")
-    if identity.quote_currency != cost_engine.commission_model.calculate(
-        allocation.quantity, execution_price.price, identity.quote_currency
-    ).currency:
-        raise ValueError("fill commission currency differs from instrument quote currency")
     if intent.decision_reference_price is None:
         raise ValueError("accepted order lacks decision reference price")
     if allocation.quantity.amount > order.leaves_quantity.amount:
