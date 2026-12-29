@@ -12,7 +12,7 @@ from momentum_research_lab.portfolio.cost_basis import purchase_cost_basis, sale
 from momentum_research_lab.portfolio.errors import DuplicateTransactionError, InsufficientCashError, InsufficientInventoryError, ValuationError
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.valuation import ValuationMark, ValuationMode
-from momentum_research_lab.portfolio.snapshots import build_snapshot
+from momentum_research_lab.portfolio.snapshots import build_snapshot, to_domain_snapshot
 from momentum_research_lab.portfolio.reconciliation import reconcile
 
 USDT = Currency("USDT")
@@ -136,3 +136,18 @@ def test_ledger_checkpoint_restores_exact_state_and_journal() -> None:
     assert restored.available_cash == ledger.available_cash
     with pytest.raises(DuplicateTransactionError):
         restored.apply_fill(fill("checkpoint-buy", OrderSide.BUY, "1", "25", "0.25", 10), IDENTITY, source_reference="fixture:checkpoint")
+
+
+def test_cash_reservation_conserves_total_cash_and_adapts_snapshot() -> None:
+    ledger = PortfolioLedger(account())
+    ledger.reserve_cash(Decimal("250"), TimestampNs(2), source_reference="test", idempotency_key="reserve-1")
+    assert ledger.state.cash.available == Decimal("9750")
+    assert ledger.state.cash.reserved == Decimal("250")
+    assert ledger.state.cash.total == Decimal("10000")
+    ledger.release_reserved_cash(Decimal("100"), TimestampNs(3), source_reference="test", idempotency_key="release-1")
+    assert ledger.state.cash.available == Decimal("9850")
+    assert ledger.state.cash.reserved == Decimal("150")
+    snapshot = build_snapshot(account(), ledger.state, TimestampNs(4), {})
+    domain_snapshot = to_domain_snapshot(snapshot)
+    assert domain_snapshot.net_asset_value.amount == Decimal("10000")
+    assert domain_snapshot.cash_balances[0].reserved_amount.amount == Decimal("150")
