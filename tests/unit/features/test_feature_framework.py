@@ -608,6 +608,8 @@ def test_cache_key_rejects_negative_timestamp_and_invalid_hashes() -> None:
     with pytest.raises(ValueError):
         replace(key, parameter_hash="x" * 64)
     with pytest.raises(ValueError):
+        replace(key, configuration_hash="x" * 64)
+    with pytest.raises(ValueError):
         replace(key, lineage_digest="x" * 64)
 
 
