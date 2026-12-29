@@ -97,7 +97,9 @@ class ZeroMeanEWMAVolatilityFeature:
         feature_id=feature_id,
         feature_version="1.0.0",
         feature_name="Zero-mean EWMA daily volatility",
-        description="Square root of zero-mean EWMA variance seeded by the first 30 daily log returns.",
+        description=(
+            "Square root of zero-mean EWMA variance seeded by the first 30 daily log returns."
+        ),
         category=FeatureCategory.VOLATILITY,
         output_type=FeatureValueType.NUMERIC,
         output_unit="daily_decimal_volatility",
