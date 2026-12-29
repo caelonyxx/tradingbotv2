@@ -497,7 +497,7 @@ class OrderManager:
             updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.REPLACE_REQUEST, timestamp_ns, "quantity reduction requested", None
+            updated, record, LifecycleEvent.REPLACE_REQUEST, timestamp_ns, "quantity reduction requested", event_id
         )
         return updated
 
