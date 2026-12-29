@@ -400,7 +400,8 @@ def test_feature_snapshot_and_cache_reject_incompatible_identity() -> None:
     ).results[0]
     key = FeatureCacheKey(
         result.feature_id, result.feature_version, result.parameter_hash,
-        result.configuration_hash, str(result.instrument_id), result.observation_ts_ns.value, str(result.dataset_id),
+        result.configuration_hash, str(result.instrument_id),
+        result.observation_ts_ns.value, str(result.dataset_id),
         str(result.dataset_revision_id), result.lineage_digest, "numeric-v1",
         result.implementation_version,
     )
