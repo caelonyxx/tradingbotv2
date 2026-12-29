@@ -31,18 +31,20 @@ The canonical evidence identity deliberately excludes only `executed_at_ns`, whi
 Required evidence categories are architecture, mathematical, temporal, accounting, robustness, reproducibility, regression, static-analysis, performance, documentation, auditability and operational. Callers may explicitly narrow this set for a scoped certification; the default policy requires all categories.
 
 Severity and result remain separate:
-- CRITICAL, HIGH and MEDIUM unresolved findings block certification.
+- CRITICAL failures produce REJECTED; other CRITICAL or HIGH unresolved findings produce BLOCKED.
+- MEDIUM unresolved findings produce CONDITIONAL only when required evidence categories and release metadata are otherwise complete. Missing categories or metadata keep the decision IN_PROGRESS.
 - LOW findings are retained in the manifest and report but do not block by themselves.
+- An empty evidence registry produces NOT_EVALUATED.
 - FAIL, INDETERMINATE and NOT_RUN are never converted to PASS.
 - Every required category needs at least one fresh PASS record.
 - Evidence from the future is invalid. Stale passing evidence cannot satisfy required category coverage.
 - The caller supplies evaluation time and maximum evidence age; no ambient clock or network dependency is used.
 
-The release decision is CERTIFIED only when all required categories have fresh passing evidence and no blocking unresolved findings remain. Otherwise it is BLOCKED.
+The release decision is CERTIFIED only when all required categories have fresh passing evidence, release metadata is complete, and no unresolved findings remain above LOW. Evidence must refer to the exact release-candidate commit. Otherwise the decision is NOT_EVALUATED, IN_PROGRESS, CONDITIONAL, BLOCKED or REJECTED according to the deterministic severity/completeness policy.
 
 ## 5. Immutable release manifest and report
 
-The manifest binds the exact evidence snapshot digest, repository commit, policy inputs, required categories, deterministic decision and ordered findings. Its canonical SHA-256 is its immutable identity. The human-readable report is rendered solely from that manifest and cannot upgrade evidence.
+The manifest binds project/stage identity, release-candidate ID, repository commit, Python compatibility matrix, exact dependency-lock digest, configuration fingerprints, dataset identifiers, evidence snapshot and evidence IDs, test results, coverage, static-analysis results, known limitations, outstanding defects, policy inputs, deterministic decision and ordered findings. It contains all 15 required technical-report sections. Its canonical SHA-256 is its immutable identity. Incomplete metadata is retained as an explicit incomplete manifest for NOT_EVALUATED, IN_PROGRESS, BLOCKED or REJECTED outcomes; it cannot be represented as CERTIFIED. The human-readable report is rendered solely from that manifest and cannot upgrade evidence.
 
 ## 6. Mandatory carried-forward gaps
 
