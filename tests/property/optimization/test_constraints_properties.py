@@ -22,7 +22,7 @@ USDT = Currency("USDT")
 
 @given(
     target=st.decimals(min_value=Decimal("0"), max_value=Decimal("1"), places=6, allow_nan=False, allow_infinity=False),
-    current=st.decimals(min_value="0", max_value="1", places=6, allow_nan=False, allow_infinity=False),
+    current=st.decimals(min_value=Decimal("0"), max_value=Decimal("1"), places=6, allow_nan=False, allow_infinity=False),
 )
 def test_gross_l1_turnover_equals_absolute_weight_delta(
     target: Decimal, current: Decimal
@@ -67,6 +67,7 @@ def test_gross_exposure_is_nonnegative_and_at_least_net_exposure(
     report = evaluator.evaluate(
         ConstraintEvaluationInput(
             TimestampNs(1),
+            "property-snapshot",
             allocations,
             (),
             eligibilities,
