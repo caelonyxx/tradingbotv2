@@ -222,7 +222,10 @@ def classify_universe_member(
         and metadata.listing_at_ns.value > decision_ts_ns.value
     ):
         return UniverseEligibility.NOT_YET_LISTED, "NOT_YET_LISTED_AT_DECISION"
-    if metadata.delisted_at_ns is not None and metadata.delisted_at_ns.value <= decision_ts_ns.value:
+    if (
+        metadata.delisted_at_ns is not None
+        and metadata.delisted_at_ns.value <= decision_ts_ns.value
+    ):
         return UniverseEligibility.DELISTED, "DELISTED_AT_DECISION"
     if metadata.status is InstrumentStatus.DELISTED:
         return UniverseEligibility.DELISTED, "METADATA_STATUS_DELISTED"
@@ -264,7 +267,9 @@ class MultiInstrumentProposalEngine:
         configuration_hash: str,
         universe_revision: str,
     ) -> ProposalOutcome:
-        ordered_universe = tuple(sorted(universe, key=lambda item: str(item.identity.instrument_id)))
+        ordered_universe = tuple(
+            sorted(universe, key=lambda item: str(item.identity.instrument_id))
+        )
         if not ordered_universe:
             return self._rejected(0, 0, 0, 0, 0, 0, (), "EMPTY_UNIVERSE")
         ids = tuple(item.identity.instrument_id for item in ordered_universe)
@@ -367,7 +372,9 @@ class MultiInstrumentProposalEngine:
         weights = tuple(
             (
                 member.identity.instrument_id,
-                PortfolioWeight(weight if member.identity.instrument_id in long_id_set else Decimal(0)),
+                PortfolioWeight(
+                    weight if member.identity.instrument_id in long_id_set else Decimal(0)
+                ),
             )
             for member in ordered_universe
         )
