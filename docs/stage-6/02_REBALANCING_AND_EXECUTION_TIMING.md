@@ -1,0 +1,88 @@
+# Stage 6.2 — Rebalancing and Execution Timing
+
+**Status:** Implementation in progress  
+**Stage:** 06  
+**Chunk:** 6.2  
+**Authority:** Stage 6 Portfolio Accounting & Execution Simulation specification
+
+## 1. Scope
+
+Chunk 6.2 transforms a valid Stage 5 `TargetPortfolioProposal` into deterministic immutable Stage 2 `OrderIntent` records. It does not submit, acknowledge, fill, cancel, or otherwise execute orders. The portfolio ledger remains the only owner of cash and inventory.
+
+The planner consumes:
+
+- A valid Stage 5 target proposal.
+- A strict Stage 6 account snapshot.
+- Timestamped decision-close prices pinned to the proposal dataset revision.
+- Time-valid Stage 3 instrument metadata.
+- Canonical Stage 3 instrument identities.
+- Active portfolio account configuration.
+- Execution assumptions and deterministic run identity.
+
+## 2. Information and timing boundary
+
+A proposal is created after completed bar (t). The planner requires the account snapshot and decision prices to refer to the proposal decision timestamp. The immutable snapshot cutoff remains a separate PIT parameter and is not constrained to be earlier than the decision timestamp; Stage 3 independently enforces knowledge time and ingestion cutoff semantics.
+
+Order sizing uses only the completed decision close:
+
+[
+TargetNotional_{i,t}=w_{i,t}	imes NAV_t
+]
+
+[
+Q^*_{i,t}=operatorname{floorToStep}
+left(rac{TargetNotional_{i,t}}{Close_{i,t}},s_iight)
+]
+
+[
+Delta Q_{i,t}=Q^*_{i,t}-Q_{i,t}
+]
+
+Positive delta creates BUY; negative delta creates SELL; zero delta creates no order. The order's eligible timestamp must be strictly later than the decision timestamp and is taken from the Stage 5 proposal. The next-open price is not available to the sizing calculation.
+
+## 3. Instrument eligibility and precision
+
+The planner performs a point-in-time metadata lookup at the eligible execution timestamp, constrained by the proposal decision timestamp and snapshot cutoff. It requires:
+
+- Binance Spot instrument identity and USDT quote currency.
+- Metadata with historical validity evidence.
+- Knowledge available by decision time and ingestion available by the immutable cutoff.
+- Metadata valid at the eligible execution boundary.
+- ACTIVE status and listing/delisting validity.
+- A known market quantity step, preferring MARKET_LOT_SIZE and falling back to LOT_SIZE only when no relevant unknown source filter is recorded.
+
+Unknown mandatory LOT_SIZE, MARKET_LOT_SIZE, MIN_NOTIONAL or NOTIONAL filters fail closed. Quantity calculations use Decimal and round down to the applicable step. Known minimum/maximum quantity and notional filters are checked using the decision close and checked again at the execution boundary using the simulated fill reference.
+
+An instrument-level metadata or price failure produces a structured planning rejection and does not silently alter the Stage 5 proposal or invalidate unrelated instruments.
+
+## 4. Deterministic order identity
+
+Each immutable Stage 2 OrderIntent retains account, strategy version, proposal, venue, target/current quantities, decision reference price, decision and eligible timestamps, market quantity constraints, metadata revision, execution model, strategy configuration hash, dataset revision and idempotency identity.
+
+Order IDs and idempotency keys are SHA-256 identities derived from canonical order content and experiment inputs. Wall-clock randomness is not used. Sells and buys are each sorted by canonical InstrumentId; one instrument cannot receive opposing intents from a single rebalance plan.
+
+## 5. Execution batch and cash scaling
+
+Execution batching is performed at the eligible next-open boundary. Sells are ordered before buys. Buy scaling receives the actual post-sale available cash from the ledger; it does not estimate or pre-spend expected sell proceeds.
+
+For each buy, the configured adverse slippage and per-side commission assumptions are applied to the exact next-open reference to estimate required cash. If the total exceeds available cash:
+
+[
+alpha=minleft(1,rac{AvailableCash}{TotalRequiredCost}ight)
+]
+
+Each buy quantity is scaled by the same (alpha), rounded down to its historical quantity step, and revalidated against quantity and notional filters at the execution reference. The batch preserves original intents, scaled intents, rejected buys, discarded quantity residuals, original/remaining required cash, scaling factor, price-event references, dataset revision and execution configuration hash.
+
+The default assumptions are configurable simulation inputs: 10 bps commission per side and 5 bps adverse slippage per side. They are not claimed to be a current venue fee schedule or a measured execution result.
+
+## 6. Failure semantics
+
+The planner fails globally for inconsistent proposal/snapshot boundaries, wrong account currency, wrong dataset revision, future decision prices, or invalid proposal completeness. Instrument-specific metadata, status, identity, precision and missing-price failures are retained as structured rejections while unaffected instruments continue.
+
+At the execution boundary, missing, wrong-timestamp or wrong-revision open references raise a fail-closed execution-price error. No close or substitute price is used. Cash scaling never mutates the ledger or target proposal.
+
+## 7. Tests and acceptance
+
+Tests cover decision-close sizing, next-open eligibility, deterministic identity, canonical order sorting, missing/invalid/inactive metadata, PIT metadata checks, market quantity-step rounding, minimum notional, current holdings absent from the proposal, no-change targets, partial reductions, sell-first ordering, proportional cash scaling, price gaps, residual cash, zero affordability, missing opens and wrong execution timestamps/revisions.
+
+Acceptance additionally requires a dedicated 95% execution-planning coverage gate, the full Python 3.11/3.12/3.13 matrix, Ruff lint/format and strict mypy. End-to-end order lifecycle and fill application remain in Chunk 6.4.
