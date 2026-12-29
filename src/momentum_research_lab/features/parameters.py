@@ -28,6 +28,11 @@ class ParameterField:
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise ValueError("parameter name must be nonempty")
+        for bound in (self.minimum, self.maximum):
+            if isinstance(bound, float) and (bound != bound or abs(bound) == float("inf")):
+                raise ValueError("parameter bounds must be finite")
+            if isinstance(bound, Decimal) and not bound.is_finite():
+                raise ValueError("parameter bounds must be finite")
         if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
             raise ValueError("parameter minimum must not exceed maximum")
 
@@ -81,6 +86,8 @@ class FeatureParameterSchema:
             if not valid:
                 raise ValueError(f"parameter {field.name} has an invalid type")
             if isinstance(value, float) and (value != value or abs(value) == float("inf")):
+                raise ValueError(f"parameter {field.name} must be finite")
+            if isinstance(value, Decimal) and not value.is_finite():
                 raise ValueError(f"parameter {field.name} must be finite")
             if field.minimum is not None and value < field.minimum:
                 raise ValueError(f"parameter {field.name} is below its minimum")
