@@ -457,7 +457,12 @@ class OrderManager:
         if record.leaves_quantity.amount <= 0:
             raise ValueError("cancel acknowledgment cannot cancel an order with no leaves")
         updated = replace(
-            record, state=OrderState.CANCELED, pending_cancel=False, updated_at_ns=timestamp_ns
+            record,
+            state=OrderState.CANCELED,
+            accepted_quantity=record.cumulative_filled_quantity,
+            leaves_quantity=Quantity(Decimal(0)),
+            pending_cancel=False,
+            updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
             updated, record, LifecycleEvent.CANCEL_ACK, timestamp_ns, "remaining leaves canceled", event_id
@@ -642,6 +647,18 @@ class OrderManager:
         if eligible is None or timestamp_ns.value < eligible.value:
             raise ValueError("order cannot expire before its eligible execution boundary")
         if record.state is OrderState.EXPIRED:
+            if record.leaves_quantity.amount > 0:
+                repaired = replace(
+                    record,
+                    accepted_quantity=record.cumulative_filled_quantity,
+                    leaves_quantity=Quantity(Decimal(0)),
+                    updated_at_ns=timestamp_ns,
+                )
+                self._commit_order_transition(
+                    repaired, record, LifecycleEvent.EXPIRE, timestamp_ns,
+                    "repaired stale expired leaves quantity", event_id,
+                )
+                return repaired
             self._append_transition(
                 record, record.state, LifecycleEvent.EXPIRE, record.state, timestamp_ns,
                 record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
