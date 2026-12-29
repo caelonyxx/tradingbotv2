@@ -328,13 +328,6 @@ class MultiInstrumentProposalEngine:
                 if status is UniverseEligibility.UNKNOWN_STATUS:
                     unknown.append(exclusion)
 
-        if unknown and self.completeness_policy is CompletenessPolicy.STRICT_ALL_ELIGIBLE:
-            return self._rejected(
-                len(ordered_universe), len(eligible), 0, 0, 0, 0,
-                tuple(sorted(exclusions, key=lambda item: str(item.instrument_id))),
-                "UNIVERSE_COMPLETENESS_UNPROVEN",
-            )
-
         by_id = {item.instrument_id: item for item in ordered_decisions}
         failures_by_id = {item.instrument_id: item for item in instrument_failures}
         valid_count = invalid_count = long_count = flat_count = 0
@@ -397,6 +390,13 @@ class MultiInstrumentProposalEngine:
             excluded_count=len(exclusions),
         )
         canonical_exclusions = tuple(sorted(exclusions, key=lambda item: str(item.instrument_id)))
+        if unknown and self.completeness_policy is CompletenessPolicy.STRICT_ALL_ELIGIBLE:
+            return ProposalOutcome(
+                None,
+                audit,
+                canonical_exclusions,
+                "UNIVERSE_COMPLETENESS_UNPROVEN",
+            )
         if not long_ids:
             return ProposalOutcome(None, audit, canonical_exclusions, "NO_VALID_LONG_INSTRUMENTS")
 
