@@ -189,6 +189,7 @@ class FeatureOrchestrator:
                 feature_id=metadata.feature_id,
                 feature_version=metadata.feature_version,
                 parameter_hash=registration.parameter_hash,
+                configuration_hash=context.configuration_hash,
                 instrument_id=str(context.instrument_id),
                 observation_ts_ns=context.observation_ts_ns.value,
                 dataset_id=str(context.dataset_id),
