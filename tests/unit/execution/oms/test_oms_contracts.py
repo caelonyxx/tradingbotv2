@@ -1721,3 +1721,27 @@ def test_reconciliation_failure_halts_future_execution() -> None:
     with pytest.raises(RuntimeError, match="OMS is halted"):
         manager.process_next()
 
+
+
+def test_batch_partial_fill_expires_remaining_leaves_and_reports_deviation() -> None:
+    manager = _new_manager(
+        fill_model=DeterministicPartialFillModel((Decimal("0.5"),))
+    )
+    intent = replace(
+        _intent(),
+        order_id=OrderId("batch-partial-buy"),
+        idempotency_key="9" * 64,
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "partial-open"
+    )
+    batch = _execution_batch((), (intent,), ((InstrumentId("BTC-USDT"), price),))
+    result = manager.schedule_batch(batch)
+    record = manager.get_order(intent.order_id)
+    assert record.state is OrderState.EXPIRED
+    assert record.cumulative_filled_quantity == Quantity(Decimal("0.5"))
+    assert record.leaves_quantity == Quantity(Decimal(0))
+    assert result.order_reports[0].target_deviation_quantity == Quantity(Decimal("1.5"))
+    assert [event.source_priority for event in result.events] == [1, 2, 3]
+    assert result.reconciliation.reconciled
+
