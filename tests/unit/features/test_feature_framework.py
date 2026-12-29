@@ -973,3 +973,39 @@ def test_parameter_allowed_values_and_cross_parameter_failure_are_enforced() -> 
                 schema.validate()
         else:
             assert schema.validate()["p"] == 1
+
+
+def test_feature_state_snapshot_and_metadata_require_complete_contracts() -> None:
+    with pytest.raises(ValueError, match="schema"):
+        FeatureStateSnapshot(2, (), ())
+    metadata = DummyFeature("f.complete").metadata
+    for field in (
+        "feature_version", "feature_name", "description", "output_unit", "frequency",
+        "numerical_dtype", "numerical_tolerance_profile", "implementation_reference",
+        "formula_reference",
+    ):
+        with pytest.raises(ValueError):
+            replace(metadata, **{field: ""})
+
+
+def test_registry_rejects_non_metadata_feature_definition() -> None:
+    class WrongMetadata:
+        metadata = object()
+        implementation_version = "1.0"
+        reference_id = "reference"
+
+    with pytest.raises(TypeError, match="FeatureMetadata"):
+        FeatureRegistry().register(WrongMetadata(), FeatureParameterSchema())
+
+
+def test_feature_snapshot_scalar_state_must_have_unique_keys() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.scalar", stateful=True))
+    engine = FeatureOrchestrator(registry)
+    observation = make_observation()
+    engine.process(observation, computed_at_ns=observation.context.available_at_ns)
+    snapshot = engine.snapshot(
+        engine.state_keys[0], validity_status=FeatureValidityStatus.VALID
+    )
+    with pytest.raises(ValueError):
+        replace(snapshot, scalar_state=(("count", 1), ("count", 2)))
