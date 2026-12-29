@@ -38,4 +38,4 @@ The architecture is layered across configuration, domain, infrastructure, Stage 
 
 ## Scope and safety boundaries
 
-The project uses public historical market data and local research/simulation workflows. Do not add private exchange endpoints, credentials, live order submission or real-money execution. Do not fabricate or silently repair observations, bypass point-in-time filters, or mutate immutable dataset revisions. The separate repository `gedon111/python-backtest-bot-research-purposes` is out of scope and must remain untouched.
+The project uses public historical market data and local research/simulation workflows. Do not add private exchange endpoints, credentials, live order submission or real-money execution. Do not fabricate or silently repair observations, bypass point-in-time filters, or mutate immutable dataset revisions.
