@@ -53,6 +53,7 @@ jobs:
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/strategies/test_multi_instrument.py
+          tests/property/strategies/test_multi_instrument_properties.py
 
       - name: Check Stage 4 event-engine coverage
         run: >-
