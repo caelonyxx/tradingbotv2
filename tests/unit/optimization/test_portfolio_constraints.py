@@ -207,7 +207,10 @@ def test_missing_liquidity_and_cost_information_fail_closed() -> None:
     ).evaluate(inputs((weight(A, "0.2"),), (long(A),)))
     assert result(report, "liquidity").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
     assert result(report, "cost").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
-    assert result(report, "cash-feasibility").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
+    assert (
+        result(report, "cash-feasibility").status
+        is ConstraintStatus.MISSING_REQUIRED_INFORMATION
+    )
     assert report.outcome is ConstraintOutcome.MISSING_REQUIRED_INFORMATION
 
 
