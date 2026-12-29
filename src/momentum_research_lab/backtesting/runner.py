@@ -35,7 +35,7 @@ from momentum_research_lab.infrastructure.serialization import canonical_json_by
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot, build_snapshot
-from momentum_research_lab.portfolio.transactions import LedgerTransaction
+from momentum_research_lab.portfolio.transactions import LedgerTransaction, TransactionType
 from momentum_research_lab.portfolio.valuation import ValuationMark
 from momentum_research_lab.strategies.multi_instrument import TargetPortfolioProposal
 
@@ -329,11 +329,14 @@ class BacktestRunner:
             raise ValueError("backtest requires at least one daily observation")
         if self._started:
             raise RuntimeError("backtest runner instances are single-use")
+        initial_transactions = tuple(self.ledger.journal.transactions)
         if (
             self.ledger.state.ledger_sequence != 1
             or self.ledger.state.positions
             or self.ledger.state.applied_fills
-            or len(self.ledger.journal.transactions) != 1
+            or len(initial_transactions) != 1
+            or initial_transactions[0].transaction_type is not TransactionType.INITIAL_CAPITAL
+            or self.ledger.available_cash != self.account.initial_capital
             or self.order_manager.orders
             or self.order_manager.fills
         ):
@@ -366,6 +369,12 @@ class BacktestRunner:
                 raise ValueError("delayed execution boundary must follow the decision boundary")
             if index > 0 and day.proposal.decision_ts_ns != days[index - 1].close_timestamp_ns:
                 raise ValueError("daily backtest has a missing or overlapping UTC observation")
+        scheduler_time = self.order_manager.scheduler.clock.current_time_ns
+        if (
+            scheduler_time is not None
+            and scheduler_time.value > days[0].proposal.decision_ts_ns.value
+        ):
+            raise ValueError("scheduler clock is already beyond the first backtest decision")
         if self.account.creation_timestamp_ns.value > days[0].proposal.decision_ts_ns.value:
             raise ValueError("account creation occurs after the first strategy decision")
         if manifest.start_timestamp_ns.value > days[0].proposal.decision_ts_ns.value:
