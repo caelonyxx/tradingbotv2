@@ -108,9 +108,7 @@ def test_all_stage5_feature_formula_references_match_independent_rederivation() 
     highs = tuple(100.0 + index for index in range(90))
     high = max(highs)
     assert price_reference.rolling_high(highs) == pytest.approx(ref.rolling_high(highs))
-    assert price_reference.drawdown(175.0, high) == pytest.approx(
-        ref.close_drawdown(175.0, high)
-    )
+    assert price_reference.drawdown(175.0, high) == pytest.approx(ref.close_drawdown(175.0, high))
 
     prior_volatility = tuple(index / 1000 for index in range(252))
     current_volatility = 0.2
@@ -149,9 +147,9 @@ def test_stage4_rolling_and_expanding_operators_match_batch_references() -> None
         result = covariance.update(x_value, y_value)
     x_values, y_values = tuple(pair[0] for pair in pairs), tuple(pair[1] for pair in pairs)
     x_mean, y_mean = statistics.fmean(x_values), statistics.fmean(y_values)
-    expected_covariance = math.fsum(
-        (x_value - x_mean) * (y_value - y_mean) for x_value, y_value in pairs
-    ) / 2
+    expected_covariance = (
+        math.fsum((x_value - x_mean) * (y_value - y_mean) for x_value, y_value in pairs) / 2
+    )
     assert result.value == pytest.approx(expected_covariance)
 
     quantile = RollingQuantile(4, 0.5)
@@ -220,14 +218,24 @@ def _covariance_estimate(matrix: tuple[tuple[float, ...], ...]) -> CovarianceEst
     diagonal = tuple(matrix[index][index] for index in range(2))
     correlations = tuple(
         tuple(
-            matrix[row][column] / math.sqrt(diagonal[row] * diagonal[column])
-            for column in range(2)
+            matrix[row][column] / math.sqrt(diagonal[row] * diagonal[column]) for column in range(2)
         )
         for row in range(2)
     )
     diagnostics = CovarianceDiagnostics(
-        4, 4, 0, 0, 0, ((identifiers[0], 0), (identifiers[1], 0)),
-        0.0, 0.0, 0.0, max(diagonal), 2.0, True, False,
+        4,
+        4,
+        0,
+        0,
+        0,
+        ((identifiers[0], 0), (identifiers[1], 0)),
+        0.0,
+        0.0,
+        0.0,
+        max(diagonal),
+        2.0,
+        True,
+        False,
     )
     return CovarianceEstimate(
         identifiers,
@@ -273,9 +281,7 @@ def test_stage7_turnover_and_stage5_allocation_reference_invariants() -> None:
     weights = ref.equal_weight_long_only((1, None, 0, 1))
     assert weights == (Decimal("0.5"), Decimal(0), Decimal(0), Decimal("0.5"))
     assert sum(weights, Decimal(0)) == Decimal(1)
-    assert ref.equal_weight_long_only((None, 0, -1)) == (
-        Decimal(0), Decimal(0), Decimal(0)
-    )
+    assert ref.equal_weight_long_only((None, 0, -1)) == (Decimal(0), Decimal(0), Decimal(0))
 
 
 @pytest.mark.parametrize(
@@ -337,13 +343,9 @@ def test_independent_reference_models_cover_degenerate_and_nonfinite_boundaries(
             Decimal("NaN"), Decimal("0"), Decimal("1"), Decimal("1"), Decimal("0")
         )
     with pytest.raises(ValueError, match="accounting inputs"):
-        ref.sale_cost_basis(
-            Decimal("NaN"), Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0")
-        )
+        ref.sale_cost_basis(Decimal("NaN"), Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0"))
     with pytest.raises(ValueError, match="sale price"):
-        ref.sale_cost_basis(
-            Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0"), Decimal("0")
-        )
+        ref.sale_cost_basis(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0"), Decimal("0"))
 
 
 def test_stage6_fill_to_ledger_reconciliation_matches_independent_decimal_model() -> None:
@@ -440,9 +442,7 @@ def test_stage8_numerical_stress_small_large_cancellation_and_singular_inputs() 
     unstable.update(1e308)
     assert unstable.update(-1e308).status.value == "NUMERICALLY_UNSTABLE"
 
-    assert ref.log_return(1e-308, 1e308) == pytest.approx(
-        math.log(1e308) - math.log(1e-308)
-    )
+    assert ref.log_return(1e-308, 1e308) == pytest.approx(math.log(1e308) - math.log(1e-308))
     with pytest.raises(ValueError, match="finite float64"):
         ref.simple_return(1e-308, 1e308)
     with pytest.raises(ValueError, match="finite float64"):
