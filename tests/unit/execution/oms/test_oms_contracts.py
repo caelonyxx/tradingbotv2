@@ -935,7 +935,7 @@ def test_buy_batch_ready_handler_rounds_cost_overruns_and_respects_minimums() ->
 def test_buy_batch_ready_handler_expires_unfilled_sells_and_checks_payload_time() -> None:
     manager = _new_manager()
     sell = replace(
-        _intent(), order_id=OrderId("unfilled-sell"), instrument_id=InstrumentId("ETH-USDT"),
+        _intent(), order_id=OrderId("unfilled-sell"), instrument_id=InstrumentId("BTC-USDT"),
         side=OrderSide.SELL, idempotency_key="s" * 64,
     )
     record = manager.submit(sell, TimestampNs(10))
