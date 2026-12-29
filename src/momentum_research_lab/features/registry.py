@@ -50,6 +50,8 @@ class FeatureRegistry:
         metadata = feature.metadata
         if not isinstance(metadata, FeatureMetadata):
             raise TypeError("feature metadata must be a FeatureMetadata")
+        if not feature.implementation_version.strip() or not feature.reference_id.strip():
+            raise ValueError("feature implementation and independent reference identifiers are required")
         key = (metadata.feature_id, metadata.feature_version)
         if key in self._registrations:
             raise ValueError(f"feature already registered: {metadata.feature_id}@{metadata.feature_version}")
