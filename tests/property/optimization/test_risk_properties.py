@@ -40,8 +40,7 @@ def test_diagonal_covariance_risk_contributions_reconcile(
     variances: tuple[float, float, float],
 ) -> None:
     matrix = tuple(
-        tuple(variances[row] if row == column else 0.0 for column in range(3))
-        for row in range(3)
+        tuple(variances[row] if row == column else 0.0 for column in range(3)) for row in range(3)
     )
     diagnostics = CovarianceDiagnostics(
         10,
