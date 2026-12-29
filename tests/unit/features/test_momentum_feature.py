@@ -6,6 +6,8 @@ from decimal import Decimal
 
 import pytest
 
+from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
+from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
@@ -15,15 +17,13 @@ from momentum_research_lab.domain.identifiers import (
     SourceId,
     VenueId,
 )
-from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
-from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
 from momentum_research_lab.features.price.momentum import (
+    REQUIRED_CLOSES,
     Momentum28Feature,
     Momentum28State,
-    REQUIRED_CLOSES,
 )
 from momentum_research_lab.features.validity import FeatureValidityStatus
 
@@ -169,7 +169,8 @@ def test_feature_uses_latest_input_availability_and_complete_lineage() -> None:
         last = feature.update(item, (), state)
         state = last.state
     assert last is not None
-    assert last.available_at_ns.value == observation(12, "100").context.available_at_ns.value + 30 * DAY_NS
+    expected = observation(12, "100").context.available_at_ns.value + 30 * DAY_NS
+    assert last.available_at_ns.value == expected
     assert len(last.input_record_ids) == 29
 
 
