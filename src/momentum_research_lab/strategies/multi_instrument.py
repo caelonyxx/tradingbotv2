@@ -277,6 +277,7 @@ class TargetPortfolioProposal:
         if self.proposal_id != expected:
             raise ValueError("proposal content digest mismatch")
 
+
 @dataclass(frozen=True, slots=True)
 class ProposalOutcome:
     proposal: TargetPortfolioProposal | None
