@@ -655,3 +655,124 @@ def test_journal_sequence_tampering_is_detected() -> None:
         if item.invariant_id is AccountingInvariantId.JOURNAL_HASH_CHAIN
     )
     assert result.status is InvariantStatus.FAIL
+
+
+def test_accounting_invariants_detect_inventory_cost_fee_pnl_and_snapshot_mismatches() -> None:
+    evidence = make_accounting_evidence()
+    engine = CrossStageReconciliationEngine()
+    state = evidence.ledger_state
+    position = state.positions[0]
+
+    variants = (
+        (
+            replace(
+                evidence,
+                ledger_state=replace(
+                    state,
+                    positions=(replace(position, quantity=Decimal("2")),),
+                ),
+            ),
+            AccountingInvariantId.INVENTORY_JOURNAL,
+        ),
+        (
+            replace(
+                evidence,
+                ledger_state=replace(
+                    state,
+                    positions=(replace(position, cost_basis=Decimal("102")),),
+                ),
+            ),
+            AccountingInvariantId.COST_BASIS_JOURNAL,
+        ),
+        (
+            replace(evidence, ledger_state=replace(state, total_fees=Decimal("2"))),
+            AccountingInvariantId.FEES_JOURNAL,
+        ),
+        (
+            replace(evidence, ledger_state=replace(state, realized_pnl=Decimal("1"))),
+            AccountingInvariantId.REALIZED_PNL_JOURNAL,
+        ),
+        (
+            replace(
+                evidence,
+                account_snapshot=replace(
+                    evidence.account_snapshot,
+                    inventory_value=Decimal("111"),
+                ),
+            ),
+            AccountingInvariantId.POSITION_VALUATION,
+        ),
+        (
+            replace(
+                evidence,
+                account_snapshot=replace(
+                    evidence.account_snapshot,
+                    account_id="tampered-account",
+                ),
+            ),
+            AccountingInvariantId.SNAPSHOT_LEDGER,
+        ),
+    )
+    for variant, invariant_id in variants:
+        report = engine.reconcile(variant)
+        result = next(item for item in report.results if item.invariant_id is invariant_id)
+        assert result.status is InvariantStatus.FAIL
+
+
+def test_fill_cash_flow_rejects_fee_or_notional_mismatch() -> None:
+    evidence = make_accounting_evidence()
+    bad_fill = replace(evidence.oms_fills[0], fee=Decimal("2"))
+    report = CrossStageReconciliationEngine().reconcile(
+        replace(evidence, oms_fills=(bad_fill,))
+    )
+    result = next(
+        item for item in report.results
+        if item.invariant_id is AccountingInvariantId.FILL_CASH_FLOW
+    )
+    assert result.status is InvariantStatus.FAIL
+
+
+def test_stage7_execution_link_rejects_mismatched_explicit_ids() -> None:
+    evidence = make_lineage_evidence()
+    plan = SimpleNamespace(
+        proposal_id=evidence.rebalance_plan.proposal_id,
+        decision_ts_ns=evidence.rebalance_plan.decision_ts_ns,
+        eligible_execution_ts_ns=evidence.rebalance_plan.eligible_execution_ts_ns,
+        dataset_revision_id=evidence.rebalance_plan.dataset_revision_id,
+        sell_intents=evidence.rebalance_plan.sell_intents,
+        buy_intents=evidence.rebalance_plan.buy_intents,
+        optimization_id="9" * 64,
+        risk_validation_id=evidence.risk_validation_report.validation_id,
+    )
+    report = CrossStageReconciliationEngine().reconcile(
+        replace(evidence, rebalance_plan=plan)
+    )
+    result = next(
+        item for item in report.results
+        if item.invariant_id is AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK
+    )
+    assert result.status is InvariantStatus.FAIL
+
+
+def test_target_actual_holdings_is_indeterminate_when_nav_is_nonpositive() -> None:
+    evidence = make_accounting_evidence()
+    proposal = SimpleNamespace(
+        proposal_id=PROPOSAL_ID,
+        decision_ts_ns=TimestampNs(10),
+        eligible_execution_ts_ns=TimestampNs(20),
+        dataset_revision_id=DATASET_REVISION,
+        weights=((INSTRUMENT, PortfolioWeight(Decimal("1"))),),
+    )
+    snapshot = replace(
+        evidence.account_snapshot,
+        nav=Money(Decimal("0"), ACCOUNT_CURRENCY),
+    )
+    report = CrossStageReconciliationEngine().reconcile(
+        ReconciliationEvidence(target_proposal=proposal, account_snapshot=snapshot)
+    )
+    result = next(
+        item for item in report.results
+        if item.invariant_id is AccountingInvariantId.TARGET_ACTUAL_HOLDINGS
+    )
+    assert result.status is InvariantStatus.INDETERMINATE
+    assert "nonpositive NAV" in result.diagnostic
