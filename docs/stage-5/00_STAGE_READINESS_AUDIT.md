@@ -210,3 +210,21 @@ A source-code implementation of this 28-day strategy was not located. Stage 1's 
 **5.3: SEQUENCED AFTER 5.2.** The 28D feature produced in 5.2 is the shared implementation; 5.3 must not recalculate it for the baseline strategy.
 
 **5.4: BLOCKED ON CONFLICT-54-01.** Do not implement the default completeness policy until the project owner resolves the Stage 1 versus Stage 5 conflict. Weight precision follows Stage 1 unless a later accepted ADR changes it.
+
+
+## 12. Post-audit owner decision — D-042 resolved (2026-12-29)
+
+The readiness audit above records the state before the owner resolved D-042. The owner explicitly
+approved Option 1: preserve the accepted Stage 1 invalid-instrument allocation behavior. Stage 5.4
+is authorized. The accepted decision is recorded in `DECISIONS.md` under D-042 and the executable
+contract is documented in `10_MULTI_INSTRUMENT_CONTRACT.md`.
+
+The completeness-policy distinction is now explicit: `STRICT_ALL_ELIGIBLE` fails closed only
+when historical universe membership cannot be established; it does not invalidate a proposal
+because one instrument has invalid or missing strategy data. Such failures are isolated to that
+instrument, excluded with a reason, and assigned zero weight. Valid LONG instruments continue
+with equal weights. No proposal is emitted when no valid LONG instrument exists.
+
+This addendum supersedes the pre-decision D-042 blocker statements above. It does not alter the
+historical audit findings, Stage 1 implementation, or any acceptance gate. Stage 5.4 remains
+release-gated pending complete regression and Python 3.11/3.12/3.13 CI validation.
