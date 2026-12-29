@@ -75,7 +75,11 @@ class PendingReplacement:
     def __post_init__(self) -> None:
         if not self.new_client_order_id.strip():
             raise ValueError("replacement client order ID must be nonempty")
-        if isinstance(self.replacement_sequence, bool) or self.replacement_sequence < 1:
+        if (
+            isinstance(self.replacement_sequence, bool)
+            or not isinstance(self.replacement_sequence, int)
+            or self.replacement_sequence < 1
+        ):
             raise ValueError("replacement sequence must be positive")
         if self.requested_leaves_quantity.amount <= 0:
             raise ValueError("replacement leaves quantity must be positive")
@@ -107,6 +111,16 @@ class OrderRecord:
             raise ValueError("original client order ID must be nonempty")
         if self.updated_at_ns.value < self.created_at_ns.value:
             raise ValueError("order update timestamp cannot precede creation")
+        if (
+            isinstance(self.replacement_sequence, bool)
+            or not isinstance(self.replacement_sequence, int)
+            or self.replacement_sequence < 0
+        ):
+            raise ValueError("order replacement sequence must be a nonnegative integer")
+        if not isinstance(self.pending_cancel, bool):
+            raise ValueError("pending cancel flag must be boolean")
+        if any(not isinstance(fill_id, str) or not fill_id.strip() for fill_id in self.fill_ids):
+            raise ValueError("order fill IDs must be nonempty strings")
         if self.cumulative_filled_quantity.amount + self.leaves_quantity.amount != (
             self.accepted_quantity.amount
         ):
@@ -117,13 +131,23 @@ class OrderRecord:
             raise ValueError("accepted quantity cannot exceed original requested quantity")
         if len(self.fill_ids) != len(set(self.fill_ids)):
             raise ValueError("order fill IDs must be unique")
+        if self.pending_cancel and self.state not in (
+            OrderState.CANCEL_PENDING, OrderState.PARTIALLY_FILLED
+        ):
+            raise ValueError("pending cancel flag requires an active cancel lifecycle state")
+        if self.pending_replacement is not None and self.pending_cancel:
+            raise ValueError("cancel and replacement cannot both be pending")
+        if self.state is OrderState.CANCEL_PENDING and not self.pending_cancel:
+            raise ValueError("CANCEL_PENDING state requires a pending cancel flag")
+        if self.state is OrderState.REPLACE_PENDING and self.pending_replacement is None:
+            raise ValueError("REPLACE_PENDING state requires a pending replacement")
         if self.state in (OrderState.NEW_PENDING, OrderState.REJECTED):
             if self.accepted_quantity.amount != 0 or self.leaves_quantity.amount != 0:
                 raise ValueError("unaccepted order cannot carry accepted or leaves quantity")
         if self.state is OrderState.FILLED and self.leaves_quantity.amount != 0:
             raise ValueError("filled order must have zero leaves quantity")
         if self.state is OrderState.REJECTED:
-            if self.rejection_code is None or not self.rejection_reason:
+            if self.rejection_code is None or not self.rejection_reason or not self.rejection_reason.strip():
                 raise ValueError("rejected order requires a structured reason")
         if self.pending_replacement is not None and self.state is not OrderState.REPLACE_PENDING:
             raise ValueError("pending replacement requires REPLACE_PENDING state")
@@ -147,7 +171,7 @@ class OrderTransition:
     def __post_init__(self) -> None:
         if not self.order_id.strip() or not self.event_id.strip() or not self.reason.strip():
             raise ValueError("order transition identities and reason must be nonempty")
-        if self.transition_version != 1:
+        if isinstance(self.transition_version, bool) or not isinstance(self.transition_version, int) or self.transition_version != 1:
             raise ValueError("unsupported order transition version")
         quantities = (
             self.filled_quantity_before,
@@ -200,7 +224,7 @@ class OmsCheckpoint:
     event_digests: tuple[tuple[str, str], ...]
 
     def __post_init__(self) -> None:
-        if self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
             raise ValueError("unsupported OMS checkpoint schema version")
         order_ids = tuple(str(item.intent.order_id) for item in self.orders)
         if order_ids != tuple(sorted(set(order_ids))):
