@@ -94,9 +94,7 @@ def test_complete_case_sample_covariance_is_symmetric_psd(
     )
     matrix = estimate.covariance_matrix
     assert all(
-        matrix[row][column] == matrix[column][row]
-        for row in range(3)
-        for column in range(3)
+        matrix[row][column] == matrix[column][row] for row in range(3) for column in range(3)
     )
     assert estimate.diagnostics.positive_semidefinite
     assert all(value >= 0 for value in estimate.variances)
