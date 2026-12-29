@@ -480,7 +480,7 @@ class StrategyEngineConfig(StrictModel):
     def unique_universe(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         if any(not item.strip() for item in value) or len(value) != len(set(value)):
             raise ValueError("instrument universe must contain unique nonempty IDs")
-        return value
+        return tuple(sorted(value))
 
 
 class AppConfig(StrictModel):
