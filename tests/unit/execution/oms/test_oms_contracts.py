@@ -474,6 +474,35 @@ def test_duplicate_internal_and_client_order_id_rules() -> None:
         manager.submit(replace(intent, order_id=OrderId("empty-client")), TimestampNs(11), client_order_id="")
 
 
+
+def test_order_manager_requires_deterministic_versioned_market_fill_model() -> None:
+    class Model:
+        model_id = "stochastic"
+        model_version = "1"
+        deterministic = False
+        supported_order_types = (OrderType.MARKET,)
+
+    with pytest.raises(ValueError, match="deterministic"):
+        _new_manager(fill_model=Model())
+
+    class MissingIdentityModel:
+        model_id = ""
+        model_version = "1"
+        deterministic = True
+        supported_order_types = (OrderType.MARKET,)
+
+    with pytest.raises(ValueError, match="identity and version"):
+        _new_manager(fill_model=MissingIdentityModel())
+
+    class LimitOnlyModel:
+        model_id = "limit-only"
+        model_version = "1"
+        deterministic = True
+        supported_order_types = (OrderType.LIMIT,)
+
+    with pytest.raises(ValueError, match="market-order baseline"):
+        _new_manager(fill_model=LimitOnlyModel())
+
 def test_duplicate_handler_registration_and_unknown_order_fail_closed() -> None:
     manager = _new_manager()
     with pytest.raises(ValueError, match="already registered"):
