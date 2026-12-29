@@ -651,6 +651,22 @@ def test_replacement_rejects_same_client_id_quantity_increase_and_bad_step() -> 
         )
 
 
+
+def test_pending_replacement_client_id_is_reserved_across_orders() -> None:
+    manager, first = _active_manager()
+    manager.request_replace(
+        first.intent.order_id, "client-reserved",
+        Quantity(Decimal("1")), TimestampNs(13)
+    )
+    second_intent = replace(_intent(), order_id=OrderId("second-order"))
+    second = manager.submit(second_intent, TimestampNs(11))
+    manager.acknowledge(second.intent.order_id, TimestampNs(12))
+    with pytest.raises(ValueError, match="already in use"):
+        manager.request_replace(
+            second.intent.order_id, "client-reserved",
+            Quantity(Decimal("1")), TimestampNs(13)
+        )
+
 def test_replace_stale_and_duplicate_acknowledgments_do_not_regress() -> None:
     manager, record = _active_manager()
     manager.request_replace(
