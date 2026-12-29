@@ -3,15 +3,17 @@
 from dataclasses import dataclass
 
 from momentum_research_lab.domain.enums import EventType
-from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION
-from momentum_research_lab.domain.identifiers import EventId, InstrumentId
+from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
+from momentum_research_lab.domain.identifiers import EventId, InstrumentId, SourceId
 from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.engine.events.identifiers import derived_event_id, event_idempotency_key
 from momentum_research_lab.engine.events.registry import (
     EventDefinition,
     EventRegistry,
     build_default_event_registry,
 )
 from momentum_research_lab.features.identifiers import FeatureId
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidityStatus
 
 
@@ -70,3 +72,80 @@ def build_stage5_event_registry() -> EventRegistry:
          "source_event_id", "dependency_reference"),
     ))
     return registry
+
+
+def feature_updated_event(
+    result: FeatureResult,
+    *,
+    parent_event: EventEnvelope,
+    computed_at_ns: TimestampNs,
+    derived_ordinal: int,
+) -> EventEnvelope:
+    """Create a typed, causally linked FEATURE_UPDATED derived event."""
+    payload = FeatureUpdatedPayload(
+        result.feature_result_id, result.feature_id, result.feature_version,
+        result.instrument_id, result.observation_ts_ns, result.available_at_ns,
+        result.validity.status, result.lineage_digest, parent_event.event_id,
+    )
+    event_id = derived_event_id(
+        parent_event_id=parent_event.event_id,
+        handler_id="stage5.feature-orchestrator",
+        derived_ordinal=derived_ordinal,
+        event_type=EventType.FEATURE_UPDATED,
+    )
+    return EventEnvelope(
+        event_id=event_id,
+        event_type=EventType.FEATURE_UPDATED,
+        source_id=SourceId("feature-engine"),
+        ingest_ts_ns=computed_at_ns,
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+        payload=payload,
+        exchange_ts_ns=result.observation_ts_ns,
+        available_at_ns=result.available_at_ns,
+        barrier_ts_ns=computed_at_ns,
+        derived_event_ordinal=derived_ordinal,
+        idempotency_key=event_idempotency_key(event_id),
+        correlation_id=parent_event.correlation_id,
+        causation_id=parent_event.event_id,
+        producer_category="feature-engine",
+    )
+
+
+def feature_invalidated_event(
+    *,
+    feature_id: FeatureId,
+    instrument_id: InstrumentId,
+    affected_observation_ts_ns: TimestampNs,
+    invalidation_reason: str,
+    dependency_reference: str,
+    parent_event: EventEnvelope,
+    computed_at_ns: TimestampNs,
+    derived_ordinal: int,
+) -> EventEnvelope:
+    """Create a typed, causally linked FEATURE_INVALIDATED derived event."""
+    payload = FeatureInvalidatedPayload(
+        feature_id, instrument_id, affected_observation_ts_ns,
+        invalidation_reason, parent_event.event_id, dependency_reference,
+    )
+    event_id = derived_event_id(
+        parent_event_id=parent_event.event_id,
+        handler_id="stage5.feature-orchestrator",
+        derived_ordinal=derived_ordinal,
+        event_type=EventType.FEATURE_INVALIDATED,
+    )
+    return EventEnvelope(
+        event_id=event_id,
+        event_type=EventType.FEATURE_INVALIDATED,
+        source_id=SourceId("feature-engine"),
+        ingest_ts_ns=computed_at_ns,
+        schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+        payload=payload,
+        exchange_ts_ns=affected_observation_ts_ns,
+        available_at_ns=computed_at_ns,
+        barrier_ts_ns=computed_at_ns,
+        derived_event_ordinal=derived_ordinal,
+        idempotency_key=event_idempotency_key(event_id),
+        correlation_id=parent_event.correlation_id,
+        causation_id=parent_event.event_id,
+        producer_category="feature-engine",
+    )
