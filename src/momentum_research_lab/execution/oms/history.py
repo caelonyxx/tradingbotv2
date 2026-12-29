@@ -1,5 +1,7 @@
 """Append-only immutable order lifecycle history."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from momentum_research_lab.execution.oms.models import OrderTransition
