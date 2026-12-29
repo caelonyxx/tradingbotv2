@@ -721,9 +721,7 @@ def test_fill_cash_flow_rejects_fee_or_notional_mismatch() -> None:
     bad_fill = replace(evidence.oms_fills[0], fee=Decimal("2"))
     report = CrossStageReconciliationEngine().reconcile(replace(evidence, oms_fills=(bad_fill,)))
     result = next(
-        item
-        for item in report.results
-        if item.invariant_id is AccountingInvariantId.FILL_CASH_FLOW
+        item for item in report.results if item.invariant_id is AccountingInvariantId.FILL_CASH_FLOW
     )
     assert result.status is InvariantStatus.FAIL
 
