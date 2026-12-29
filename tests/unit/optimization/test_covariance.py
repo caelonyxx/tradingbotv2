@@ -276,9 +276,7 @@ def test_zero_variance_correlation_is_explicitly_undefined() -> None:
 
 
 def test_window_uses_latest_configured_observation_timestamps() -> None:
-    rows = make_rows(
-        {A: (0.01, 0.02, 0.03, 0.04, 0.05), B: (0.02, 0.03, 0.04, 0.05, 0.06)}
-    )
+    rows = make_rows({A: (0.01, 0.02, 0.03, 0.04, 0.05), B: (0.02, 0.03, 0.04, 0.05, 0.06)})
     estimate = SampleCovarianceEstimator(config(window_size=3, minimum_observations=3)).estimate(
         (A, B), rows, decision_timestamp=decision_after(5)
     )
