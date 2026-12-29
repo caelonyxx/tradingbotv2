@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.enums import EventType, LiquidityFlag, OrderSide, OrderType
 from momentum_research_lab.domain.identifiers import (
     DatasetRevisionId, EventId, FillId, InstrumentId, OrderId, RunId, StrategyId, VenueId
