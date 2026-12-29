@@ -1376,8 +1376,15 @@ class OrderManager:
                     )
                 elif (
                     record.intent.minimum_notional is not None
-                    and next_quantity * references[record.intent.instrument_id].price.amount
-                    < record.intent.minimum_notional
+                    and (
+                        next_quantity * references[record.intent.instrument_id].price.amount
+                        < record.intent.minimum_notional
+                        or (
+                            record.intent.decision_reference_price is not None
+                            and next_quantity * record.intent.decision_reference_price.amount
+                            < record.intent.minimum_notional
+                        )
+                    )
                 ):
                     del accepted[order_id]
                     rejection[order_id] = (
