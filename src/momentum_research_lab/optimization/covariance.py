@@ -120,6 +120,7 @@ class CovarianceDiagnostics:
     condition_number: float
     positive_semidefinite: bool
     regularization_applied: bool
+    numerical_tolerance: float = 1e-12
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,8 +160,13 @@ class CovarianceEstimate:
         for matrix in (self.raw_covariance_matrix, self.covariance_matrix):
             if any(not math.isfinite(value) for row in matrix for value in row):
                 raise ValueError("covariance matrices must contain only finite values")
+            matrix_scale = max(
+                max(abs(value) for row in matrix for value in row),
+                np.finfo(np.float64).tiny,
+            )
             if any(
-                abs(matrix[row][column] - matrix[column][row]) > 1e-12
+                abs(matrix[row][column] - matrix[column][row])
+                > self.diagnostics.numerical_tolerance * matrix_scale
                 for row in range(size)
                 for column in range(size)
             ):
@@ -320,7 +326,7 @@ class SampleCovarianceEstimator:
                 )
             raw_eigenvalues = np.linalg.eigvalsh(raw)
             raw_minimum = float(raw_eigenvalues[0])
-            scale = max(1.0, float(np.max(np.abs(raw_eigenvalues))))
+            scale = max(float(np.max(np.abs(raw_eigenvalues))), np.finfo(np.float64).tiny)
             tolerance = self.configuration.psd_tolerance * scale
 
             if self.configuration.regularization is CovarianceRegularization.NONE:
@@ -397,6 +403,7 @@ class SampleCovarianceEstimator:
             condition_number,
             is_psd,
             self.configuration.regularization is not CovarianceRegularization.NONE,
+            self.configuration.psd_tolerance,
         )
         return CovarianceEstimate(
             ordered_ids,
