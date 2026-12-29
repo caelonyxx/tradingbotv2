@@ -7,7 +7,7 @@ universe uncertainty is governed separately by the explicit completeness policy.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_DOWN
+from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
 from hashlib import sha256
 from typing import Protocol
@@ -16,7 +16,6 @@ from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
 from momentum_research_lab.domain.primitives import PortfolioWeight, TimestampNs
-from momentum_research_lab.features.validity import FeatureValidityStatus
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.strategies.context import StrategyContext
 from momentum_research_lab.strategies.registry import StrategyRegistry
