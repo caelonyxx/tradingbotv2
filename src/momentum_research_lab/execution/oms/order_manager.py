@@ -631,8 +631,10 @@ class OrderManager:
         if not slices:
             return ()
         identity = self.identity_resolver(record.intent.instrument_id)
+        if identity.instrument_id != record.intent.instrument_id:
+            raise ValueError("resolved instrument identity does not match accepted order")
         if identity.quote_currency != self.ledger.account.account_currency:
-            raise ValueError("fill instrument currency differs from account")
+            raise ValueError("fill instrument currency differs from account currency")
         events: list[EventEnvelope] = []
         for item in slices:
             terms = self.cost_engine.calculate_fill_terms(
