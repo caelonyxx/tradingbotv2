@@ -1809,7 +1809,6 @@ def test_reconciliation_uses_initial_portfolio_position_and_fill_baseline() -> N
     intent = replace(
         _intent(), order_id=OrderId("incremental-buy"),
         idempotency_key="a" * 64,
-        requested_quantity=Quantity(Decimal("1")),
         eligible_execution_timestamp_ns=TimestampNs(20),
     )
     manager.submit(intent, TimestampNs(11))
