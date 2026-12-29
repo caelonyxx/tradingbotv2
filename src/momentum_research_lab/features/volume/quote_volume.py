@@ -136,7 +136,8 @@ def create_quote_median_feature(window: int) -> RollingMarketFieldFeature:
         feature_id=f"volume.quote_median.{window}d",
         name=f"{window}-day median quote volume",
         description=(
-            f"Exact linear-interpolated median of the latest {window} consecutive quote-volume observations."
+            f"Exact linear-interpolated median of the latest {window} consecutive "
+            "quote-volume observations."
         ),
         category=FeatureCategory.VOLUME,
         field="quote_volume",
