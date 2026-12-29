@@ -1258,10 +1258,10 @@ def test_batch_finalizer_and_restore_reject_invalid_reconciliation_baseline() ->
     corrupted = replace(checkpoint, initial_positions=(position,))
     with pytest.raises(ValueError, match="does not reconcile"):
         OrderManager.restore(
-            corrupted,
             manager.ledger,
             make_scheduler_for_test(),
             manager.identity_resolver,
+            corrupted,
             fill_model=manager.fill_model,
             cost_engine=manager.cost_engine,
         )
