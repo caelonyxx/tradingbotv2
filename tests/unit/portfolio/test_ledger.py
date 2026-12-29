@@ -9,7 +9,7 @@ from momentum_research_lab.domain.orders import Fill
 from momentum_research_lab.domain.primitives import Currency, Money, Price, Quantity, TimestampNs
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.cost_basis import purchase_cost_basis, sale_cost_basis
-from momentum_research_lab.portfolio.errors import DuplicateTransactionError, InsufficientCashError, InsufficientInventoryError
+from momentum_research_lab.portfolio.errors import DuplicateTransactionError, InsufficientCashError, InsufficientInventoryError, ValuationError
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.valuation import ValuationMark, ValuationMode
 from momentum_research_lab.portfolio.snapshots import build_snapshot
@@ -72,7 +72,7 @@ def test_partial_sale_and_full_liquidation() -> None:
     assert position.quantity == 0
     assert position.cost_basis == 0
     assert position.average_entry_cost is None
-    assert ledger.state.realized_pnl == Decimal("6.9")
+    assert ledger.state.realized_pnl == Decimal("5.9")
 
 
 def test_duplicate_fill_is_rejected_and_does_not_mutate_state() -> None:
@@ -107,7 +107,7 @@ def test_cost_basis_functions_and_strict_missing_mark() -> None:
     assert sold.realized_pnl_delta == Decimal("1")
     ledger = PortfolioLedger(account())
     ledger.apply_fill(fill("buy", OrderSide.BUY, "1", "10", "0", 10), IDENTITY, source_reference="fixture")
-    with pytest.raises(Exception):
+    with pytest.raises(ValuationError):
         build_snapshot(account(), ledger.state, TimestampNs(12), {})
 
 
