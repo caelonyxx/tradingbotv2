@@ -19,6 +19,7 @@ from momentum_research_lab.portfolio.errors import (
     DuplicateTransactionError,
     InsufficientCashError,
     InsufficientInventoryError,
+    ReconciliationError,
 )
 from momentum_research_lab.portfolio.journal import LedgerJournal, LedgerJournalSnapshot
 from momentum_research_lab.portfolio.positions import PositionState
@@ -123,6 +124,7 @@ class PortfolioLedger:
         instance.journal = journal
         instance._state = checkpoint.state
         instance._fill_digests = dict(checkpoint.state.applied_fills)
+        instance._verify_state_against_journal(checkpoint.state, journal.transactions)
         return instance
 
     def checkpoint(self) -> LedgerCheckpoint:
@@ -514,8 +516,58 @@ class PortfolioLedger:
             correction_of_transaction_id,
             correction_reason,
         )
+        self._verify_state_against_journal(
+            next_state, self.journal.transactions + (tx,)
+        )
         self.journal.append(tx)
         return tx
+
+    @staticmethod
+    def _verify_state_against_journal(
+        state: LedgerState, transactions: tuple[LedgerTransaction, ...]
+    ) -> None:
+        with localcontext() as ctx:
+            ctx.prec = 34
+            if state.ledger_sequence != len(transactions):
+                raise ReconciliationError("ledger sequence does not match journal length")
+            cash_total = sum((item.cash_delta for item in transactions), Decimal(0))
+            if cash_total != state.cash.total:
+                raise ReconciliationError("cash balance does not reconcile to ledger journal")
+            inventory: dict[str, Decimal] = {}
+            cost_basis: dict[str, Decimal] = {}
+            for item in transactions:
+                if item.instrument_id is not None:
+                    inventory[item.instrument_id] = (
+                        inventory.get(item.instrument_id, Decimal(0)) + item.quantity_delta
+                    )
+                    cost_basis[item.instrument_id] = (
+                        cost_basis.get(item.instrument_id, Decimal(0)) + item.cost_basis_delta
+                    )
+            for position in state.positions:
+                key = str(position.instrument_id)
+                if inventory.get(key, Decimal(0)) != position.quantity:
+                    raise ReconciliationError("inventory does not reconcile to ledger journal")
+                if cost_basis.get(key, Decimal(0)) != position.cost_basis:
+                    raise ReconciliationError("cost basis does not reconcile to ledger journal")
+            if any(value != 0 for key, value in inventory.items() if key not in {
+                str(position.instrument_id) for position in state.positions
+            }):
+                raise ReconciliationError("orphan inventory delta in ledger journal")
+            if any(value != 0 for key, value in cost_basis.items() if key not in {
+                str(position.instrument_id) for position in state.positions
+            }):
+                raise ReconciliationError("orphan cost-basis delta in ledger journal")
+            total_fees = sum((item.fee_amount for item in transactions), Decimal(0))
+            if total_fees != state.total_fees:
+                raise ReconciliationError("fees do not reconcile to ledger journal")
+            realized = sum(
+                (item.realized_pnl_delta for item in transactions), Decimal(0)
+            )
+            position_realized = sum(
+                (position.realized_pnl for position in state.positions), Decimal(0)
+            )
+            if realized != state.realized_pnl or position_realized != state.realized_pnl:
+                raise ReconciliationError("realized PnL does not reconcile to ledger journal")
 
     @staticmethod
     def state_digest(state: LedgerState) -> str:
