@@ -6,7 +6,12 @@ from decimal import Decimal
 from enum import StrEnum
 from hashlib import sha256
 
-from momentum_research_lab.domain.identifiers import DatasetId, DatasetRevisionId, InstrumentId, StrategyId
+from momentum_research_lab.domain.identifiers import (
+    DatasetId,
+    DatasetRevisionId,
+    InstrumentId,
+    StrategyId,
+)
 from momentum_research_lab.domain.primitives import Currency, PortfolioWeight, TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
@@ -87,7 +92,10 @@ class TargetPortfolioProposal:
             raise ValueError("valid LONG proposals must allocate exactly 100% gross exposure")
         if self.valid_instrument_count != self.long_signal_count + self.flat_signal_count:
             raise ValueError("valid count must equal LONG plus FLAT counts")
-        if self.long_signal_count + self.flat_signal_count + self.invalid_instrument_count != self.active_instrument_count:
+        if (
+            self.long_signal_count + self.flat_signal_count + self.invalid_instrument_count
+            != self.active_instrument_count
+        ):
             raise ValueError("active count must reconcile to valid and invalid instruments")
         for name in ("feature_lineage_digest", "configuration_hash"):
             value = getattr(self, name)
@@ -102,7 +110,11 @@ class TargetPortfolioProposal:
             self.flat_signal_count,
         ) < 0:
             raise ValueError("proposal counts must be nonnegative")
-        payload = {name: getattr(self, name) for name in self.__dataclass_fields__ if name != "proposal_id"}
+        payload = {
+            name: getattr(self, name)
+            for name in self.__dataclass_fields__
+            if name != "proposal_id"
+        }
         if self.proposal_id != sha256(canonical_json_bytes(payload)).hexdigest():
             raise ValueError("proposal content digest mismatch")
 
