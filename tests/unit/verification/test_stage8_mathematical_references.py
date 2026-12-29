@@ -450,7 +450,7 @@ def test_stage8_numerical_stress_small_large_cancellation_and_singular_inputs() 
     _, ill_volatility, _, ill_component = ref.portfolio_risk((1.0, 1e-6), ill_conditioned)
     assert math.isfinite(ill_volatility)
     assert ill_component is not None
-    with pytest.raises(ValueError, match="not finite"):
+    with pytest.raises(ValueError, match="finite float64"):
         ref.sample_covariance(((1e308,), (-1e308,)))
     with pytest.raises(ValueError, match="not finite"):
         ref.portfolio_risk((1e308,), ((1e308,),))
