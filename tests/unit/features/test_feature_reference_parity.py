@@ -52,7 +52,6 @@ def test_volatility_reference_formulas_and_domains() -> None:
     returns = [0.01, -0.02, 0.03, -0.01]
     assert realized_log_return_volatility(returns) == pytest.approx(statistics.stdev(returns))
     assert annualized_volatility(0.2) == pytest.approx(0.2 * math.sqrt(365.25))
-    initial = math.fsum(value * value for value in returns[:30]) / 30 if len(returns) >= 30 else None
     full_returns = [0.001 * ((index % 7) - 3) for index in range(31)]
     variance = math.fsum(value * value for value in full_returns[:30]) / 30
     variance = 0.94 * variance + 0.06 * full_returns[30] ** 2
