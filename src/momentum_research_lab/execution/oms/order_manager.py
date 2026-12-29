@@ -501,8 +501,10 @@ class OrderManager:
                 intent.requested_quantity,
                 rejection_reason=reason,
             )
-            rejection = (
-                self._rejection(
+            rejection = None
+            if unsupported or wrong_account:
+                assert reason is not None
+                rejection = self._rejection(
                     order,
                     RejectionCode.UNSUPPORTED_ORDER_TYPE
                     if unsupported
@@ -510,9 +512,6 @@ class OrderManager:
                     reason,
                     payload.timestamp_ns,
                 )
-                if unsupported or wrong_account
-                else None
-            )
             transition_action = OmsAction.REJECT if unsupported or wrong_account else action
             transition_reason = reason or "order created"
             return OmsCommitProposal(
