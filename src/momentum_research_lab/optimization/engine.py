@@ -221,7 +221,7 @@ class OptimizationEngine:
                 raise ValueError("candidate allocation vector is invalid")
             target_by_id = {
                 instrument_id: Decimal(str(weight))
-                for instrument_id, weight in zip(eligible_ids, key)
+                for instrument_id, weight in zip(eligible_ids, key, strict=True)
             }
             full_target = tuple(
                 AllocationWeight(instrument_id, target_by_id.get(instrument_id, Decimal(0)))
@@ -337,6 +337,7 @@ class OptimizationEngine:
                 continue
             expected_return = float(alpha_values @ vector)
             cost_ratio = float(cost.amount.amount / problem.portfolio_state.nav.amount)
+            variance = risk_metrics.variance
             objective_value = (
                 expected_return
                 - (problem.risk_aversion / 2.0) * variance
