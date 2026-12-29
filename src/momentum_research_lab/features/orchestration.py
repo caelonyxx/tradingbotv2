@@ -42,6 +42,8 @@ class FeatureOrchestrator:
         self._states: dict[FeatureStateKey, FeatureState] = {}
         self._processed: dict[EventId, tuple[str, FeatureBatch]] = {}
         self._last_observation: dict[FeatureStateKey, int] = {}
+        self._last_event_ids: dict[FeatureStateKey, str] = {}
+        self._graph = FeatureDependencyGraph(self.registry.all())
 
     def process(
         self, observation: FeatureObservation, *, computed_at_ns: TimestampNs
@@ -54,10 +56,9 @@ class FeatureOrchestrator:
                 raise ValueError("event ID was reused with different feature input content")
             return prior[1]
 
-        graph = FeatureDependencyGraph(self.registry.all())
         results_by_key: dict[tuple[str, str], FeatureResult] = {}
         output: list[FeatureResult] = []
-        for registration in graph.ordered:
+        for registration in self._graph.ordered:
             result = self._process_registration(
                 registration, observation, computed_at_ns, results_by_key
             )
@@ -149,6 +150,7 @@ class FeatureOrchestrator:
                 raise ValueError("stateless feature computation must not return state")
             if metadata.stateful and computation.state is not None:
                 self._states[state_key] = computation.state
+                self._last_event_ids[state_key] = str(context.event_id)
             self._last_observation[state_key] = context.observation_ts_ns.value
 
         if computation.validity.is_valid and computation.value is None:
@@ -196,8 +198,9 @@ class FeatureOrchestrator:
             )
         return result
 
-    def snapshot(self, key: FeatureStateKey, *, last_event_id: str,
-                 validity_status: FeatureValidityStatus) -> FeatureSnapshot:
+    def snapshot(
+        self, key: FeatureStateKey, *, validity_status: FeatureValidityStatus
+    ) -> FeatureSnapshot:
         registration = self.registry.get(FeatureId(key.feature_id), key.feature_version)
         state = self._states[key].snapshot()
         return FeatureSnapshot.create(
@@ -206,7 +209,7 @@ class FeatureOrchestrator:
             instrument_id=key.instrument_id,
             dataset_revision_id=key.dataset_revision_id,
             parameter_hash=key.parameter_hash,
-            last_processed_event_id=last_event_id,
+            last_processed_event_id=self._last_event_ids[key],
             last_observation_ts_ns=self._last_observation[key],
             validity_status=validity_status,
             operator_snapshots=state.operator_snapshots,
@@ -229,6 +232,7 @@ class FeatureOrchestrator:
         )
         self._states[key] = restored
         self._last_observation[key] = snapshot.last_observation_ts_ns
+        self._last_event_ids[key] = snapshot.last_processed_event_id
 
     @property
     def state_keys(self) -> tuple[FeatureStateKey, ...]:
