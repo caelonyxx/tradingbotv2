@@ -1,5 +1,6 @@
 """Typed feature protocol and state snapshot contract."""
 
+import math
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -22,9 +23,16 @@ class FeatureStateSnapshot:
         keys = [item[0] for item in self.scalar_state]
         if any(not key for key in keys) or len(keys) != len(set(keys)):
             raise ValueError("feature scalar state keys must be unique and nonempty")
+        if any(
+            isinstance(value, float) and not math.isfinite(value)
+            for _, value in self.scalar_state
+        ):
+            raise ValueError("feature scalar state values must be finite")
 
 
 class FeatureState(Protocol):
+    """Per-instrument mutable state with a versioned, restorable snapshot."""
+
     def snapshot(self) -> FeatureStateSnapshot: ...
 
 
@@ -39,6 +47,11 @@ class FeatureComputation:
 
 
 class Feature(Protocol):
+    """Immutable feature definition; all mutable history belongs in FeatureState.
+
+    Implementations must not keep instrument-specific state on the feature object.
+    """
+
     metadata: FeatureMetadata
     implementation_version: str
     reference_id: str
