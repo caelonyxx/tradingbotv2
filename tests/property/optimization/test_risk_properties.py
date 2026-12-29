@@ -79,6 +79,10 @@ def test_diagonal_covariance_risk_contributions_reconcile(
         diagnostics,
     )
     metrics = portfolio_risk_metrics(weights, estimate)
-    assert metrics.component_contributions is not None
-    assert metrics.component_contribution_sum is not None
-    assert abs(metrics.component_contribution_sum - metrics.volatility) <= 1e-9
+    if metrics.zero_volatility:
+        assert metrics.component_contributions is None
+        assert metrics.component_contribution_sum is None
+    else:
+        assert metrics.component_contributions is not None
+        assert metrics.component_contribution_sum is not None
+        assert abs(metrics.component_contribution_sum - metrics.volatility) <= 1e-9
