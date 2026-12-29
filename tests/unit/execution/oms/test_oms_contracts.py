@@ -1778,3 +1778,45 @@ def test_batch_partial_fill_expires_remaining_leaves_and_reports_deviation() -> 
     assert [event.source_priority for event in result.events] == [1, 2, 3]
     assert result.reconciliation.reconciled
 
+
+
+def test_reconciliation_uses_initial_portfolio_position_and_fill_baseline() -> None:
+    account = PortfolioAccount(
+        "account", Currency("USDT"), Money(Decimal("10000"), Currency("USDT")),
+        TimestampNs(1), sha256(b"cfg").hexdigest()
+    )
+    ledger = PortfolioLedger(account)
+    identity = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    )
+    opening_fill = Fill(
+        FillId("opening-fill"), OrderId("opening-order"), InstrumentId("BTC-USDT"),
+        OrderSide.BUY, Quantity(Decimal("1")), Price(Decimal("100")),
+        Money(Decimal("0"), Currency("USDT")), TimestampNs(2), LiquidityFlag.MAKER
+    )
+    ledger.apply_fill(
+        opening_fill, identity, source_reference="opening-position",
+        event_id="opening-ledger-event"
+    )
+    manager = OrderManager(
+        ledger, make_scheduler_for_test(), lambda _: identity
+    )
+    assert manager._assert_reconciled().reconciled
+    intent = replace(
+        _intent(), order_id=OrderId("incremental-buy"),
+        idempotency_key="a" * 64,
+        eligible_execution_timestamp_ns=TimestampNs(20),
+    )
+    manager.submit(intent, TimestampNs(11))
+    manager.acknowledge(intent.order_id, TimestampNs(12))
+    manager.schedule_fills(
+        intent.order_id,
+        ExecutionPrice(
+            Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "incremental-open"
+        ),
+    )
+    manager.process_next()
+    assert manager._assert_reconciled().reconciled
+    assert ledger.position(InstrumentId("BTC-USDT")).quantity == Decimal("2")
+
