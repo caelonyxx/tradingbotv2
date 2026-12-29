@@ -109,7 +109,10 @@ def test_unrepresentable_close_resets_state_without_zero_substitution() -> None:
     state = feature.initialize(observation(1, "100"))
     bad = observation(1, "100")
     huge = Price(Decimal("1e10000"))
-    bad = replace(bad, bar=replace(bad.bar, close=huge))
+    bad = replace(
+        bad,
+        bar=replace(bad.bar, open=huge, high=huge, low=huge, close=huge),
+    )
     result = feature.update(bad, (), state)
     assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
     assert result.value is None
@@ -154,7 +157,7 @@ def test_feature_uses_latest_input_availability_and_complete_lineage() -> None:
     for day in range(1, 30):
         item = observation(day, "100")
         if day == 12:
-            later_availability = TimestampNs(item.context.available_at_ns.value + 100)
+            later_availability = TimestampNs(item.context.available_at_ns.value + 30 * DAY_NS)
             item = replace(
                 item,
                 bar=replace(item.bar, available_at_ns=later_availability),
@@ -163,5 +166,5 @@ def test_feature_uses_latest_input_availability_and_complete_lineage() -> None:
         last = feature.update(item, (), state)
         state = last.state
     assert last is not None
-    assert last.available_at_ns.value == observation(12, "100").context.available_at_ns.value + 100
+    assert last.available_at_ns.value == observation(12, "100").context.available_at_ns.value + 30 * DAY_NS
     assert len(last.input_record_ids) == 29
