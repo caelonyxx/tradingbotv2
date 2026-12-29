@@ -1186,7 +1186,6 @@ class OrderManager:
             source_priority=source_priority,
             source_record_ordinal=int(digest[:15], 16),
             ingest_sequence=None,
-            derived_event_ordinal=source_sequence,
             available_at_ns=timestamp_ns,
             barrier_ts_ns=timestamp_ns,
             idempotency_key=payload.idempotency_key,
@@ -1270,10 +1269,6 @@ class OrderManager:
         total_required = Decimal(0)
         for order_id in plan.buy_order_ids:
             record = self.get_order(order_id)
-            candidate = next(
-                item for item in plan.batch.original_buy_intents
-                if str(item.order_id) == order_id
-            )
             price = references[record.intent.instrument_id]
             if price.timestamp_ns.value != timestamp.value:
                 raise ValueError("buy execution price is not from the exact eligible open")
@@ -1326,7 +1321,17 @@ class OrderManager:
                 )
                 continue
             notional = quantity * price.price.amount
-            if record.intent.minimum_notional is not None and notional < record.intent.minimum_notional:
+            decision_price = record.intent.decision_reference_price
+            if decision_price is None:
+                rejection[order_id] = (
+                    OrderRejectionCode.INVALID_REFERENCE_PRICE,
+                    "buy order has no pinned decision reference price",
+                )
+                continue
+            if record.intent.minimum_notional is not None and (
+                notional < record.intent.minimum_notional
+                or quantity * decision_price.amount < record.intent.minimum_notional
+            ):
                 rejection[order_id] = (
                     OrderRejectionCode.BELOW_MINIMUM_NOTIONAL,
                     "post-sell affordability scaling falls below minimum notional",
