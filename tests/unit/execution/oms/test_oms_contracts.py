@@ -1795,7 +1795,7 @@ def test_reconciliation_uses_initial_portfolio_position_and_fill_baseline() -> N
     opening_fill = Fill(
         FillId("opening-fill"), OrderId("opening-order"), InstrumentId("BTC-USDT"),
         OrderSide.BUY, Quantity(Decimal("1")), Price(Decimal("100")),
-        Money(Decimal("0"), Currency("USDT")), TimestampNs(2), LiquidityFlag.MAKER
+        Decimal("0"), Currency("USDT"), TimestampNs(2), LiquidityFlag.MAKER
     )
     ledger.apply_fill(
         opening_fill, identity, source_reference="opening-position",
