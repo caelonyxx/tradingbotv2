@@ -710,7 +710,6 @@ def test_combined_market_state_rejects_invalid_dependency_and_wrong_count() -> N
     item = obs(300)
     trend = dep(item, "regime.trend.20_50", "UP")
     volatility = dep(item, "regime.volatility.rv20_vs_prior252_median", "NORMAL")
-    momentum = dep(item, "regime.momentum.28", "POSITIVE")
     with pytest.raises(ValueError, match="three stateless dependencies"):
         feature.update(item, (trend, volatility), None)
     invalid_momentum = FeatureResult.create(
