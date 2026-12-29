@@ -109,6 +109,8 @@ class TargetPortfolioProposal:
             raise ValueError("proposal execution eligibility cannot precede decision time")
         if not self.weights:
             raise ValueError("proposal must contain one target entry per configured instrument")
+        if len(self.weights) != self.audit.configured_count:
+            raise ValueError("proposal weight entries must match configured instrument count")
         ids = tuple(item[0] for item in self.weights)
         if ids != tuple(sorted(ids, key=str)) or len(ids) != len(set(ids)):
             raise ValueError("proposal weights must be unique and canonically ordered")
@@ -154,10 +156,6 @@ class ProposalOutcome:
             raise ValueError("successful proposal cannot carry a rejection reason")
 
 
-class UniverseCompletenessError(ValueError):
-    """Strict universe completeness could not be established at decision time."""
-
-
 def classify_universe_member(
     member: UniverseInstrument,
     *,
@@ -177,6 +175,8 @@ def classify_universe_member(
         or metadata.as_of_ingest_ns.value > snapshot_cutoff_ns.value
     ):
         return UniverseEligibility.UNKNOWN_STATUS, "METADATA_NOT_VISIBLE_AT_PIT_CUTOFF"
+    if metadata.valid_to_ns is not None and metadata.valid_to_ns.value <= decision_ts_ns.value:
+        return UniverseEligibility.UNKNOWN_STATUS, "METADATA_VALIDITY_INTERVAL_CLOSED"
     if metadata.valid_from_ns.value > decision_ts_ns.value or (
         metadata.listing_at_ns is not None
         and metadata.listing_at_ns.value > decision_ts_ns.value
