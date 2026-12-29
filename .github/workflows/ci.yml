@@ -51,14 +51,13 @@ jobs:
       - name: Check Stage 5 feature-framework coverage
         run: uv run --locked pytest tests/unit/features --cov=momentum_research_lab.features --cov-report=term-missing --cov-fail-under=95
 
-      - name: Check Stage 7.1 portfolio-constraint coverage
+      - name: Check Stage 7.1 integrity-contract coverage
         run: >-
           uv run --locked python -m pytest
-          --cov=momentum_research_lab.optimization.constraints
+          --cov=momentum_research_lab.optimization.contracts
           --cov-report=term-missing
           --cov-fail-under=95
-          tests/unit/optimization
-          tests/property/optimization
+          tests/unit/optimization/test_contracts.py
 
       - name: Check Stage 6.1 portfolio accounting coverage
         run: >-
