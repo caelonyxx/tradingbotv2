@@ -198,6 +198,18 @@ class FeatureOrchestrator:
             for field in metadata.required_market_fields
             if getattr(feature_observation.bar, field) is None
         )
+        misaligned_dependencies = any(
+            item.instrument_id != context.instrument_id
+            or item.observation_ts_ns != context.observation_ts_ns
+            or item.dataset_revision_id != context.dataset_revision_id
+            or item.dataset_id != context.dataset_id
+            or item.venue_id != context.venue_id
+            or item.interval != context.interval
+            for item in dependencies
+        )
+        invalid_dependency = next(
+            (item for item in dependencies if not item.validity.is_valid), None
+        )
         if missing_market_fields:
             self._states.pop(state_key, None)
             self._last_event_ids.pop(state_key, None)
@@ -253,27 +265,30 @@ class FeatureOrchestrator:
                 self._last_event_ids[state_key] = str(context.event_id)
                 self._state_compatibility[state_key] = compatibility
             self._last_observation[state_key] = context.observation_ts_ns.value
-        elif any(
-            not item.validity.is_valid
-            or item.instrument_id != context.instrument_id
-            or item.observation_ts_ns != context.observation_ts_ns
-            or item.dataset_revision_id != context.dataset_revision_id
-            or item.dataset_id != context.dataset_id
-            or item.venue_id != context.venue_id
-            or item.interval != context.interval
-            for item in dependencies
-        ):
+        elif misaligned_dependencies or invalid_dependency is not None:
             self._states.pop(state_key, None)
             self._last_observation.pop(state_key, None)
             self._last_event_ids.pop(state_key, None)
             self._last_validity.pop(state_key, None)
             self._state_compatibility.pop(state_key, None)
+            dependency_status = (
+                FeatureValidityStatus.DEPENDENCY_INVALID
+                if misaligned_dependencies or invalid_dependency is None
+                else invalid_dependency.validity.status
+            )
+            if dependency_status not in {
+                FeatureValidityStatus.WARMING_UP,
+                FeatureValidityStatus.MISSING_OBSERVATION,
+                FeatureValidityStatus.STALE_INPUT,
+                FeatureValidityStatus.NUMERICALLY_UNSTABLE,
+            }:
+                dependency_status = FeatureValidityStatus.DEPENDENCY_INVALID
             computation = FeatureComputation(
                 value=None,
                 validity=FeatureValidity(
-                    FeatureValidityStatus.DEPENDENCY_INVALID,
-                    "DEPENDENCY_INVALID",
-                    "one or more required feature dependencies are invalid or misaligned",
+                    dependency_status,
+                    f"DEPENDENCY_{dependency_status.value}",
+                    "required feature dependency is invalid or misaligned",
                 ),
                 input_count=0,
                 warmup_required=metadata.warmup_count,
