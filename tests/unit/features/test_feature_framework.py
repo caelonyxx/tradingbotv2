@@ -1516,3 +1516,368 @@ def test_feature_event_failure_rolls_back_all_state_before_retry() -> None:
     assert dict(snapshot.scalar_state)["count"] == 1
     assert engine.process(observation, computed_at_ns=observation.context.available_at_ns) == batch
     assert dict(engine.snapshot(key).scalar_state)["count"] == 1
+
+
+def test_pinned_resolver_rejects_wrong_payload_and_incomplete_bar_reference() -> None:
+    observation = make_observation(event="resolver-invalid-payload")
+    event = make_bar_close_event(observation)
+    resolver = PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar))
+    with pytest.raises(TypeError, match="MarketDataReferencePayload"):
+        resolver.resolve(replace(event, payload=SystemPayload("not-market-data")))
+    with pytest.raises(ValueError, match="completed interval"):
+        resolver.resolve(replace(event, payload=replace(event.payload, valid_to_ns=None)))
+
+
+def test_pinned_resolver_rejects_missing_logical_timestamps() -> None:
+    observation = make_observation(event="resolver-missing-time")
+    event = make_bar_close_event(observation)
+    with pytest.raises(ValueError, match="availability and barrier"):
+        PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar)).resolve(
+            replace(event, available_at_ns=None)
+        )
+
+
+def test_pinned_resolver_rejects_manifest_and_event_identity_mismatches() -> None:
+    observation = make_observation(event="resolver-identity")
+    event = make_bar_close_event(observation)
+
+    class WrongRevisionQuery(FakeMarketDataQuery):
+        def manifest(self, query):
+            manifest = FakeDatasetManifest(self.bar)
+            manifest.dataset_revision_id = DatasetRevisionId("wrong-revision")
+            return manifest
+
+    with pytest.raises(ValueError, match="manifest identity"):
+        PinnedRevisionBarResolver(WrongRevisionQuery(observation.bar)).resolve(event)
+    with pytest.raises(ValueError, match="event identity"):
+        PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar)).resolve(
+            replace(event, event_id=EventId("wrong-event-id"))
+        )
+
+
+def test_pinned_resolver_rejects_unknown_instrument_and_non_daily_dataset() -> None:
+    observation = make_observation(event="resolver-universe")
+    event = make_bar_close_event(observation)
+
+    class MissingInstrumentQuery(FakeMarketDataQuery):
+        def manifest(self, query):
+            manifest = FakeDatasetManifest(self.bar)
+            manifest.instrument_ids = (InstrumentId("ETHUSDT"),)
+            return manifest
+
+    with pytest.raises(ValueError, match="absent from"):
+        PinnedRevisionBarResolver(MissingInstrumentQuery(observation.bar)).resolve(event)
+
+    class IntradayManifest(FakeMarketDataQuery):
+        def manifest(self, query):
+            manifest = FakeDatasetManifest(self.bar)
+            manifest.interval = "1h"
+            return manifest
+
+    with pytest.raises(ValueError, match="daily bars only"):
+        PinnedRevisionBarResolver(IntradayManifest(observation.bar)).resolve(event)
+
+
+def test_pinned_resolver_rejects_bar_venue_and_barrier_mismatch() -> None:
+    observation = make_observation(event="resolver-bar-contract")
+    event = make_bar_close_event(observation)
+    wrong_venue_bar = replace(observation.bar, venue_id=VenueId("other_venue"))
+
+    class WrongVenueBarQuery(FakeMarketDataQuery):
+        def manifest(self, query):
+            manifest = FakeDatasetManifest(self.bar)
+            manifest.venue_id = VenueId("binance_spot")
+            return manifest
+
+    with pytest.raises(ValueError, match="venue or interval"):
+        PinnedRevisionBarResolver(WrongVenueBarQuery(wrong_venue_bar)).resolve(event)
+    with pytest.raises(ValueError, match="barrier cannot precede"):
+        PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar)).resolve(
+            replace(event, barrier_ts_ns=TimestampNs(observation.bar.available_at_ns.value - 1))
+        )
+
+
+def test_feature_handler_rejects_invalid_configuration_and_empty_policy() -> None:
+    observation = make_observation(event="handler-config")
+    query = FakeMarketDataQuery(observation.bar)
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.handler-config"))
+    resolver = PinnedRevisionBarResolver(query)
+    with pytest.raises(ValueError, match="configuration_hash"):
+        FeatureBarCloseHandler(
+            resolver,
+            FeatureOrchestrator(registry),
+            run_id=observation.context.run_id,
+            configuration_hash="bad",
+            numerical_policy_version="numeric-v1",
+        )
+    with pytest.raises(ValueError, match="numerical_policy_version"):
+        FeatureBarCloseHandler(
+            resolver,
+            FeatureOrchestrator(registry),
+            run_id=observation.context.run_id,
+            configuration_hash="a" * 64,
+            numerical_policy_version=" ",
+        )
+
+
+def test_feature_lineage_validates_all_source_and_dependency_ids() -> None:
+    with pytest.raises(ValueError, match="source_event_id"):
+        FeatureLineage("", "dataset", "revision", "record", ())
+    with pytest.raises(ValueError, match="input record IDs must be unique"):
+        FeatureLineage("event", "dataset", "revision", "record", (), ("record", "record"))
+    with pytest.raises(ValueError, match="current source record must be last"):
+        FeatureLineage("event", "dataset", "revision", "record", (), ("record", "later"))
+    with pytest.raises(ValueError, match="dependency result IDs must be unique"):
+        FeatureLineage("event", "dataset", "revision", "record", ("dep", "dep"))
+    with pytest.raises(ValueError, match="dependency result IDs must be nonempty"):
+        FeatureLineage("event", "dataset", "revision", "record", ("",))
+    lineage = FeatureLineage("event", "dataset", "revision", "record", (), ("prior", "record"))
+    assert (
+        lineage.digest
+        == FeatureLineage("event", "dataset", "revision", "record", (), ("prior", "record")).digest
+    )
+
+
+def test_orchestrator_rejects_stateless_feature_initializing_state() -> None:
+    class BadStatelessFeature(DummyFeature):
+        def initialize(self, observation):
+            return CounterState(0)
+
+    registry = FeatureRegistry()
+    register(registry, BadStatelessFeature("f.bad-stateless"))
+    engine = FeatureOrchestrator(registry)
+    item = make_observation()
+    with pytest.raises(ValueError, match="stateless feature initialization"):
+        engine.process(item, computed_at_ns=item.context.available_at_ns)
+
+
+def test_orchestrator_rejects_stateful_feature_losing_state_after_gap() -> None:
+    class LoseStateAfterGap(DummyFeature):
+        def __init__(self):
+            super().__init__("f.lose-state", stateful=True)
+            self.updates = 0
+
+        def update(self, observation, dependencies, state):
+            self.updates += 1
+            if self.updates == 2:
+                return FeatureComputation(
+                    None,
+                    FeatureValidity(
+                        FeatureValidityStatus.WARMING_UP,
+                        "RESET",
+                        "state reset test",
+                    ),
+                    0,
+                    1,
+                    0,
+                    None,
+                )
+            return super().update(observation, dependencies, state)
+
+    registry = FeatureRegistry()
+    register(registry, LoseStateAfterGap())
+    engine = FeatureOrchestrator(registry)
+    first = make_observation(day=1, event="lose-state-1")
+    engine.process(first, computed_at_ns=first.context.available_at_ns)
+    gap = make_observation(day=3, event="lose-state-3")
+    with pytest.raises(ValueError, match="after a gap"):
+        engine.process(gap, computed_at_ns=gap.context.available_at_ns)
+
+
+def test_orchestrator_rejects_stateless_feature_returning_state_after_gap() -> None:
+    class BadStatelessGapFeature(DummyFeature):
+        def __init__(self):
+            super().__init__("f.bad-stateless-gap")
+            self.initializations = 0
+
+        def initialize(self, observation):
+            self.initializations += 1
+            return None if self.initializations == 1 else CounterState(0)
+
+        def update(self, observation, dependencies, state):
+            return FeatureComputation(
+                1.0,
+                FeatureValidity(FeatureValidityStatus.VALID),
+                1,
+                1,
+                1,
+                None,
+            )
+
+    registry = FeatureRegistry()
+    register(registry, BadStatelessGapFeature())
+    engine = FeatureOrchestrator(registry)
+    first = make_observation(day=1, event="bad-stateless-gap-1")
+    engine.process(first, computed_at_ns=first.context.available_at_ns)
+    gap = make_observation(day=3, event="bad-stateless-gap-3")
+    with pytest.raises(ValueError, match="stateless feature initialization"):
+        engine.process(gap, computed_at_ns=gap.context.available_at_ns)
+
+
+def test_orchestrator_rejects_feature_computation_availability_regression() -> None:
+    class EarlyAvailabilityFeature(DummyFeature):
+        def update(self, observation, dependencies, state):
+            result = super().update(observation, dependencies, state)
+            return replace(
+                result,
+                available_at_ns=TimestampNs(observation.context.available_at_ns.value - 1),
+            )
+
+    registry = FeatureRegistry()
+    register(registry, EarlyAvailabilityFeature("f.early-availability"))
+    engine = FeatureOrchestrator(registry)
+    item = make_observation()
+    with pytest.raises(ValueError, match="precedes a declared input availability"):
+        engine.process(item, computed_at_ns=TimestampNs(item.context.available_at_ns.value + 1))
+
+
+def test_orchestrator_rejects_computation_before_declared_feature_availability() -> None:
+    class LateAvailabilityFeature(DummyFeature):
+        def update(self, observation, dependencies, state):
+            result = super().update(observation, dependencies, state)
+            return replace(
+                result,
+                available_at_ns=TimestampNs(observation.context.available_at_ns.value + 10),
+            )
+
+    registry = FeatureRegistry()
+    register(registry, LateAvailabilityFeature("f.late-availability"))
+    engine = FeatureOrchestrator(registry)
+    item = make_observation()
+    with pytest.raises(ValueError, match="computation timestamp precedes"):
+        engine.process(item, computed_at_ns=item.context.available_at_ns)
+
+
+def test_orchestrator_rejects_invalid_feature_value_substitution() -> None:
+    class InvalidWithValue(DummyFeature):
+        def update(self, observation, dependencies, state):
+            return FeatureComputation(
+                0.0,
+                FeatureValidity(
+                    FeatureValidityStatus.INVALID_INPUT,
+                    "INVALID",
+                    "invalid output must not carry a value",
+                ),
+                1,
+                1,
+                0,
+                None,
+            )
+
+    registry = FeatureRegistry()
+    register(registry, InvalidWithValue("f.invalid-with-value"))
+    engine = FeatureOrchestrator(registry)
+    item = make_observation()
+    with pytest.raises(ValueError, match="substitute value"):
+        engine.process(item, computed_at_ns=item.context.available_at_ns)
+
+
+def test_stateless_feature_cache_hit_reuses_identical_result_across_orchestrators() -> None:
+    class CountingFeature(DummyFeature):
+        def __init__(self):
+            super().__init__("f.cache-reuse")
+            self.calls = 0
+
+        def update(self, observation, dependencies, state):
+            self.calls += 1
+            return super().update(observation, dependencies, state)
+
+    registry = FeatureRegistry()
+    feature = CountingFeature()
+    register(registry, feature)
+    cache = FeatureCache()
+    item = make_observation(event="cache-reuse-event")
+    first = FeatureOrchestrator(registry, cache)
+    expected = first.process(item, computed_at_ns=item.context.available_at_ns)
+    second = FeatureOrchestrator(registry, cache)
+    actual = second.process(item, computed_at_ns=item.context.available_at_ns)
+    assert actual == expected
+    assert feature.calls == 1
+
+
+def test_orchestrator_rejects_stateful_gap_initialization_without_state() -> None:
+    class MissingResetState(DummyFeature):
+        def __init__(self):
+            super().__init__("f.missing-reset-state", stateful=True)
+            self.initializations = 0
+
+        def initialize(self, observation):
+            self.initializations += 1
+            return CounterState(0) if self.initializations == 1 else None
+
+    registry = FeatureRegistry()
+    register(registry, MissingResetState())
+    engine = FeatureOrchestrator(registry)
+    first = make_observation(day=1, event="missing-reset-state-1")
+    engine.process(first, computed_at_ns=first.context.available_at_ns)
+    gap = make_observation(day=3, event="missing-reset-state-3")
+    with pytest.raises(ValueError, match="stateful feature initialization"):
+        engine.process(gap, computed_at_ns=gap.context.available_at_ns)
+
+
+@pytest.mark.parametrize("availability_offset", [-1, 1])
+def test_orchestrator_validates_gap_feature_availability(availability_offset) -> None:
+    class DelayedGapFeature(DummyFeature):
+        def __init__(self):
+            super().__init__("f.delayed-gap", stateful=True)
+            self.updates = 0
+
+        def update(self, observation, dependencies, state):
+            self.updates += 1
+            if self.updates == 1:
+                return super().update(observation, dependencies, state)
+            return FeatureComputation(
+                None,
+                FeatureValidity(
+                    FeatureValidityStatus.WARMING_UP,
+                    "RESET",
+                    "reset after daily gap",
+                ),
+                1,
+                2,
+                1,
+                CounterState(1),
+                available_at_ns=TimestampNs(
+                    observation.context.available_at_ns.value + availability_offset
+                ),
+            )
+
+    registry = FeatureRegistry()
+    register(registry, DelayedGapFeature())
+    engine = FeatureOrchestrator(registry)
+    first = make_observation(day=1, event=f"delayed-gap-{availability_offset}-1")
+    engine.process(first, computed_at_ns=first.context.available_at_ns)
+    gap = make_observation(day=3, event=f"delayed-gap-{availability_offset}-3")
+    if availability_offset < 0:
+        with pytest.raises(ValueError, match="precedes a declared input availability"):
+            engine.process(
+                gap,
+                computed_at_ns=TimestampNs(gap.context.available_at_ns.value + 10),
+            )
+    else:
+        with pytest.raises(ValueError, match="computation timestamp precedes"):
+            engine.process(gap, computed_at_ns=gap.context.available_at_ns)
+
+
+def test_feature_handler_revalidates_payload_and_logical_timestamps_after_resolution() -> None:
+    observation = make_observation(event="handler-payload-revalidation")
+    event = make_bar_close_event(observation)
+
+    class StaticResolver:
+        def resolve(self, event):
+            return observation.bar
+
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.handler-revalidation"))
+    handler = FeatureBarCloseHandler(
+        StaticResolver(),
+        FeatureOrchestrator(registry),
+        run_id=observation.context.run_id,
+        configuration_hash=observation.context.configuration_hash,
+        numerical_policy_version=observation.context.numerical_policy_version,
+    )
+    with pytest.raises(TypeError, match="MarketDataReferencePayload"):
+        handler(replace(event, payload=SystemPayload("wrong-payload")))
+    with pytest.raises(ValueError, match="availability and barrier"):
+        handler(replace(event, available_at_ns=None))

@@ -49,7 +49,7 @@ class FeatureOrchestrator:
 
     def __init__(self, registry: FeatureRegistry, cache: FeatureCache | None = None) -> None:
         self.registry = registry
-        self.cache = cache or FeatureCache()
+        self.cache = cache if cache is not None else FeatureCache()
         self._states: dict[FeatureStateKey, FeatureState] = {}
         self._processed: dict[EventId, tuple[str, FeatureBatch]] = {}
         self._last_observation: dict[FeatureStateKey, int] = {}
@@ -221,19 +221,38 @@ class FeatureOrchestrator:
             self._last_event_ids.pop(state_key, None)
             self._last_validity.pop(state_key, None)
             self._state_compatibility.pop(state_key, None)
-            self._last_observation[state_key] = context.observation_ts_ns.value
-            computation = FeatureComputation(
+            reset_state = registration.feature.initialize(feature_observation)
+            if metadata.stateful and reset_state is None:
+                raise ValueError("stateful feature initialization must return state after a gap")
+            if not metadata.stateful and reset_state is not None:
+                raise ValueError("stateless feature initialization must not return state")
+            computation = registration.feature.update(
+                feature_observation, dependencies, reset_state
+            )
+            if computation.available_at_ns is not None:
+                if computation.available_at_ns.value < availability:
+                    raise ValueError("feature availability precedes a declared input availability")
+                availability = computation.available_at_ns.value
+            if computed_at_ns.value < availability:
+                raise ValueError("feature computation timestamp precedes all input availability")
+            computation = replace(
+                computation,
                 value=None,
+                exact_sign=None,
                 validity=FeatureValidity(
                     FeatureValidityStatus.MISSING_OBSERVATION,
                     "DAILY_GAP",
-                    "required consecutive UTC daily observation is missing",
+                    "required consecutive UTC daily observation is missing; state reset and "
+                    "current bar begins new warm-up",
                 ),
-                input_count=0,
-                warmup_required=metadata.warmup_count,
-                warmup_observed=0,
-                state=None,
             )
+            if metadata.stateful:
+                if computation.state is None:
+                    raise ValueError("stateful feature update must return state after a gap")
+                self._states[state_key] = computation.state
+                self._last_event_ids[state_key] = str(context.event_id)
+                self._state_compatibility[state_key] = compatibility
+            self._last_observation[state_key] = context.observation_ts_ns.value
         elif any(
             not item.validity.is_valid
             or item.instrument_id != context.instrument_id
@@ -293,6 +312,12 @@ class FeatureOrchestrator:
             if not metadata.stateful and state is not None:
                 raise ValueError("stateless feature initialization must not return state")
             computation = registration.feature.update(feature_observation, dependencies, state)
+            if computation.available_at_ns is not None:
+                if computation.available_at_ns.value < availability:
+                    raise ValueError("feature availability precedes a declared input availability")
+                availability = computation.available_at_ns.value
+            if computed_at_ns.value < availability:
+                raise ValueError("feature computation timestamp precedes all input availability")
             if metadata.stateful and computation.state is None:
                 raise ValueError("stateful feature computation must return state")
             if not metadata.stateful and computation.state is not None:
@@ -333,11 +358,13 @@ class FeatureOrchestrator:
                     str(context.dataset_revision_id),
                     observation.source_record_id,
                     tuple(item.feature_result_id for item in dependencies),
+                    computation.input_record_ids or (observation.source_record_id,),
                 ).digest
             ),
             input_count=computation.input_count,
             warmup_required=computation.warmup_required,
             warmup_observed=computation.warmup_observed,
+            exact_sign=computation.exact_sign,
         )
         if metadata.stateful:
             if computation.state is None:

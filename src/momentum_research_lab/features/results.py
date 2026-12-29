@@ -47,6 +47,7 @@ class FeatureResult:
     input_count: int
     warmup_required: int
     warmup_observed: int
+    exact_sign: int | None = None
 
     def __post_init__(self) -> None:
         if len(self.feature_result_id) != 64 or any(
@@ -80,6 +81,11 @@ class FeatureResult:
                 raise ValueError("categorical feature result must be text")
         elif self.value is not None:
             raise ValueError("invalid feature result must not contain a substitute value")
+        if self.exact_sign is not None:
+            if isinstance(self.exact_sign, bool) or self.exact_sign not in (-1, 0, 1):
+                raise ValueError("exact_sign must be -1, 0, 1 or None")
+            if not self.validity.is_valid or self.value_type is not FeatureValueType.NUMERIC:
+                raise ValueError("exact_sign is only valid on a valid numeric feature result")
         if self.input_count < 0 or self.warmup_required < 0 or self.warmup_observed < 0:
             raise ValueError("feature counts must be nonnegative")
         if not all(
@@ -96,5 +102,6 @@ class FeatureResult:
     def create(cls, **fields: object) -> FeatureResult:
         payload = dict(fields)
         payload.pop("feature_result_id", None)
+        payload.setdefault("exact_sign", None)
         digest = sha256(canonical_json_bytes(payload)).hexdigest()
         return cls(feature_result_id=digest, **payload)  # type: ignore[arg-type]
