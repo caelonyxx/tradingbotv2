@@ -145,8 +145,8 @@ def test_pending_replacement_rejects_boolean_sequence() -> None:
         ({"original_client_order_id": ""}, "original client"),
         ({"updated_at_ns": TimestampNs(10)}, "cannot precede"),
         ({"accepted_quantity": Quantity(Decimal("1"))}, "equal cumulative fills"),
-        ({"cumulative_filled_quantity": Quantity(Decimal("-1"))}, "nonnegative"),
-        ({"accepted_quantity": Quantity(Decimal("3")), "leaves_quantity": Quantity(Decimal("3"))}, "cannot exceed"),
+        ({"accepted_quantity": Quantity(Decimal("-1")), "cumulative_filled_quantity": Quantity(Decimal("-1"))}, "nonnegative"),
+        ({"accepted_quantity": Quantity(Decimal("3")), "cumulative_filled_quantity": Quantity(Decimal("2")), "leaves_quantity": Quantity(Decimal("1"))}, "cannot exceed"),
         ({"fill_ids": ("same", "same")}, "must be unique"),
     ],
 )
@@ -191,7 +191,7 @@ def test_order_transition_rejects_invalid_identity_version_and_quantities() -> N
     with pytest.raises(ValueError, match="finite and nonnegative"):
         replace(transition, filled_quantity_before=Decimal("NaN"))
     with pytest.raises(ValueError, match="cannot decrease"):
-        replace(transition, filled_quantity_after=Decimal("-1"))
+        replace(transition, filled_quantity_before=Decimal("1"), filled_quantity_after=Decimal("0"))
 
 
 def test_order_transition_rejects_unapproved_leaves_increase() -> None:
