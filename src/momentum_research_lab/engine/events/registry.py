@@ -248,6 +248,11 @@ def build_default_event_registry() -> EventRegistry:
         EventType.ORDER_CANCELED,
         EventType.ORDER_REJECTED,
         EventType.CANCEL_REJECTED,
+        EventType.ORDER_CANCEL_REQUESTED,
+        EventType.ORDER_REPLACE_REQUESTED,
+        EventType.ORDER_REPLACED,
+        EventType.ORDER_REPLACE_REJECTED,
+        EventType.ORDER_EXPIRED,
     )
     definitions.append(
         EventDefinition(
