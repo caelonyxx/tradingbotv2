@@ -329,6 +329,8 @@ class OrderManager:
             raise ValueError("client order ID must be nonempty")
         if any(item.client_order_id == client_id for item in self._orders.values()):
             raise ValueError("client order ID is already in use")
+        if not isinstance(allow_same_timestamp_execution, bool):
+            raise TypeError("allow_same_timestamp_execution must be boolean")
         if allow_same_timestamp_execution and not (
             intent.same_timestamp_phase_ordered
             and created_at_ns == intent.decision_ts_ns
