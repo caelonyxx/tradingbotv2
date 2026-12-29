@@ -1024,7 +1024,13 @@ def test_reconciliation_detects_conflicting_fill_digest() -> None:
     manager, fill_record = _manager_with_fill()
     conflicting_ledger = PortfolioLedger(manager.ledger.account)
     conflicting_fill = replace(fill_record.fill, fill_price=Price(Decimal("101")))
-    conflicting_ledger.apply_fill(conflicting_fill, "conflicting-event")
+    conflicting_ledger.apply_fill(
+        conflicting_fill, InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    ),
+        source_reference="test-conflicting-fill", event_id="conflicting-event"
+    )
     manager.ledger = conflicting_ledger
     report = reconcile_oms(manager, conflicting_ledger)
     assert report.conflicting_ledger_fill_ids == (str(fill_record.fill.fill_id),)
@@ -1043,14 +1049,26 @@ def test_reconciliation_detects_order_quantity_and_extra_inventory_differences()
     report = reconcile_oms(manager, manager.ledger)
     assert report.order_quantity_differences
     extra_ledger = PortfolioLedger(manager.ledger.account)
-    extra_ledger.apply_fill(fill_record.fill, "original-fill-event")
+    extra_ledger.apply_fill(
+        fill_record.fill, InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    ),
+        source_reference="test-original-fill", event_id="original-fill-event"
+    )
     extra_fill = replace(
         fill_record.fill,
         fill_id=FillId("extra-fill"),
         order_id=OrderId("external-order"),
         fill_quantity=Quantity(Decimal("1")),
     )
-    extra_ledger.apply_fill(extra_fill, "extra-fill-event")
+    extra_ledger.apply_fill(
+        extra_fill, InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    ),
+        source_reference="test-extra-fill", event_id="extra-fill-event"
+    )
     manager.ledger = extra_ledger
     inventory_report = reconcile_oms(manager, extra_ledger)
     assert inventory_report.inventory_differences
