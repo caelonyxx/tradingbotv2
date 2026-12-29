@@ -108,7 +108,7 @@ class RollingMarketFieldFeature:
             return self._invalid(
                 state, "MARKET_FIELD_MISSING", f"{self.field} is required"
             )
-        decimal_value = raw.amount
+        decimal_value = raw if isinstance(raw, Decimal) else raw.amount
         if (
             not isinstance(decimal_value, Decimal)
             or not decimal_value.is_finite()
