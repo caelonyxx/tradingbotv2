@@ -64,7 +64,9 @@ def _constraint_rejection(
     metadata_revision_id: str,
 ) -> PlanningRejection:
     lowered = reason.lower()
-    if "minimum quantity" in lowered:
+    if "insufficient cash" in lowered:
+        code = PlanningRejectionCode.INSUFFICIENT_CASH
+    elif "minimum quantity" in lowered:
         code = PlanningRejectionCode.BELOW_MINIMUM_QUANTITY
     elif "minimum notional" in lowered:
         code = PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL
