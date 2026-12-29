@@ -21,7 +21,9 @@ from momentum_research_lab.domain.experiments import ExperimentManifest
 from momentum_research_lab.domain.identifiers import InstrumentId, RunId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload
+from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.execution_batches import ExecutionBatch, build_execution_batch
 from momentum_research_lab.execution.oms.batch import BatchExecutionResult
@@ -76,6 +78,8 @@ class BacktestDay:
                 raise ValueError("decision evidence must be BAR_CLOSE at the proposal decision boundary")
             if not isinstance(event.payload, MarketDataReferencePayload):
                 raise TypeError("decision BAR_CLOSE event requires market-data reference payload")
+            if event.payload.valid_to_ns != self.proposal.decision_ts_ns:
+                raise ValueError("decision BAR_CLOSE valid-time interval does not end at decision")
             if (
                 event.payload.dataset_id != self.proposal.dataset_id
                 or event.payload.dataset_revision_id != self.proposal.dataset_revision_id
@@ -114,6 +118,9 @@ class BacktestDay:
         for instrument, identity in self.identities:
             if identity.instrument_id != instrument:
                 raise ValueError("instrument identity key differs from its canonical identity")
+        decision_reference_ids = {str(item[0]) for item in self.proposal.decision_refs}
+        if not decision_reference_ids.issubset(event_instruments):
+            raise ValueError("proposal decision references lack matching BAR_CLOSE source evidence")
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +174,22 @@ class BacktestRunner:
         self.order_manager = order_manager
         self.planner = planner or RebalancePlanner()
         self._started = False
+        self._bar_handler_id = f"stage-6.5-backtest-bar-close:{account.account_id}"
+        if self._bar_handler_id in self.order_manager.scheduler.event_bus._handlers:
+            raise ValueError("backtest BAR_CLOSE handler is already registered")
+        self.order_manager.scheduler.event_bus.register_handler(
+            HandlerRegistration(
+                self._bar_handler_id,
+                frozenset({EventType.BAR_CLOSE}),
+                0,
+                self._acknowledge_bar_close,
+            )
+        )
+
+    def _acknowledge_bar_close(self, event: EventEnvelope) -> HandlerResult:
+        if event.event_type is not EventType.BAR_CLOSE:
+            raise TypeError("backtest source handler only accepts BAR_CLOSE events")
+        return HandlerResult(self._bar_handler_id)
 
     def run(
         self,
