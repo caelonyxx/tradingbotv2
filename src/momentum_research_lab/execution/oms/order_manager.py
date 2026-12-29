@@ -1348,12 +1348,25 @@ class OrderManager:
                     if not isinstance(proposal.payload, EventEnvelope):
                         raise TypeError("OMS lifecycle transition does not contain its source event")
                     self._apply_lifecycle_event(proposal.payload)
+                elif proposal.transition_type == "RECORD_POST_SELL_CASH":
+                    if not isinstance(proposal.payload, BatchCashSnapshot):
+                        raise TypeError("post-sell cash transition payload is invalid")
+                    self._record_post_sell_cash(proposal.payload)
                 elif proposal.transition_type == "APPLY_BUY_AFFORDABILITY":
                     if not isinstance(proposal.payload, BuyAffordabilityDecision):
                         raise TypeError("buy affordability transition payload is invalid")
                     self._apply_buy_affordability(proposal.payload)
             derived_events.extend(result.derived_events)
         self._commit_batch_dispatch(dispatch, tuple(derived_events))
+
+
+    def _record_post_sell_cash(self, snapshot: BatchCashSnapshot) -> None:
+        plan = self._pending_batch_plans.get(snapshot.batch_id)
+        if plan is None:
+            raise ValueError("post-sell cash snapshot references an unknown batch")
+        self._pending_batch_plans[snapshot.batch_id] = replace(
+            plan, actual_post_sell_cash=snapshot.available_cash
+        )
 
     def _apply_buy_affordability(self, decision: BuyAffordabilityDecision) -> None:
         if decision.accepted_quantity is None:
