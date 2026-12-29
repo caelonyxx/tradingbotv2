@@ -519,3 +519,248 @@ def test_missing_required_market_field_is_invalid_and_not_imputed() -> None:
     assert result.value is None
     with pytest.raises(ValueError, match="unsupported canonical"):
         replace(feature.metadata, required_market_fields=("future_adjusted_close",))
+
+
+def _feature_result():
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.coverage"))
+    observation = make_observation()
+    return FeatureOrchestrator(registry).process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ).results[0]
+
+
+def _cache_key(result):
+    return FeatureCacheKey(
+        result.feature_id, result.feature_version, result.parameter_hash,
+        str(result.instrument_id), result.observation_ts_ns.value,
+        str(result.dataset_id), str(result.dataset_revision_id),
+        result.lineage_digest, result.numerical_policy_version,
+        result.implementation_version,
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("feature_version", ""), ("instrument_id", ""), ("dataset_id", ""),
+        ("dataset_revision_id", ""), ("numerical_policy_version", ""),
+        ("implementation_version", ""),
+    ],
+)
+def test_cache_key_rejects_empty_identity_fields(field, value) -> None:
+    with pytest.raises(ValueError):
+        replace(_cache_key(_feature_result()), **{field: value})
+
+
+def test_cache_key_rejects_negative_timestamp_and_invalid_hashes() -> None:
+    key = _cache_key(_feature_result())
+    with pytest.raises(ValueError):
+        replace(key, observation_ts_ns=-1)
+    with pytest.raises(ValueError):
+        replace(key, parameter_hash="x" * 64)
+    with pytest.raises(ValueError):
+        replace(key, lineage_digest="x" * 64)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("feature_id", FeatureId("f.other"), "feature identity"),
+        ("feature_version", "2.0.0", "feature identity"),
+        ("parameter_hash", "c" * 64, "parameter hash"),
+        ("numerical_policy_version", "other-policy", "numerical policy"),
+        ("instrument_id", "ETHUSDT", "instrument"),
+        ("observation_ts_ns", DAY_NS + 1, "timestamp"),
+        ("dataset_id", "other-dataset", "dataset"),
+        ("dataset_revision_id", "other-revision", "revision"),
+        ("lineage_digest", "d" * 64, "lineage"),
+        ("implementation_version", "other-build", "implementation"),
+    ],
+)
+def test_cache_put_rejects_each_identity_mismatch(field, value, message) -> None:
+    result = _feature_result()
+    key = replace(_cache_key(result), **{field: value})
+    with pytest.raises(ValueError, match=message):
+        FeatureCache().put(key, result)
+
+
+def test_cache_empty_lookup_length_and_revision_noop() -> None:
+    cache = FeatureCache()
+    key = _cache_key(_feature_result())
+    assert cache.get(key) is None
+    assert len(cache) == 0
+    assert cache.invalidate_revision("not-this-revision") == 0
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("configuration_hash", "x" * 64),
+        ("parameter_hash", "x" * 64),
+    ],
+)
+def test_feature_context_rejects_invalid_hashes(field, value) -> None:
+    observation = make_observation()
+    with pytest.raises(ValueError, match="SHA-256"):
+        replace(observation.context, **{field: value})
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("feature_version", ""), ("numerical_policy_version", "")],
+)
+def test_feature_context_rejects_empty_versions(field, value) -> None:
+    observation = make_observation()
+    with pytest.raises(ValueError, match="nonempty"):
+        replace(observation.context, **{field: value})
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("venue_id", VenueId("other"), "venue"),
+        ("interval", MarketDataInterval.ONE_HOUR, "interval"),
+        ("bar_end_ns", TimestampNs(DAY_NS - 1), "bar end"),
+        ("available_at_ns", TimestampNs(DAY_NS + 2), "availability"),
+    ],
+)
+def test_feature_observation_rejects_all_bar_context_mismatches(field, value, message) -> None:
+    observation = make_observation()
+    changed_bar = replace(observation.bar, **{field: value})
+    with pytest.raises(ValueError, match=message):
+        replace(observation, bar=changed_bar)
+
+
+def test_feature_observation_rejects_empty_source_record_identity() -> None:
+    observation = make_observation()
+    with pytest.raises(ValueError, match="source_record_id"):
+        replace(observation, source_record_id=" ")
+
+
+def test_feature_dependency_and_registry_snapshot_reject_invalid_values() -> None:
+    with pytest.raises(ValueError):
+        FeatureDependency(FeatureId("f.dep"), " ")
+    with pytest.raises(ValueError):
+        FeatureRegistrySnapshot(2, ())
+    with pytest.raises(ValueError):
+        FeatureRegistrySnapshot(1, (("z", "1", "a", "b", "c", "d"),
+                                    ("a", "1", "a", "b", "c", "d")))
+    assert FeatureRegistry().snapshot().digest
+
+
+def test_feature_lineage_rejects_missing_source_identity() -> None:
+    with pytest.raises(ValueError):
+        FeatureLineage("", "dataset", "revision", "record", ())
+    with pytest.raises(ValueError):
+        FeatureLineage("event", "dataset", "revision", " ", ())
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("feature_result_id", "x" * 64, "feature_result_id"),
+        ("available_at_ns", TimestampNs(DAY_NS - 1), "availability"),
+        ("computed_at_ns", TimestampNs(DAY_NS), "computed"),
+        ("parameter_hash", "x" * 64, "parameter_hash"),
+        ("configuration_hash", "x" * 64, "configuration_hash"),
+        ("lineage_digest", "x" * 64, "lineage_digest"),
+        ("unit", "", "metadata"),
+        ("feature_version", "", "metadata"),
+        ("implementation_version", "", "metadata"),
+        ("numerical_policy_version", "", "metadata"),
+        ("input_count", -1, "counts"),
+        ("warmup_required", -1, "counts"),
+        ("warmup_observed", -1, "counts"),
+    ],
+)
+def test_feature_result_rejects_invalid_contract_fields(field, value, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        replace(_feature_result(), **{field: value})
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [(None, "must contain a value"), (True, "number"), ("NaN", "number"), (float("inf"), "finite")],
+)
+def test_numeric_feature_result_rejects_invalid_value_types(value, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        replace(_feature_result(), value=value)
+
+
+@pytest.mark.parametrize(
+    ("value_type", "value", "message"),
+    [
+        (FeatureValueType.INTEGER, True, "integer"),
+        (FeatureValueType.INTEGER, 1.0, "integer"),
+        (FeatureValueType.BOOLEAN, 1, "boolean"),
+        (FeatureValueType.CATEGORICAL, 1, "categorical"),
+    ],
+)
+def test_non_numeric_feature_result_types_are_enforced(value_type, value, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        replace(_feature_result(), value_type=value_type, value=value)
+
+
+def test_feature_result_rejects_invalid_status_with_value_and_valid_status_without_value() -> None:
+    result = _feature_result()
+    with pytest.raises(ValueError, match="substitute"):
+        replace(result, validity=FeatureValidity(
+            FeatureValidityStatus.INVALID_INPUT, "BAD", "bad input"
+        ))
+    with pytest.raises(ValueError, match="must contain a value"):
+        replace(result, value=None)
+
+
+def test_feature_snapshot_rejects_empty_identity_and_negative_timestamp() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.snapshot-validation", stateful=True))
+    engine = FeatureOrchestrator(registry)
+    observation = make_observation()
+    engine.process(observation, computed_at_ns=observation.context.available_at_ns)
+    snapshot = engine.snapshot(
+        engine.state_keys[0], validity_status=FeatureValidityStatus.VALID
+    )
+    with pytest.raises(ValueError, match="nonempty"):
+        replace(snapshot, feature_version="")
+    with pytest.raises(ValueError, match="nonnegative"):
+        replace(snapshot, last_observation_ts_ns=-1)
+    with pytest.raises(ValueError, match="SHA-256"):
+        replace(snapshot, state_digest="z" * 64)
+
+
+def test_feature_orchestrator_rejects_stateless_restore_and_parameter_mismatch() -> None:
+    stateful_registry = FeatureRegistry()
+    register(stateful_registry, DummyFeature("f.restore", stateful=True))
+    stateful_engine = FeatureOrchestrator(stateful_registry)
+    observation = make_observation()
+    stateful_engine.process(observation, computed_at_ns=observation.context.available_at_ns)
+    snapshot = stateful_engine.snapshot(
+        stateful_engine.state_keys[0], validity_status=FeatureValidityStatus.VALID
+    )
+    changed_registry = FeatureRegistry()
+    changed_registry.register(
+        DummyFeature("f.restore", stateful=True),
+        FeatureParameterSchema((ParameterField("p", ParameterType.INTEGER, 1),)),
+        {"p": 2},
+    )
+    with pytest.raises(ValueError, match="parameter hash"):
+        FeatureOrchestrator(changed_registry).restore(snapshot)
+
+    stateless_registry = FeatureRegistry()
+    register(stateless_registry, DummyFeature("f.stateless"))
+    stateless_engine = FeatureOrchestrator(stateless_registry)
+    stateless_result = stateless_engine.process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ).results[0]
+    with pytest.raises(ValueError):
+        stateless_engine.restore(snapshot)
+    with pytest.raises(KeyError):
+        stateless_engine.snapshot(
+            FeatureStateKey(
+                str(stateless_result.feature_id), stateless_result.feature_version,
+                stateless_result.parameter_hash, str(stateless_result.instrument_id),
+                str(stateless_result.dataset_revision_id),
+            ),
+            validity_status=FeatureValidityStatus.VALID,
+        )
