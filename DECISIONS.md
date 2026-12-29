@@ -272,3 +272,26 @@ The Stage 5 readiness/integration matrix exposed an adversarial Stage 4 rolling-
 **Alternatives considered:** widening the global tolerance, clipping small nonzero values to zero, or duplicating covariance calculations in Stage 5.
 
 **Consequences:** Stage 4's public numerical semantics remain unchanged; only the stability of the implementation improves. Adversarial reference tests cover the previously failing eviction and constant-coordinate cases.
+
+
+## D-038 — Exact Decimal momentum direction
+
+The 28-day momentum feature publishes its numerical return as float64 for the Stage 5 numerical contract, and also publishes a typed exact sign derived from the original Decimal closes: `-1`, `0` or `1`. The strategy maps only exact sign (+1) to LONG; zero and negative signs map to valid FLAT. It must not infer direction from a rounded float64 return.
+
+**Reason:** Stage 1 §2 explicitly requires Decimal source-price comparison so the zero boundary is independent of floating-point rounding. This is an additive feature-result field, not a change to the momentum formula.
+
+## D-039 — Availability-aware next-open eligibility
+
+The reference strategy's eligible execution time is the first UTC daily open boundary greater than or equal to the logical decision availability timestamp. When availability equals the completed bar end (the Stage 1 zero-lag profile), this is the immediately following bar's open at the same instant under the Stage 1 phase-ordering rule. If a source/model availability timestamp is later, eligibility advances to the next daily boundary; the strategy never backdates a target to an open that occurred before its inputs were available.
+
+## D-040 — Missing legacy source and parity scope
+
+No source-code implementation of the original 28-day LONG/FLAT strategy was found in the accepted project repository or the protected legacy repository. Stage 1's completion report explicitly records LIM-01. Stage 5.2 therefore uses Stage 1 §2 as the authoritative formula/signal contract and validates it with an independent Decimal reference and golden tests. Reports must say "Stage 1 mathematical/signal parity"; they must not claim source-code legacy parity. The legacy accounting convention remains provisional and outside Stage 5.
+
+## D-041 — Preserve Stage 1 target-weight rounding
+
+For the baseline portfolio, target weights retain the Stage 1 §3 rule: divide equally over positive signals, then quantize each Decimal weight down to (10^{-12}) using `ROUND_DOWN`. The total may be below one; no residual is reassigned. This takes precedence over the conflicting Stage 5 §8.10 ROUND_HALF_EVEN/residual wording. No financial quantity rounding is performed in Stage 5.
+
+## D-042 — Stage 5 completeness-policy conflict blocks 5.4
+
+Stage 1 §3 specifies zero target weight for an invalid instrument while valid LONG instruments continue to receive equal weights. Stage 5 §8.6 instead makes any invalid eligible instrument invalidate the entire proposal by default. These policies are not equivalent. Stage 5.4 must not select or implement a default until the project owner resolves the conflict, either by accepting Stage 1 behavior as the baseline default or by explicitly amending the Stage 1 contract through an approved ADR. The alternate policy can remain an explicit research option.
