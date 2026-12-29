@@ -441,10 +441,6 @@ class OrderManager:
         result = reconcile_orders(self.orders, self.fills, self.ledger)
         if not result.passed:
             raise ValueError("OMS cumulative fills do not reconcile to unique fill records")
-        ledger_fill_ids = {fill_id for fill_id, _ in self.ledger.state.applied_fills}
-        oms_fill_ids = set(self._fills)
-        if ledger_fill_ids != oms_fill_ids:
-            raise ValueError("OMS fill records do not reconcile to ledger-applied fills")
         return result
 
     def _handle_event(self, event: EventEnvelope) -> HandlerResult:
