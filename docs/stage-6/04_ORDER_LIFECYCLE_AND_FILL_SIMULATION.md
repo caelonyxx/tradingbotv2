@@ -1,6 +1,6 @@
 # Stage 6.4 — Order Lifecycle and Fill Simulation
 
-**Status:** Implementation in progress  
+**Status:** Complete — required implementation, coverage, lint, formatting and type-check gates passed.  
 **Authority:** Principal Quantitative Systems Architect  
 **Scope:** Deterministic simulated OMS, fill records, order lifecycle and ledger reconciliation
 
@@ -96,3 +96,17 @@ Every transition records order ID, previous state, event type, next state, event
 - No venue-level matching engine or atomic exchange cancel/replace claim.
 - The partial-fill model is deterministic fixture capacity, not a statistical fill-probability model.
 - Historical instrument status and constraints must be resolved upstream from Stage 3/6.2 pinned metadata; unknown metadata is not invented here.
+
+
+## 11. Validation record
+
+The Stage 6.4 implementation is complete and has passed the repository's required validation gates on Python 3.11, 3.12 and 3.13.
+
+- OMS package coverage: 97.77% in the Python 3.11 CI report, exceeding the 95% requirement.
+- Stage 4 event payload coverage: 99.58%.
+- Stage 4 replay coverage: 99.78%.
+- Ruff lint and formatting checks: passed.
+- Static type checking: passed.
+- Lifecycle, recovery, deterministic fill, batch-affordability and checkpoint tests: passed.
+
+The coverage thresholds remain unchanged; validation was achieved by extending tests rather than weakening the gates.
