@@ -16,8 +16,6 @@ from momentum_research_lab.domain.identifiers import (
 from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.domain.instruments import InstrumentIdentity
-from momentum_research_lab.domain.orders import OrderIntent
 
 
 @dataclass(frozen=True, slots=True)
