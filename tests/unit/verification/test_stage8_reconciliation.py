@@ -312,6 +312,7 @@ def make_lineage_evidence(*, risk_decision: RiskDecision = RiskDecision.APPROVED
         input_snapshot_id=snapshot_id,
         decision_timestamp=TimestampNs(10),
         portfolio_id="portfolio-1",
+        target_weights=(SimpleNamespace(instrument_id=INSTRUMENT),),
     )
     risk = SimpleNamespace(
         validation_id=validation_id,
@@ -370,6 +371,7 @@ def test_lineage_mismatches_and_rejected_risk_execution_are_failures() -> None:
         input_snapshot_id="8" * 64,
         decision_timestamp=evidence.optimization_result.decision_timestamp,
         portfolio_id=evidence.optimization_result.portfolio_id,
+        target_weights=evidence.optimization_result.target_weights,
     )
     bad_risk = SimpleNamespace(
         validation_id=evidence.risk_validation_report.validation_id,
