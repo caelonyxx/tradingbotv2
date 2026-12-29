@@ -242,7 +242,7 @@ class BacktestRunner:
                 day.run_id,
                 day.execution_config,
             )
-            batch: ExecutionBatch = build_execution_batch(
+            batch, _cash_scaling = build_execution_batch(
                 plan,
                 self.ledger.available_cash,
                 dict(day.execution_prices),
