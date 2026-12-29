@@ -274,7 +274,10 @@ def build_reproducibility_manifest(
         raise ValueError("run context and replay software versions differ")
     if software.application_version != run_context.software_version:
         raise ValueError("software metadata application version differs from run context")
-    if software.source_revision is not None and software.source_revision != run_context.code_revision:
+    if (
+        software.source_revision is not None
+        and software.source_revision != run_context.code_revision
+    ):
         raise ValueError("software metadata source revision differs from run context")
     if not _GIT_SHA.fullmatch(run_context.code_revision or ""):
         raise ValueError("reproducibility requires a full source commit identity")
