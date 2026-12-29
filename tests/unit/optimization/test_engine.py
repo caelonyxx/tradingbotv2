@@ -1037,3 +1037,29 @@ def test_risk_metric_reconciliation_checks_every_reported_component() -> None:
     assert validator._tuple_close(None, None)
     assert not validator._tuple_close((1.0,), (1.0, 2.0))
     assert not validator._tuple_close((1.0,), (2.0,))
+
+
+def test_independent_risk_validation_returns_indeterminate_when_covariance_is_absent() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    problem_without_covariance = OptimizationProblem.create(
+        decision_timestamp=problem.decision_timestamp,
+        portfolio_state=problem.portfolio_state,
+        eligibility=problem.eligibility,
+        alpha_estimates=problem.alpha_estimates,
+        covariance_estimate=None,
+        constraint_configuration=problem.constraint_configuration,
+        liquidity_capacities=problem.liquidity_capacities,
+        cost_model=problem.cost_model,
+        risk_aversion=problem.risk_aversion,
+        solver_configuration=problem.solver_configuration,
+    )
+    matching_result = _recreate_result(
+        result,
+        input_snapshot_id=problem_without_covariance.input_snapshot_id,
+    )
+    report = IndependentRiskValidationEngine().validate(
+        problem_without_covariance, matching_result
+    )
+    assert report.decision is RiskDecision.INDETERMINATE
+    assert report.failure_codes == (RiskValidationCode.MISSING_COVARIANCE,)
