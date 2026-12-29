@@ -945,3 +945,43 @@ def test_ewma_restore_rejects_malformed_seed_and_wrong_ring_version() -> None:
     )
     with pytest.raises(ValueError, match="close buffer snapshot type"):
         feature.restore_state(valid_seed_bad_ring)
+
+
+def test_volume_anomaly_state_rejects_lineage_shape_and_invalid_snapshot_lists() -> None:
+    from momentum_research_lab.computation.operators.rolling_mean import RollingMean
+    from momentum_research_lab.computation.operators.rolling_variance import RollingVariance
+    from momentum_research_lab.features.volume.quote_volume import VolumeAnomalyState
+
+    with pytest.raises(ValueError, match="capacity"):
+        VolumeAnomalyState(
+            RollingMean(30),
+            RollingVariance(30, ddof=1),
+            deque(maxlen=20),
+            deque(maxlen=30),
+        )
+    with pytest.raises(ValueError, match="align"):
+        VolumeAnomalyState(
+            RollingMean(30),
+            RollingVariance(30, ddof=1),
+            deque([1], maxlen=30),
+            deque([], maxlen=30),
+        )
+    feature = QuoteVolumeAnomalyFeature()
+    snapshot = FeatureStateSnapshot(
+        1,
+        (RollingMean(30).snapshot(), RollingVariance(30, ddof=1).snapshot()),
+        (("available_at_ns_json", "null"), ("source_record_ids_json", "[]")),
+    )
+    with pytest.raises(ValueError, match="must be lists"):
+        feature.restore_state(snapshot)
+
+
+def test_quote_volume_anomaly_rejects_unrepresentable_current_volume() -> None:
+    feature = QuoteVolumeAnomalyFeature()
+    item = obs(1)
+    state = feature.initialize(item)
+    huge = obs(1)
+    object.__setattr__(huge.bar, "quote_volume", Decimal("1e10000"))
+    result = feature.update(huge, (), state)
+    assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+    assert result.value is None
