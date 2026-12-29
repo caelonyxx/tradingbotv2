@@ -133,3 +133,38 @@ No Stage 1–5 implementation is to be weakened. The Stage 6 implementation may 
 - Chunk 6.2 (rebalancing and execution timing) was accepted and merged in PR #24.
 - Post-merge main CI run `52454196519` passed on Python 3.11, 3.12 and 3.13, including the full test suite, all dedicated coverage gates, Ruff lint/format and strict mypy.
 - Chunk 6.3 (transaction-cost framework) was accepted and merged in PR #26. Post-merge main CI run `52458057229` passed on Python 3.11, 3.12 and 3.13. Chunk 6.4 (order lifecycle and fill simulation) remains pending.
+
+
+## 8. Chunk 6.4 readiness audit — order lifecycle and fill simulation
+
+**Audit status:** READY WITH DOCUMENTED ADDITIVE EVENT CONTRACT EXTENSIONS  
+**Audit date:** 2026-12-29
+
+### 8.1 Accepted upstream contracts inspected
+
+- Stage 2 `domain.orders.OrderIntent`: immutable market/limit order intent with strategy, run, account, proposal, decision timestamp, next-execution eligibility, quantity constraints, dataset revision and deterministic idempotency identity.
+- Stage 2 `domain.orders.Fill`: canonical immutable fill with FillId, OrderId, InstrumentId, side, positive quantity, price, Decimal fee, fee currency, execution timestamp and liquidity flag. Stage 6.4 reuses this type.
+- Stage 2 `domain.orders.ExecutionReport` and `OrderStatus`: retained as the coarse compatibility projection; Stage 6.4 will not replace or silently redefine these accepted values.
+- Stage 3 `InstrumentIdentity` and time-valid `InstrumentMetadataRecord`: the fill processor receives the already resolved identity and metadata revision; it does not infer today's constraints for historical orders.
+- Stage 3 / Stage 6.2 `ExecutionPrice`: carries the exact open price, timestamp, dataset revision and source market-data event identity.
+- Stage 4 `EventEnvelope`, `EventRegistry`, `EventBus`, `EventScheduler`, `EventQueue`, `IdempotencyLedger` and scheduler snapshots: all order/fill transitions will use this event system; no second dispatcher or scheduler will be introduced.
+- Stage 5 `TargetPortfolioProposal` and Stage 6.2 `RebalancePlan`, `OrderIntent`, `ExecutionBatch`: Stage 6.4 consumes accepted intents and deterministic batches without changing the target proposal.
+- Stage 6.1 `PortfolioLedger.apply_fill(Fill, InstrumentIdentity, ...)`: the single authoritative cash/inventory mutation API. It already deduplicates fill IDs and fails on conflicting duplicate content.
+- Stage 6.3 `ExecutionCostEngine` and `ExecutionCostReport`: per-fill price and commission terms will be calculated before a Fill is created; the resulting fee is recorded once through the Stage 6.1 ledger.
+
+### 8.2 Compatibility decisions
+
+1. Introduce a dedicated `OrderLifecycleState` enum for the detailed OMS FSM. Keep Stage 2 `OrderStatus` stable and provide an explicit projection for states it can represent.
+2. Append new Stage 6 order event values to `EventType`; do not change or reorder existing serialized values.
+3. Add a typed `OrderExecutionPayload` as a frozen subclass of Stage 4 `EntityReferencePayload`. Existing EventRegistry definitions accept it through their current `isinstance` payload validation. It carries fill and transition details required for deterministic replay while retaining the existing reference contract.
+4. Wrap the existing Stage 2 `Fill` in an immutable Stage 6 `SimulatedFillRecord` for execution-model identity, dataset revision, market-data event identity, idempotency and cost-report provenance. Do not create a competing Fill domain type.
+5. Use the Stage 4 scheduler's prepared-dispatch / coordinator-commit flow. The OMS transition is prevalidated before ledger application; retry handling checks both event and fill identities so a committed ledger fill cannot be applied twice.
+6. Process sells in canonical InstrumentId order, then derive buy affordability from actual post-sale ledger cash and the Stage 6.2 proportional-scaling policy.
+
+### 8.3 Known execution-model limitation
+
+The baseline `NEXT_OPEN_ASSUMED_FULL_FILL` is a deterministic OHLCV research assumption. It is not evidence of historical exchange liquidity, opening depth, queue position or executable volume. The initial fill is labeled simulated TAKER consistently with the market-order assumption. Partial fills are supported by explicit deterministic capacity fixtures, not inferred from daily volume.
+
+### 8.4 Readiness conclusion
+
+No missing upstream financial ledger or order-intent contract blocks Chunk 6.4. The only required additions are the backward-compatible detailed lifecycle/event contracts described above. Real exchange connectivity, authentication, private endpoints and live trading remain excluded.
