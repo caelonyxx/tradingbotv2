@@ -27,9 +27,7 @@ def calculate_nav(cash: CashState, positions: tuple[PositionState, ...]) -> NavR
                 raise ValuationError("cross-currency position is not supported")
             valid_status = position.valuation_status in {"VALID", "STALE_INDICATIVE"}
             if position.quantity and (position.market_price is None or not valid_status):
-                raise ValuationError(
-                    f"position {position.instrument_id} has no valid valuation"
-                )
+                raise ValuationError(f"position {position.instrument_id} has no valid valuation")
             values.append(position.market_value or Decimal(0))
         inventory_value = sum(values, Decimal(0))
         nav = cash.total + inventory_value
