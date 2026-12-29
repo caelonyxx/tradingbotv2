@@ -51,6 +51,8 @@ def transaction(
     instrument: str | None = "BTCUSDT",
     quantity_delta: str = "0",
     realized: str = "0",
+    correction_of: str | None = None,
+    correction_reason: str | None = None,
 ) -> LedgerTransaction:
     return LedgerTransaction(
         f"{sequence:064x}",
@@ -73,6 +75,8 @@ def transaction(
         "b" * 64,
         "c" * 64,
         "d" * 64,
+        correction_of,
+        correction_reason,
     )
 
 
