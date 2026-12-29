@@ -15,9 +15,13 @@ from momentum_research_lab.domain.identifiers import (
 )
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
 from momentum_research_lab.features.metadata import FeatureValueType
+from momentum_research_lab.features.parameters import FeatureParameterSchema
+from momentum_research_lab.features.price.momentum import Momentum28Feature
+from momentum_research_lab.features.registry import FeatureRegistry
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 from momentum_research_lab.strategies.context import StrategyContext
+from momentum_research_lab.strategies.momentum_28d.config import MOMENTUM_28D_PARAMETER_SCHEMA
 from momentum_research_lab.strategies.momentum_28d.reference import (
     calculate_momentum_28d_reference,
 )
@@ -26,6 +30,7 @@ from momentum_research_lab.strategies.momentum_28d.strategy import (
     MOMENTUM_FEATURE_VERSION,
     Momentum28Strategy,
 )
+from momentum_research_lab.strategies.registry import StrategyRegistry
 from momentum_research_lab.strategies.momentum_28d.timing import (
     next_daily_open_at_or_after,
 )
@@ -214,3 +219,17 @@ def test_strategy_rejects_later_than_next_open_execution_eligibility() -> None:
     )
     with pytest.raises(StrategyInputError, match="first UTC daily open"):
         Momentum28Strategy().evaluate(late, PARAMETERS, HASH)
+
+
+def test_strategy_registry_validates_feature_and_parameter_contract() -> None:
+    feature_registry = FeatureRegistry()
+    feature_registry.register(Momentum28Feature(), FeatureParameterSchema())
+    registry = StrategyRegistry(feature_registry)
+    registry.register(
+        Momentum28Strategy(),
+        MOMENTUM_28D_PARAMETER_SCHEMA,
+        dict(PARAMETERS),
+    )
+    decision = registry.evaluate(context(feature_result(sign=1, value=0.1)))
+    assert decision.is_valid
+    assert decision.signal_direction is SignalDirection.LONG
