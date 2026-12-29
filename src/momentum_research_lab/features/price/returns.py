@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import Feature, FeatureComputation, FeatureStateSnapshot
+from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
@@ -74,7 +74,7 @@ class DailyCloseReturnFeature:
         self,
         observation: FeatureObservation,
         dependencies: tuple[FeatureResult, ...],
-        state: Feature | PriceWindowState | None,
+        state: FeatureState | None,
     ) -> FeatureComputation:
         if dependencies:
             raise ValueError("daily close return feature has no feature dependencies")
