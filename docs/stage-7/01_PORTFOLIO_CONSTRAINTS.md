@@ -12,7 +12,7 @@ Financial amounts use the existing Stage 2 Decimal, Money, Currency, InstrumentI
 
 ## Eligibility precedence
 
-The Stage 5 adapter converts immutable StrategyDecision records and InstrumentExclusion records into explicit eligibility states. Missing decisions become an explicit invalid state rather than a fabricated FLAT signal. The evaluator implements Stage 1 and ADR D-042:
+The Stage 5 adapter converts immutable StrategyDecision records and InstrumentExclusion records into explicit eligibility states. It rejects decisions timestamped after the portfolio decision. Missing decisions become an explicit invalid state rather than a fabricated FLAT signal. The evaluator implements Stage 1 and ADR D-042:
 
 - Every target instrument requires an explicit eligibility record and explicit target weight.
 - Invalid instruments receive exactly zero weight.
