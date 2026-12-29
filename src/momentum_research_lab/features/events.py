@@ -110,7 +110,7 @@ def feature_updated_event(
         barrier_ts_ns=computed_at_ns,
         derived_event_ordinal=derived_ordinal,
         idempotency_key=event_idempotency_key(event_id),
-        correlation_id=parent_event.correlation_id,
+        correlation_id=parent_event.correlation_id or parent_event.event_id,
         causation_id=parent_event.event_id,
         producer_category="feature-engine",
     )
