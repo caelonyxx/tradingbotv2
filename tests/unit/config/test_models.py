@@ -164,3 +164,13 @@ def test_stage5_configuration_rejects_invalid_parameters() -> None:
         StrategyEngineConfig(instrument_universe=("BTCUSDT", "BTCUSDT"))
     with pytest.raises(ValidationError):
         StrategyEngineConfig(quote_currency="BTC")
+
+
+def test_stage54_uses_owner_approved_stage1_completeness_policy() -> None:
+    config = load_config(BASE, environment={})
+    assert (
+        config.strategy_engine.completeness_policy
+        == "STAGE1_EXCLUDE_INVALID_INSTRUMENT"
+    )
+    with pytest.raises(ValidationError):
+        StrategyEngineConfig(completeness_policy="STRICT_ALL_ELIGIBLE")
