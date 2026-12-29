@@ -52,7 +52,7 @@ from momentum_research_lab.execution.oms.rejection import OrderRejectionCode as 
 from momentum_research_lab.execution.oms.state_machine import OrderStateMachine, TERMINAL_STATES
 from momentum_research_lab.execution.oms.transitions import OrderTransition as PublicOrderTransition
 from momentum_research_lab.execution.prices import ExecutionPrice
-from momentum_research_lab.execution.rebalance import PlanningRejectionCodeRejection, PlanningRejectionCode
+from momentum_research_lab.execution.rebalance import PlanningRejectionCode
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 
