@@ -92,6 +92,7 @@ def event_from_primitive(
             payload = SimulatedFillPayload(
                 order_id=raw["order_id"],
                 fill_id=raw["fill_id"],
+                idempotency_key=raw["idempotency_key"],
                 instrument_id=raw["instrument_id"],
                 side=raw["side"],
                 fill_quantity=raw["fill_quantity"],
