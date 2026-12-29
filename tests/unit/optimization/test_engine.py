@@ -630,3 +630,47 @@ def test_risk_validation_report_rejects_content_tampering() -> None:
     report = IndependentRiskValidationEngine().validate(problem, result)
     with pytest.raises(ValueError, match="ID does not match"):
         replace(report, diagnostics=("tampered validation diagnostic",))
+
+
+def test_independent_risk_validation_reports_unavailable_cost_as_indeterminate_evidence() -> None:
+    original_problem = make_problem()
+    result = OptimizationEngine().optimize(original_problem)
+    assert isinstance(result, OptimizationResult)
+    unavailable_problem = make_problem(unavailable_spread=True)
+    report = IndependentRiskValidationEngine().validate(unavailable_problem, result)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.INPUT_SNAPSHOT_MISMATCH in report.failure_codes
+    assert RiskValidationCode.COST_RECOMPUTATION_FAILURE in report.failure_codes
+
+
+def test_independent_risk_validation_requires_original_covariance_input() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    problem_without_covariance = OptimizationProblem.create(
+        decision_timestamp=problem.decision_timestamp,
+        portfolio_state=problem.portfolio_state,
+        eligibility=problem.eligibility,
+        alpha_estimates=problem.alpha_estimates,
+        covariance_estimate=None,
+        constraint_configuration=problem.constraint_configuration,
+        liquidity_capacities=problem.liquidity_capacities,
+        cost_model=problem.cost_model,
+        risk_aversion=problem.risk_aversion,
+        solver_configuration=problem.solver_configuration,
+    )
+    report = IndependentRiskValidationEngine().validate(
+        problem_without_covariance, result
+    )
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.MISSING_COVARIANCE in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_objective_tampering() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    tampered = _recreate_result(result, objective_value=result.objective_value + 0.01)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.OBJECTIVE_MISMATCH in report.failure_codes
