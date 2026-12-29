@@ -680,7 +680,7 @@ def test_snapshot_rejects_duplicate_orders_fills_and_wrong_schema() -> None:
     oms, _ = manager()
     accepted = accept_order(oms)
     snapshot = oms.snapshot()
-    with pytest.raises(ValueError, match="schema"):
+    with pytest.raises(ValueError, match="snapshot version"):
         replace(snapshot, schema_version=2)
     with pytest.raises(ValueError, match="unique and sorted"):
         replace(snapshot, orders=(accepted, accepted))
