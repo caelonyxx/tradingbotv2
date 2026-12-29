@@ -70,7 +70,7 @@ The test suite includes deterministic formula references, warm-up and gap-reset 
 
 | Requirement | Implementation | Verification |
 |---|---|---|
-| Independent per-instrument strategy evaluation | `strategies/multi_instrument.py:MultiInstrumentStrategyEngine` | Instrument-local invalid-decision regression tests |
+| Independent per-instrument strategy evaluation | `strategies/multi_instrument.py:MultiInstrumentStrategyEngine`, `MultiInstrumentEvaluation` | Instrument-local failure and valid-peer continuation tests |
 | PIT universe eligibility | `UniverseInstrument`, `classify_universe_member` | Listing/delisting/status and knowledge/snapshot-cutoff tests |
 | Explicit completeness semantics | `CompletenessPolicy`; strict applies to unknown universe evidence only | STRICT_ALL_ELIGIBLE and VALID_SUBSET tests |
 | Stage 1 invalid-instrument precedence | `MultiInstrumentProposalEngine` | One invalid instrument does not invalidate valid LONG instruments |
