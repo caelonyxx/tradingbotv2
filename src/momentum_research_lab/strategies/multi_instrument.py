@@ -341,7 +341,18 @@ class MultiInstrumentProposalEngine:
         }
         proposal = TargetPortfolioProposal(
             proposal_id=sha256(canonical_json_bytes(payload)).hexdigest(),
-            **payload,
+            strategy_id=strategy_id,
+            strategy_version=strategy_version,
+            decision_ts_ns=decision_ts_ns,
+            snapshot_cutoff_ns=snapshot_cutoff_ns,
+            eligible_execution_ts_ns=eligible_execution_ts_ns,
+            dataset_id=dataset_id,
+            dataset_revision_id=dataset_revision_id,
+            configuration_hash=configuration_hash,
+            universe_revision=universe_revision,
+            weights=weights,
+            audit=audit,
+            exclusions=canonical_exclusions,
         )
         return ProposalOutcome(proposal, audit, canonical_exclusions)
 
