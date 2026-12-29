@@ -4,7 +4,13 @@ from __future__ import annotations
 from decimal import Decimal, ROUND_HALF_EVEN, localcontext
 from hashlib import sha256
 
-from momentum_research_lab.domain.primitives import PortfolioWeight
+from momentum_research_lab.domain.identifiers import (
+    DatasetId,
+    DatasetRevisionId,
+    InstrumentId,
+    StrategyId,
+)
+from momentum_research_lab.domain.primitives import PortfolioWeight, TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.strategies.portfolio.completeness import (
     InstrumentEvaluation,
@@ -29,9 +35,9 @@ def build_target_proposal(
     *,
     universe: UniverseSnapshot,
     evaluations: tuple[InstrumentEvaluation, ...],
-    strategy_id: object,
+    strategy_id: StrategyId,
     strategy_version: str,
-    eligible_execution_ts_ns: object,
+    eligible_execution_ts_ns: TimestampNs,
     configuration_hash: str,
 ) -> ProposalBuildResult:
     """Build long-only equal weights from valid LONG instruments only.
@@ -39,9 +45,6 @@ def build_target_proposal(
     Invalid and ineligible instruments are explicitly zero-weighted and excluded
     from the denominator. A proposal is not emitted when no valid LONG exists.
     """
-    from momentum_research_lab.domain.identifiers import StrategyId
-    from momentum_research_lab.domain.primitives import TimestampNs
-
     if not isinstance(strategy_id, StrategyId) or not isinstance(
         eligible_execution_ts_ns, TimestampNs
     ):
@@ -92,9 +95,6 @@ def build_target_proposal(
         item for item in ordered if item.status is InstrumentEvaluationStatus.VALID_FLAT
     )
     invalid = tuple(item for item in ordered if item.status is InstrumentEvaluationStatus.INVALID)
-    not_eligible = tuple(
-        item for item in ordered if item.status is InstrumentEvaluationStatus.NOT_ELIGIBLE
-    )
     if active_count == 0:
         return ProposalBuildResult(
             ProposalStatus.NO_ELIGIBLE_INSTRUMENTS, None, "NO_ACTIVE_CONFIGURED_INSTRUMENTS"
@@ -108,7 +108,7 @@ def build_target_proposal(
         ctx.prec = WEIGHT_PRECISION
         ctx.rounding = ROUND_HALF_EVEN
         unit = (Decimal(1) / Decimal(n)).quantize(WEIGHT_QUANTUM, rounding=ROUND_HALF_EVEN)
-        weights: dict[object, Decimal] = {item.instrument_id: Decimal(0) for item in ordered}
+        weights: dict[InstrumentId, Decimal] = {item.instrument_id: Decimal(0) for item in ordered}
         allocated = Decimal(0)
         for item in valid_long[:-1]:
             weights[item.instrument_id] = unit
@@ -121,7 +121,7 @@ def build_target_proposal(
 
     exclusions: list[InstrumentExclusion] = []
     references: list[InstrumentDecisionReference] = []
-    datasets: set[tuple[object, object]] = set()
+    datasets: set[tuple[DatasetId, DatasetRevisionId]] = set()
     lineage: list[tuple[str, str]] = []
     for item in ordered:
         decision = item.decision
