@@ -708,11 +708,12 @@ class IndependentRiskValidationEngine:
         if float(eigenvalues[0]) < -psd_tolerance:
             raise ValueError("independent covariance matrix is not positive semidefinite")
 
-        variance = float(weights @ matrix @ weights)
-        variance_scale = max(
-            float(np.linalg.norm(matrix, ord=2)) * float(np.linalg.norm(weights)) ** 2,
-            float(np.finfo(np.float64).tiny),
-        )
+        with np.errstate(over="ignore", invalid="ignore"):
+            variance = float(weights @ matrix @ weights)
+            variance_scale = max(
+                float(np.linalg.norm(matrix, ord=2)) * float(np.linalg.norm(weights)) ** 2,
+                float(np.finfo(np.float64).tiny),
+            )
         if not math.isfinite(variance_scale):
             raise ValueError("independent portfolio risk scale is non-finite")
         variance_tolerance = self.configuration.relative_tolerance * variance_scale
@@ -726,8 +727,9 @@ class IndependentRiskValidationEngine:
             component = None
             component_sum = None
         else:
-            marginal_values = (matrix @ weights) / volatility
-            component_values = weights * marginal_values
+            with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+                marginal_values = (matrix @ weights) / volatility
+                component_values = weights * marginal_values
             if not np.isfinite(marginal_values).all() or not np.isfinite(component_values).all():
                 raise ValueError("independent risk contributions are non-finite")
             marginal = tuple(float(value) for value in marginal_values)
