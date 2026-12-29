@@ -1867,3 +1867,26 @@ def test_orchestrator_validates_gap_feature_availability(availability_offset) ->
     else:
         with pytest.raises(ValueError, match="computation timestamp precedes"):
             engine.process(gap, computed_at_ns=gap.context.available_at_ns)
+
+
+def test_feature_handler_revalidates_payload_and_logical_timestamps_after_resolution() -> None:
+    observation = make_observation(event="handler-payload-revalidation")
+    event = make_bar_close_event(observation)
+
+    class StaticResolver:
+        def resolve(self, event):
+            return observation.bar
+
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.handler-revalidation"))
+    handler = FeatureBarCloseHandler(
+        StaticResolver(),
+        FeatureOrchestrator(registry),
+        run_id=observation.context.run_id,
+        configuration_hash=observation.context.configuration_hash,
+        numerical_policy_version=observation.context.numerical_policy_version,
+    )
+    with pytest.raises(TypeError, match="MarketDataReferencePayload"):
+        handler(replace(event, payload=SystemPayload("wrong-payload")))
+    with pytest.raises(ValueError, match="availability and barrier"):
+        handler(replace(event, available_at_ns=None))
