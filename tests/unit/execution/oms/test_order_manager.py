@@ -182,7 +182,8 @@ def test_partial_fill_during_cancel_race_remains_cancel_pending() -> None:
     assert updated.leaves_quantity.amount == Decimal("1.5")
     canceled = manager.acknowledge_cancel(record.intent.order_id, TimestampNs(21))
     assert canceled.state is OrderState.CANCELED
-    assert canceled.leaves_quantity.amount == Decimal("1.5")
+    assert canceled.accepted_quantity.amount == Decimal("0.5")
+    assert canceled.leaves_quantity.amount == Decimal("0")
 
 
 def test_full_fill_wins_cancel_race_and_late_ack_does_not_regress() -> None:
