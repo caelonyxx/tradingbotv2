@@ -31,6 +31,8 @@ class InstrumentEvaluation:
     reason: str | None
 
     def __post_init__(self) -> None:
+        if self.decision is not None and self.decision.instrument_id != self.instrument_id:
+            raise ValueError("evaluation decision instrument identity mismatch")
         if self.status is InstrumentEvaluationStatus.INVALID:
             if self.universe_status is not UniverseStatus.ACTIVE:
                 raise ValueError("only ACTIVE instruments can have invalid strategy evaluations")
@@ -50,8 +52,6 @@ class InstrumentEvaluation:
                 raise ValueError("valid strategy signal requires ACTIVE PIT universe membership")
             if self.decision is None or not self.decision.is_valid:
                 raise ValueError("valid evaluation requires a valid strategy decision")
-            if self.decision.instrument_id != self.instrument_id:
-                raise ValueError("evaluation decision instrument identity mismatch")
             expected = (
                 SignalDirection.LONG
                 if self.status is InstrumentEvaluationStatus.VALID_LONG
