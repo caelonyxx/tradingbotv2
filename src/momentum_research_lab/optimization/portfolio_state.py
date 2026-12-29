@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from hashlib import sha256
 
+from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import Money, TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.optimization.constraints import AllocationWeight
@@ -67,8 +68,10 @@ class PortfolioState:
         if snapshot.nav.currency != snapshot.cash.currency:
             raise ValueError("portfolio snapshot cash and NAV currencies must match")
         weights: list[AllocationWeight] = []
-        seen: set[object] = set()
+        seen: set[InstrumentId] = set()
         for position in snapshot.positions:
+            if position.quantity == 0:
+                continue
             if position.instrument_id in seen:
                 raise ValueError("portfolio snapshot contains duplicate instrument positions")
             seen.add(position.instrument_id)
