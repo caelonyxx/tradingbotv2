@@ -246,7 +246,8 @@ def test_expiration_never_substitutes_another_price() -> None:
     expired = expire_unfilled_orders(manager, TimestampNs(20))
     assert len(expired) == 1
     assert expired[0].state is OrderState.EXPIRED
-    assert expired[0].leaves_quantity.amount == Decimal("2")
+    assert expired[0].leaves_quantity.amount == Decimal(0)
+    assert expired[0].accepted_quantity.amount == Decimal(0)
     assert manager.fills == ()
 
 
