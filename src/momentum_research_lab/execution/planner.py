@@ -1,5 +1,6 @@
 """Deterministic decision-close rebalance planning from Stage 5 proposals."""
 
+from decimal import Decimal
 from hashlib import sha256
 from typing import Protocol
 
@@ -96,8 +97,8 @@ class RebalancePlanner:
         buys = []
         rejections: list[PlanningRejection] = []
         for instrument_id in relevant_ids:
-            target_weight = targets.get(instrument_id, 0)
-            current_quantity = current.get(instrument_id, 0)
+            target_weight = targets.get(instrument_id, Decimal(0))
+            current_quantity = current.get(instrument_id, Decimal(0))
             identity = identities.get(instrument_id)
             if identity is None:
                 rejections.append(
