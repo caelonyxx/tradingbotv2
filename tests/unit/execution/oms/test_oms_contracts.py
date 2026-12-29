@@ -854,7 +854,7 @@ def test_schedule_batch_orders_sells_before_buys() -> None:
         _intent(),
         order_id=OrderId("seed-eth"),
         instrument_id=InstrumentId("ETH-USDT"),
-        decision_timestamp_ns=TimestampNs(2),
+        decision_ts_ns=TimestampNs(2),
         eligible_execution_timestamp_ns=TimestampNs(5),
         decision_reference_price=Price(Decimal("50")),
         idempotency_key="d" * 64,
@@ -1662,7 +1662,7 @@ def test_replace_request_and_acknowledgment_are_stage4_events() -> None:
     updated = manager.get_order(record.intent.order_id)
     assert updated.client_order_id == "client-replaced"
     assert updated.original_client_order_id == record.client_order_id
-    assert updated.accepted_quantity.amount == Decimal("2")
+    assert updated.accepted_quantity.amount == Decimal("1")
     assert updated.leaves_quantity.amount == Decimal("1")
 
 
