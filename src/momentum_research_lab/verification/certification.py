@@ -431,6 +431,17 @@ def certify_release(
             )
         )
 
+    if any(not item.strip() for item in (*known_limitations, *outstanding_defects)):
+        raise ValueError("known limitations and outstanding defects must be nonempty")
+    if outstanding_defects:
+        findings.append(
+            CertificationFinding(
+                "UNRESOLVED_OUTSTANDING_DEFECTS",
+                EvidenceSeverity.HIGH,
+                f"{len(set(outstanding_defects))} outstanding defect(s) remain unresolved.",
+            )
+        )
+
     ordered = tuple(
         sorted(
             findings,
