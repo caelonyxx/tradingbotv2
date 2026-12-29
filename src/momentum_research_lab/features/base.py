@@ -4,6 +4,8 @@ import math
 from dataclasses import dataclass
 from typing import Protocol
 
+from momentum_research_lab.domain.primitives import TimestampNs
+
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.metadata import FeatureMetadata
@@ -44,6 +46,7 @@ class FeatureComputation:
     warmup_observed: int
     state: FeatureState | None
     exact_sign: int | None = None
+    available_at_ns: TimestampNs | None = None
 
 
 class Feature(Protocol):
