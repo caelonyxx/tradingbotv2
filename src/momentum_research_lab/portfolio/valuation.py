@@ -3,9 +3,10 @@
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
+from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import Price, TimestampNs
-from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.errors import ValuationError
+from momentum_research_lab.portfolio.positions import PositionState
 
 
 class ValuationMode(StrEnum):
@@ -25,23 +26,43 @@ class ValuationMark:
 
 
 def mark_positions(
-    positions: tuple[PositionState, ...], marks: dict[object, ValuationMark],
-    valuation_ts_ns: TimestampNs, mode: ValuationMode = ValuationMode.STRICT_VALUATION,
+    positions: tuple[PositionState, ...],
+    marks: dict[InstrumentId, ValuationMark],
+    valuation_ts_ns: TimestampNs,
+    mode: ValuationMode = ValuationMode.STRICT_VALUATION,
 ) -> tuple[PositionState, ...]:
     marked: list[PositionState] = []
     for position in positions:
         if position.quantity == 0:
-            marked.append(replace(position, market_price=None, valuation_timestamp_ns=valuation_ts_ns.value, valuation_status="ZERO_POSITION"))
+            marked.append(
+                replace(
+                    position,
+                    market_price=None,
+                    valuation_timestamp_ns=valuation_ts_ns.value,
+                    valuation_status="ZERO_POSITION",
+                )
+            )
             continue
         mark = marks.get(position.instrument_id)
         if mark is not None:
             if mark.timestamp_ns.value > valuation_ts_ns.value:
                 raise ValuationError("valuation mark is from the future")
             if mark.timestamp_ns.value != valuation_ts_ns.value:
-                status = "STALE_INDICATIVE" if mode is ValuationMode.LAST_KNOWN_INDICATIVE else "STALE"
+                status = (
+                    "STALE_INDICATIVE"
+                    if mode is ValuationMode.LAST_KNOWN_INDICATIVE
+                    else "STALE"
+                )
             else:
                 status = "VALID"
-            marked.append(replace(position, market_price=mark.price, valuation_timestamp_ns=mark.timestamp_ns.value, valuation_status=status))
+            marked.append(
+                replace(
+                    position,
+                    market_price=mark.price,
+                    valuation_timestamp_ns=mark.timestamp_ns.value,
+                    valuation_status=status,
+                )
+            )
             continue
         if mode is ValuationMode.LAST_KNOWN_INDICATIVE and position.market_price is not None:
             marked.append(replace(position, valuation_status="STALE_INDICATIVE"))
