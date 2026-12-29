@@ -5,7 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from momentum_research_lab.domain.enums import OrderSide
-from momentum_research_lab.domain.identifiers import OrderId, RunId, StrategyId
+from momentum_research_lab.domain.identifiers import InstrumentId, OrderId, RunId, StrategyId
 from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import Quantity, TimestampNs
 
@@ -50,7 +50,7 @@ class OrderRecord:
     order_id: OrderId
     client_order_id: str
     original_client_order_id: str | None
-    instrument_id: str
+    instrument_id: InstrumentId
     side: OrderSide
     strategy_id: StrategyId
     run_id: RunId
@@ -67,6 +67,8 @@ class OrderRecord:
     replacement_sequence: int = 0
     prior_state: OrderState | None = None
     rejection_reason: str | None = None
+    cancel_requested: bool = False
+    pending_replace: ReplaceRequest | None = None
 
     def __post_init__(self) -> None:
         for name in ("client_order_id", "proposal_id", "idempotency_key", "execution_model_id"):
@@ -74,7 +76,7 @@ class OrderRecord:
                 raise ValueError(f"{name} must be nonempty")
         if self.original_client_order_id is not None and not self.original_client_order_id.strip():
             raise ValueError("original client order ID must be nonempty when supplied")
-        if self.intent.order_id != self.order_id or self.intent.instrument_id.value != self.instrument_id:
+        if self.intent.order_id != self.order_id or self.intent.instrument_id != self.instrument_id:
             raise ValueError("order record identity must match its canonical intent")
         if self.requested_quantity.amount != (
             self.cumulative_filled_quantity.amount + self.leaves_quantity.amount
