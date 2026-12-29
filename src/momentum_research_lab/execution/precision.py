@@ -52,6 +52,10 @@ def resolve_market_constraints(
         )
     minimum = constraints.market_minimum_quantity or constraints.minimum_quantity
     maximum = constraints.market_maximum_quantity or constraints.maximum_quantity
+    if minimum is None or maximum is None or constraints.minimum_notional is None:
+        raise UnsupportedHistoricalConstraintsError(
+            "mandatory historical market minimum/maximum quantity and minimum notional are incomplete"
+        )
     return MarketOrderConstraints(
         step.amount,
         None if minimum is None else minimum.amount,
