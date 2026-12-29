@@ -110,7 +110,7 @@ class QuoteLogVolumeFeature:
             None,
         )
 
-    def restore_state(self, snapshot: FeatureStateSnapshot):
+    def restore_state(self, snapshot: FeatureStateSnapshot) -> FeatureState:
         raise ValueError("stateless quote log volume has no restorable state")
 
 
@@ -220,7 +220,12 @@ class QuoteVolumeAnomalyFeature:
             deque(maxlen=30),
         )
 
-    def update(self, observation, dependencies, state) -> FeatureComputation:
+    def update(
+        self,
+        observation: FeatureObservation,
+        dependencies: tuple[FeatureResult, ...],
+        state: FeatureState | None,
+    ) -> FeatureComputation:
         if dependencies or not isinstance(state, VolumeAnomalyState):
             raise ValueError("quote-volume anomaly requires its own initialized state")
         volume = observation.bar.quote_volume
@@ -265,7 +270,9 @@ class QuoteVolumeAnomalyFeature:
         if (
             mean_result.status is not OperatorStatus.VALID
             or mean_result.value is None
+            or isinstance(mean_result.value, tuple)
             or standard_deviation is None
+            or isinstance(standard_deviation, tuple)
             or standard_deviation == 0
             or not math.isfinite(standard_deviation)
         ):
@@ -275,7 +282,7 @@ class QuoteVolumeAnomalyFeature:
                 "prior 30 log quote-volume observations have zero or invalid sample deviation",
                 FeatureValidityStatus.NUMERICALLY_UNSTABLE,
             )
-        value = (current - float(mean_result.value)) / standard_deviation
+        value = (current - mean_result.value) / standard_deviation
         state.mean.update(current, observation.context.observation_ts_ns.value)
         state.variance.update(current, observation.context.observation_ts_ns.value)
         state.available_at_ns.append(observation.context.available_at_ns.value)
