@@ -1,6 +1,6 @@
 # Stage 6.5 — Historical Backtest Orchestration and Performance Analytics
 
-**Status:** IN PROGRESS — implementation and integration validation underway  
+**Status:** IMPLEMENTATION VALIDATED — PR REVIEW AND STAGE 8 RE-CERTIFICATION PENDING  
 **Owner:** Momentum Research Lab engineering  
 **Dependencies:** Stage 3 canonical daily market data; Stage 4 event scheduler; Stage 5 strategy proposals; Stage 6.1 ledger; Stage 6.2 planner; Stage 6.3 cost model; Stage 6.4 OMS  
 **Execution mode:** deterministic simulated spot execution only
@@ -112,3 +112,23 @@ The digest binds the manifest, daily execution outcomes, equity curve, trades, m
 - Multi-timeframe behavior, research experiment registry, multiple-testing correction and walk-forward selection remain separate evidence gaps; Stage 6.5 does not claim to solve them.
 
 Stage 6.5 acceptance requires the full Python 3.11/3.12/3.13 matrix, dedicated coverage gates, independent arithmetic fixtures, temporal/causality tests, accounting/OMS reconciliation, deterministic replay tests and a full-system 28-day LONG/FLAT backtest with evidence tied to the exact commit.
+
+
+## 10. Validation record
+
+Implementation and dedicated validation are complete on commit `0c9c23e398d48284e0e5d031ed17754d4fe17e10` (the validation run below checked this commit).
+
+GitHub Actions run: `52545055493`.
+
+- Python 3.11: passed.
+- Python 3.12: passed.
+- Python 3.13: passed.
+- Full repository suite: 1,318 passed on each Python version.
+- Dedicated Stage 6.5 suite: 105 passed on each Python version.
+- Dedicated Stage 6.5 coverage: 98.62% (95% required).
+- Existing Stage 4, Stage 5, Stage 5.4, and Stage 6.1–6.4 coverage gates passed.
+- Ruff lint, Ruff formatting, and strict mypy passed on each Python version.
+
+The end-to-end regression uses the original 28-day LONG/FLAT strategy: BTC transitions from LONG to FLAT while ETH remains LONG, the Stage 5 multi-instrument proposal is replayed through the Stage 6 planner, execution batch, OMS and ledger, and the report verifies a closed BTC trade, an open ETH episode, three simulated fills and successful daily OMS-to-ledger reconciliation.
+
+This validation is branch-level evidence only. Stage 6.5 has not been merged, and Stage 8 certification has not yet been rerun against a release candidate containing this commit. No live trading or deployment authorization is implied.
