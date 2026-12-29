@@ -34,14 +34,12 @@ class BpsCommissionModel:
         if not self.model_id.strip() or not self.model_version.strip():
             raise ValueError("commission model identity must be nonempty")
 
-    def calculate(
-        self, quantity: Quantity, fill_price: Price, currency: Currency
-    ) -> CostComponent:
+    def calculate(self, quantity: Quantity, price: Price, currency: Currency) -> CostComponent:
         if quantity.amount <= 0:
             raise ValueError("commission is calculated only for positive executed quantity")
         with localcontext() as ctx:
             ctx.prec = 34
-            notional = abs(quantity.amount * fill_price.amount)
+            notional = abs(quantity.amount * price.amount)
             fee = notional * self.rate_bps / Decimal("10000")
         status = CostStatus.ZERO if self.rate_bps == 0 else CostStatus.ESTIMATED
         return CostComponent(
