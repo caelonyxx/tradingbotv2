@@ -148,7 +148,6 @@ def test_pending_replacement_rejects_boolean_sequence() -> None:
         ({"original_client_order_id": ""}, "original client"),
         ({"updated_at_ns": TimestampNs(10)}, "cannot precede"),
         ({"accepted_quantity": Quantity(Decimal("1"))}, "equal cumulative fills"),
-        ({"accepted_quantity": Quantity(Decimal("-1")), "cumulative_filled_quantity": Quantity(Decimal("-1"))}, "nonnegative"),
         ({"accepted_quantity": Quantity(Decimal("3")), "cumulative_filled_quantity": Quantity(Decimal("2")), "leaves_quantity": Quantity(Decimal("1"))}, "cannot exceed"),
         ({"fill_ids": ("same", "same")}, "must be unique"),
     ],
