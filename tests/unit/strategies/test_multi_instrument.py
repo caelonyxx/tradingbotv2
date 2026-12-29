@@ -762,9 +762,7 @@ def test_instrument_exclusion_validates_reason_and_feature_lineage() -> None:
     with pytest.raises(ValueError, match="requires a reason"):
         InstrumentExclusion(InstrumentId("BTCUSDT"), "CODE", "")
     with pytest.raises(ValueError, match="unique and canonically ordered"):
-        InstrumentExclusion(
-            InstrumentId("BTCUSDT"), "CODE", "reason", ("b" * 64, "a" * 64)
-        )
+        InstrumentExclusion(InstrumentId("BTCUSDT"), "CODE", "reason", ("b" * 64, "a" * 64))
     with pytest.raises(ValueError, match="unique and canonically ordered"):
         InstrumentExclusion(InstrumentId("BTCUSDT"), "CODE", "reason", ("a" * 64, "a" * 64))
     with pytest.raises(ValueError, match="lowercase SHA-256"):
@@ -856,7 +854,7 @@ def test_proposal_engine_rejects_invalid_failure_membership_and_overlap() -> Non
         propose(
             [member("BTCUSDT")],
             [decision("BTCUSDT")],
-            instrument_failures=(InstrumentExclusion(InstrumentId("BTCUSDT"), "BAD", "invalid"),)
+            instrument_failures=(InstrumentExclusion(InstrumentId("BTCUSDT"), "BAD", "invalid"),),
         )
 
 
