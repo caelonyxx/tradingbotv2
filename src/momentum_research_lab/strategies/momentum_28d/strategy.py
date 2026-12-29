@@ -6,6 +6,7 @@ from momentum_research_lab.domain.enums import MarketDataInterval, SignalDirecti
 from momentum_research_lab.domain.identifiers import StrategyId
 from momentum_research_lab.domain.signals import StrategySignal
 from momentum_research_lab.features.identifiers import FeatureId
+from momentum_research_lab.features.metadata import FeatureDependency
 from momentum_research_lab.features.validity import FeatureValidityStatus
 from momentum_research_lab.strategies.context import StrategyContext
 from momentum_research_lab.strategies.metadata import (
@@ -30,10 +31,9 @@ class Momentum28Strategy:
             "LONG when the current Decimal close exceeds the close 28 daily intervals earlier; "
             "otherwise valid FLAT."
         ),
-        required_features=((__import__(
-            "momentum_research_lab.features.metadata",
-            fromlist=["FeatureDependency"],
-        ).FeatureDependency)(MOMENTUM_FEATURE_ID, MOMENTUM_FEATURE_VERSION),),
+        required_features=(
+            FeatureDependency(MOMENTUM_FEATURE_ID, MOMENTUM_FEATURE_VERSION),
+        ),
         compatible_instrument_types=("SPOT",),
         allowed_intervals=(MarketDataInterval.ONE_DAY,),
         allowed_quote_currencies=("USDT",),
