@@ -98,6 +98,7 @@ class ConstraintRule:
             object.__setattr__(self, "definition", definitions[self.category])
         if len(self.scope) != len(set(self.scope)):
             raise ValueError("constraint scope must not contain duplicate instruments")
+        object.__setattr__(self, "scope", tuple(sorted(self.scope, key=str)))
         for name in ("threshold", "minimum", "maximum"):
             value = getattr(self, name)
             if value is not None and (not value.is_finite() or value < 0):
