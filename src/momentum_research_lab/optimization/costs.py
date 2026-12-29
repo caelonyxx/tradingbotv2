@@ -132,7 +132,9 @@ class Stage6TransitionCostModel:
                 continue
             reference = self._reference_prices.get(instrument_id)
             if reference is None:
-                raise ValueError(f"reference price is missing for traded instrument {instrument_id}")
+                raise ValueError(
+                    f"reference price is missing for traded instrument {instrument_id}"
+                )
             if (
                 reference.observed_at.value > decision_timestamp.value
                 or reference.available_at.value > decision_timestamp.value
