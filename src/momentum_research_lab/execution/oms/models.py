@@ -151,7 +151,7 @@ class OrderRecord:
             if self.accepted_quantity.amount != 0 or self.leaves_quantity.amount != 0:
                 raise ValueError("unaccepted order cannot carry accepted or leaves quantity")
         if self.state in (OrderState.FILLED, OrderState.CANCELED, OrderState.EXPIRED) and self.leaves_quantity.amount != 0:
-            raise ValueError("terminal filled, canceled, or expired order must have zero leaves quantity")
+            raise ValueError("filled order, canceled order, or expired order must have zero leaves quantity")
         if self.state is OrderState.REJECTED:
             if self.rejection_code is None or not self.rejection_reason or not self.rejection_reason.strip():
                 raise ValueError("rejected order requires a structured reason")
