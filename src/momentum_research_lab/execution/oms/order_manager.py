@@ -14,6 +14,7 @@ from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.events.dispatcher import EventBus
+from momentum_research_lab.engine.events.idempotency import IdempotencyLedger
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import (
@@ -23,6 +24,7 @@ from momentum_research_lab.engine.events.results import (
 )
 from momentum_research_lab.engine.scheduler.event_queue import EventQueue
 from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
+from momentum_research_lab.execution.oms.checkpoint import ExecutionCheckpoint
 from momentum_research_lab.execution.oms.events import OmsEventPayload
 from momentum_research_lab.execution.oms.fills import SimulatedFill
 from momentum_research_lab.execution.oms.history import OrderHistory
@@ -39,6 +41,8 @@ from momentum_research_lab.execution.oms.order_records import (
 from momentum_research_lab.execution.oms.reconciliation import OmsReconciliation, reconcile_orders
 from momentum_research_lab.execution.oms.state_machine import transition_order
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.portfolio.account import PortfolioAccount
+from momentum_research_lab.portfolio.journal import LedgerJournal
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 
 
@@ -117,6 +121,51 @@ class OrderManager:
             return self._orders[order_id]
         except KeyError as exc:
             raise KeyError(f"unknown OMS order: {order_id}") from exc
+
+    @classmethod
+    def restore(
+        cls,
+        account: PortfolioAccount,
+        checkpoint: ExecutionCheckpoint,
+        journal: LedgerJournal | None = None,
+    ) -> OrderManager:
+        if checkpoint.account_id != account.account_id:
+            raise ValueError("execution checkpoint account identity mismatch")
+        ledger = PortfolioLedger.restore(account, checkpoint.ledger, journal)
+        registry = build_default_event_registry()
+        bus = EventBus(
+            registry,
+            IdempotencyLedger(snapshot=checkpoint.scheduler.idempotency),
+        )
+        scheduler = EventScheduler.restore(
+            checkpoint.scheduler,
+            bus,
+            EventQueue(registry),
+        )
+        manager = cls(ledger, scheduler, checkpoint.oms)
+        manager.reconcile()
+        return manager
+
+    def checkpoint(self) -> ExecutionCheckpoint:
+        model_ids = tuple(sorted({item.execution_model_id for item in self.orders}))
+        revisions = tuple(
+            sorted(
+                {
+                    str(item.intent.dataset_revision_id)
+                    for item in self.orders
+                    if item.intent.dataset_revision_id is not None
+                }
+            )
+        )
+        return ExecutionCheckpoint(
+            1,
+            self.ledger.account.account_id,
+            self.ledger.checkpoint(),
+            self.scheduler.snapshot(),
+            self.snapshot(),
+            model_ids,
+            revisions,
+        )
 
     def snapshot(self) -> OrderManagerSnapshot:
         return OrderManagerSnapshot(
