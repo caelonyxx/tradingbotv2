@@ -286,3 +286,141 @@ def test_numerical_comparator_has_explicit_zero_and_nonfinite_behavior() -> None
     assert not compare_float64(float("nan"), 1.0).equivalent
     with pytest.raises(ValueError):
         NumericalTolerance(relative=-1)
+
+
+def test_feature_context_and_observation_reject_timestamp_or_identity_mismatch() -> None:
+    observation = make_observation()
+    with pytest.raises(ValueError, match="available"):
+        replace(observation.context, available_at_ns=TimestampNs(DAY_NS - 1))
+    with pytest.raises(ValueError, match="instrument"):
+        replace(observation, bar=replace(observation.bar, instrument_id=InstrumentId("ETHUSDT")))
+
+
+def test_feature_result_rejects_invalid_value_and_output_type_mismatch() -> None:
+    observation = make_observation()
+    feature = DummyFeature("f.result")
+    registry = FeatureRegistry()
+    registration = register(registry, feature)
+    engine = FeatureOrchestrator(registry)
+    result = engine.process(observation, computed_at_ns=observation.context.available_at_ns).results[0]
+    with pytest.raises(ValueError, match="substitute"):
+        replace(result, validity=FeatureValidity(
+            FeatureValidityStatus.INVALID_INPUT, "BAD", "bad input"
+        ))
+    with pytest.raises(ValueError, match="number"):
+        replace(result, value="not numeric")
+    assert result.parameter_hash == registration.parameter_hash
+
+
+def test_feature_cache_reuses_stateless_results_without_changing_values() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.cached"))
+    cache = FeatureCache()
+    observation = make_observation()
+    first = FeatureOrchestrator(registry, cache)
+    expected = first.process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ).results[0]
+    second = FeatureOrchestrator(registry, cache)
+    actual = second.process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ).results[0]
+    assert actual == expected
+
+
+def test_feature_snapshot_and_cache_reject_incompatible_identity() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.counter", stateful=True))
+    engine = FeatureOrchestrator(registry)
+    observation = make_observation()
+    engine.process(observation, computed_at_ns=observation.context.available_at_ns)
+    snapshot = engine.snapshot(
+        engine.state_keys[0], validity_status=FeatureValidityStatus.VALID
+    )
+    with pytest.raises(ValueError, match="schema"):
+        replace(snapshot, schema_version=2)
+    with pytest.raises(ValueError, match="digest"):
+        replace(snapshot, parameter_hash="d" * 64)
+
+    stateless_registry = FeatureRegistry()
+    register(stateless_registry, DummyFeature("f.cache"))
+    stateless_engine = FeatureOrchestrator(stateless_registry)
+    result = stateless_engine.process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ).results[0]
+    key = FeatureCacheKey(
+        result.feature_id, result.feature_version, result.parameter_hash,
+        str(result.instrument_id), result.observation_ts_ns.value, str(result.dataset_id),
+        str(result.dataset_revision_id), result.lineage_digest, "numeric-v1",
+        result.implementation_version,
+    )
+    with pytest.raises(ValueError, match="parameter hash"):
+        FeatureCache().put(replace(key, parameter_hash="e" * 64), result)
+
+
+def test_feature_state_snapshot_and_lineage_reject_duplicate_identity() -> None:
+    with pytest.raises(ValueError, match="unique"):
+        FeatureStateSnapshot(1, (), (("n", 1), ("n", 2)))
+    with pytest.raises(ValueError, match="unique"):
+        FeatureLineage("event", "dataset", "revision", "record", ("x", "x"))
+
+
+def test_feature_registry_rejects_wrong_version_dependency() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature(
+        "f.child", dependencies=(FeatureDependency(FeatureId("f.parent"), "2.0.0"),)
+    ))
+    register(registry, DummyFeature("f.parent"))
+    with pytest.raises(ValueError, match="missing feature dependency"):
+        FeatureDependencyGraph(registry.all())
+
+
+def test_feature_invalidation_event_payload_validates_and_registers() -> None:
+    event_registry = build_stage5_event_registry()
+    parent = EventId("source-gap")
+    payload = FeatureInvalidatedPayload(
+        FeatureId("price.close"), InstrumentId("BTCUSDT"), TimestampNs(DAY_NS),
+        "missing daily bar", parent, "price.close@1.0.0",
+    )
+    event = EventEnvelope(
+        EventId("invalidate-event"), EventType.FEATURE_INVALIDATED,
+        SourceId("feature-engine"), TimestampNs(DAY_NS + 1), 3, payload,
+        available_at_ns=TimestampNs(DAY_NS + 1),
+        barrier_ts_ns=TimestampNs(DAY_NS + 1),
+        causation_id=parent, producer_category="feature-engine",
+    )
+    assert event_registry.validate(event).payload_type is FeatureInvalidatedPayload
+    with pytest.raises(ValueError):
+        FeatureInvalidatedPayload(
+            FeatureId("price.close"), InstrumentId("BTCUSDT"), TimestampNs(DAY_NS),
+            " ", parent, "dep",
+        )
+
+
+def test_feature_metadata_and_parameter_schema_reject_invalid_definitions() -> None:
+    feature = DummyFeature("f.invalid")
+    with pytest.raises(ValueError):
+        replace(feature.metadata, numerical_dtype="float32")
+    with pytest.raises(ValueError):
+        FeatureParameterSchema((
+            ParameterField("x", ParameterType.INTEGER, 1),
+            ParameterField("x", ParameterType.INTEGER, 2),
+        ))
+    with pytest.raises(ValueError):
+        ParameterField("x", ParameterType.INTEGER, 1, minimum=5, maximum=2)
+
+
+def test_feature_orchestrator_requires_state_for_stateful_feature() -> None:
+    class MissingStateFeature(DummyFeature):
+        def compute(self, observation, dependencies, state):
+            return FeatureComputation(
+                1.0, FeatureValidity(FeatureValidityStatus.VALID), 1, 1, 1, None
+            )
+
+    registry = FeatureRegistry()
+    register(registry, MissingStateFeature("f.no-state", stateful=True))
+    observation = make_observation()
+    with pytest.raises(ValueError, match="must return state"):
+        FeatureOrchestrator(registry).process(
+            observation, computed_at_ns=observation.context.available_at_ns
+        )
