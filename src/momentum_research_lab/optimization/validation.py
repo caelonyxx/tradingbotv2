@@ -412,11 +412,11 @@ class IndependentRiskValidationEngine:
                     "optimization alpha estimate references differ from the immutable "
                     "problem inputs",
                 )
-            if any(item.expected_return_per_period is None for item in alpha):
-                raise ValueError("alpha forecast is missing its expected-return value")
-            alpha_by_id = {
-                item.instrument_id: float(item.expected_return_per_period) for item in alpha
-            }
+            alpha_by_id: dict[InstrumentId, float] = {}
+            for item in alpha:
+                if item.expected_return_per_period is None:
+                    raise ValueError("alpha forecast is missing its expected-return value")
+                alpha_by_id[item.instrument_id] = item.expected_return_per_period
             expected_return = math.fsum(
                 alpha_by_id[instrument_id] * float(target_by_id[instrument_id])
                 for instrument_id in covariance.instrument_ids
