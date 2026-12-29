@@ -127,5 +127,7 @@ class StrategyRegistry:
             or decision.configuration_hash != context.configuration_hash
             or decision.causation_event_id != context.causation_event_id
         ):
-            raise StrategyCompatibilityError("strategy decision identity does not match its context")
+            raise StrategyCompatibilityError(
+                "strategy decision identity does not match its context"
+            )
         return decision
