@@ -694,6 +694,8 @@ def test_volatility_regime_rejects_negative_rv_and_invalid_snapshot() -> None:
     negative = dep(item, "volatility.realized_log_return.20d", -0.1)
     result = feature.update(item, (negative,), state)
     assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    assert not state.available_at_ns
+    assert not state.prior_result_ids
     bad_snapshot = FeatureStateSnapshot(1, (), ())
     with pytest.raises(ValueError, match="one quantile"):
         feature.restore_state(bad_snapshot)
