@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 import pytest
 
 from momentum_research_lab.domain.enums import Environment
@@ -103,9 +101,13 @@ def _build(
         expected_state_sha256=FINAL_STATE_HASH,
         parity_passed=parity_passed,
     )
-    selected_artifacts = artifacts or (
-        ("state/final.json", b'{"state":"stable"}'),
-        ("reports/summary.json", artifact_content),
+    selected_artifacts = (
+        (
+            ("state/final.json", b'{"state":"stable"}'),
+            ("reports/summary.json", artifact_content),
+        )
+        if artifacts is None
+        else artifacts
     )
     return build_reproducibility_manifest(
         run_context,
@@ -188,11 +190,26 @@ def test_reproducibility_rejects_missing_lockfile_or_artifacts() -> None:
         _build(artifacts=())
 
 
+def test_reproducibility_requires_explicit_numerical_and_operator_versions() -> None:
+    with pytest.raises(ValueError, match="NumPy and SciPy"):
+        _build(numerical_versions=())
+    with pytest.raises(ValueError, match="does not match replay numerical library"):
+        _build(
+            package_versions=(
+                ("numpy", "2.3.0"),
+                ("pytest", "8.4.0"),
+                ("scipy", "1.18.1"),
+            )
+        )
+
+
 def test_artifact_paths_and_digests_are_validated() -> None:
     with pytest.raises(ValueError, match="safe relative path"):
         ArtifactDigest.from_bytes("../escape.json", b"x")
     with pytest.raises(ValueError, match="safe relative path"):
         ArtifactDigest.from_bytes(".", b"x")
+    with pytest.raises(ValueError, match="safe relative path"):
+        ArtifactDigest.from_bytes(r"reports\\summary.json", b"x")
     with pytest.raises(ValueError, match="lowercase SHA-256"):
         ArtifactDigest("result.json", "A" * 64, 1)
 
