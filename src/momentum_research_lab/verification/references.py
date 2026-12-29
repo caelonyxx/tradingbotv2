@@ -172,17 +172,17 @@ def sample_covariance(rows: Sequence[Sequence[float]]) -> tuple[tuple[float, ...
     if len(rows) < 2:
         raise ValueError("sample covariance requires at least two rows")
     width = len(rows[0])
-    if width == 0 or any(len(row) != width for row in rows) or any(
-        not _finite(row) for row in rows
+    if (
+        width == 0
+        or any(len(row) != width for row in rows)
+        or any(not _finite(row) for row in rows)
     ):
         raise ValueError("covariance rows must be rectangular and finite")
     means = tuple(math.fsum(row[column] for row in rows) / len(rows) for column in range(width))
     denominator = len(rows) - 1
     matrix = tuple(
         tuple(
-            math.fsum(
-                (row[left] - means[left]) * (row[right] - means[right]) for row in rows
-            )
+            math.fsum((row[left] - means[left]) * (row[right] - means[right]) for row in rows)
             / denominator
             for right in range(width)
         )
