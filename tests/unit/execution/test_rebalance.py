@@ -430,3 +430,101 @@ def test_current_holding_missing_from_target_universe_gets_sell_intent() -> None
     assert tuple(str(item.instrument_id) for item in plan.buy_intents) == (
         "BTCUSDT", "ETHUSDT"
     )
+
+ 
+def test_quantity_sizing_rounds_down_to_historical_market_step() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    btc_id = InstrumentId("BTCUSDT")
+    registry.records[btc_id] = metadata(identities[btc_id], step="0.3", minimum_quantity="0.3")
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    btc_order = next(item for item in plan.buy_intents if item.instrument_id == btc_id)
+    assert btc_order.target_quantity is not None
+    assert btc_order.target_quantity.amount == Decimal("49.8")
+    assert btc_order.requested_quantity.amount == Decimal("49.8")
+
+
+def test_execution_batch_preserves_sell_first_ordering() -> None:
+    proposal, account, _, prices, registry, identities = make_environment()
+    sol = identity("SOLUSDT", "SOL")
+    registry.records[sol.instrument_id] = metadata(sol)
+    identities[sol.instrument_id] = sol
+    ledger = PortfolioLedger(account)
+    ledger.apply_fill(
+        Fill(
+            FillId("sell-first-sol"),
+            OrderId("sell-first-order"),
+            sol.instrument_id,
+            OrderSide.BUY,
+            Quantity(Decimal("1")),
+            Price(Decimal("20")),
+            Decimal(0),
+            USDT,
+            TimestampNs(10),
+        ),
+        sol,
+        source_reference="fixture:sell-first",
+    )
+    snapshot = build_snapshot(
+        account,
+        ledger.state,
+        DECISION,
+        {sol.instrument_id: ValuationMark(Price(Decimal("20")), DECISION, "close-sol")},
+        dataset_revision_references=(dataset_revision_reference(DATASET, REVISION),),
+    )
+    prices[sol.instrument_id] = DecisionPrice(Price(Decimal("20")), DECISION, REVISION, "close-sol")
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    open_prices = {
+        InstrumentId("BTCUSDT"): ExecutionPrice(Price(Decimal("100")), EXECUTION, REVISION, "open-btc"),
+        InstrumentId("ETHUSDT"): ExecutionPrice(Price(Decimal("50")), EXECUTION, REVISION, "open-eth"),
+        sol.instrument_id: ExecutionPrice(Price(Decimal("20")), EXECUTION, REVISION, "open-sol"),
+    }
+    batch, _ = build_execution_batch(
+        plan, Money(Decimal("10000"), USDT), open_prices, ExecutionConfig()
+    )
+    assert tuple(item.side for item in batch.ordered_sell_intents) == (OrderSide.SELL,)
+    assert batch.ordered_sell_intents[0].instrument_id == sol.instrument_id
+    assert tuple(item.side for item in batch.scaled_buy_intents) == (OrderSide.BUY, OrderSide.BUY)
+
+
+def test_execution_boundary_rechecks_minimum_notional_after_price_gap() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    btc_id = InstrumentId("BTCUSDT")
+    registry.records[btc_id] = metadata(identities[btc_id], minimum_notional="4000")
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    open_prices = {
+        btc_id: ExecutionPrice(Price(Decimal("70")), EXECUTION, REVISION, "open-btc-gap"),
+        InstrumentId("ETHUSDT"): ExecutionPrice(
+            Price(Decimal("50")), EXECUTION, REVISION, "open-eth"
+        ),
+    }
+    batch, scaling = build_execution_batch(
+        plan, Money(Decimal("10000"), USDT), open_prices, ExecutionConfig()
+    )
+    assert any(
+        item.instrument_id == btc_id
+        and item.code is PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL
+        for item in scaling.rejected_buys
+    )
+    assert all(item.instrument_id != btc_id for item in batch.scaled_buy_intents)
+
+
+def test_planner_rejects_metadata_not_valid_at_next_open() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    btc_id = InstrumentId("BTCUSDT")
+    registry.records[btc_id] = metadata(
+        identities[btc_id], valid_to=TimestampNs(EXECUTION.value)
+    )
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    assert any(
+        item.instrument_id == btc_id
+        and item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
+        for item in plan.rejections
+    )
