@@ -401,3 +401,11 @@ def test_no_allocation_is_explicit_without_unneeded_cost_estimates() -> None:
         rule("liquidity", ConstraintCategory.LIQUIDITY, threshold="100", scope=(A,)),
     ).evaluate(inputs((weight(A, "0"),), (flat(A),)))
     assert report.outcome is ConstraintOutcome.NO_ALLOCATION
+
+
+def test_leveraged_weight_is_evaluated_by_configured_gross_exposure() -> None:
+    report = evaluator(
+        rule("gross", ConstraintCategory.GROSS_EXPOSURE, threshold="1.2")
+    ).evaluate(inputs((weight(A, "1.5"),), (long(A),)))
+    assert report.gross_exposure == Decimal("1.5")
+    assert result(report, "gross").violation_magnitude == Decimal("0.3")
