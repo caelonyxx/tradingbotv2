@@ -66,10 +66,16 @@ Latest complete CI run for the feature branch, Python 3.11, 3.12 and 3.13:
 
 The test suite includes deterministic formula references, warm-up and gap-reset cases, invalid-dependency propagation, state snapshots/restoration, event idempotency, instrument/revision isolation, cache invalidation and future-observation perturbation.
 
-## 6. Chunk 5.4 — Explicitly not implemented
+## 6. Chunk 5.4 — Multi-instrument strategy and target proposals
 
-The multi-instrument strategy engine, historical universe resolution, completeness policies and target portfolio proposal builder are not implemented in this snapshot.
+| Requirement | Implementation | Verification |
+|---|---|---|
+| Independent per-instrument strategy evaluation | `strategies/multi_instrument.py:MultiInstrumentStrategyEngine` | Instrument-local invalid-decision regression tests |
+| PIT universe eligibility | `UniverseInstrument`, `classify_universe_member` | Listing/delisting/status and knowledge/snapshot-cutoff tests |
+| Explicit completeness semantics | `CompletenessPolicy`; strict applies to unknown universe evidence only | STRICT_ALL_ELIGIBLE and VALID_SUBSET tests |
+| Stage 1 invalid-instrument precedence | `MultiInstrumentProposalEngine` | One invalid instrument does not invalidate valid LONG instruments |
+| Equal-weight allocation | Decimal equal weight over valid LONG count; ROUND_DOWN at 1e-12 | Denominator, no-residual and gross-exposure tests |
+| Immutable proposal and audit | `TargetPortfolioProposal`, `AllocationAudit`, `InstrumentExclusion` | Digest, deterministic-order and exclusion-reason tests |
+| No proposal for no LONG/all invalid | `ProposalOutcome` rejection reason | No-valid-LONG and all-invalid tests |
 
-D-042 records the precedence conflict between Stage 1's invalid-instrument target behavior and Stage 5 §8.6's `STRICT_ALL_ELIGIBLE` default. Under the Stage 5 specification's own precedence clause, implementation must wait for owner resolution. Stage 5.4 therefore has no acceptance claim.
-
-Stage 6 accounting and execution simulation remain outside this scope.
+D-042 is accepted. Invalid strategy data is an instrument-level failure and cannot contaminate other instruments. Unknown historical universe eligibility remains a portfolio-level completeness failure under the strict policy. Stage 6 accounting and execution simulation remain outside this scope.
