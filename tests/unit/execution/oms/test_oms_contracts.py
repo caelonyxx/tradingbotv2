@@ -853,6 +853,41 @@ def test_schedule_batch_orders_sells_before_buys() -> None:
     assert manager.get_order(buy.order_id).state is OrderState.NEW_PENDING
 
 
+
+def test_batch_buy_affordability_is_proportional_and_cash_safe() -> None:
+    manager = _new_manager()
+    first = replace(
+        _intent(), order_id=OrderId("batch-buy-1"),
+        requested_quantity=Quantity(Decimal("80")),
+    )
+    second = replace(
+        _intent(), order_id=OrderId("batch-buy-2"),
+        requested_quantity=Quantity(Decimal("80")),
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "btc-open"
+    )
+    batch = _execution_batch(
+        (), (first, second), ((InstrumentId("BTC-USDT"), price),)
+    )
+    manager.schedule_batch(batch)
+    steps = []
+    while True:
+        step = manager.process_next(through=TimestampNs(20))
+        if step is None:
+            break
+        steps.append(step)
+    assert len(steps) >= 3
+    accepted = [
+        manager.get_order(item.order_id).accepted_quantity.amount
+        for item in (first, second)
+    ]
+    assert all(quantity > 0 for quantity in accepted)
+    assert sum(accepted) < Decimal("160")
+    assert manager.ledger.available_cash.amount >= 0
+    assert all(manager.get_order(item.order_id).state is OrderState.FILLED for item in (first, second))
+    assert manager._pending_batch_plans[batch.batch_id].actual_post_sell_cash is not None
+
 def test_schedule_batch_rejects_missing_and_wrong_boundary_price_references() -> None:
     manager = _new_manager()
     intent = _intent()
