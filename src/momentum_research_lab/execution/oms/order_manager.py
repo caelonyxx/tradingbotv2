@@ -187,6 +187,7 @@ class OrderManager:
         simulated_fill: SimulatedFill | None = None,
         instrument_identity: InstrumentIdentity | None = None,
         replace_request: ReplaceRequest | None = None,
+        delivery_id: str | None = None,
     ) -> EventId:
         payload = OmsEventPayload(
             action,
@@ -198,7 +199,11 @@ class OrderManager:
             instrument_identity,
             replace_request,
         )
-        digest = sha256(canonical_json_bytes(payload)).hexdigest()
+        if delivery_id is not None and not delivery_id.strip():
+            raise ValueError("delivery ID must be nonempty when supplied")
+        digest = sha256(
+            canonical_json_bytes({"payload": payload, "delivery_id": delivery_id})
+        ).hexdigest()
         event_id = EventId(digest)
         event = EventEnvelope(
             event_id=event_id,
@@ -228,6 +233,8 @@ class OrderManager:
         self,
         simulated_fill: SimulatedFill,
         identity: InstrumentIdentity,
+        *,
+        delivery_id: str | None = None,
     ) -> EventId:
         return self.schedule(
             OmsAction.FILL,
@@ -235,6 +242,7 @@ class OrderManager:
             order_id=simulated_fill.fill.order_id,
             simulated_fill=simulated_fill,
             instrument_identity=identity,
+            delivery_id=delivery_id,
         )
 
     def request_cancel(self, order_id: OrderId, timestamp_ns: TimestampNs) -> EventId:
