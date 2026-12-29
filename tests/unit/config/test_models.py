@@ -134,7 +134,6 @@ def test_invalid_scheduler_configuration_is_rejected(overrides: dict[str, object
         load_config(BASE, environment={}, overrides=overrides)
 
 
-
 def test_stage5_configuration_defaults_and_hash_coverage() -> None:
     config = load_config(BASE, environment={})
     assert config.feature_engine.strict_pit is True
@@ -143,11 +142,7 @@ def test_stage5_configuration_defaults_and_hash_coverage() -> None:
     assert config.momentum_strategy.lookback_period == 28
     assert config.strategy_engine.quote_currency == "USDT"
     changed = config.model_copy(
-        update={
-            "feature_engine": config.feature_engine.model_copy(
-                update={"cache_enabled": False}
-            )
-        }
+        update={"feature_engine": config.feature_engine.model_copy(update={"cache_enabled": False})}
     )
     assert research_configuration_hash(config) != research_configuration_hash(changed)
 

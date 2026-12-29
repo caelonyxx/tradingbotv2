@@ -421,7 +421,9 @@ class FeatureLibraryConfig(StrictModel):
         return value
 
     @field_validator(
-        "ewma_initialization_count", "volume_zscore_window", "drawdown_window",
+        "ewma_initialization_count",
+        "volume_zscore_window",
+        "drawdown_window",
         "volatility_regime_window",
     )
     @classmethod

@@ -85,17 +85,34 @@ class DummyFeature:
     reference_id = "test-independent-reference-1"
 
     def __init__(
-        self, feature_id: str, *, dependencies: tuple[FeatureDependency, ...] = (),
-        stateful: bool = False, valid: bool = True,
+        self,
+        feature_id: str,
+        *,
+        dependencies: tuple[FeatureDependency, ...] = (),
+        stateful: bool = False,
+        valid: bool = True,
     ) -> None:
         self.metadata = FeatureMetadata(
-            FeatureId(feature_id), "1.0.0", feature_id, "test feature",
-            FeatureCategory.PRICE, FeatureValueType.NUMERIC, "USDT",
-            dependencies, ("close",), 0, 1,
-            WindowSemantics.CONSECUTIVE_DAILY_OBSERVATIONS, stateful, "1d",
+            FeatureId(feature_id),
+            "1.0.0",
+            feature_id,
+            "test feature",
+            FeatureCategory.PRICE,
+            FeatureValueType.NUMERIC,
+            "USDT",
+            dependencies,
+            ("close",),
+            0,
+            1,
+            WindowSemantics.CONSECUTIVE_DAILY_OBSERVATIONS,
+            stateful,
+            "1d",
             MissingDataPolicy.REQUIRE_CONTIGUOUS_DAILY_OBSERVATIONS,
-            AvailabilityPolicy.MAXIMUM_INPUT_AVAILABILITY, "float64", "default",
-            "tests.unit.features.test_feature_framework.DummyFeature", "test formula",
+            AvailabilityPolicy.MAXIMUM_INPUT_AVAILABILITY,
+            "float64",
+            "default",
+            "tests.unit.features.test_feature_framework.DummyFeature",
+            "test formula",
         )
         self.valid = valid
 
@@ -106,12 +123,19 @@ class DummyFeature:
         count = 1 if state is None else state.count + 1
         if not self.valid:
             return FeatureComputation(
-                None, FeatureValidity(FeatureValidityStatus.INVALID_INPUT, "BAD_BAR", "bad bar"),
-                1, 1, 1, CounterState(count) if self.metadata.stateful else None,
+                None,
+                FeatureValidity(FeatureValidityStatus.INVALID_INPUT, "BAD_BAR", "bad bar"),
+                1,
+                1,
+                1,
+                CounterState(count) if self.metadata.stateful else None,
             )
         return FeatureComputation(
             float(observation.bar.close.amount),
-            FeatureValidity(FeatureValidityStatus.VALID), 1, 1, 1,
+            FeatureValidity(FeatureValidityStatus.VALID),
+            1,
+            1,
+            1,
             CounterState(count) if self.metadata.stateful else None,
         )
 
@@ -121,23 +145,45 @@ class DummyFeature:
 
 
 def make_observation(
-    instrument: str = "BTCUSDT", *, day: int = 1, event: str = "bar-1",
+    instrument: str = "BTCUSDT",
+    *,
+    day: int = 1,
+    event: str = "bar-1",
 ) -> FeatureObservation:
     start = (day - 1) * DAY_NS
     end = day * DAY_NS
     available = end + 1
     bar = DailyBar(
-        InstrumentId(instrument), VenueId("binance_spot"), MarketDataInterval.ONE_DAY,
-        TimestampNs(start), TimestampNs(end), TimestampNs(available),
-        Price(Decimal("100")), Price(Decimal("105")), Price(Decimal("95")),
-        Price(Decimal("100")), Quantity(Decimal("10")), SourceId("binance"),
-        f"revision-{day}", quote_volume=Decimal("1000"),
+        InstrumentId(instrument),
+        VenueId("binance_spot"),
+        MarketDataInterval.ONE_DAY,
+        TimestampNs(start),
+        TimestampNs(end),
+        TimestampNs(available),
+        Price(Decimal("100")),
+        Price(Decimal("105")),
+        Price(Decimal("95")),
+        Price(Decimal("100")),
+        Quantity(Decimal("10")),
+        SourceId("binance"),
+        f"revision-{day}",
+        quote_volume=Decimal("1000"),
     )
     context = FeatureContext(
-        InstrumentId(instrument), VenueId("binance_spot"), MarketDataInterval.ONE_DAY,
-        TimestampNs(end), TimestampNs(available), DatasetId("daily-bars"),
-        DatasetRevisionId("revision-a"), RunId("run-1"), EventId(event),
-        "a" * 64, "1.0.0", "b" * 64, "numeric-v1", True,
+        InstrumentId(instrument),
+        VenueId("binance_spot"),
+        MarketDataInterval.ONE_DAY,
+        TimestampNs(end),
+        TimestampNs(available),
+        DatasetId("daily-bars"),
+        DatasetRevisionId("revision-a"),
+        RunId("run-1"),
+        EventId(event),
+        "a" * 64,
+        "1.0.0",
+        "b" * 64,
+        "numeric-v1",
+        True,
     )
     return FeatureObservation(bar, context, f"source-record-{day}")
 
@@ -241,9 +287,10 @@ def test_orchestrator_state_isolated_by_instrument_and_duplicate_event_is_idempo
 def test_orchestrator_enforces_availability_and_dependency_validity() -> None:
     registry = FeatureRegistry()
     register(registry, DummyFeature("f.bad", valid=False))
-    register(registry, DummyFeature(
-        "f.child", dependencies=(FeatureDependency(FeatureId("f.bad"), "1.0.0"),)
-    ))
+    register(
+        registry,
+        DummyFeature("f.child", dependencies=(FeatureDependency(FeatureId("f.bad"), "1.0.0"),)),
+    )
     engine = FeatureOrchestrator(registry)
     observation = make_observation()
     with pytest.raises(ValueError, match="precedes"):
@@ -268,9 +315,7 @@ def test_state_snapshot_round_trip_and_tamper_detection() -> None:
     restored.restore(snapshot)
     assert restored.state_keys == (key,)
     with pytest.raises(ValueError, match="already applied"):
-        restored.process(
-            observation, computed_at_ns=observation.context.available_at_ns
-        )
+        restored.process(observation, computed_at_ns=observation.context.available_at_ns)
     assert dict(restored.snapshot(key).scalar_state)["count"] == 1
     with pytest.raises(ValueError, match="digest"):
         replace(snapshot, last_processed_event_id="tampered")
@@ -285,14 +330,23 @@ def test_cache_identity_and_revision_invalidation() -> None:
         observation, computed_at_ns=observation.context.available_at_ns
     ).results[0]
     lineage = FeatureLineage(
-        str(observation.context.event_id), str(observation.context.dataset_id),
-        str(observation.context.dataset_revision_id), observation.source_record_id, (),
+        str(observation.context.event_id),
+        str(observation.context.dataset_id),
+        str(observation.context.dataset_revision_id),
+        observation.source_record_id,
+        (),
     )
     key = FeatureCacheKey(
-        result.feature_id, result.feature_version, result.parameter_hash,
-        result.configuration_hash, str(result.instrument_id),
-        result.observation_ts_ns.value, str(result.dataset_id),
-        str(result.dataset_revision_id), lineage.digest, "numeric-v1",
+        result.feature_id,
+        result.feature_version,
+        result.parameter_hash,
+        result.configuration_hash,
+        str(result.instrument_id),
+        result.observation_ts_ns.value,
+        str(result.dataset_id),
+        str(result.dataset_revision_id),
+        lineage.digest,
+        "numeric-v1",
         result.implementation_version,
     )
     cache = FeatureCache()
@@ -307,18 +361,36 @@ def test_feature_events_use_typed_stage5_payloads() -> None:
     parent = EventId("parent-event")
     timestamp = TimestampNs(DAY_NS + 1)
     payload = FeatureUpdatedPayload(
-        "result-id", FeatureId("price.close"), "1.0.0", InstrumentId("BTCUSDT"),
-        TimestampNs(DAY_NS), timestamp, FeatureValidityStatus.VALID, "c" * 64, parent,
+        "result-id",
+        FeatureId("price.close"),
+        "1.0.0",
+        InstrumentId("BTCUSDT"),
+        TimestampNs(DAY_NS),
+        timestamp,
+        FeatureValidityStatus.VALID,
+        "c" * 64,
+        parent,
     )
     event = EventEnvelope(
-        EventId("feature-event"), EventType.FEATURE_UPDATED, SourceId("feature-engine"),
-        timestamp, 3, payload, available_at_ns=timestamp, barrier_ts_ns=timestamp,
-        causation_id=parent, producer_category="feature-engine",
+        EventId("feature-event"),
+        EventType.FEATURE_UPDATED,
+        SourceId("feature-engine"),
+        timestamp,
+        3,
+        payload,
+        available_at_ns=timestamp,
+        barrier_ts_ns=timestamp,
+        causation_id=parent,
+        producer_category="feature-engine",
     )
     assert registry.validate(event).payload_type is FeatureUpdatedPayload
     invalidation = FeatureInvalidatedPayload(
-        FeatureId("price.close"), InstrumentId("BTCUSDT"), TimestampNs(DAY_NS),
-        "source gap", parent, "price.close@1.0.0",
+        FeatureId("price.close"),
+        InstrumentId("BTCUSDT"),
+        TimestampNs(DAY_NS),
+        "source gap",
+        parent,
+        "price.close@1.0.0",
     )
     assert invalidation.invalidation_reason == "source gap"
 
@@ -358,9 +430,10 @@ def test_feature_result_rejects_invalid_value_and_output_type_mismatch() -> None
         observation, computed_at_ns=observation.context.available_at_ns
     ).results[0]
     with pytest.raises(ValueError, match="substitute"):
-        replace(result, validity=FeatureValidity(
-            FeatureValidityStatus.INVALID_INPUT, "BAD", "bad input"
-        ))
+        replace(
+            result,
+            validity=FeatureValidity(FeatureValidityStatus.INVALID_INPUT, "BAD", "bad input"),
+        )
     with pytest.raises(ValueError, match="number"):
         replace(result, value="not numeric")
     assert result.parameter_hash == registration.parameter_hash
@@ -388,9 +461,7 @@ def test_feature_snapshot_and_cache_reject_incompatible_identity() -> None:
     engine = FeatureOrchestrator(registry)
     observation = make_observation()
     engine.process(observation, computed_at_ns=observation.context.available_at_ns)
-    snapshot = engine.snapshot(
-        engine.state_keys[0]
-    )
+    snapshot = engine.snapshot(engine.state_keys[0])
     with pytest.raises(ValueError, match="schema"):
         replace(snapshot, schema_version=2)
     with pytest.raises(ValueError, match="digest"):
@@ -403,10 +474,16 @@ def test_feature_snapshot_and_cache_reject_incompatible_identity() -> None:
         observation, computed_at_ns=observation.context.available_at_ns
     ).results[0]
     key = FeatureCacheKey(
-        result.feature_id, result.feature_version, result.parameter_hash,
-        result.configuration_hash, str(result.instrument_id),
-        result.observation_ts_ns.value, str(result.dataset_id),
-        str(result.dataset_revision_id), result.lineage_digest, "numeric-v1",
+        result.feature_id,
+        result.feature_version,
+        result.parameter_hash,
+        result.configuration_hash,
+        str(result.instrument_id),
+        result.observation_ts_ns.value,
+        str(result.dataset_id),
+        str(result.dataset_revision_id),
+        result.lineage_digest,
+        "numeric-v1",
         result.implementation_version,
     )
     with pytest.raises(ValueError, match="parameter hash"):
@@ -422,9 +499,10 @@ def test_feature_state_snapshot_and_lineage_reject_duplicate_identity() -> None:
 
 def test_feature_registry_rejects_wrong_version_dependency() -> None:
     registry = FeatureRegistry()
-    register(registry, DummyFeature(
-        "f.child", dependencies=(FeatureDependency(FeatureId("f.parent"), "2.0.0"),)
-    ))
+    register(
+        registry,
+        DummyFeature("f.child", dependencies=(FeatureDependency(FeatureId("f.parent"), "2.0.0"),)),
+    )
     register(registry, DummyFeature("f.parent"))
     with pytest.raises(ValueError, match="missing feature dependency"):
         FeatureDependencyGraph(registry.all())
@@ -434,21 +512,34 @@ def test_feature_invalidation_event_payload_validates_and_registers() -> None:
     event_registry = build_stage5_event_registry()
     parent = EventId("source-gap")
     payload = FeatureInvalidatedPayload(
-        FeatureId("price.close"), InstrumentId("BTCUSDT"), TimestampNs(DAY_NS),
-        "missing daily bar", parent, "price.close@1.0.0",
+        FeatureId("price.close"),
+        InstrumentId("BTCUSDT"),
+        TimestampNs(DAY_NS),
+        "missing daily bar",
+        parent,
+        "price.close@1.0.0",
     )
     event = EventEnvelope(
-        EventId("invalidate-event"), EventType.FEATURE_INVALIDATED,
-        SourceId("feature-engine"), TimestampNs(DAY_NS + 1), 3, payload,
+        EventId("invalidate-event"),
+        EventType.FEATURE_INVALIDATED,
+        SourceId("feature-engine"),
+        TimestampNs(DAY_NS + 1),
+        3,
+        payload,
         available_at_ns=TimestampNs(DAY_NS + 1),
         barrier_ts_ns=TimestampNs(DAY_NS + 1),
-        causation_id=parent, producer_category="feature-engine",
+        causation_id=parent,
+        producer_category="feature-engine",
     )
     assert event_registry.validate(event).payload_type is FeatureInvalidatedPayload
     with pytest.raises(ValueError):
         FeatureInvalidatedPayload(
-            FeatureId("price.close"), InstrumentId("BTCUSDT"), TimestampNs(DAY_NS),
-            " ", parent, "dep",
+            FeatureId("price.close"),
+            InstrumentId("BTCUSDT"),
+            TimestampNs(DAY_NS),
+            " ",
+            parent,
+            "dep",
         )
 
 
@@ -457,10 +548,12 @@ def test_feature_metadata_and_parameter_schema_reject_invalid_definitions() -> N
     with pytest.raises(ValueError):
         replace(feature.metadata, numerical_dtype="float32")
     with pytest.raises(ValueError):
-        FeatureParameterSchema((
-            ParameterField("x", ParameterType.INTEGER, 1),
-            ParameterField("x", ParameterType.INTEGER, 2),
-        ))
+        FeatureParameterSchema(
+            (
+                ParameterField("x", ParameterType.INTEGER, 1),
+                ParameterField("x", ParameterType.INTEGER, 2),
+            )
+        )
     with pytest.raises(ValueError):
         ParameterField("x", ParameterType.INTEGER, 1, minimum=5, maximum=2)
 
@@ -481,42 +574,55 @@ def test_feature_orchestrator_requires_state_for_stateful_feature() -> None:
         )
 
 
-
 def test_registry_snapshot_is_stable_and_feature_events_are_causal() -> None:
     registry = FeatureRegistry()
     register(registry, DummyFeature("f.snapshot"))
     snapshot = registry.snapshot()
     assert snapshot.schema_version == 1
     assert snapshot.registrations[0][:3] == (
-        "f.snapshot", "1.0.0", registry.all()[0].parameter_hash
+        "f.snapshot",
+        "1.0.0",
+        registry.all()[0].parameter_hash,
     )
     assert snapshot.registrations[0][3:5] == (
-        "test-implementation-1", "test-independent-reference-1"
+        "test-implementation-1",
+        "test-independent-reference-1",
     )
 
     observation = make_observation()
     feature_registry = FeatureRegistry()
     register(feature_registry, DummyFeature("f.event"))
-    result = FeatureOrchestrator(feature_registry).process(
-        observation, computed_at_ns=observation.context.available_at_ns
-    ).results[0]
+    result = (
+        FeatureOrchestrator(feature_registry)
+        .process(observation, computed_at_ns=observation.context.available_at_ns)
+        .results[0]
+    )
     parent = EventEnvelope(
-        EventId("source-parent"), EventType.BAR_CLOSE, SourceId("binance"),
-        observation.context.available_at_ns, 3, SystemPayload("source"),
+        EventId("source-parent"),
+        EventType.BAR_CLOSE,
+        SourceId("binance"),
+        observation.context.available_at_ns,
+        3,
+        SystemPayload("source"),
         available_at_ns=observation.context.available_at_ns,
         barrier_ts_ns=observation.context.available_at_ns,
     )
     updated = feature_updated_event(
-        result, parent_event=parent, computed_at_ns=observation.context.available_at_ns,
+        result,
+        parent_event=parent,
+        computed_at_ns=observation.context.available_at_ns,
         derived_ordinal=0,
     )
     assert updated.causation_id == parent.event_id
     assert updated.event_type is EventType.FEATURE_UPDATED
     invalidated = feature_invalidated_event(
-        feature_id=FeatureId("f.event"), instrument_id=InstrumentId("BTCUSDT"),
+        feature_id=FeatureId("f.event"),
+        instrument_id=InstrumentId("BTCUSDT"),
         affected_observation_ts_ns=observation.context.observation_ts_ns,
-        invalidation_reason="missing dependency", dependency_reference="f.base@1.0.0",
-        parent_event=parent, computed_at_ns=observation.context.available_at_ns,
+        invalidation_reason="missing dependency",
+        dependency_reference="f.base@1.0.0",
+        parent_event=parent,
+        computed_at_ns=observation.context.available_at_ns,
         derived_ordinal=1,
     )
     assert invalidated.causation_id == parent.event_id
@@ -549,9 +655,7 @@ def test_contiguous_daily_gap_invalidates_and_restarts_warmup() -> None:
     assert gap_result.validity.status is FeatureValidityStatus.MISSING_OBSERVATION
     assert gap_result.value is None
     next_day = make_observation(day=4, event="gap-day-4")
-    restarted = engine.process(
-        next_day, computed_at_ns=next_day.context.available_at_ns
-    ).results[0]
+    restarted = engine.process(next_day, computed_at_ns=next_day.context.available_at_ns).results[0]
     assert restarted.validity.status is FeatureValidityStatus.VALID
     assert engine.state_keys
 
@@ -562,12 +666,12 @@ def test_missing_required_market_field_is_invalid_and_not_imputed() -> None:
     registry = FeatureRegistry()
     register(registry, feature)
     observation = make_observation()
-    observation = replace(
-        observation, bar=replace(observation.bar, quote_volume=None)
+    observation = replace(observation, bar=replace(observation.bar, quote_volume=None))
+    result = (
+        FeatureOrchestrator(registry)
+        .process(observation, computed_at_ns=observation.context.available_at_ns)
+        .results[0]
     )
-    result = FeatureOrchestrator(registry).process(
-        observation, computed_at_ns=observation.context.available_at_ns
-    ).results[0]
     assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
     assert result.value is None
     with pytest.raises(ValueError, match="unsupported canonical"):
@@ -578,17 +682,25 @@ def _feature_result():
     registry = FeatureRegistry()
     register(registry, DummyFeature("f.coverage"))
     observation = make_observation()
-    return FeatureOrchestrator(registry).process(
-        observation, computed_at_ns=observation.context.available_at_ns
-    ).results[0]
+    return (
+        FeatureOrchestrator(registry)
+        .process(observation, computed_at_ns=observation.context.available_at_ns)
+        .results[0]
+    )
 
 
 def _cache_key(result):
     return FeatureCacheKey(
-        result.feature_id, result.feature_version, result.parameter_hash,
-        result.configuration_hash, str(result.instrument_id), result.observation_ts_ns.value,
-        str(result.dataset_id), str(result.dataset_revision_id),
-        result.lineage_digest, result.numerical_policy_version,
+        result.feature_id,
+        result.feature_version,
+        result.parameter_hash,
+        result.configuration_hash,
+        str(result.instrument_id),
+        result.observation_ts_ns.value,
+        str(result.dataset_id),
+        str(result.dataset_revision_id),
+        result.lineage_digest,
+        result.numerical_policy_version,
         result.implementation_version,
     )
 
@@ -596,9 +708,12 @@ def _cache_key(result):
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("feature_version", ""), ("configuration_hash", ""),
-        ("instrument_id", ""), ("dataset_id", ""),
-        ("dataset_revision_id", ""), ("numerical_policy_version", ""),
+        ("feature_version", ""),
+        ("configuration_hash", ""),
+        ("instrument_id", ""),
+        ("dataset_id", ""),
+        ("dataset_revision_id", ""),
+        ("numerical_policy_version", ""),
         ("implementation_version", ""),
     ],
 )
@@ -701,8 +816,7 @@ def test_feature_dependency_and_registry_snapshot_reject_invalid_values() -> Non
     with pytest.raises(ValueError):
         FeatureRegistrySnapshot(2, ())
     with pytest.raises(ValueError):
-        FeatureRegistrySnapshot(1, (("z", "1", "a", "b", "c", "d"),
-                                    ("a", "1", "a", "b", "c", "d")))
+        FeatureRegistrySnapshot(1, (("z", "1", "a", "b", "c", "d"), ("a", "1", "a", "b", "c", "d")))
     assert FeatureRegistry().snapshot().digest
 
 
@@ -762,9 +876,10 @@ def test_non_numeric_feature_result_types_are_enforced(value_type, value, messag
 def test_feature_result_rejects_invalid_status_with_value_and_valid_status_without_value() -> None:
     result = _feature_result()
     with pytest.raises(ValueError, match="substitute"):
-        replace(result, validity=FeatureValidity(
-            FeatureValidityStatus.INVALID_INPUT, "BAD", "bad input"
-        ))
+        replace(
+            result,
+            validity=FeatureValidity(FeatureValidityStatus.INVALID_INPUT, "BAD", "bad input"),
+        )
     with pytest.raises(ValueError, match="must contain a value"):
         replace(result, value=None)
 
@@ -775,9 +890,7 @@ def test_feature_snapshot_rejects_empty_identity_and_negative_timestamp() -> Non
     engine = FeatureOrchestrator(registry)
     observation = make_observation()
     engine.process(observation, computed_at_ns=observation.context.available_at_ns)
-    snapshot = engine.snapshot(
-        engine.state_keys[0]
-    )
+    snapshot = engine.snapshot(engine.state_keys[0])
     with pytest.raises(ValueError, match="nonempty"):
         replace(snapshot, feature_version="")
     with pytest.raises(ValueError, match="nonempty"):
@@ -796,9 +909,7 @@ def test_feature_orchestrator_rejects_stateless_restore_and_parameter_mismatch()
     stateful_engine = FeatureOrchestrator(stateful_registry)
     observation = make_observation()
     stateful_engine.process(observation, computed_at_ns=observation.context.available_at_ns)
-    snapshot = stateful_engine.snapshot(
-        stateful_engine.state_keys[0]
-    )
+    snapshot = stateful_engine.snapshot(stateful_engine.state_keys[0])
     changed_registry = FeatureRegistry()
     changed_registry.register(
         DummyFeature("f.restore", stateful=True),
@@ -851,11 +962,12 @@ def test_feature_orchestrator_rejects_stateless_restore_and_parameter_mismatch()
     with pytest.raises(KeyError):
         stateless_engine.snapshot(
             FeatureStateKey(
-                str(stateless_result.feature_id), stateless_result.feature_version,
-                stateless_result.parameter_hash, str(stateless_result.instrument_id),
+                str(stateless_result.feature_id),
+                stateless_result.feature_version,
+                stateless_result.parameter_hash,
+                str(stateless_result.instrument_id),
                 str(stateless_result.dataset_revision_id),
             ),
-            
         )
 
 
@@ -880,12 +992,18 @@ def test_parameter_fields_enforce_types_ranges_allowed_values_and_relations() ->
         schema = FeatureParameterSchema((ParameterField("p", value_type, 1),))
         with pytest.raises(ValueError):
             schema.validate({"p": value})
-    bounded = FeatureParameterSchema((
-        ParameterField(
-            "p", ParameterType.INTEGER, 2, minimum=1, maximum=3,
-            allowed_values=(1, 2, 3),
-        ),
-    ))
+    bounded = FeatureParameterSchema(
+        (
+            ParameterField(
+                "p",
+                ParameterType.INTEGER,
+                2,
+                minimum=1,
+                maximum=3,
+                allowed_values=(1, 2, 3),
+            ),
+        )
+    )
     assert bounded.validate() == {"p": 2}
     for bad in (0, 4, 5):
         with pytest.raises(ValueError):
@@ -920,27 +1038,51 @@ def test_feature_result_accepts_each_declared_value_type() -> None:
 def test_feature_event_payload_rejects_invalid_identity_availability_and_digest() -> None:
     with pytest.raises(ValueError):
         FeatureUpdatedPayload(
-            "", FeatureId("f.x"), "1.0.0", InstrumentId("BTCUSDT"),
-            TimestampNs(DAY_NS), TimestampNs(DAY_NS + 1),
-            FeatureValidityStatus.VALID, "a" * 64, EventId("parent"),
+            "",
+            FeatureId("f.x"),
+            "1.0.0",
+            InstrumentId("BTCUSDT"),
+            TimestampNs(DAY_NS),
+            TimestampNs(DAY_NS + 1),
+            FeatureValidityStatus.VALID,
+            "a" * 64,
+            EventId("parent"),
         )
     with pytest.raises(ValueError):
         FeatureUpdatedPayload(
-            "result", FeatureId("f.x"), " ", InstrumentId("BTCUSDT"),
-            TimestampNs(DAY_NS), TimestampNs(DAY_NS + 1),
-            FeatureValidityStatus.VALID, "a" * 64, EventId("parent"),
+            "result",
+            FeatureId("f.x"),
+            " ",
+            InstrumentId("BTCUSDT"),
+            TimestampNs(DAY_NS),
+            TimestampNs(DAY_NS + 1),
+            FeatureValidityStatus.VALID,
+            "a" * 64,
+            EventId("parent"),
         )
     with pytest.raises(ValueError):
         FeatureUpdatedPayload(
-            "result", FeatureId("f.x"), "1.0.0", InstrumentId("BTCUSDT"),
-            TimestampNs(DAY_NS), TimestampNs(DAY_NS - 1),
-            FeatureValidityStatus.VALID, "a" * 64, EventId("parent"),
+            "result",
+            FeatureId("f.x"),
+            "1.0.0",
+            InstrumentId("BTCUSDT"),
+            TimestampNs(DAY_NS),
+            TimestampNs(DAY_NS - 1),
+            FeatureValidityStatus.VALID,
+            "a" * 64,
+            EventId("parent"),
         )
     with pytest.raises(ValueError):
         FeatureUpdatedPayload(
-            "result", FeatureId("f.x"), "1.0.0", InstrumentId("BTCUSDT"),
-            TimestampNs(DAY_NS), TimestampNs(DAY_NS + 1),
-            FeatureValidityStatus.VALID, "z" * 64, EventId("parent"),
+            "result",
+            FeatureId("f.x"),
+            "1.0.0",
+            InstrumentId("BTCUSDT"),
+            TimestampNs(DAY_NS),
+            TimestampNs(DAY_NS + 1),
+            FeatureValidityStatus.VALID,
+            "z" * 64,
+            EventId("parent"),
         )
 
 
@@ -968,7 +1110,11 @@ def test_feature_orchestrator_rejects_nonmonotonic_and_invalid_feature_implement
     class StatelessWithState(DummyFeature):
         def update(self, observation, dependencies, state):
             return FeatureComputation(
-                1.0, FeatureValidity(FeatureValidityStatus.VALID), 1, 1, 1,
+                1.0,
+                FeatureValidity(FeatureValidityStatus.VALID),
+                1,
+                1,
+                1,
                 CounterState(1),
             )
 
@@ -1020,12 +1166,16 @@ def test_feature_metadata_rejects_negative_counts_duplicate_fields_and_missing_c
 
 def test_lineage_rejects_each_missing_identity_component() -> None:
     for changes in (
-        {"source_event_id": ""}, {"dataset_id": ""},
-        {"dataset_revision_id": ""}, {"source_record_id": ""},
+        {"source_event_id": ""},
+        {"dataset_id": ""},
+        {"dataset_revision_id": ""},
+        {"source_record_id": ""},
     ):
         values = {
-            "source_event_id": "event", "dataset_id": "dataset",
-            "dataset_revision_id": "revision", "source_record_id": "record",
+            "source_event_id": "event",
+            "dataset_id": "dataset",
+            "dataset_revision_id": "revision",
+            "source_record_id": "record",
             "dependency_result_ids": (),
         }
         values.update(changes)
@@ -1058,9 +1208,13 @@ def test_feature_orchestrator_empty_registry_returns_empty_batch() -> None:
 
 
 def test_parameter_allowed_values_and_cross_parameter_failure_are_enforced() -> None:
-    schema = FeatureParameterSchema((
-        ParameterField("p", ParameterType.INTEGER, 2, minimum=1, maximum=3, allowed_values=(1, 2)),
-    ))
+    schema = FeatureParameterSchema(
+        (
+            ParameterField(
+                "p", ParameterType.INTEGER, 2, minimum=1, maximum=3, allowed_values=(1, 2)
+            ),
+        )
+    )
     with pytest.raises(ValueError, match="allowed"):
         schema.validate({"p": 3})
     for relation in ParameterRelation:
@@ -1086,8 +1240,14 @@ def test_feature_state_snapshot_and_metadata_require_complete_contracts() -> Non
         FeatureStateSnapshot(1, (), (("variance", float("nan")),))
     metadata = DummyFeature("f.complete").metadata
     for field in (
-        "feature_version", "feature_name", "description", "output_unit", "frequency",
-        "numerical_dtype", "numerical_tolerance_profile", "implementation_reference",
+        "feature_version",
+        "feature_name",
+        "description",
+        "output_unit",
+        "frequency",
+        "numerical_dtype",
+        "numerical_tolerance_profile",
+        "implementation_reference",
         "formula_reference",
     ):
         with pytest.raises(ValueError):
@@ -1110,20 +1270,22 @@ def test_feature_snapshot_scalar_state_must_have_unique_keys() -> None:
     engine = FeatureOrchestrator(registry)
     observation = make_observation()
     engine.process(observation, computed_at_ns=observation.context.available_at_ns)
-    snapshot = engine.snapshot(
-        engine.state_keys[0]
-    )
+    snapshot = engine.snapshot(engine.state_keys[0])
     with pytest.raises(ValueError):
         replace(snapshot, scalar_state=(("count", 1), ("count", 2)))
-
 
 
 def test_feature_batch_publisher_emits_typed_updates_and_invalidations() -> None:
     parent_timestamp = TimestampNs(DAY_NS + 1)
     parent = EventEnvelope(
-        EventId("publisher-parent"), EventType.BAR_CLOSE, SourceId("binance"),
-        parent_timestamp, 3, SystemPayload("source"),
-        available_at_ns=parent_timestamp, barrier_ts_ns=parent_timestamp,
+        EventId("publisher-parent"),
+        EventType.BAR_CLOSE,
+        SourceId("binance"),
+        parent_timestamp,
+        3,
+        SystemPayload("source"),
+        available_at_ns=parent_timestamp,
+        barrier_ts_ns=parent_timestamp,
     )
     valid_registry = FeatureRegistry()
     register(valid_registry, DummyFeature("f.publish-valid"))
@@ -1132,12 +1294,14 @@ def test_feature_batch_publisher_emits_typed_updates_and_invalidations() -> None
         valid_observation, computed_at_ns=valid_observation.context.available_at_ns
     )
     valid_parent = replace(
-        parent, event_id=valid_observation.context.event_id,
+        parent,
+        event_id=valid_observation.context.event_id,
         correlation_id=valid_observation.context.event_id,
     )
     emitted: list[EventEnvelope] = []
     events = publish_feature_batch(
-        valid_batch, parent_event=valid_parent,
+        valid_batch,
+        parent_event=valid_parent,
         computed_at_ns=valid_observation.context.available_at_ns,
         publish=emitted.append,
     )
@@ -1152,21 +1316,26 @@ def test_feature_batch_publisher_emits_typed_updates_and_invalidations() -> None
         invalid_observation, computed_at_ns=invalid_observation.context.available_at_ns
     )
     invalid_parent = replace(
-        parent, event_id=invalid_observation.context.event_id,
+        parent,
+        event_id=invalid_observation.context.event_id,
         correlation_id=invalid_observation.context.event_id,
     )
     invalid_events = publish_feature_batch(
-        invalid_batch, parent_event=invalid_parent,
+        invalid_batch,
+        parent_event=invalid_parent,
         computed_at_ns=invalid_observation.context.available_at_ns,
         publish=lambda event: None,
     )
     assert [event.event_type for event in invalid_events] == [
-        EventType.FEATURE_UPDATED, EventType.FEATURE_INVALIDATED,
+        EventType.FEATURE_UPDATED,
+        EventType.FEATURE_INVALIDATED,
     ]
     with pytest.raises(ValueError, match="parent event"):
         publish_feature_batch(
-            FeatureBatch(EventId("different"), ()), parent_event=parent,
-            computed_at_ns=parent_timestamp, publish=lambda event: None,
+            FeatureBatch(EventId("different"), ()),
+            parent_event=parent,
+            computed_at_ns=parent_timestamp,
+            publish=lambda event: None,
         )
 
 
@@ -1174,9 +1343,7 @@ def test_feature_orchestrator_requires_strict_point_in_time_context() -> None:
     registry = FeatureRegistry()
     register(registry, DummyFeature("f.pit"))
     observation = make_observation()
-    observation = replace(
-        observation, context=replace(observation.context, strict_pit_mode=False)
-    )
+    observation = replace(observation, context=replace(observation.context, strict_pit_mode=False))
     with pytest.raises(ValueError, match="strict point-in-time"):
         FeatureOrchestrator(registry).process(
             observation, computed_at_ns=observation.context.available_at_ns
@@ -1230,7 +1397,12 @@ def make_bar_close_event(observation: FeatureObservation) -> EventEnvelope:
         bar.bar_end_ns,
     )
     return EventEnvelope(
-        event_id, EventType.BAR_CLOSE, bar.source_id, bar.available_at_ns, 3, payload,
+        event_id,
+        EventType.BAR_CLOSE,
+        bar.source_id,
+        bar.available_at_ns,
+        3,
+        payload,
         exchange_ts_ns=bar.bar_end_ns,
         available_at_ns=bar.available_at_ns,
         barrier_ts_ns=bar.available_at_ns,
@@ -1309,9 +1481,7 @@ def test_future_observation_perturbation_cannot_change_prior_feature_result() ->
         ),
         source_record_id="future-record-revised",
     )
-    perturbed_engine.process(
-        future, computed_at_ns=future.context.available_at_ns
-    )
+    perturbed_engine.process(future, computed_at_ns=future.context.available_at_ns)
     assert prior == baseline
 
 
@@ -1339,14 +1509,10 @@ def test_feature_event_failure_rolls_back_all_state_before_retry() -> None:
     assert engine._last_event_ids == {}
     assert engine._last_validity == {}
 
-    batch = engine.process(
-        observation, computed_at_ns=observation.context.available_at_ns
-    )
+    batch = engine.process(observation, computed_at_ns=observation.context.available_at_ns)
     assert len(batch.results) == 2
     key = engine.state_keys[0]
     snapshot = engine.snapshot(key)
     assert dict(snapshot.scalar_state)["count"] == 1
-    assert engine.process(
-        observation, computed_at_ns=observation.context.available_at_ns
-    ) == batch
+    assert engine.process(observation, computed_at_ns=observation.context.available_at_ns) == batch
     assert dict(engine.snapshot(key).scalar_state)["count"] == 1

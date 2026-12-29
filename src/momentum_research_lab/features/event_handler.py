@@ -75,7 +75,8 @@ class PinnedRevisionBarResolver:
 
         bars = self.query_service.snapshot(query)
         matches = tuple(
-            bar for bar in bars
+            bar
+            for bar in bars
             if bar.instrument_id == payload.instrument_id
             and bar.source_id == payload.source_id
             and bar.revision_id == payload.source_revision_id

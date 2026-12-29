@@ -42,6 +42,10 @@ def compare_float64(
         tolerance.relative * max(abs(reference), abs(actual)),
     )
     return NumericalComparison(
-        reference, actual, absolute_error, relative_error, allowed_error,
+        reference,
+        actual,
+        absolute_error,
+        relative_error,
+        allowed_error,
         absolute_error <= allowed_error,
     )

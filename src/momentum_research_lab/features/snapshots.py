@@ -31,22 +31,37 @@ class FeatureSnapshot:
 
     @classmethod
     def create(
-        cls, *, feature_id: FeatureId, feature_version: str, instrument_id: str,
-        dataset_revision_id: str, parameter_hash: str, implementation_version: str,
-        configuration_hash: str, numerical_policy_version: str, last_processed_event_id: str,
-        last_observation_ts_ns: int, validity_status: FeatureValidityStatus,
+        cls,
+        *,
+        feature_id: FeatureId,
+        feature_version: str,
+        instrument_id: str,
+        dataset_revision_id: str,
+        parameter_hash: str,
+        implementation_version: str,
+        configuration_hash: str,
+        numerical_policy_version: str,
+        last_processed_event_id: str,
+        last_observation_ts_ns: int,
+        validity_status: FeatureValidityStatus,
         operator_snapshots: tuple[OperatorSnapshot, ...],
         scalar_state: tuple[tuple[str, str | int | float | bool | None], ...] = (),
     ) -> FeatureSnapshot:
         payload = {
-            "schema_version": 1, "feature_id": feature_id, "feature_version": feature_version,
-            "instrument_id": instrument_id, "dataset_revision_id": dataset_revision_id,
-            "parameter_hash": parameter_hash, "implementation_version": implementation_version,
+            "schema_version": 1,
+            "feature_id": feature_id,
+            "feature_version": feature_version,
+            "instrument_id": instrument_id,
+            "dataset_revision_id": dataset_revision_id,
+            "parameter_hash": parameter_hash,
+            "implementation_version": implementation_version,
             "configuration_hash": configuration_hash,
             "numerical_policy_version": numerical_policy_version,
             "last_processed_event_id": last_processed_event_id,
-            "last_observation_ts_ns": last_observation_ts_ns, "validity_status": validity_status,
-            "operator_snapshots": operator_snapshots, "scalar_state": scalar_state,
+            "last_observation_ts_ns": last_observation_ts_ns,
+            "validity_status": validity_status,
+            "operator_snapshots": operator_snapshots,
+            "scalar_state": scalar_state,
         }
         return cls(
             schema_version=1,
@@ -70,8 +85,12 @@ class FeatureSnapshot:
         if self.schema_version != 1:
             raise ValueError("unsupported feature snapshot schema")
         for name in (
-            "feature_version", "instrument_id", "dataset_revision_id",
-            "implementation_version", "numerical_policy_version", "last_processed_event_id",
+            "feature_version",
+            "instrument_id",
+            "dataset_revision_id",
+            "implementation_version",
+            "numerical_policy_version",
+            "last_processed_event_id",
         ):
             if not getattr(self, name).strip():
                 raise ValueError(f"{name} must be nonempty")
@@ -87,15 +106,19 @@ class FeatureSnapshot:
         ):
             raise ValueError("snapshot digests must be lowercase SHA-256")
         payload = {
-            "schema_version": self.schema_version, "feature_id": self.feature_id,
-            "feature_version": self.feature_version, "instrument_id": self.instrument_id,
-            "dataset_revision_id": self.dataset_revision_id, "parameter_hash": self.parameter_hash,
+            "schema_version": self.schema_version,
+            "feature_id": self.feature_id,
+            "feature_version": self.feature_version,
+            "instrument_id": self.instrument_id,
+            "dataset_revision_id": self.dataset_revision_id,
+            "parameter_hash": self.parameter_hash,
             "implementation_version": self.implementation_version,
             "configuration_hash": self.configuration_hash,
             "numerical_policy_version": self.numerical_policy_version,
             "last_processed_event_id": self.last_processed_event_id,
             "last_observation_ts_ns": self.last_observation_ts_ns,
-            "validity_status": self.validity_status, "operator_snapshots": self.operator_snapshots,
+            "validity_status": self.validity_status,
+            "operator_snapshots": self.operator_snapshots,
             "scalar_state": self.scalar_state,
         }
         if sha256(canonical_json_bytes(payload)).hexdigest() != self.state_digest:

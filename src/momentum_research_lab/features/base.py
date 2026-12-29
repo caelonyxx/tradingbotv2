@@ -24,8 +24,7 @@ class FeatureStateSnapshot:
         if any(not key for key in keys) or len(keys) != len(set(keys)):
             raise ValueError("feature scalar state keys must be unique and nonempty")
         if any(
-            isinstance(value, float) and not math.isfinite(value)
-            for _, value in self.scalar_state
+            isinstance(value, float) and not math.isfinite(value) for _, value in self.scalar_state
         ):
             raise ValueError("feature scalar state values must be finite")
 

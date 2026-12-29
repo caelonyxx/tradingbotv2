@@ -63,19 +63,41 @@ def build_stage5_event_registry() -> EventRegistry:
     for definition in base.definitions:
         if definition.event_type not in (EventType.FEATURE_UPDATED, EventType.FEATURE_INVALIDATED):
             registry.register(definition)
-    registry.register(EventDefinition(
-        EventType.FEATURE_UPDATED, FeatureUpdatedPayload, EVENT_ENVELOPE_SCHEMA_VERSION,
-        "feature-engine",
-        ("feature_result_id", "feature_id", "feature_version", "instrument_id",
-         "observation_ts_ns", "available_at_ns", "validity_status",
-         "lineage_digest", "causation_id"),
-    ))
-    registry.register(EventDefinition(
-        EventType.FEATURE_INVALIDATED, FeatureInvalidatedPayload, EVENT_ENVELOPE_SCHEMA_VERSION,
-        "feature-engine",
-        ("feature_id", "instrument_id", "affected_observation_ts_ns", "invalidation_reason",
-         "source_event_id", "dependency_reference"),
-    ))
+    registry.register(
+        EventDefinition(
+            EventType.FEATURE_UPDATED,
+            FeatureUpdatedPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "feature-engine",
+            (
+                "feature_result_id",
+                "feature_id",
+                "feature_version",
+                "instrument_id",
+                "observation_ts_ns",
+                "available_at_ns",
+                "validity_status",
+                "lineage_digest",
+                "causation_id",
+            ),
+        )
+    )
+    registry.register(
+        EventDefinition(
+            EventType.FEATURE_INVALIDATED,
+            FeatureInvalidatedPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "feature-engine",
+            (
+                "feature_id",
+                "instrument_id",
+                "affected_observation_ts_ns",
+                "invalidation_reason",
+                "source_event_id",
+                "dependency_reference",
+            ),
+        )
+    )
     return registry
 
 
@@ -88,9 +110,15 @@ def feature_updated_event(
 ) -> EventEnvelope:
     """Create a typed, causally linked FEATURE_UPDATED derived event."""
     payload = FeatureUpdatedPayload(
-        result.feature_result_id, result.feature_id, result.feature_version,
-        result.instrument_id, result.observation_ts_ns, result.available_at_ns,
-        result.validity.status, result.lineage_digest, parent_event.event_id,
+        result.feature_result_id,
+        result.feature_id,
+        result.feature_version,
+        result.instrument_id,
+        result.observation_ts_ns,
+        result.available_at_ns,
+        result.validity.status,
+        result.lineage_digest,
+        parent_event.event_id,
     )
     event_id = derived_event_id(
         parent_event_id=parent_event.event_id,
@@ -129,8 +157,12 @@ def feature_invalidated_event(
 ) -> EventEnvelope:
     """Create a typed, causally linked FEATURE_INVALIDATED derived event."""
     payload = FeatureInvalidatedPayload(
-        feature_id, instrument_id, affected_observation_ts_ns,
-        invalidation_reason, parent_event.event_id, dependency_reference,
+        feature_id,
+        instrument_id,
+        affected_observation_ts_ns,
+        invalidation_reason,
+        parent_event.event_id,
+        dependency_reference,
     )
     event_id = derived_event_id(
         parent_event_id=parent_event.event_id,
@@ -154,7 +186,6 @@ def feature_invalidated_event(
         causation_id=parent_event.event_id,
         producer_category="feature-engine",
     )
-
 
 
 def publish_feature_batch(

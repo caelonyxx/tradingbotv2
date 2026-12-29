@@ -71,8 +71,14 @@ class FeatureMetadata:
 
     def __post_init__(self) -> None:
         for name in (
-            "feature_version", "feature_name", "description", "output_unit", "frequency",
-            "numerical_dtype", "numerical_tolerance_profile", "implementation_reference",
+            "feature_version",
+            "feature_name",
+            "description",
+            "output_unit",
+            "frequency",
+            "numerical_dtype",
+            "numerical_tolerance_profile",
+            "implementation_reference",
             "formula_reference",
         ):
             if not getattr(self, name).strip():
@@ -86,8 +92,15 @@ class FeatureMetadata:
         if len(set(self.required_market_fields)) != len(self.required_market_fields):
             raise ValueError("required market fields must be unique")
         supported_fields = {
-            "open", "high", "low", "close", "base_volume", "quote_volume",
-            "bar_start_ns", "bar_end_ns", "available_at_ns",
+            "open",
+            "high",
+            "low",
+            "close",
+            "base_volume",
+            "quote_volume",
+            "bar_start_ns",
+            "bar_end_ns",
+            "available_at_ns",
         }
         unsupported = set(self.required_market_fields) - supported_fields
         if unsupported:

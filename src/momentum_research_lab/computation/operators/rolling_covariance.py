@@ -109,9 +109,7 @@ class RollingCovariance(BaseOperator):
             # Exact covariance is zero when either coordinate is constant.
             # Recompute only on this degenerate boundary to remove reversible-update
             # roundoff without introducing a numerical tolerance or clipping rule.
-            if (
-                current_x and all(value == current_x[0] for value in current_x)
-            ) or (
+            if (current_x and all(value == current_x[0] for value in current_x)) or (
                 current_y and all(value == current_y[0] for value in current_y)
             ):
                 self._recompute()

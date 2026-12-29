@@ -88,27 +88,40 @@ class FeatureRegistry:
         )
 
     def by_category(self, category: FeatureCategory) -> tuple[FeatureRegistration, ...]:
-        return tuple(sorted(
-            (item for item in self._registrations.values() if item.metadata.category is category),
-            key=lambda item: (str(item.feature_id), item.feature_version),
-        ))
+        return tuple(
+            sorted(
+                (
+                    item
+                    for item in self._registrations.values()
+                    if item.metadata.category is category
+                ),
+                key=lambda item: (str(item.feature_id), item.feature_version),
+            )
+        )
 
     def all(self) -> tuple[FeatureRegistration, ...]:
-        return tuple(sorted(
-            self._registrations.values(),
-            key=lambda item: (str(item.feature_id), item.feature_version),
-        ))
+        return tuple(
+            sorted(
+                self._registrations.values(),
+                key=lambda item: (str(item.feature_id), item.feature_version),
+            )
+        )
 
     def snapshot(self) -> FeatureRegistrySnapshot:
         """Return the canonical registry definition snapshot."""
         return FeatureRegistrySnapshot(
             1,
-            tuple(sorted(
-                (
-                    str(item.feature_id), item.feature_version, item.parameter_hash,
-                    item.feature.implementation_version, item.feature.reference_id,
-                    sha256(canonical_json_bytes(item.metadata)).hexdigest(),
+            tuple(
+                sorted(
+                    (
+                        str(item.feature_id),
+                        item.feature_version,
+                        item.parameter_hash,
+                        item.feature.implementation_version,
+                        item.feature.reference_id,
+                        sha256(canonical_json_bytes(item.metadata)).hexdigest(),
+                    )
+                    for item in self._registrations.values()
                 )
-                for item in self._registrations.values()
-            )),
+            ),
         )

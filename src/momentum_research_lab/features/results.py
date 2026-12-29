@@ -74,19 +74,22 @@ class FeatureResult:
                     raise ValueError("integer feature result must be an integer")
             elif self.value_type is FeatureValueType.BOOLEAN and not isinstance(self.value, bool):
                 raise ValueError("boolean feature result must be boolean")
-            elif (
-                self.value_type is FeatureValueType.CATEGORICAL
-                and not isinstance(self.value, str)
+            elif self.value_type is FeatureValueType.CATEGORICAL and not isinstance(
+                self.value, str
             ):
                 raise ValueError("categorical feature result must be text")
         elif self.value is not None:
             raise ValueError("invalid feature result must not contain a substitute value")
         if self.input_count < 0 or self.warmup_required < 0 or self.warmup_observed < 0:
             raise ValueError("feature counts must be nonnegative")
-        if not all((
-            self.unit, self.feature_version, self.implementation_version,
-            self.numerical_policy_version,
-        )):
+        if not all(
+            (
+                self.unit,
+                self.feature_version,
+                self.implementation_version,
+                self.numerical_policy_version,
+            )
+        ):
             raise ValueError("feature result metadata must be nonempty")
 
     @classmethod

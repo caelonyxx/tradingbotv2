@@ -28,8 +28,10 @@ class FeatureDependencyGraph:
                 if key not in children[dep_key]:
                     children[dep_key].add(key)
                     indegree[key] += 1
-        ready = sorted((key for key, degree in indegree.items() if degree == 0),
-                       key=lambda item: (str(item[0]), item[1]))
+        ready = sorted(
+            (key for key, degree in indegree.items() if degree == 0),
+            key=lambda item: (str(item[0]), item[1]),
+        )
         ordered: list[FeatureRegistration] = []
         while ready:
             key = ready.pop(0)

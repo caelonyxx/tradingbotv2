@@ -124,10 +124,12 @@ class FeatureOrchestrator:
                 self._last_event_ids.pop(key, None)
                 self._last_validity.pop(key, None)
                 self._state_compatibility.pop(key, None)
-            self._states.update({
-                key: feature.restore_state(snapshot)
-                for key, (feature, snapshot) in state_backup.items()
-            })
+            self._states.update(
+                {
+                    key: feature.restore_state(snapshot)
+                    for key, (feature, snapshot) in state_backup.items()
+                }
+            )
             self._last_observation.update(last_observation_backup)
             self._last_event_ids.update(last_event_backup)
             self._last_validity.update(last_validity_backup)
@@ -161,8 +163,11 @@ class FeatureOrchestrator:
         if computed_at_ns.value < availability:
             raise ValueError("feature computation timestamp precedes input availability")
         state_key = FeatureStateKey(
-            str(metadata.feature_id), metadata.feature_version, registration.parameter_hash,
-            str(context.instrument_id), str(context.dataset_revision_id),
+            str(metadata.feature_id),
+            metadata.feature_version,
+            registration.parameter_hash,
+            str(context.instrument_id),
+            str(context.dataset_revision_id),
         )
         compatibility = FeatureStateCompatibility(
             registration.feature.implementation_version,
@@ -189,7 +194,8 @@ class FeatureOrchestrator:
             and context.observation_ts_ns.value - previous_ts != _DAY_NS
         )
         missing_market_fields = tuple(
-            field for field in metadata.required_market_fields
+            field
+            for field in metadata.required_market_fields
             if getattr(feature_observation.bar, field) is None
         )
         if missing_market_fields:
@@ -322,8 +328,10 @@ class FeatureOrchestrator:
             dataset_revision_id=context.dataset_revision_id,
             lineage_digest=(
                 FeatureLineage(
-                    str(context.event_id), str(context.dataset_id),
-                    str(context.dataset_revision_id), observation.source_record_id,
+                    str(context.event_id),
+                    str(context.dataset_id),
+                    str(context.dataset_revision_id),
+                    observation.source_record_id,
                     tuple(item.feature_result_id for item in dependencies),
                 ).digest
             ),
@@ -377,6 +385,7 @@ class FeatureOrchestrator:
 
     def restore(self, snapshot: FeatureSnapshot) -> None:
         from momentum_research_lab.features.base import FeatureStateSnapshot
+
         registration = self.registry.get(snapshot.feature_id, snapshot.feature_version)
         if registration.parameter_hash != snapshot.parameter_hash:
             raise ValueError("feature snapshot parameter hash mismatch")
@@ -388,8 +397,11 @@ class FeatureOrchestrator:
             FeatureStateSnapshot(1, snapshot.operator_snapshots, snapshot.scalar_state)
         )
         key = FeatureStateKey(
-            str(snapshot.feature_id), snapshot.feature_version, snapshot.parameter_hash,
-            snapshot.instrument_id, snapshot.dataset_revision_id,
+            str(snapshot.feature_id),
+            snapshot.feature_version,
+            snapshot.parameter_hash,
+            snapshot.instrument_id,
+            snapshot.dataset_revision_id,
         )
         self._states[key] = restored
         self._last_observation[key] = snapshot.last_observation_ts_ns
@@ -403,10 +415,15 @@ class FeatureOrchestrator:
 
     @property
     def state_keys(self) -> tuple[FeatureStateKey, ...]:
-        return tuple(sorted(
-            self._states,
-            key=lambda item: (
-                item.feature_id, item.feature_version, item.parameter_hash,
-                item.instrument_id, item.dataset_revision_id,
-            ),
-        ))
+        return tuple(
+            sorted(
+                self._states,
+                key=lambda item: (
+                    item.feature_id,
+                    item.feature_version,
+                    item.parameter_hash,
+                    item.instrument_id,
+                    item.dataset_revision_id,
+                ),
+            )
+        )

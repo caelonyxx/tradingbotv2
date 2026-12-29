@@ -225,7 +225,5 @@ def test_rolling_covariance_small_window_rebases_after_eviction() -> None:
         ys = [item[1] for item in current]
         mean_x = math.fsum(xs) / 2
         mean_y = math.fsum(ys) / 2
-        expected = math.fsum(
-            (x - mean_x) * (y - mean_y) for x, y in current
-        )
+        expected = math.fsum((x - mean_x) * (y - mean_y) for x, y in current)
         assert result.value == pytest.approx(expected, rel=1e-12, abs=1e-12)

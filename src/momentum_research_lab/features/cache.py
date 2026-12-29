@@ -24,8 +24,13 @@ class FeatureCacheKey:
 
     def __post_init__(self) -> None:
         for name in (
-            "feature_version", "configuration_hash", "instrument_id", "dataset_id",
-            "dataset_revision_id", "numerical_policy_version", "implementation_version",
+            "feature_version",
+            "configuration_hash",
+            "instrument_id",
+            "dataset_id",
+            "dataset_revision_id",
+            "numerical_policy_version",
+            "implementation_version",
         ):
             if not getattr(self, name).strip():
                 raise ValueError(f"{name} must be nonempty")
@@ -72,8 +77,11 @@ class FeatureCache:
         self._items[key.digest] = result
 
     def invalidate_revision(self, dataset_revision_id: str) -> int:
-        keys = [key for key, value in self._items.items()
-                if str(value.dataset_revision_id) == dataset_revision_id]
+        keys = [
+            key
+            for key, value in self._items.items()
+            if str(value.dataset_revision_id) == dataset_revision_id
+        ]
         for key in keys:
             del self._items[key]
         return len(keys)
