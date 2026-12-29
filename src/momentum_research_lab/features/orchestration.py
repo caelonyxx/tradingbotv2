@@ -100,10 +100,14 @@ class FeatureOrchestrator:
             or item.instrument_id != context.instrument_id
             or item.observation_ts_ns != context.observation_ts_ns
             or item.dataset_revision_id != context.dataset_revision_id
+            or item.dataset_id != context.dataset_id
+            or item.venue_id != context.venue_id
+            or item.interval != context.interval
             for item in dependencies
         ):
             self._states.pop(state_key, None)
             self._last_observation.pop(state_key, None)
+            self._last_event_ids.pop(state_key, None)
             computation = FeatureComputation(
                 value=None,
                 validity=FeatureValidity(
@@ -171,6 +175,8 @@ class FeatureOrchestrator:
             unit=metadata.output_unit,
             validity=computation.validity,
             parameter_hash=registration.parameter_hash,
+            configuration_hash=context.configuration_hash,
+            numerical_policy_version=context.numerical_policy_version,
             implementation_version=registration.feature.implementation_version,
             dataset_id=context.dataset_id,
             dataset_revision_id=context.dataset_revision_id,
