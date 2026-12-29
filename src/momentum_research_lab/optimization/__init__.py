@@ -17,6 +17,7 @@ from momentum_research_lab.optimization.constraints import (
     LiquidityCapacity,
     PortfolioConstraintEvaluator,
     TurnoverConvention,
+    TransitionCostEstimate,
 )
 
 __all__ = [
@@ -36,4 +37,5 @@ __all__ = [
     "LiquidityCapacity",
     "PortfolioConstraintEvaluator",
     "TurnoverConvention",
+    "TransitionCostEstimate",
 ]
