@@ -12,8 +12,9 @@ from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer, Ri
 from momentum_research_lab.computation.operators.ewma import EWMAMeanTreatment, EWMAVariance
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
+from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
 from momentum_research_lab.features.execution_context import FeatureObservation
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
@@ -119,7 +120,12 @@ class ZeroMeanEWMAVolatilityFeature:
             [],
         )
 
-    def update(self, observation, dependencies, state) -> FeatureComputation:
+    def update(
+        self,
+        observation: FeatureObservation,
+        dependencies: tuple[FeatureResult, ...],
+        state: FeatureState | None,
+    ) -> FeatureComputation:
         if dependencies or not isinstance(state, EWMAVolatilityState):
             raise ValueError("EWMA volatility requires its initialized state")
         close = observation.bar.close.amount
