@@ -512,3 +512,104 @@ def test_future_only_perturbations_cannot_change_historical_feature_outputs() ->
             baseline_next["volume.quote_log.1d"].value
             != perturbed_next["volume.quote_log.1d"].value
         )
+
+
+def test_temporal_auditor_detects_tampered_availability_metadata_and_barriers() -> None:
+    auditor = TemporalIntegrityAuditor()
+    source_without_publication = make_bar()
+    object.__setattr__(source_without_publication, "source_published_at_ns", None)
+    source_report = auditor.audit_daily_bar(
+        source_without_publication, decision_ts_ns=TimestampNs(DAY_NS + 20)
+    )
+    assert source_report.status is TemporalAuditStatus.INDETERMINATE
+    assert source_report.findings[0].code is TemporalFindingCode.MISSING_AVAILABILITY_EVIDENCE
+
+    modeled_without_identity = make_bar(basis=AvailabilityBasis.MODELED)
+    object.__setattr__(modeled_without_identity, "availability_model_id", None)
+    object.__setattr__(modeled_without_identity, "availability_model_parameters", ())
+    modeled_report = auditor.audit_daily_bar(
+        modeled_without_identity, decision_ts_ns=TimestampNs(DAY_NS + 20)
+    )
+    assert modeled_report.status is TemporalAuditStatus.INDETERMINATE
+    assert modeled_report.findings[0].code is TemporalFindingCode.MISSING_AVAILABILITY_EVIDENCE
+
+    event = make_event()
+    object.__setattr__(event, "barrier_ts_ns", TimestampNs(DAY_NS + 5))
+    event_report = auditor.audit_event(event, decision_ts_ns=TimestampNs(DAY_NS + 20))
+    assert event_report.status is TemporalAuditStatus.FAIL
+    assert event_report.findings[0].code is TemporalFindingCode.EVENT_BARRIER_BEFORE_AVAILABILITY
+
+
+def test_temporal_auditor_checks_expired_pit_validity_and_missing_fill_eligibility() -> None:
+    auditor = TemporalIntegrityAuditor()
+    expired = auditor.audit_pit_candidate(
+        make_pit_candidate(valid_to=DAY_NS + 10),
+        decision_ts_ns=TimestampNs(DAY_NS + 20),
+        snapshot_cutoff_ns=TimestampNs(DAY_NS + 20),
+    )
+    assert expired.status is TemporalAuditStatus.FAIL
+    assert expired.findings[0].code is TemporalFindingCode.RECORD_NOT_VALID_AT_DECISION
+
+    no_eligibility = make_order_intent(eligible=None)
+    unknown_fill = auditor.audit_fill(
+        make_fill(execution=DAY_NS + 150), no_eligibility
+    )
+    assert unknown_fill.status is TemporalAuditStatus.INDETERMINATE
+    assert unknown_fill.findings[0].code is TemporalFindingCode.INTENT_EXECUTION_TIME_UNKNOWN
+
+
+def test_temporal_auditor_defensively_detects_corrupted_decision_and_order_timestamps() -> None:
+    auditor = TemporalIntegrityAuditor()
+
+    invalid_intent = object.__new__(OrderIntent)
+    object.__setattr__(invalid_intent, "order_id", OrderId("tampered-order"))
+    object.__setattr__(invalid_intent, "decision_ts_ns", TimestampNs(DAY_NS + 100))
+    object.__setattr__(invalid_intent, "eligible_execution_timestamp_ns", TimestampNs(DAY_NS + 50))
+    report = auditor.audit_order_intent(invalid_intent)
+    assert report.status is TemporalAuditStatus.FAIL
+    assert {
+        item.code for item in report.findings
+    } == {
+        TemporalFindingCode.EXECUTION_BEFORE_DECISION,
+        TemporalFindingCode.EXECUTION_BOUNDARY_MISMATCH,
+        TemporalFindingCode.EXECUTION_NOT_STRICTLY_AFTER_DECISION,
+    }
+
+    boundary_intent = object.__new__(OrderIntent)
+    object.__setattr__(boundary_intent, "order_id", OrderId("boundary-order"))
+    object.__setattr__(boundary_intent, "decision_ts_ns", TimestampNs(DAY_NS))
+    object.__setattr__(boundary_intent, "eligible_execution_timestamp_ns", TimestampNs(DAY_NS))
+    boundary_report = auditor.audit_order_intent(boundary_intent)
+    assert boundary_report.status is TemporalAuditStatus.FAIL
+    assert boundary_report.findings[0].code is TemporalFindingCode.EXECUTION_NOT_STRICTLY_AFTER_DECISION
+
+    invalid_decision = object.__new__(StrategyDecision)
+    object.__setattr__(invalid_decision, "decision_id", "tampered-decision")
+    object.__setattr__(invalid_decision, "decision_ts_ns", TimestampNs(DAY_NS + 100))
+    object.__setattr__(invalid_decision, "eligible_execution_ts_ns", TimestampNs(DAY_NS + 50))
+    decision_report = auditor.audit_strategy_decision(invalid_decision)
+    assert decision_report.status is TemporalAuditStatus.FAIL
+    assert decision_report.findings[0].code is TemporalFindingCode.EXECUTION_BEFORE_DECISION
+
+
+def test_temporal_evidence_records_reject_empty_identity_and_inconsistent_report_states() -> None:
+    from momentum_research_lab.verification.temporal import (
+        TemporalAuditReport,
+        TemporalFinding,
+        TemporalSeverity,
+    )
+
+    with pytest.raises(ValueError, match="identity and diagnostic"):
+        TemporalFinding(
+            TemporalFindingCode.UNKNOWN_AVAILABILITY_BASIS,
+            "",
+            TemporalAuditStatus.INDETERMINATE,
+            TemporalSeverity.HIGH,
+            None,
+            None,
+            "missing evidence",
+        )
+    with pytest.raises(ValueError, match="failed temporal audit"):
+        TemporalAuditReport("invalid-fail", TemporalAuditStatus.FAIL, ())
+    with pytest.raises(ValueError, match="indeterminate temporal audit"):
+        TemporalAuditReport("invalid-indeterminate", TemporalAuditStatus.INDETERMINATE, ())
