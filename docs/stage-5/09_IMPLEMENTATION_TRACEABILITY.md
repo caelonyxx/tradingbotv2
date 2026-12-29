@@ -1,75 +1,42 @@
 # Stage 5 — Implementation Traceability
 
 **Snapshot:** 2026-12-29  
-**Scope represented:** Chunks 5.1, 5.2 and 5.3  
-**Stage status:** IN_PROGRESS; Chunk 5.4 is blocked by D-042 and is not implemented.
+**Stage status:** IN_PROGRESS; Chunks 5.1–5.3 accepted; 5.4 implementation in progress.
 
 ## 1. Authority and upstream contracts
 
-| Stage 5 requirement | Implementation | Verification |
+| Requirement | Implementation | Verification |
 |---|---|---|
-| Canonical Stage 3 daily bars and PIT context | `features/execution_context.py`, wrapping canonical `DailyBar` | Feature context and event-handler tests |
-| Stage 4 rolling operators and snapshots | `features/operator_features.py`, `features/window_state.py`, feature-specific state classes | Feature snapshot, operator parity and restore tests |
-| Stage 4 event sequencing | `features/events.py`, `features/event_handler.py` | Feature event idempotency, causality and integration tests |
-| Deterministic identity/serialization | `features/results.py`, `features/lineage.py`, `features/cache.py` | Stable identity, lineage and cache tests |
+| Canonical Stage 3 daily bars and PIT context | features/execution_context.py, strategies/context.py | PIT and context tests |
+| Stage 4 rolling operators and snapshots | features/operator_features.py, features/window_state.py | Feature snapshot and operator parity tests |
+| Stage 4 event sequencing | features/events.py, features/event_handler.py | Idempotency and causality tests |
+| Deterministic serialization | Stage 2 canonical serializer | Digest regression tests |
 
 ## 2. Chunk 5.1 — Feature registry and orchestration
 
-| Requirement | Implementation |
-|---|---|
-| Stable identifiers, metadata, versions | `features/identifiers.py`, `features/metadata.py` |
-| Typed parameters and canonical hashes | `features/parameters.py` |
-| Typed feature/state/result contracts | `features/base.py`, `features/results.py`, `features/validity.py` |
-| Explicit registration and registry snapshots | `features/registry.py`, `features/catalog.py` |
-| Deterministic dependency DAG | `features/dependency_graph.py` |
-| Immutable PIT execution context | `features/execution_context.py` |
-| Orchestration, dependency propagation, idempotency | `features/orchestration.py`, `features/event_handler.py` |
-| Cache identity and revision invalidation | `features/cache.py` |
-| Ordered lineage and snapshot compatibility | `features/lineage.py`, `features/snapshots.py` |
+Stable metadata, parameter schemas/hashes, typed results, deterministic dependency graph, PIT context, orchestration, cache identity, lineage and compatible snapshots are implemented in features/. Accepted on PR #17 after the Python 3.11/3.12/3.13 matrix passed.
 
 ## 3. Chunk 5.2 — 28-day momentum strategy
 
-| Requirement | Implementation | Verification |
-|---|---|---|
-| Canonical 28-day close-return feature | `features/price/momentum.py` | Golden positive, negative, zero and warm-up tests |
-| Decimal-exact direction at zero boundary | Exact-sign output on the momentum result | Exact threshold and differential reference tests |
-| LONG / FLAT / invalid distinction | `strategies/momentum_28d/decisions.py`, `strategy.py` | Invalid input never becomes valid FLAT |
-| Next-open eligibility | `strategies/momentum_28d/strategy.py` | Availability-aware timing tests |
-| Independent mathematical reference | `strategies/momentum_28d/reference.py` | `tests/unit/strategies/test_momentum_28d.py` and feature reference tests |
-
-No claim of legacy source-code parity is made: D-040 documents that the original source implementation was unavailable. Mathematical and signal behavior is verified against the Stage 1 authoritative definition.
+The reference strategy consumes the shared momentum.close_return.28d feature, preserves exact Decimal sign at the zero boundary, distinguishes invalid from FLAT and enforces next-daily-open eligibility. Independent mathematical and signal tests pass. No claim of source-code parity with the unavailable legacy source is made (D-040).
 
 ## 4. Chunk 5.3 — Quantitative feature library
 
-| Feature family / IDs | Implementation | Independent reference |
+All 18 specified feature families and their independent mathematical references are registered. Causal windows, warm-up/gap semantics, units, state isolation and numerical parity are covered. Feature branch CI passed 799 tests and 96% Stage 5 feature coverage across Python 3.11/3.12/3.13.
+
+## 5. Chunk 5.4 — Multi-instrument engine (implementation in progress)
+
+| Requirement | Implementation | Current verification |
 |---|---|---|
-| F01–F03: simple/log returns and 7/14/28/56/90-day momentum | `features/price/returns.py`, `features/price/momentum.py` | `features/references/price_reference.py` |
-| F04–F06: sample realized volatility, annualization, zero-mean EWMA | `features/volatility/realized.py`, `features/volatility/ewma.py` | `features/references/volatility_reference.py` |
-| F07–F09: SMA20/50/100, SMA spread and trend regime | `features/trend/moving_averages.py` | `features/references/trend_reference.py` |
-| F10–F13: log quote volume, rolling mean/median and causal z-score | `features/volume/quote_volume.py`, `features/operator_features.py` | `features/references/volume_reference.py` |
-| F14–F15: 90-day rolling high and close drawdown | `features/price/drawdown.py` | `features/references/price_reference.py` |
-| F16–F18: volatility, momentum and combined descriptive regimes | `features/regime/combined.py` | `features/references/volatility_reference.py`, `features/references/regime_reference.py` |
+| Configured PIT universe | strategies/universe.py | Stage 3 lookup mapping; tests pending |
+| Per-instrument strategy evaluation | strategies/portfolio/evaluator.py | Unit tests pending |
+| Explicit completeness policy | strategies/portfolio/completeness.py, coordination.py | Regression tests pending |
+| Equal-weight aggregation | aggregation.py, target_builder.py | Decimal/order tests pending |
+| Immutable proposal and digest | proposals.py | Digest/serialization tests pending |
+| Failure and exclusion audit | proposals.py | Reason preservation tests pending |
 
-The registry explicitly registers all specified parameterized windows. The 28-day momentum strategy consumes the shared canonical momentum feature; it does not duplicate the formula. The descriptive regimes do not modify the baseline strategy.
+D-042 is owner-approved and governs this chunk. The implementation deliberately uses STAGE1_EXCLUDE_INVALID_INSTRUMENT; Stage 1 files and tests are not modified.
 
-## 5. Verification evidence
+## 6. Release evidence
 
-Latest complete CI run for the feature branch, Python 3.11, 3.12 and 3.13:
-
-- Full repository test suite: **799 passed**.
-- Stage 5 feature suite: **216 passed**.
-- Stage 5 feature-package coverage: **96%** against a 95% gate.
-- Stage 4 event-engine, scheduler, replay and computation coverage gates: passed.
-- Ruff lint: passed.
-- Ruff format check: passed.
-- Strict mypy: passed.
-
-The test suite includes deterministic formula references, warm-up and gap-reset cases, invalid-dependency propagation, state snapshots/restoration, event idempotency, instrument/revision isolation, cache invalidation and future-observation perturbation.
-
-## 6. Chunk 5.4 — Explicitly not implemented
-
-The multi-instrument strategy engine, historical universe resolution, completeness policies and target portfolio proposal builder are not implemented in this snapshot.
-
-D-042 records the precedence conflict between Stage 1's invalid-instrument target behavior and Stage 5 §8.6's `STRICT_ALL_ELIGIBLE` default. Under the Stage 5 specification's own precedence clause, implementation must wait for owner resolution. Stage 5.4 therefore has no acceptance claim.
-
-Stage 6 accounting and execution simulation remain outside this scope.
+No Stage 5.4 acceptance claim is made until its tests, PIT integration, causality checks, numerical/Decimal checks, coverage, Ruff and strict mypy gates pass on Python 3.11, 3.12 and 3.13. Stage 5 final release additionally requires the full end-to-end Stage 3–5 reproducibility scenario and all Stage 5 acceptance gates.
