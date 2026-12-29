@@ -163,7 +163,71 @@ class OptimizationProblem:
             "portfolio_snapshot_id": portfolio_state.snapshot_id,
             "eligibility": eligibility,
             "alpha_estimate_ids": tuple(item.alpha_estimate_id for item in alpha_estimates),
-            "covariance": covariance_estimate,
+            "covariance": (
+                None
+                if covariance_estimate is None
+                else {
+                    "instrument_ids": covariance_estimate.instrument_ids,
+                    "raw_covariance_matrix": covariance_estimate.raw_covariance_matrix,
+                    "covariance_matrix": covariance_estimate.covariance_matrix,
+                    "correlation_matrix": covariance_estimate.correlation_matrix,
+                    "variances": covariance_estimate.variances,
+                    "observation_count": covariance_estimate.observation_count,
+                    "window_start": covariance_estimate.window_start,
+                    "window_end": covariance_estimate.window_end,
+                    "return_convention": covariance_estimate.return_convention,
+                    "frequency": covariance_estimate.frequency,
+                    "missing_data_policy": covariance_estimate.missing_data_policy,
+                    "periods_per_year": covariance_estimate.periods_per_year,
+                    "regularization": covariance_estimate.regularization,
+                    "regularization_parameter": covariance_estimate.regularization_parameter,
+                    "configuration_hash": covariance_estimate.configuration_hash,
+                    "feature_result_ids": covariance_estimate.feature_result_ids,
+                    "lineage_digest": covariance_estimate.lineage_digest,
+                    "diagnostics": {
+                        "input_observation_count": (
+                            covariance_estimate.diagnostics.input_observation_count
+                        ),
+                        "observation_count": covariance_estimate.diagnostics.observation_count,
+                        "future_observation_count": (
+                            covariance_estimate.diagnostics.future_observation_count
+                        ),
+                        "invalid_observation_count": (
+                            covariance_estimate.diagnostics.invalid_observation_count
+                        ),
+                        "incomplete_timestamp_count": (
+                            covariance_estimate.diagnostics.incomplete_timestamp_count
+                        ),
+                        "missing_by_instrument": (
+                            covariance_estimate.diagnostics.missing_by_instrument
+                        ),
+                        "symmetry_error": covariance_estimate.diagnostics.symmetry_error,
+                        "raw_minimum_eigenvalue": (
+                            covariance_estimate.diagnostics.raw_minimum_eigenvalue
+                        ),
+                        "final_minimum_eigenvalue": (
+                            covariance_estimate.diagnostics.final_minimum_eigenvalue
+                        ),
+                        "maximum_eigenvalue": (
+                            covariance_estimate.diagnostics.maximum_eigenvalue
+                        ),
+                        "condition_number": (
+                            covariance_estimate.diagnostics.condition_number
+                            if math.isfinite(covariance_estimate.diagnostics.condition_number)
+                            else "INF"
+                        ),
+                        "positive_semidefinite": (
+                            covariance_estimate.diagnostics.positive_semidefinite
+                        ),
+                        "regularization_applied": (
+                            covariance_estimate.diagnostics.regularization_applied
+                        ),
+                        "numerical_tolerance": (
+                            covariance_estimate.diagnostics.numerical_tolerance
+                        ),
+                    },
+                }
+            ),
             "constraint_configuration": constraint_configuration,
             "liquidity_capacities": liquidity_capacities,
             "cost_model_identity": cost_model.model_identity,
