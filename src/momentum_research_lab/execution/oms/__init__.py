@@ -1,5 +1,6 @@
 """Deterministic simulated order management and fill processing."""
 
+from momentum_research_lab.execution.oms.checkpoint import ExecutionCheckpoint
 from momentum_research_lab.execution.oms.fill_models import (
     CapacityLimitedFillModel,
     FillAllocation,
@@ -22,6 +23,7 @@ from momentum_research_lab.execution.oms.rejection import OrderRejection, Reject
 
 __all__ = [
     "CapacityLimitedFillModel",
+    "ExecutionCheckpoint",
     "FillAllocation",
     "FillModel",
     "NextOpenAssumedFullFill",
