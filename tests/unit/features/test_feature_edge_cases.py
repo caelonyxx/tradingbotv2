@@ -9,6 +9,7 @@ import math
 import pytest
 
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
+from momentum_research_lab.computation.operators.rolling_mean import RollingMean
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import (
