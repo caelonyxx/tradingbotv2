@@ -1,5 +1,16 @@
 """Independent verification references and read-only audit contracts."""
 
+from momentum_research_lab.verification.reconciliation import (
+    AccountingInvariantId,
+    AccountingInvariantRegistry,
+    CrossStageReconciliationEngine,
+    InvariantDefinition,
+    InvariantResult,
+    InvariantSeverity,
+    InvariantStatus,
+    ReconciliationEvidence,
+    ReconciliationReport,
+)
 from momentum_research_lab.verification.references import (
     annualized_volatility,
     close_drawdown,
@@ -37,6 +48,15 @@ from momentum_research_lab.verification.temporal import (
 )
 
 __all__ = [
+    "AccountingInvariantId",
+    "AccountingInvariantRegistry",
+    "CrossStageReconciliationEngine",
+    "InvariantDefinition",
+    "InvariantResult",
+    "InvariantSeverity",
+    "InvariantStatus",
+    "ReconciliationEvidence",
+    "ReconciliationReport",
     "TemporalAuditReport",
     "TemporalAuditStatus",
     "TemporalFinding",
