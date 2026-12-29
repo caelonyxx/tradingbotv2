@@ -535,7 +535,6 @@ def test_strategy_evaluation_failure_isolated_per_instrument() -> None:
     assert len(outcome.proposal.feature_lineage_digest) == 64
 
 
-
 def test_strategy_evaluation_requires_completed_stage4_barrier() -> None:
     class Registry:
         def get(self, strategy_id, strategy_version):
@@ -544,20 +543,22 @@ def test_strategy_evaluation_requires_completed_stage4_barrier() -> None:
         def evaluate(self, context):
             return decision(str(context.instrument_id))
 
-    contexts = (SimpleNamespace(
-        strategy_id=STRATEGY,
-        strategy_version="1.0.0",
-        instrument_id=InstrumentId("BTCUSDT"),
-        venue_id=VENUE,
-        decision_ts_ns=DECISION,
-        eligible_execution_ts_ns=EXECUTION,
-        dataset_id=DATASET,
-        dataset_revision_id=REVISION,
-        configuration_hash=CONFIG_HASH,
-        instrument_metadata_revision="metadata-BTCUSDT",
-        universe_revision=UNIVERSE_REVISION,
-        causation_event_id="event-BTCUSDT",
-    ),)
+    contexts = (
+        SimpleNamespace(
+            strategy_id=STRATEGY,
+            strategy_version="1.0.0",
+            instrument_id=InstrumentId("BTCUSDT"),
+            venue_id=VENUE,
+            decision_ts_ns=DECISION,
+            eligible_execution_ts_ns=EXECUTION,
+            dataset_id=DATASET,
+            dataset_revision_id=REVISION,
+            configuration_hash=CONFIG_HASH,
+            instrument_metadata_revision="metadata-BTCUSDT",
+            universe_revision=UNIVERSE_REVISION,
+            causation_event_id="event-BTCUSDT",
+        ),
+    )
     strategy_engine = MultiInstrumentStrategyEngine(Registry())
     with pytest.raises(ValueError, match="completed scheduler barrier"):
         strategy_engine.evaluate_after_barrier(
@@ -602,7 +603,6 @@ def test_strategy_evaluation_rejects_mixed_strategy_boundaries() -> None:
     )
     with pytest.raises(ValueError, match="share strategy and decision boundary"):
         MultiInstrumentStrategyEngine(Registry()).evaluate((base, changed))
-
 
 
 def test_initial_universe_rejects_non_binance_spot_identity() -> None:
@@ -686,8 +686,7 @@ def test_target_proposal_rejects_weight_count_order_and_value_errors() -> None:
         replace(
             base,
             weights=tuple(
-                (instrument_id, PortfolioWeight(Decimal(0)))
-                for instrument_id, _ in base.weights
+                (instrument_id, PortfolioWeight(Decimal(0))) for instrument_id, _ in base.weights
             ),
         )
     with pytest.raises(ValueError, match="cannot exceed one"):
@@ -767,9 +766,7 @@ def test_instrument_exclusion_validates_reason_and_feature_lineage() -> None:
             InstrumentId("BTCUSDT"), "CODE", "reason", ("b" * 64, "a" * 64)
         )
     with pytest.raises(ValueError, match="unique and canonically ordered"):
-        InstrumentExclusion(
-            InstrumentId("BTCUSDT"), "CODE", "reason", ("a" * 64, "a" * 64)
-        )
+        InstrumentExclusion(InstrumentId("BTCUSDT"), "CODE", "reason", ("a" * 64, "a" * 64))
     with pytest.raises(ValueError, match="lowercase SHA-256"):
         InstrumentExclusion(InstrumentId("BTCUSDT"), "CODE", "reason", ("bad",))
 
@@ -859,9 +856,7 @@ def test_proposal_engine_rejects_invalid_failure_membership_and_overlap() -> Non
         propose(
             [member("BTCUSDT")],
             [decision("BTCUSDT")],
-            instrument_failures=(
-                InstrumentExclusion(InstrumentId("BTCUSDT"), "BAD", "invalid"),
-            ),
+            instrument_failures=(InstrumentExclusion(InstrumentId("BTCUSDT"), "BAD", "invalid"),)
         )
 
 
@@ -872,7 +867,6 @@ def test_empty_universe_and_empty_strategy_batch_are_handled_explicitly() -> Non
     result = MultiInstrumentStrategyEngine(SimpleNamespace()).evaluate(())
     assert result.decisions == ()
     assert result.failures == ()
-
 
 
 def test_strategy_decision_for_unknown_universe_member_is_rejected() -> None:
