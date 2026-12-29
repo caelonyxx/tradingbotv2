@@ -263,7 +263,7 @@ def test_state_snapshot_round_trip_and_tamper_detection() -> None:
     engine.process(observation, computed_at_ns=observation.context.available_at_ns)
     key = engine.state_keys[0]
     snapshot = engine.snapshot(
-        key, validity_status=FeatureValidityStatus.VALID,
+        key,
     )
     restored = FeatureOrchestrator(registry)
     restored.restore(snapshot)
@@ -384,7 +384,7 @@ def test_feature_snapshot_and_cache_reject_incompatible_identity() -> None:
     observation = make_observation()
     engine.process(observation, computed_at_ns=observation.context.available_at_ns)
     snapshot = engine.snapshot(
-        engine.state_keys[0], validity_status=FeatureValidityStatus.VALID
+        engine.state_keys[0]
     )
     with pytest.raises(ValueError, match="schema"):
         replace(snapshot, schema_version=2)
@@ -766,7 +766,7 @@ def test_feature_snapshot_rejects_empty_identity_and_negative_timestamp() -> Non
     observation = make_observation()
     engine.process(observation, computed_at_ns=observation.context.available_at_ns)
     snapshot = engine.snapshot(
-        engine.state_keys[0], validity_status=FeatureValidityStatus.VALID
+        engine.state_keys[0]
     )
     with pytest.raises(ValueError, match="nonempty"):
         replace(snapshot, feature_version="")
@@ -783,7 +783,7 @@ def test_feature_orchestrator_rejects_stateless_restore_and_parameter_mismatch()
     observation = make_observation()
     stateful_engine.process(observation, computed_at_ns=observation.context.available_at_ns)
     snapshot = stateful_engine.snapshot(
-        stateful_engine.state_keys[0], validity_status=FeatureValidityStatus.VALID
+        stateful_engine.state_keys[0]
     )
     changed_registry = FeatureRegistry()
     changed_registry.register(
@@ -809,7 +809,7 @@ def test_feature_orchestrator_rejects_stateless_restore_and_parameter_mismatch()
                 stateless_result.parameter_hash, str(stateless_result.instrument_id),
                 str(stateless_result.dataset_revision_id),
             ),
-            validity_status=FeatureValidityStatus.VALID,
+            
         )
 
 
@@ -1059,7 +1059,7 @@ def test_feature_snapshot_scalar_state_must_have_unique_keys() -> None:
     observation = make_observation()
     engine.process(observation, computed_at_ns=observation.context.available_at_ns)
     snapshot = engine.snapshot(
-        engine.state_keys[0], validity_status=FeatureValidityStatus.VALID
+        engine.state_keys[0]
     )
     with pytest.raises(ValueError):
         replace(snapshot, scalar_state=(("count", 1), ("count", 2)))
