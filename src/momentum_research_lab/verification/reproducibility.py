@@ -79,6 +79,7 @@ class ReproducibilityManifest:
     numerical_library_versions: tuple[tuple[str, str], ...]
     operator_versions: tuple[tuple[str, str], ...]
     processed_event_ids: tuple[str, ...]
+    input_event_digests: tuple[tuple[str, str], ...]
     processed_event_count: int
     duplicate_event_count: int
     failed_event_count: int
@@ -142,6 +143,10 @@ class ReproducibilityManifest:
             raise ValueError("processed event identities must be unique")
         if any(not item for item in self.processed_event_ids):
             raise ValueError("processed event identities must be nonempty")
+        if tuple(event_id for event_id, _ in self.input_event_digests) != self.processed_event_ids:
+            raise ValueError("input event digests must match the processed event order")
+        if any(not _SHA256.fullmatch(digest) for _, digest in self.input_event_digests):
+            raise ValueError("input event identities must be lowercase SHA-256")
         if self.failed_event_count != 0:
             raise ValueError("reproducibility manifest cannot certify failed replay events")
         if (
@@ -190,6 +195,7 @@ class ReproducibilityManifest:
             "numerical_library_versions": self.numerical_library_versions,
             "operator_versions": self.operator_versions,
             "processed_event_ids": self.processed_event_ids,
+            "input_event_digests": self.input_event_digests,
             "processed_event_count": self.processed_event_count,
             "duplicate_event_count": self.duplicate_event_count,
             "failed_event_count": self.failed_event_count,
@@ -242,6 +248,7 @@ def build_reproducibility_manifest(
     *,
     research_configuration_sha256: str,
     dependency_lock_bytes: bytes,
+    input_event_digests: tuple[tuple[str, str], ...],
     artifacts: tuple[tuple[str, bytes], ...],
 ) -> ReproducibilityManifest:
     """Bind explicit run, environment, replay, lockfile and artifact evidence."""
@@ -275,6 +282,8 @@ def build_reproducibility_manifest(
         raise ValueError("a nonempty locked dependency file is required")
     if not artifacts:
         raise ValueError("at least one run artifact is required")
+    if tuple(event_id for event_id, _ in input_event_digests) != replay.processed_event_ids:
+        raise ValueError("input event digests must match the replay's processed event order")
 
     package_versions = tuple(sorted(software.package_versions))
     package_map = dict(package_versions)
@@ -320,6 +329,7 @@ def build_reproducibility_manifest(
         numerical_library_versions=numerical_versions,
         operator_versions=tuple(sorted(replay_manifest.operator_versions)),
         processed_event_ids=replay.processed_event_ids,
+        input_event_digests=input_event_digests,
         processed_event_count=replay.processed_event_count,
         duplicate_event_count=replay.duplicate_event_count,
         failed_event_count=replay.failed_event_count,
