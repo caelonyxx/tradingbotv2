@@ -642,7 +642,11 @@ def test_explicit_optimizer_and_risk_ids_allow_stage7_to_stage6_link_pass() -> N
 
 def test_journal_sequence_tampering_is_detected() -> None:
     evidence = make_accounting_evidence()
-    last = replace(evidence.journal.transactions[-1], ledger_sequence=3)
+    last = replace(
+        evidence.journal.transactions[-1],
+        ledger_sequence=3,
+        previous_record_hash="0" * 64,
+    )
     journal = LedgerJournalSnapshot(
         evidence.journal.schema_version,
         evidence.journal.transactions[:-1] + (last,),
@@ -776,3 +780,72 @@ def test_target_actual_holdings_is_indeterminate_when_nav_is_nonpositive() -> No
     )
     assert result.status is InvariantStatus.INDETERMINATE
     assert "nonpositive NAV" in result.diagnostic
+
+
+def test_invariant_result_and_reconciliation_report_reject_invalid_values() -> None:
+    definition = AccountingInvariantRegistry().definitions[0]
+    with pytest.raises(ValueError, match="tolerance"):
+        InvariantResult(
+            definition.invariant_id,
+            InvariantStatus.PASS,
+            InvariantSeverity.CRITICAL,
+            "0",
+            "0",
+            Decimal(0),
+            Decimal("-1"),
+            "invalid tolerance",
+        )
+    with pytest.raises(ValueError, match="residual"):
+        InvariantResult(
+            definition.invariant_id,
+            InvariantStatus.FAIL,
+            InvariantSeverity.CRITICAL,
+            "0",
+            "1",
+            Decimal("NaN"),
+            Decimal(0),
+            "invalid residual",
+        )
+
+    report = CrossStageReconciliationEngine().reconcile(ReconciliationEvidence())
+    with pytest.raises(ValueError, match="unique and canonically ordered"):
+        ReconciliationReport(
+            "a" * 64,
+            report.registry_version,
+            report.status,
+            report.results + (report.results[0],),
+        )
+    with pytest.raises(ValueError, match="does not match"):
+        ReconciliationReport(
+            "a" * 64,
+            report.registry_version,
+            InvariantStatus.PASS,
+            report.results,
+        )
+
+
+def test_missing_transition_history_and_missing_fill_journal_entry_are_detected() -> None:
+    evidence = make_accounting_evidence()
+    engine = CrossStageReconciliationEngine()
+
+    missing_transitions = engine.reconcile(
+        replace(evidence, oms_transitions=())
+    )
+    transition_result = next(
+        item for item in missing_transitions.results
+        if item.invariant_id is AccountingInvariantId.OMS_TRANSITION_CHAIN
+    )
+    assert transition_result.status is InvariantStatus.FAIL
+
+    journal_without_fill = LedgerJournalSnapshot(
+        evidence.journal.schema_version,
+        evidence.journal.transactions[:-1],
+    )
+    missing_cash_entry = engine.reconcile(
+        replace(evidence, journal=journal_without_fill)
+    )
+    cash_result = next(
+        item for item in missing_cash_entry.results
+        if item.invariant_id is AccountingInvariantId.FILL_CASH_FLOW
+    )
+    assert cash_result.status is InvariantStatus.FAIL
