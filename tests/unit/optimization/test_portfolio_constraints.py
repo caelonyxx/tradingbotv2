@@ -17,6 +17,7 @@ from momentum_research_lab.optimization.constraints import (
     ConstraintSeverity,
     ConstraintStatus,
     InstrumentEligibility,
+    InstrumentTransitionCost,
     LiquidityCapacity,
     PortfolioConstraintEvaluator,
     TransitionCostEstimate,
@@ -409,3 +410,44 @@ def test_leveraged_weight_is_evaluated_by_configured_gross_exposure() -> None:
     ).evaluate(inputs((weight(A, "1.5"),), (long(A),)))
     assert report.gross_exposure == Decimal("1.5")
     assert result(report, "gross").violation_magnitude == Decimal("0.3")
+
+
+def test_asset_specific_transaction_cost_limits_are_enforced() -> None:
+    estimate = TransitionCostEstimate(
+        money("8"),
+        "COST",
+        "1.0",
+        "BASELINE",
+        "a" * 64,
+        (InstrumentTransitionCost(A, money("5")), InstrumentTransitionCost(B, money("3"))),
+    )
+    report = evaluator(
+        rule(
+            "asset-cost",
+            ConstraintCategory.INSTRUMENT_TRANSACTION_COST,
+            threshold="4",
+            scope=(A,),
+        )
+    ).evaluate(inputs((weight(A, "0.5"),), (long(A),), cost=estimate))
+    assert result(report, "asset-cost").violation_magnitude == Decimal("1")
+
+
+def test_asset_specific_cost_missing_or_nonreconciling_estimates_fail_closed() -> None:
+    missing = TransitionCostEstimate(
+        money("8"), "COST", "1.0", "BASELINE", "a" * 64,
+        (InstrumentTransitionCost(B, money("8")),),
+    )
+    report = evaluator(
+        rule(
+            "asset-cost",
+            ConstraintCategory.INSTRUMENT_TRANSACTION_COST,
+            threshold="4",
+            scope=(A,),
+        )
+    ).evaluate(inputs((weight(A, "0.5"),), (long(A),), cost=missing))
+    assert result(report, "asset-cost").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
+    with pytest.raises(ValueError, match="reconcile to total estimate"):
+        TransitionCostEstimate(
+            money("8"), "COST", "1.0", "BASELINE", "a" * 64,
+            (InstrumentTransitionCost(A, money("5")),),
+        )
