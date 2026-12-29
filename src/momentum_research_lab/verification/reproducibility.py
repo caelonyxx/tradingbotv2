@@ -28,6 +28,7 @@ class ArtifactDigest:
         path = PurePosixPath(self.name)
         if (
             not self.name
+            or not path.parts
             or path.is_absolute()
             or str(path) != self.name
             or any(part in {"", ".", ".."} for part in path.parts)
@@ -35,7 +36,11 @@ class ArtifactDigest:
             raise ValueError("artifact name must be a normalized safe relative path")
         if not _SHA256.fullmatch(self.sha256):
             raise ValueError("artifact digest must be lowercase SHA-256")
-        if isinstance(self.byte_size, bool) or not isinstance(self.byte_size, int) or self.byte_size < 0:
+        if (
+            isinstance(self.byte_size, bool)
+            or not isinstance(self.byte_size, int)
+            or self.byte_size < 0
+        ):
             raise ValueError("artifact byte size must be a nonnegative integer")
 
     @classmethod
@@ -85,7 +90,11 @@ class ReproducibilityManifest:
             raise ValueError("unsupported reproducibility manifest schema")
         if not self.run_id.strip() or not self.environment.strip():
             raise ValueError("run identity and environment must be nonempty")
-        if isinstance(self.created_at_ns, bool) or self.created_at_ns < 0:
+        if (
+            isinstance(self.created_at_ns, bool)
+            or not isinstance(self.created_at_ns, int)
+            or self.created_at_ns < 0
+        ):
             raise ValueError("manifest creation timestamp must be nonnegative")
         text_fields = (
             self.application_version,
@@ -133,8 +142,11 @@ class ReproducibilityManifest:
             raise ValueError("processed event identities must be nonempty")
         if self.failed_event_count != 0:
             raise ValueError("reproducibility manifest cannot certify failed replay events")
-        if tuple(sorted(set(self.dataset_revision_ids))) != self.dataset_revision_ids:
-            raise ValueError("dataset revision identities must be unique and sorted")
+        if (
+            any(not item for item in self.dataset_revision_ids)
+            or tuple(sorted(set(self.dataset_revision_ids))) != self.dataset_revision_ids
+        ):
+            raise ValueError("dataset revision identities must be nonempty, unique and sorted")
         for entries, allow_missing in (
             (self.package_versions, True),
             (self.numerical_library_versions, False),
@@ -145,6 +157,8 @@ class ReproducibilityManifest:
                 raise ValueError("software and operator version names must be unique and sorted")
             if any(not value for _, value in entries if not allow_missing):
                 raise ValueError("required numerical and operator versions must be nonempty")
+            if any(value is not None and not value.strip() for _, value in entries):
+                raise ValueError("package versions must be nonempty when supplied")
         artifact_names = tuple(item.name for item in self.artifacts)
         if not artifact_names or artifact_names != tuple(sorted(set(artifact_names))):
             raise ValueError("run artifacts must be nonempty, unique and sorted")
@@ -198,7 +212,13 @@ class ReproducibilityManifest:
     def reproduction_fingerprint(self) -> str:
         """Hash stable inputs and outputs, excluding run ID and wall-clock creation time."""
         payload = self._payload()
-        for key in ("run_id", "experiment_id", "created_at_ns", "journal_identity", "replay_manifest_sha256"):
+        for key in (
+            "run_id",
+            "experiment_id",
+            "created_at_ns",
+            "journal_identity",
+            "replay_manifest_sha256",
+        ):
             payload.pop(key)
         return sha256_bytes(canonical_json_bytes(payload))
 
@@ -225,7 +245,10 @@ def build_reproducibility_manifest(
     """Bind explicit run, environment, replay, lockfile and artifact evidence."""
     if replay.mode is not ReplayMode.VERIFICATION or not replay.complete:
         raise ValueError("reproducibility requires a complete verification replay")
-    if replay.parity_passed is not True or replay.expected_state_sha256 != replay.final_state_sha256:
+    if (
+        replay.parity_passed is not True
+        or replay.expected_state_sha256 != replay.final_state_sha256
+    ):
         raise ValueError("reproducibility requires successful final-state replay parity")
     if replay.failed_event_count != 0:
         raise ValueError("reproducibility cannot be built from a replay with failed events")
@@ -256,14 +279,18 @@ def build_reproducibility_manifest(
     for name, expected_version in replay_manifest.numerical_library_versions:
         if package_map.get(name) != expected_version:
             raise ValueError(f"software metadata does not match replay numerical library {name}")
-    artifact_digests = tuple(sorted(
-        (ArtifactDigest.from_bytes(name, content) for name, content in artifacts),
-        key=lambda item: item.name,
-    ))
+    artifact_digests = tuple(
+        sorted(
+            (ArtifactDigest.from_bytes(name, content) for name, content in artifacts),
+            key=lambda item: item.name,
+        )
+    )
     return ReproducibilityManifest(
         schema_version=1,
         run_id=str(run_context.run_id),
-        experiment_id=None if run_context.experiment_id is None else str(run_context.experiment_id),
+        experiment_id=(
+            None if run_context.experiment_id is None else str(run_context.experiment_id)
+        ),
         created_at_ns=run_context.created_at_ns.value,
         environment=run_context.environment.value,
         application_version=software.application_version,
