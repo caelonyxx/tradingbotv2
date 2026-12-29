@@ -47,6 +47,7 @@ class FeatureComputation:
     exact_sign: int | None = None
     available_at_ns: TimestampNs | None = None
     input_record_ids: tuple[str, ...] = ()
+    dependency_result_ids: tuple[str, ...] = ()
 
 
 class Feature(Protocol):
