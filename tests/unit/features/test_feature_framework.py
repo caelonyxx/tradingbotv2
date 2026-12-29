@@ -1516,3 +1516,101 @@ def test_feature_event_failure_rolls_back_all_state_before_retry() -> None:
     assert dict(snapshot.scalar_state)["count"] == 1
     assert engine.process(observation, computed_at_ns=observation.context.available_at_ns) == batch
     assert dict(engine.snapshot(key).scalar_state)["count"] == 1
+
+
+def test_pinned_resolver_rejects_wrong_payload_and_incomplete_bar_reference() -> None:
+    observation = make_observation(event="resolver-invalid-payload")
+    event = make_bar_close_event(observation)
+    resolver = PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar))
+    with pytest.raises(TypeError, match="MarketDataReferencePayload"):
+        resolver.resolve(replace(event, payload=SystemPayload("not-market-data")))
+    with pytest.raises(ValueError, match="completed interval"):
+        resolver.resolve(
+            replace(event, payload=replace(event.payload, valid_to_ns=None))
+        )
+
+
+def test_pinned_resolver_rejects_missing_logical_timestamps() -> None:
+    observation = make_observation(event="resolver-missing-time")
+    event = make_bar_close_event(observation)
+    with pytest.raises(ValueError, match="availability and barrier"):
+        PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar)).resolve(
+            replace(event, available_at_ns=None)
+        )
+
+
+def test_pinned_resolver_rejects_manifest_and_event_identity_mismatches() -> None:
+    observation = make_observation(event="resolver-identity")
+    event = make_bar_close_event(observation)
+
+    class WrongRevisionQuery(FakeMarketDataQuery):
+        def manifest(self, query):
+            manifest = FakeDatasetManifest(self.bar)
+            manifest.dataset_revision_id = DatasetRevisionId("wrong-revision")
+            return manifest
+
+    with pytest.raises(ValueError, match="manifest identity"):
+        PinnedRevisionBarResolver(WrongRevisionQuery(observation.bar)).resolve(event)
+    with pytest.raises(ValueError, match="event identity"):
+        PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar)).resolve(
+            replace(event, event_id=EventId("wrong-event-id"))
+        )
+
+
+def test_pinned_resolver_rejects_unknown_instrument_and_non_daily_dataset() -> None:
+    observation = make_observation(event="resolver-universe")
+    event = make_bar_close_event(observation)
+
+    class MissingInstrumentQuery(FakeMarketDataQuery):
+        def manifest(self, query):
+            manifest = FakeDatasetManifest(self.bar)
+            manifest.instrument_ids = (InstrumentId("ETHUSDT"),)
+            return manifest
+
+    with pytest.raises(ValueError, match="absent from"):
+        PinnedRevisionBarResolver(MissingInstrumentQuery(observation.bar)).resolve(event)
+
+    class IntradayManifest(FakeMarketDataQuery):
+        def manifest(self, query):
+            manifest = FakeDatasetManifest(self.bar)
+            manifest.interval = MarketDataInterval.FOUR_HOURS
+            return manifest
+
+    with pytest.raises(ValueError, match="daily bars only"):
+        PinnedRevisionBarResolver(IntradayManifest(observation.bar)).resolve(event)
+
+
+def test_pinned_resolver_rejects_bar_venue_and_barrier_mismatch() -> None:
+    observation = make_observation(event="resolver-bar-contract")
+    event = make_bar_close_event(observation)
+    wrong_venue_bar = replace(observation.bar, venue_id=VenueId("other_venue"))
+    with pytest.raises(ValueError, match="venue or interval"):
+        PinnedRevisionBarResolver(FakeMarketDataQuery(wrong_venue_bar)).resolve(event)
+    with pytest.raises(ValueError, match="barrier precedes"):
+        PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar)).resolve(
+            replace(event, barrier_ts_ns=TimestampNs(observation.bar.available_at_ns.value - 1))
+        )
+
+
+def test_feature_handler_rejects_invalid_configuration_and_empty_policy() -> None:
+    observation = make_observation(event="handler-config")
+    query = FakeMarketDataQuery(observation.bar)
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.handler-config"))
+    resolver = PinnedRevisionBarResolver(query)
+    with pytest.raises(ValueError, match="configuration_hash"):
+        FeatureBarCloseHandler(
+            resolver,
+            FeatureOrchestrator(registry),
+            run_id=observation.context.run_id,
+            configuration_hash="bad",
+            numerical_policy_version="numeric-v1",
+        )
+    with pytest.raises(ValueError, match="numerical_policy_version"):
+        FeatureBarCloseHandler(
+            resolver,
+            FeatureOrchestrator(registry),
+            run_id=observation.context.run_id,
+            configuration_hash="a" * 64,
+            numerical_policy_version=" ",
+        )
