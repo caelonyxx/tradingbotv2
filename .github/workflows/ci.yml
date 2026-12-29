@@ -43,6 +43,9 @@ jobs:
         run: uv sync --locked --extra dev
       - name: Run tests
         run: uv run --locked python -m pytest
+      - name: Check Stage 5 feature-framework coverage
+        run: uv run --locked pytest tests/unit/features --cov=momentum_research_lab.features --cov-report=term-missing --cov-fail-under=95
+
       - name: Check Stage 4 event-engine coverage
         run: >-
           uv run --locked python -m pytest
