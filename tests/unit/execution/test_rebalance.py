@@ -741,6 +741,10 @@ def test_precision_helpers_reject_invalid_inputs_and_constraints() -> None:
         resolve_market_constraints(metadata(item, unknown_filters=("MARKET_LOT_SIZE",)))
     with pytest.raises(UnsupportedHistoricalConstraintsError, match="quantity step"):
         resolve_market_constraints(metadata(item, step=None))
+    with pytest.raises(UnsupportedHistoricalConstraintsError, match="mandatory historical"):
+        resolve_market_constraints(metadata(item, minimum_quantity=None))
+    with pytest.raises(UnsupportedHistoricalConstraintsError, match="mandatory historical"):
+        resolve_market_constraints(metadata(item, minimum_notional=None))
     constraints = MarketOrderConstraints(
         Decimal("0.1"), Decimal("1"), Decimal("10"), Decimal("100"), Decimal("500")
     )
