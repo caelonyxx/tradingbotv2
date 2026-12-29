@@ -11,7 +11,6 @@ from momentum_research_lab.optimization.constraints import (
     ConstraintRule,
     ConstraintSeverity,
     ConstraintStatus,
-    ConstraintUnit,
     InfeasibilityIssue,
     InfeasibilityReport,
     InstrumentEligibility,
@@ -21,6 +20,7 @@ from momentum_research_lab.optimization.constraints import (
     TransitionCostEstimate,
     TurnoverConvention,
 )
+from momentum_research_lab.optimization.contracts import ConstraintUnit
 from momentum_research_lab.optimization.costs import transition_cost_estimate_from_stage6_terms
 from momentum_research_lab.optimization.eligibility import build_instrument_eligibility
 
