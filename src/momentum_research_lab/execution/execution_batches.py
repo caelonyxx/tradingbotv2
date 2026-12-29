@@ -39,6 +39,7 @@ class ExecutionBatch:
     required_buy_cash: Decimal
     residual_cash: Decimal
     execution_config_hash: str
+    attempted_scaled_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     discarded_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     status: ExecutionBatchStatus = ExecutionBatchStatus.READY
 
@@ -88,6 +89,8 @@ def build_execution_batch(
         "original_buy_intents": scaling.original_buy_intents,
         "scaled_buy_intents": scaling.scaled_buy_intents,
         "buy_rejections": scaling.rejected_buys,
+        "attempted_scaled_quantities": scaling.attempted_scaled_quantities,
+        "discarded_quantities": scaling.discarded_quantities,
         "execution_config": config,
     }
     execution_config_hash = sha256(canonical_json_bytes(config)).hexdigest()
@@ -110,6 +113,7 @@ def build_execution_batch(
         scaling.required_cash,
         scaling.residual_cash,
         execution_config_hash,
+        scaling.attempted_scaled_quantities,
         scaling.discarded_quantities,
     )
     return batch, scaling
