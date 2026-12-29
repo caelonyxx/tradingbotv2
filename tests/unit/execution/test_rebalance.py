@@ -153,7 +153,10 @@ def make_proposal(
 ) -> TargetPortfolioProposal:
     records = tuple(metadata(item) for item in items)
     outcome = MultiInstrumentProposalEngine().propose(
-        tuple(UniverseInstrument(item, record) for item, record in zip(items, records, strict=True)),
+        tuple(
+            UniverseInstrument(item, record)
+            for item, record in zip(items, records, strict=True)
+        ),
         tuple(decision(item) for item in items),
         instrument_failures=(),
         strategy_id=str(STRATEGY),
@@ -372,7 +375,9 @@ def test_proportional_buy_scaling_preserves_cash_and_is_deterministic() -> None:
     assert len(scaling.scaled_buy_intents) == 2
     assert all(
         scaled.requested_quantity.amount < original.requested_quantity.amount
-        for original, scaled in zip(scaling.original_buy_intents, scaling.scaled_buy_intents, strict=True)
+        for original, scaled in zip(
+            scaling.original_buy_intents, scaling.scaled_buy_intents, strict=True
+        )
     )
     assert all(value > 0 for _, value in scaling.discarded_quantities)
     assert batch.original_buy_intents == plan.buy_intents
