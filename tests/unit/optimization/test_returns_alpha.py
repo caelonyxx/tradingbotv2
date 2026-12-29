@@ -126,9 +126,7 @@ def test_return_observation_supports_log_returns_and_rejects_other_features() ->
 
 
 def test_invalid_return_observation_remains_missing_not_zero() -> None:
-    observation = ReturnObservation.from_feature_result(
-        feature(A, 1_000, None, valid=False)
-    )
+    observation = ReturnObservation.from_feature_result(feature(A, 1_000, None, valid=False))
     assert observation.value is None
     assert observation.feature_result.validity.status is FeatureValidityStatus.MISSING_OBSERVATION
 
