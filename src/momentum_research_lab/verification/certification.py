@@ -87,17 +87,33 @@ class ReleaseManifest:
             raise ValueError("release candidate identifier must be nonempty")
         if not _GIT_SHA.fullmatch(self.repository_commit):
             raise ValueError("release repository commit must be a full lowercase Git SHA")
-        if not _SHA256.fullmatch(self.dependency_lock_sha256):
+        incomplete_status = self.status in {ReleaseStatus.IN_PROGRESS, ReleaseStatus.NOT_EVALUATED}
+        if self.dependency_lock_sha256 and not _SHA256.fullmatch(self.dependency_lock_sha256):
+            raise ValueError("dependency lock identity must be lowercase SHA-256")
+        if not self.dependency_lock_sha256 and not incomplete_status:
             raise ValueError("dependency lock identity must be lowercase SHA-256")
         if not _SHA256.fullmatch(self.evidence_snapshot_sha256):
             raise ValueError("evidence snapshot identity must be lowercase SHA-256")
-        if self.evaluated_at_ns < 0 or self.max_evidence_age_ns < 0:
-            raise ValueError("release evaluation time and evidence age must be nonnegative")
-        if not self.python_compatibility_matrix:
+        if (
+            isinstance(self.evaluated_at_ns, bool)
+            or not isinstance(self.evaluated_at_ns, int)
+            or isinstance(self.max_evidence_age_ns, bool)
+            or not isinstance(self.max_evidence_age_ns, int)
+            or self.evaluated_at_ns < 0
+            or self.max_evidence_age_ns < 0
+        ):
+            raise ValueError("release evaluation time and evidence age must be nonnegative integers")
+        if not self.python_compatibility_matrix and not incomplete_status:
             raise ValueError("Python compatibility matrix must be explicit")
-        if not self.configuration_fingerprints or any(not _SHA256.fullmatch(x) for x in self.configuration_fingerprints):
+        if any(not item.strip() for item in self.python_compatibility_matrix):
+            raise ValueError("Python compatibility matrix entries must be nonempty")
+        if any(not _SHA256.fullmatch(x) for x in self.configuration_fingerprints):
             raise ValueError("configuration fingerprints must contain SHA-256 identities")
-        if not self.dataset_identifiers:
+        if not self.configuration_fingerprints and not incomplete_status:
+            raise ValueError("configuration fingerprints must contain SHA-256 identities")
+        if any(not item.strip() for item in self.dataset_identifiers):
+            raise ValueError("dataset identifiers must be nonempty")
+        if not self.dataset_identifiers and not incomplete_status:
             raise ValueError("dataset identifiers must be explicit, including a not-applicable reason")
         if self.python_compatibility_matrix != tuple(sorted(set(self.python_compatibility_matrix))):
             raise ValueError("Python compatibility matrix must be unique and sorted")
