@@ -156,6 +156,9 @@ class InstrumentEligibility:
     signal_direction: SignalDirection | None
     reason_code: str | None = None
     reason: str | None = None
+    source_decision_id: str | None = None
+    source_feature_result_id: str | None = None
+    source_exclusion_refs: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.valid:
@@ -167,6 +170,19 @@ class InstrumentEligibility:
             raise ValueError("invalid instrument cannot carry a signal direction")
         elif not self.reason_code or not self.reason or not self.reason.strip():
             raise ValueError("invalid instrument requires a structured reason")
+        for reference in (self.source_decision_id, self.source_feature_result_id):
+            if reference is not None and (
+                len(reference) != 64
+                or any(char not in "0123456789abcdef" for char in reference)
+            ):
+                raise ValueError("Stage 5 provenance references must be lowercase SHA-256")
+        if self.source_exclusion_refs != tuple(sorted(set(self.source_exclusion_refs))):
+            raise ValueError("exclusion provenance references must be unique and canonically ordered")
+        if any(
+            len(reference) != 64 or any(char not in "0123456789abcdef" for char in reference)
+            for reference in self.source_exclusion_refs
+        ):
+            raise ValueError("exclusion provenance references must be lowercase SHA-256")
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,6 +315,7 @@ class InfeasibilityReport:
 class ConstraintEvaluationReport:
     policy_version: str
     configuration: ConstraintConfiguration
+    evaluation_input: ConstraintEvaluationInput
     input_snapshot_id: str
     evaluated_at: TimestampNs
     outcome: ConstraintOutcome
@@ -586,6 +603,7 @@ class PortfolioConstraintEvaluator:
         return ConstraintEvaluationReport(
             self.configuration.policy_version,
             self.configuration,
+            inputs,
             inputs.input_snapshot_id,
             inputs.decision_timestamp,
             outcome,
