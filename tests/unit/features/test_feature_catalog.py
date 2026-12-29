@@ -50,12 +50,12 @@ def test_initial_feature_catalog_registers_all_required_feature_instances() -> N
 
 
 def test_initial_feature_catalog_rejects_unsupported_fixed_profiles() -> None:
-    from dataclasses import replace
+    from decimal import Decimal
 
     from momentum_research_lab.config.models import FeatureLibraryConfig
 
     registry = FeatureRegistry()
-    config = replace(FeatureLibraryConfig(), ewma_decay=0.95)
+    config = FeatureLibraryConfig(ewma_decay=Decimal("0.95"))
     try:
         register_initial_feature_library(registry, config)
     except ValueError as error:
