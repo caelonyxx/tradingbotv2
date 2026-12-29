@@ -254,7 +254,8 @@ def test_checkpoint_restores_stage4_lifecycle_event_idempotency() -> None:
     restored.schedule_lifecycle_event(
         EventType.OMS_ORDER_ACKNOWLEDGED, payload, TimestampNs(12)
     )
-    assert restored.process_next() is None
+    duplicate_step = restored.process_next()
+    assert duplicate_step is not None
     assert restored.get_order(record.intent.order_id).state is OrderState.ACKED
 
 def test_checkpoint_rejects_unsorted_fills_and_malformed_event_digests() -> None:
@@ -1638,7 +1639,8 @@ def test_cancel_request_and_acknowledgment_are_idempotent_stage4_events() -> Non
     manager.schedule_lifecycle_event(
         EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED, acknowledgment, TimestampNs(14)
     )
-    assert manager.process_next() is None
+    duplicate_step = manager.process_next()
+    assert duplicate_step is not None
     assert manager.get_order(record.intent.order_id).state is OrderState.CANCELED
 
 
