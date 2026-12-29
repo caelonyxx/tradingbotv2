@@ -20,7 +20,7 @@ from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
 from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
 from momentum_research_lab.features.events import (
     FeatureInvalidatedPayload, FeatureUpdatedPayload, build_stage5_event_registry,
-    feature_invalidated_event, feature_updated_event,
+    feature_invalidated_event, feature_updated_event, publish_feature_batch,
 )
 from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
@@ -29,7 +29,7 @@ from momentum_research_lab.features.metadata import (
     AvailabilityPolicy, FeatureCategory, FeatureDependency, FeatureMetadata,
     FeatureValueType, MissingDataPolicy, WindowSemantics,
 )
-from momentum_research_lab.features.orchestration import FeatureOrchestrator, FeatureStateKey
+from momentum_research_lab.features.orchestration import FeatureBatch, FeatureOrchestrator, FeatureStateKey
 from momentum_research_lab.features.parameters import (
     FeatureParameterSchema, ParameterConstraint, ParameterField, ParameterRelation, ParameterType,
 )
@@ -1009,3 +1009,48 @@ def test_feature_snapshot_scalar_state_must_have_unique_keys() -> None:
     )
     with pytest.raises(ValueError):
         replace(snapshot, scalar_state=(("count", 1), ("count", 2)))
+
+
+
+def test_feature_batch_publisher_emits_typed_updates_and_invalidations() -> None:
+    parent_timestamp = TimestampNs(DAY_NS + 1)
+    parent = EventEnvelope(
+        EventId("publisher-parent"), EventType.BAR_CLOSE, SourceId("binance"),
+        parent_timestamp, 3, SystemPayload("source"),
+        available_at_ns=parent_timestamp, barrier_ts_ns=parent_timestamp,
+    )
+    valid_registry = FeatureRegistry()
+    register(valid_registry, DummyFeature("f.publish-valid"))
+    valid_observation = make_observation(event="publisher-valid")
+    valid_batch = FeatureOrchestrator(valid_registry).process(
+        valid_observation, computed_at_ns=valid_observation.context.available_at_ns
+    )
+    emitted: list[EventEnvelope] = []
+    events = publish_feature_batch(
+        valid_batch, parent_event=parent,
+        computed_at_ns=valid_observation.context.available_at_ns,
+        publish=emitted.append,
+    )
+    assert len(events) == 1
+    assert events[0].event_type is EventType.FEATURE_UPDATED
+    assert emitted == list(events)
+
+    invalid_registry = FeatureRegistry()
+    register(invalid_registry, DummyFeature("f.publish-invalid", valid=False))
+    invalid_observation = make_observation(event="publisher-invalid")
+    invalid_batch = FeatureOrchestrator(invalid_registry).process(
+        invalid_observation, computed_at_ns=invalid_observation.context.available_at_ns
+    )
+    invalid_events = publish_feature_batch(
+        invalid_batch, parent_event=parent,
+        computed_at_ns=invalid_observation.context.available_at_ns,
+        publish=lambda event: None,
+    )
+    assert [event.event_type for event in invalid_events] == [
+        EventType.FEATURE_UPDATED, EventType.FEATURE_INVALIDATED,
+    ]
+    with pytest.raises(ValueError, match="parent event"):
+        publish_feature_batch(
+            FeatureBatch(EventId("different"), ()), parent_event=parent,
+            computed_at_ns=parent_timestamp, publish=lambda event: None,
+        )
