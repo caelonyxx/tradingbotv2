@@ -46,6 +46,7 @@ class OptimizationProblem:
             raise ValueError("optimization and portfolio-state timestamps must match")
         if (
             isinstance(self.risk_aversion, bool)
+            or not isinstance(self.risk_aversion, (int, float))
             or not math.isfinite(self.risk_aversion)
             or self.risk_aversion <= 0
         ):
@@ -162,17 +163,7 @@ class OptimizationProblem:
             "portfolio_snapshot_id": portfolio_state.snapshot_id,
             "eligibility": eligibility,
             "alpha_estimate_ids": tuple(item.alpha_estimate_id for item in alpha_estimates),
-            "covariance": (
-                None
-                if covariance_estimate is None
-                else {
-                    "configuration_hash": covariance_estimate.configuration_hash,
-                    "lineage_digest": covariance_estimate.lineage_digest,
-                    "instrument_ids": covariance_estimate.instrument_ids,
-                    "window_start": covariance_estimate.window_start,
-                    "window_end": covariance_estimate.window_end,
-                }
-            ),
+            "covariance": covariance_estimate,
             "constraint_configuration": constraint_configuration,
             "liquidity_capacities": liquidity_capacities,
             "cost_model_identity": cost_model.model_identity,
