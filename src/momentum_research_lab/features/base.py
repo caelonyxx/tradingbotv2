@@ -1,0 +1,48 @@
+"""Typed feature protocol and state snapshot contract."""
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
+from momentum_research_lab.features.execution_context import FeatureObservation
+from momentum_research_lab.features.results import FeatureResult
+from momentum_research_lab.features.validity import FeatureValidity
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureStateSnapshot:
+    schema_version: int
+    operator_snapshots: tuple[OperatorSnapshot, ...]
+    scalar_state: tuple[tuple[str, str | int | float | bool | None], ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.schema_version != 1:
+            raise ValueError("unsupported feature state snapshot schema")
+        keys = [item[0] for item in self.scalar_state]
+        if any(not key for key in keys) or len(keys) != len(set(keys)):
+            raise ValueError("feature scalar state keys must be unique and nonempty")
+
+
+class FeatureState(Protocol):
+    def snapshot(self) -> FeatureStateSnapshot: ...
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureComputation:
+    value: float | int | bool | str | None
+    validity: FeatureValidity
+    input_count: int
+    warmup_required: int
+    warmup_observed: int
+    state: FeatureState | None
+
+
+class Feature(Protocol):
+    metadata: object
+
+    def compute(
+        self,
+        observation: FeatureObservation,
+        dependencies: tuple[FeatureResult, ...],
+        state: FeatureState | None,
+    ) -> FeatureComputation: ...
