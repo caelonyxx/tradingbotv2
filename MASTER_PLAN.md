@@ -12,10 +12,11 @@ Live exchange trading, private account access and live order submission are excl
 |---|---|---|
 | 1 | Product scope, quantitative specification, architecture decisions, contracts and invariants | Complete with documented research-data and execution-model limitations |
 | 2 | Python package, typed configuration, domain models, infrastructure utilities and integration validation | PASS_WITH_DOCUMENTED_LIMITATIONS — final cross-module CI passed on 2026-12-28 |
-| 3 | Market-data ingestion, quality validation, Binance Spot historical adapter, immutable Parquet/PIT storage and instrument metadata registry | **PASS_WITH_DOCUMENTED_LIMITATIONS — 3.1–3.5 merged; full CI matrix passed** |
-| 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **IN_PROGRESS — 4.1 merged; 4.2 implementation and CI matrix passed; 4.3 journal/replay/checkpoint implementation under validation** |
+| 3 | Market-data ingestion, quality validation, Binance Spot historical adapter, immutable Parquet/PIT storage and instrument metadata registry | PASS_WITH_DOCUMENTED_LIMITATIONS — 3.1–3.5 integrated; full CI matrix passed |
+| 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **PASS_WITH_DOCUMENTED_LIMITATIONS — 4.1–4.5 merged; pre-merge Python 3.11/3.12/3.13 matrix passed; post-merge main validation pending** |
+| 5 | Not yet specified | **NOT_STARTED — requires an owner-approved scope, architecture, contracts, dependencies and acceptance gates** |
 
-The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. They take precedence over any earlier high-level roadmap description where more specific.
+The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. They take precedence over any earlier high-level roadmap description where more specific. Stage 5 must not be inferred from the existence of the Stage 4 engine; its scope requires a separate approved specification.
 
 ## Stage 1 baseline
 
@@ -30,7 +31,7 @@ The detailed Stage 3 and Stage 4 specifications supplied for this project define
 - Event processing and replay must be deterministic.
 - The system is a research/simulation platform, not a live trading system.
 
-The original Stage 1 source documents and completion report remain in the user's project Library. Repository-local operational summaries are maintained in ARCHITECTURE.md and DECISIONS.md; the original source artifacts should be mirrored into docs/stage-1 before Stage 3's final documentation freeze.
+The original Stage 1 source documents and completion report remain in the user's project Library. Repository-local operational summaries are maintained in ARCHITECTURE.md and DECISIONS.md.
 
 ## Stage 2 completion gate
 
@@ -54,7 +55,21 @@ Stage 3 must reuse Stage 2 identifiers, timestamp and Decimal primitives, domain
 4. 4.4 Stateful computation and rolling/incremental operators.
 5. 4.5 Independent numerical references and reproducibility/parity validation.
 
-Stage 4's authoritative state-transition path remains single-threaded. Event order, event-time/processing-time semantics, idempotency, checkpoint boundaries and numerical tolerances must be explicit.
+Stage 4's authoritative state-transition path remains single-threaded. Event order, event-time/processing-time semantics, idempotency, checkpoint boundaries and numerical tolerances must be explicit. Accepted Stage 4 limitations are recorded in `docs/stage-4/STAGE_4_COMPLETION_REPORT.md`.
+
+## Stage 5 entry requirements
+
+Before implementation begins, Stage 5 must have an approved specification that defines:
+
+- Product purpose, users, research workflows and explicit exclusions.
+- Quantitative and domain contracts, including units, precision, time and point-in-time semantics.
+- Architecture boundaries and dependencies on the accepted Stage 2–4 interfaces.
+- Data provenance, deterministic behavior, failure/recovery semantics and auditability requirements.
+- Implementation chunks, traceability to requirements, and measurable acceptance gates.
+- Supported Python matrix, quality/coverage thresholds, integration tests and reproducibility evidence.
+- Explicit confirmation that the project remains offline research/simulation unless a separate mandate changes that boundary.
+
+No Stage 5 implementation or capability is implied by this planning placeholder.
 
 ## Global release rules
 
