@@ -55,7 +55,7 @@ class FeatureComputation:
         if self.warmup_observed > self.warmup_required:
             raise ValueError("feature warm-up observed count cannot exceed requirement")
         if self.validity.is_valid and self.value is None:
-            raise ValueError("valid feature computation must contain a value")
+            raise ValueError("valid feature computation returned no value")
         if not self.validity.is_valid and self.value is not None:
             raise ValueError("invalid feature computation cannot contain a substitute value")
         if isinstance(self.value, float) and not math.isfinite(self.value):
