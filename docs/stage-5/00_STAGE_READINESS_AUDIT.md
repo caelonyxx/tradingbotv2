@@ -161,7 +161,7 @@ The latest observed main workflow run `52416052566` for `0af0fdb5934a3cc92ee3edd
 
 ## 11. Readiness decision
 
-**5.1: IMPLEMENTED — PRE-MERGE VALIDATION PASS.** The feature registry, dependency graph, typed parameters/context/results, validity propagation, cache, lineage, snapshots, strict-PIT BAR_CLOSE adapter and typed derived events are implemented. The full 667-test suite, the Stage 5 feature-framework coverage gate (98.74%), Stage 4 coverage gates, Ruff, strict mypy and Python 3.11–3.13 checks passed on the feature branch. Merge and post-merge main validation remain before declaring 5.1 accepted.
+**5.1: IMPLEMENTED — PRE-MERGE VALIDATION PASS.** The feature registry, dependency graph, typed parameters/context/results, validity propagation, cache, lineage, snapshots, strict-PIT BAR_CLOSE adapter and typed derived events are implemented. The full 667-test suite passed. Coverage: Stage 5 feature framework 98.74%, Stage 4 computation 96.75%, event engine 99.87%, scheduler 97.84% and replay 97.74%. Ruff, strict mypy and Python 3.11–3.13 checks passed on the feature branch. The integration suite also exposed a Stage 4 rolling-covariance numerical-stability edge; D-037 records the behavior-preserving bounded-window rebase fix, with no formula or tolerance change. Merge and post-merge main validation remain before declaring 5.1 accepted.
 
 **5.2–5.4: SEQUENCED, NOT YET RELEASE-READY.** Proceed in order after 5.1 is merged and post-merge validation passes.
 
