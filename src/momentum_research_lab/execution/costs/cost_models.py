@@ -2,15 +2,83 @@
 
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
+from enum import StrEnum
+from hashlib import sha256
 
 from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.domain.primitives import Currency, Price, Quantity
 from momentum_research_lab.execution.config import ExecutionConfig
-from momentum_research_lab.execution.costs.base import CostComponent, CostRateAssumption, CostStatus
+from momentum_research_lab.execution.costs.base import (
+    CostComponent,
+    CostRateAssumption,
+    CostStatus,
+)
 from momentum_research_lab.execution.costs.commission import BpsCommissionModel, CommissionModel
-from momentum_research_lab.execution.costs.market_impact import MarketImpactModel, NoMarketImpactAssumption
-from momentum_research_lab.execution.costs.slippage import FixedAdverseSlippageModel, SlippageModel
+from momentum_research_lab.execution.costs.market_impact import (
+    MarketImpactModel,
+    NoMarketImpactAssumption,
+)
+from momentum_research_lab.execution.costs.slippage import (
+    FixedAdverseSlippageModel,
+    SlippageModel,
+)
 from momentum_research_lab.execution.costs.spread import SpreadModel, UnavailableSpreadModel
+
+
+class ExecutionCostScenarioName(StrEnum):
+    LOW_COST = "LOW_COST"
+    BASELINE = "BASELINE"
+    HIGH_COST = "HIGH_COST"
+    STRESS = "STRESS"
+    CUSTOM = "CUSTOM"
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionCostScenario:
+    name: ExecutionCostScenarioName
+    commission_bps: Decimal
+    slippage_bps: Decimal
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.commission_bps, Decimal) or not isinstance(
+            self.slippage_bps, Decimal
+        ):
+            raise TypeError("scenario basis-point assumptions must use Decimal")
+        if (
+            not self.commission_bps.is_finite()
+            or self.commission_bps < 0
+            or not self.slippage_bps.is_finite()
+            or self.slippage_bps < 0
+            or self.slippage_bps >= Decimal("10000")
+        ):
+            raise ValueError("scenario cost assumptions are outside valid basis-point bounds")
+
+    @classmethod
+    def named(cls, name: ExecutionCostScenarioName | str) -> ExecutionCostScenario:
+        scenario_name = ExecutionCostScenarioName(name)
+        values = {
+            ExecutionCostScenarioName.LOW_COST: (Decimal("5"), Decimal("2")),
+            ExecutionCostScenarioName.BASELINE: (Decimal("10"), Decimal("5")),
+            ExecutionCostScenarioName.HIGH_COST: (Decimal("20"), Decimal("10")),
+            ExecutionCostScenarioName.STRESS: (Decimal("30"), Decimal("20")),
+        }
+        if scenario_name is ExecutionCostScenarioName.CUSTOM:
+            raise ValueError("CUSTOM scenario requires explicit commission and slippage rates")
+        commission_bps, slippage_bps = values[scenario_name]
+        return cls(scenario_name, commission_bps, slippage_bps)
+
+    @property
+    def manifest_parameters(self) -> tuple[tuple[str, str], ...]:
+        return (
+            ("execution_cost_scenario", self.name.value),
+            ("commission_bps_per_side", format(self.commission_bps, "f")),
+            ("slippage_bps_per_side", format(self.slippage_bps, "f")),
+        )
+
+    @property
+    def configuration_hash(self) -> str:
+        payload = "|".join(f"{key}={value}" for key, value in self.manifest_parameters)
+        return sha256(payload.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +92,27 @@ class ExecutionCostTerms:
     total_adverse_rate_bps: Decimal
     model_id: str
     model_version: str
+    scenario_id: str
+    scenario_configuration_hash: str
+
+    def __post_init__(self) -> None:
+        if not self.total_adverse_rate_bps.is_finite() or self.total_adverse_rate_bps < 0:
+            raise ValueError("total adverse cost rate must be finite and nonnegative")
+        if not self.model_id.strip() or not self.model_version.strip() or not self.scenario_id.strip():
+            raise ValueError("execution cost model identity must be nonempty")
+        if (
+            len(self.scenario_configuration_hash) != 64
+            or any(char not in "0123456789abcdef" for char in self.scenario_configuration_hash)
+        ):
+            raise ValueError("scenario configuration hash must be lowercase SHA-256")
+        currencies = {
+            self.spread.currency,
+            self.slippage.currency,
+            self.market_impact.currency,
+            self.commission.currency,
+        }
+        if len(currencies) != 1:
+            raise ValueError("all execution cost components must use one quote currency")
 
 
 class ExecutionCostEngine:
@@ -38,6 +127,8 @@ class ExecutionCostEngine:
         *,
         model_id: str = "DECOMPOSED_EXECUTION_COSTS",
         model_version: str = "1.0.0",
+        scenario_id: str = "CUSTOM",
+        scenario_configuration_hash: str | None = None,
     ) -> None:
         self.commission_model = commission_model
         self.slippage_model = slippage_model
@@ -45,16 +136,49 @@ class ExecutionCostEngine:
         self.market_impact_model = market_impact_model
         self.model_id = model_id
         self.model_version = model_version
-        if not model_id.strip() or not model_version.strip():
+        self.scenario_id = scenario_id
+        if not model_id.strip() or not model_version.strip() or not scenario_id.strip():
             raise ValueError("composite cost model identity must be nonempty")
+        if scenario_configuration_hash is None:
+            payload = (
+                f"{commission_model.model_id}:{commission_model.model_version}|"
+                f"{slippage_model.model_id}:{slippage_model.model_version}|"
+                f"{spread_model.model_id}:{spread_model.model_version}|"
+                f"{market_impact_model.model_id}:{market_impact_model.model_version}"
+            )
+            scenario_configuration_hash = sha256(payload.encode("utf-8")).hexdigest()
+        if (
+            len(scenario_configuration_hash) != 64
+            or any(char not in "0123456789abcdef" for char in scenario_configuration_hash)
+        ):
+            raise ValueError("scenario configuration hash must be lowercase SHA-256")
+        self.scenario_configuration_hash = scenario_configuration_hash
 
     @classmethod
     def from_execution_config(cls, config: ExecutionConfig) -> ExecutionCostEngine:
+        scenario = ExecutionCostScenario(
+            ExecutionCostScenarioName.CUSTOM,
+            config.commission_bps,
+            config.slippage_bps,
+        )
         return cls(
             BpsCommissionModel(config.commission_bps),
             FixedAdverseSlippageModel(config.slippage_bps),
             UnavailableSpreadModel(),
             NoMarketImpactAssumption(),
+            scenario_id=scenario.name.value,
+            scenario_configuration_hash=scenario.configuration_hash,
+        )
+
+    @classmethod
+    def from_scenario(cls, scenario: ExecutionCostScenario) -> ExecutionCostEngine:
+        return cls(
+            BpsCommissionModel(scenario.commission_bps),
+            FixedAdverseSlippageModel(scenario.slippage_bps),
+            UnavailableSpreadModel(),
+            NoMarketImpactAssumption(),
+            scenario_id=scenario.name.value,
+            scenario_configuration_hash=scenario.configuration_hash,
         )
 
     @staticmethod
@@ -64,10 +188,10 @@ class ExecutionCostEngine:
         reference_price: Price,
         currency: Currency,
     ) -> CostComponent:
-        if assumption.status is CostStatus.UNAVAILABLE:
+        if assumption.status in (CostStatus.UNAVAILABLE, CostStatus.UNMODELED):
             amount = None
-        elif assumption.status is CostStatus.UNMODELED:
-            amount = None
+        elif assumption.status is CostStatus.NOT_APPLICABLE:
+            amount = Decimal(0)
         else:
             assert assumption.rate_bps is not None
             with localcontext() as ctx:
@@ -87,6 +211,35 @@ class ExecutionCostEngine:
             assumption.model_version,
         )
 
+    @staticmethod
+    def _validate_adjustment(
+        result,
+        quantity: Quantity,
+        reference_price: Price,
+        side: OrderSide,
+    ) -> None:
+        if result.reference_price_amount != reference_price.amount:
+            raise ValueError("cost model changed the supplied reference price")
+        if result.status in (
+            CostStatus.UNAVAILABLE,
+            CostStatus.UNMODELED,
+            CostStatus.NOT_APPLICABLE,
+            CostStatus.ZERO,
+        ):
+            if result.adjusted_price_amount != reference_price.amount:
+                raise ValueError("inactive cost component cannot change fill price")
+            return
+        assert result.rate_bps is not None
+        assert result.cost_amount is not None
+        with localcontext() as ctx:
+            ctx.prec = 34
+            rate = result.rate_bps / Decimal("10000")
+            sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
+            expected_price = reference_price.amount * (Decimal(1) + sign * rate)
+            expected_cost = quantity.amount * reference_price.amount * result.rate_bps / Decimal("10000")
+        if result.adjusted_price_amount != expected_price or result.cost_amount != expected_cost:
+            raise ValueError("cost model adjustment does not reconcile to its rate and quantity")
+
     def calculate_fill_terms(
         self,
         quantity: Quantity,
@@ -100,6 +253,8 @@ class ExecutionCostEngine:
         slippage_result = self.slippage_model.adjust(quantity, reference_price, side)
         impact_result = self.market_impact_model.adjust(quantity, reference_price, side)
         assumptions = (spread_result, slippage_result, impact_result)
+        for result in assumptions:
+            self._validate_adjustment(result, quantity, reference_price, side)
         rates = [
             item.rate_bps
             for item in assumptions
@@ -159,4 +314,6 @@ class ExecutionCostEngine:
             total_rate,
             self.model_id,
             self.model_version,
+            self.scenario_id,
+            self.scenario_configuration_hash,
         )
