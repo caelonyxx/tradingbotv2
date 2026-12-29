@@ -1865,3 +1865,26 @@ def test_batch_reprocesses_provisional_cash_rejection_after_actual_sell_cash() -
         (str(intent.order_id), intent.requested_quantity),
     )
 
+
+
+def test_completed_batch_result_survives_checkpoint_and_replay() -> None:
+    manager = _new_manager()
+    intent = replace(_intent(), order_id=OrderId("checkpointed-batch-buy"), idempotency_key="c" * 64)
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "checkpoint-batch-open"
+    )
+    batch = _execution_batch((), (intent,), ((InstrumentId("BTC-USDT"), price),))
+    result = manager.schedule_batch(batch)
+    checkpoint = manager.checkpoint()
+    restored = OrderManager.restore(
+        manager.ledger,
+        make_scheduler_for_test(),
+        lambda _: InstrumentIdentity(
+            InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+            Currency("BTC"), Currency("USDT"), "BTCUSDT"
+        ),
+        checkpoint,
+    )
+    assert restored.schedule_batch(batch) == result
+    assert restored.batch_results == (result,)
+
