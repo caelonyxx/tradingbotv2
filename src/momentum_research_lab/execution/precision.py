@@ -1,7 +1,7 @@
 """Decimal quantity precision and market-order constraint resolution."""
 
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_DOWN, localcontext
+from decimal import ROUND_DOWN, Decimal, localcontext
 
 from momentum_research_lab.domain.instruments import InstrumentConstraints, InstrumentMetadataRecord
 from momentum_research_lab.domain.primitives import Price, Quantity
@@ -47,7 +47,9 @@ def resolve_market_constraints(
     constraints: InstrumentConstraints = metadata.constraints
     step: Quantity | None = constraints.market_quantity_step or constraints.quantity_step
     if step is None:
-        raise UnsupportedHistoricalConstraintsError("historical market quantity step is unavailable")
+        raise UnsupportedHistoricalConstraintsError(
+            "historical market quantity step is unavailable"
+        )
     minimum = constraints.market_minimum_quantity or constraints.minimum_quantity
     maximum = constraints.market_maximum_quantity or constraints.maximum_quantity
     return MarketOrderConstraints(
