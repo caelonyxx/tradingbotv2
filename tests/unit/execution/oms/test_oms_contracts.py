@@ -228,11 +228,24 @@ def test_oms_checkpoint_rejects_schema_order_fill_and_event_duplicates() -> None
         OmsCheckpoint(1, checkpoint.orders, checkpoint.fills, (), (("event", "a"), ("event", "b")))
 
 
+
+def test_checkpoint_rejects_unsorted_fills_and_malformed_event_digests() -> None:
+    manager, fill = _manager_with_fill()
+    checkpoint = manager.checkpoint()
+    reversed_fills = tuple(reversed(checkpoint.fills))
+    if len(reversed_fills) > 1 and reversed_fills != checkpoint.fills:
+        with pytest.raises(ValueError, match="canonically ordered"):
+            OmsCheckpoint(1, checkpoint.orders, reversed_fills, checkpoint.transitions, checkpoint.event_digests)
+    with pytest.raises(ValueError, match="event digest is invalid"):
+        OmsCheckpoint(1, checkpoint.orders, checkpoint.fills, checkpoint.transitions, (("bad", "short"),))
+
 def test_fill_slice_rejects_zero_quantity_and_negative_ordinal() -> None:
     with pytest.raises(ValueError, match="positive"):
         FillSlice(Quantity(Decimal(0)), 0)
-    with pytest.raises(ValueError, match="nonnegative"):
+    with pytest.raises(ValueError, match="nonnegative integer"):
         FillSlice(Quantity(Decimal("1")), -1)
+    with pytest.raises(ValueError, match="nonnegative integer"):
+        FillSlice(Quantity(Decimal("1")), 1.5)
 
 
 def test_fill_model_context_requires_exact_eligible_timestamp_and_revision() -> None:
