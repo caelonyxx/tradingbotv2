@@ -42,3 +42,8 @@ The common validity statuses are WARMING_UP, VALID, INVALID_INPUT, MISSING_OBSER
 Reference functions are implemented separately under `features/references/`. Rolling means, sample variance, quantiles and extrema delegate to Stage 4 operators. The baseline tolerance profile is relative (10^{-12}), absolute (10^{-14}); categorical outputs and exact Decimal momentum signs use exact comparisons.
 
 No feature in this catalog is a claim of predictive profitability. Regime outputs are descriptive and do not alter the 28-day baseline strategy.
+
+
+## Verification contract
+
+The catalog's independent reference implementations are maintained under `features/references/`. Acceptance requires direct-formula differential tests, explicit first-valid-index assertions, invalid-input and gap-reset tests, snapshot restoration, and future-observation perturbation checks. No feature is accepted solely because its implementation returns finite values.
