@@ -276,8 +276,18 @@ def test_performance_metric_config_validates_annualization_inputs() -> None:
 def test_equity_curve_point_rejects_unsorted_dataset_references() -> None:
     with pytest.raises(ValueError, match="canonically ordered"):
         EquityCurvePoint(
-            1, Decimal(1), Decimal(1), Decimal(0), Decimal(0), Decimal(0),
-            Decimal(0), None, None, Decimal(0), 1, ("z", "a"),
+            1,
+            Decimal(1),
+            Decimal(1),
+            Decimal(0),
+            Decimal(0),
+            Decimal(0),
+            Decimal(0),
+            None,
+            None,
+            Decimal(0),
+            1,
+            ("z", "a"),
         )
 
 
@@ -394,17 +404,13 @@ def test_metrics_reject_inconsistent_equity_curve_inputs() -> None:
             (replace(base[0], period_return=Decimal(0)), base[1]), (), (), CONFIG
         )
     with pytest.raises(ValueError, match="initial NAV"):
-        calculate_performance_metrics(
-            (replace(base[0], nav=Decimal(0)), base[1]), (), (), CONFIG
-        )
+        calculate_performance_metrics((replace(base[0], nav=Decimal(0)), base[1]), (), (), CONFIG)
     with pytest.raises(ValueError, match="post-initial equity points"):
         calculate_performance_metrics(
             (base[0], replace(base[1], period_return=None)), (), (), CONFIG
         )
     with pytest.raises(ValueError, match="strictly increasing"):
-        calculate_performance_metrics(
-            (base[0], replace(base[1], timestamp_ns=0)), (), (), CONFIG
-        )
+        calculate_performance_metrics((base[0], replace(base[1], timestamp_ns=0)), (), (), CONFIG)
     with pytest.raises(ValueError, match="does not reconcile"):
         calculate_performance_metrics(
             (base[0], replace(base[1], period_return=Decimal("0.5"))), (), (), CONFIG
