@@ -396,6 +396,10 @@ class OrderManager:
             raise ValueError("replacement must use a new client order ID")
         if any(
             other.client_order_id == new_client_order_id
+            or (
+                other.pending_replacement is not None
+                and other.pending_replacement.new_client_order_id == new_client_order_id
+            )
             for other in self._orders.values()
             if str(other.intent.order_id) != str(record.intent.order_id)
         ):
