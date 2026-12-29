@@ -66,8 +66,7 @@ def test_independent_risk_variance_and_contributions_are_scale_consistent(
         365,
     )
     expected_variance = math.fsum(
-        weight * weight * variance
-        for weight, variance in zip(weights, variances, strict=True)
+        weight * weight * variance for weight, variance in zip(weights, variances, strict=True)
     )
     assert math.isclose(
         baseline.variance,
