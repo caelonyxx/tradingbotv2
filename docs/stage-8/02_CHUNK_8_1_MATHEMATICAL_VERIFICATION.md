@@ -64,11 +64,13 @@ The Stage 6.1 ledger remains the only production state mutator. These checks use
 ## 5. Stage 7 portfolio verification
 
 Independent checks cover:
-- Sample covariance from a two-pass centered cross-product.
-- (w^TSigma w), square-root volatility, marginal risk contributions and component risk contributions.
+- Sample covariance from a two-pass centered cross-product, including singular and ill-conditioned cases.
+- Portfolio variance, volatility, marginal risk contributions and component risk contributions.
 - Component-risk reconciliation to total volatility.
-- L1 turnover.
-- Long-only equal-weight allocation with explicit zero weights for non-LONG states.
+- Gross, net and group exposure; maximum single-instrument concentration; L1 turnover.
+- Per-instrument liquidity notional and post-transition cash feasibility.
+- Long-only equal-weight allocation with explicit zero weights for invalid and non-LONG states.
+- Solver feasibility and deterministic Stage 7.3 risk-governor approval/rejection contracts.
 
 The existing Stage 7 covariance-estimator and independent-risk suites remain in the full regression run. Stage 8 references do not call the production optimizer or risk calculator to generate expected values.
 
