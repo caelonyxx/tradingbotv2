@@ -44,7 +44,7 @@ Supported rule categories:
 | Minimum positions | Count of nonzero valid LONG allocations |
 | Fully invested | Net target exposure compared with the configured target and numeric tolerance |
 
-Turnover is sum(abs(target weight minus current weight)) for GROSS_L1. ONE_WAY_HALF_L1 reports half that amount. The convention is explicit and cannot change between consumers without changing policy configuration.
+Allocation weights are finite Decimal values and are not silently clipped to a unit interval; leverage is governed by explicit instrument, gross and net exposure rules. Turnover is sum(abs(target weight minus current weight)) for GROSS_L1. ONE_WAY_HALF_L1 reports half that amount. The convention is explicit and cannot change between consumers without changing policy configuration.
 
 Liquidity is an allocation-level notional check, not a future fill prediction. The upstream capacity must be explicit. Cash feasibility is an estimate based on target/current weights, NAV, available cash and Stage 6 cost estimate; Stage 6.2/6.4 still performs authoritative execution-boundary cash scaling and fill validation.
 
