@@ -797,3 +797,28 @@ def test_operator_snapshot_schema_hash_and_required_fields() -> None:
     payload["state"] = []
     with pytest.raises(ValueError):
         OperatorSnapshot.from_bytes(json.dumps(payload).encode())
+
+
+def test_ewma_zero_mean_explicit_variance_seed_then_recurrence() -> None:
+    operator = EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN)
+    seeded = operator.seed_zero_mean_variance(0.04, timestamp_ns=30)
+    assert seeded.status is OperatorStatus.VALID
+    assert seeded.value == pytest.approx(0.04)
+    updated = operator.update(0.1, timestamp_ns=31)
+    assert updated.value == pytest.approx(0.94 * 0.04 + 0.06 * 0.01)
+    restored = EWMAVariance.from_snapshot(operator.snapshot())
+    assert restored.current().value == pytest.approx(updated.value)
+
+
+def test_ewma_zero_mean_seed_rejects_invalid_or_repeated_seed() -> None:
+    operator = EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN)
+    with pytest.raises(ValueError, match="finite nonnegative"):
+        operator.seed_zero_mean_variance(-1.0)
+    with pytest.raises(ValueError, match="finite nonnegative"):
+        operator.seed_zero_mean_variance(math.inf)
+    operator.seed_zero_mean_variance(0.04, timestamp_ns=10)
+    with pytest.raises(ValueError, match="before the first update"):
+        operator.seed_zero_mean_variance(0.05, timestamp_ns=11)
+    recursive = EWMAVariance(0.94, EWMAMeanTreatment.RECURSIVE_MEAN)
+    with pytest.raises(ValueError, match="ZERO_MEAN"):
+        recursive.seed_zero_mean_variance(0.04)
