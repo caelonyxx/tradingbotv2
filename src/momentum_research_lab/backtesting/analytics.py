@@ -71,8 +71,11 @@ class TradeRecord:
             raise ValueError("trade identity is invalid")
         if self.entry_timestamp_ns < 0 or self.quantity_bought <= 0 or self.quantity_sold < 0:
             raise ValueError("trade quantities or entry timestamp are invalid")
-        if not self.realized_pnl.is_finite():
-            raise ValueError("trade realized PnL must be finite")
+        if any(
+            not value.is_finite()
+            for value in (self.quantity_bought, self.quantity_sold, self.realized_pnl)
+        ):
+            raise ValueError("trade quantities and realized PnL must be finite")
         if self.status is TradeStatus.CLOSED:
             if self.exit_timestamp_ns is None or self.quantity_sold != self.quantity_bought:
                 raise ValueError("closed trade must be fully exited")
@@ -91,7 +94,11 @@ class PerformanceMetricConfig:
     target_return_annual: Decimal = Decimal(0)
 
     def __post_init__(self) -> None:
-        if isinstance(self.periods_per_year, bool) or self.periods_per_year <= 0:
+        if (
+            isinstance(self.periods_per_year, bool)
+            or not isinstance(self.periods_per_year, int)
+            or self.periods_per_year <= 0
+        ):
             raise ValueError("periods_per_year must be a positive integer")
         for name in ("risk_free_rate_annual", "target_return_annual"):
             value = getattr(self, name)
@@ -167,6 +174,8 @@ def build_equity_curve(snapshots: Sequence[AccountSnapshot]) -> tuple[EquityCurv
             nav = snapshot.nav.amount
             if snapshot.account_id != account_id or snapshot.cash.currency != currency:
                 raise ValueError("equity curve cannot mix accounts or currencies")
+            if snapshot.valuation_status != "VALID":
+                raise ValueError("equity curve requires strict, non-indicative valuation snapshots")
             if timestamp <= previous_timestamp:
                 raise ValueError("equity snapshots must be strictly time ordered")
             if not nav.is_finite() or nav < 0:
@@ -216,6 +225,9 @@ def aggregate_trades(
         raise ValueError("ledger transactions must be ordered by sequence")
     if len({item.ledger_sequence for item in ordered}) != len(ordered):
         raise ValueError("ledger transaction sequences must be unique")
+    transaction_ids = tuple(item.transaction_id for item in ordered)
+    if len(set(transaction_ids)) != len(transaction_ids):
+        raise ValueError("ledger transaction IDs must be unique")
     active: dict[str, _OpenTrade] = {}
     completed: list[TradeRecord] = []
     for transaction in ordered:
@@ -302,8 +314,18 @@ def calculate_performance_metrics(
     curve = tuple(equity_curve)
     if len(curve) < 2:
         raise ValueError("performance metrics require at least one return observation")
+    if curve[0].period_return is not None:
+        raise ValueError("initial equity point cannot contain a period return")
+    if curve[0].nav <= 0:
+        raise ValueError("initial NAV must be positive")
     if any(point.period_return is None for point in curve[1:]):
         raise ValueError("all post-initial equity points require a period return")
+    for previous, current in zip(curve, curve[1:], strict=False):
+        if current.timestamp_ns <= previous.timestamp_ns:
+            raise ValueError("performance curve timestamps must be strictly increasing")
+        expected_return = current.nav / previous.nav - Decimal(1)
+        if current.period_return != expected_return:
+            raise ValueError("equity period return does not reconcile to adjacent NAV values")
     returns = tuple(point.period_return for point in curve[1:] if point.period_return is not None)
     initial_nav, final_nav = curve[0].nav, curve[-1].nav
     with localcontext() as ctx:
