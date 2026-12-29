@@ -1298,8 +1298,8 @@ def test_feature_event_failure_rolls_back_all_state_before_retry() -> None:
     assert len(batch.results) == 2
     key = engine.state_keys[0]
     snapshot = engine.snapshot(key)
-    assert dict(snapshot.operator_state.scalar_state)["count"] == 1
+    assert dict(snapshot.scalar_state)["count"] == 1
     assert engine.process(
         observation, computed_at_ns=observation.context.available_at_ns
     ) == batch
-    assert dict(engine.snapshot(key).operator_state.scalar_state)["count"] == 1
+    assert dict(engine.snapshot(key).scalar_state)["count"] == 1
