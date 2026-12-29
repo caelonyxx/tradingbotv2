@@ -6,8 +6,11 @@ from momentum_research_lab.domain.enums import EventType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION
 from momentum_research_lab.domain.identifiers import EventId, InstrumentId
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.engine.events.registry import EventDefinition, EventRegistry, build_default_event_registry
-from momentum_research_lab.engine.events.payloads import EntityReferencePayload
+from momentum_research_lab.engine.events.registry import (
+    EventDefinition,
+    EventRegistry,
+    build_default_event_registry,
+)
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.validity import FeatureValidityStatus
 
