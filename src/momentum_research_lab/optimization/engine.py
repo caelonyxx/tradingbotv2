@@ -177,6 +177,7 @@ class OptimizationEngine:
             instrument_index[rule.scope[0]]
             for rule in hard_rules
             if rule.category is ConstraintCategory.INSTRUMENT_WEIGHT
+            and rule.scope[0] in instrument_index
             and rule.minimum is not None
             and rule.minimum > 0
         }
@@ -566,6 +567,8 @@ class OptimizationEngine:
         for rule in rules:
             category = rule.category
             if category is ConstraintCategory.INSTRUMENT_WEIGHT:
+                if rule.scope[0] not in instrument_index:
+                    continue
                 if not long_only:
                     index = instrument_index[rule.scope[0]]
                     if rule.minimum is not None:
