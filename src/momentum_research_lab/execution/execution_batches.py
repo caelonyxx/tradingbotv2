@@ -29,6 +29,7 @@ class ExecutionBatch:
     execution_timestamp_ns: int
     dataset_revision_id: str
     ordered_sell_intents: tuple[OrderIntent, ...]
+    original_buy_intents: tuple[OrderIntent, ...]
     scaled_buy_intents: tuple[OrderIntent, ...]
     buy_rejections: tuple[PlanningRejection, ...]
     execution_price_references: tuple[tuple[InstrumentId, ExecutionPrice], ...]
@@ -79,6 +80,7 @@ def build_execution_batch(
         "post_sell_available_cash": post_sell_available_cash,
         "execution_price_references": ordered_price_refs,
         "cash_scaling_factor": scaling.scaling_factor,
+        "original_buy_intents": scaling.original_buy_intents,
         "scaled_buy_intents": scaling.scaled_buy_intents,
         "buy_rejections": scaling.rejected_buys,
     }
@@ -91,6 +93,7 @@ def build_execution_batch(
         plan.eligible_execution_ts_ns.value,
         plan.dataset_revision_id,
         plan.sell_intents,
+        scaling.original_buy_intents,
         scaling.scaled_buy_intents,
         scaling.rejected_buys,
         ordered_price_refs,
