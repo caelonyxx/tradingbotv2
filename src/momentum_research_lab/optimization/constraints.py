@@ -177,7 +177,9 @@ class InstrumentEligibility:
             ):
                 raise ValueError("Stage 5 provenance references must be lowercase SHA-256")
         if self.source_exclusion_refs != tuple(sorted(set(self.source_exclusion_refs))):
-            raise ValueError("exclusion provenance references must be unique and canonically ordered")
+            raise ValueError(
+                "exclusion provenance references must be unique and canonically ordered"
+            )
         if any(
             len(reference) != 64 or any(char not in "0123456789abcdef" for char in reference)
             for reference in self.source_exclusion_refs
