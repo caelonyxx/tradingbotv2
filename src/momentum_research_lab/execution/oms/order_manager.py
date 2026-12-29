@@ -14,8 +14,8 @@ from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import Price, TimestampNs
 from momentum_research_lab.engine.events.dispatcher import EventBus
-from momentum_research_lab.engine.events.idempotency import IdempotencyLedger
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
+from momentum_research_lab.engine.events.idempotency import IdempotencyLedger
 from momentum_research_lab.engine.events.payloads import OmsEventPayload
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.events.results import (
@@ -28,11 +28,11 @@ from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.costs.cost_models import ExecutionCostEngine
 from momentum_research_lab.execution.oms.checkpoint import ExecutionCheckpoint
+from momentum_research_lab.execution.oms.execution_reports import OmsExecutionReport
+from momentum_research_lab.execution.oms.expiration import evaluate_expiration
 from momentum_research_lab.execution.oms.fill_models import FillModel, NextOpenAssumedFullFill
 from momentum_research_lab.execution.oms.fill_processing import build_simulated_fill
 from momentum_research_lab.execution.oms.fills import SimulatedFill
-from momentum_research_lab.execution.oms.execution_reports import OmsExecutionReport
-from momentum_research_lab.execution.oms.expiration import evaluate_expiration
 from momentum_research_lab.execution.oms.history import OrderHistory
 from momentum_research_lab.execution.oms.idempotency import FillIdempotency
 from momentum_research_lab.execution.oms.order_records import (
@@ -473,7 +473,11 @@ class OrderManager:
                 raise ValueError("order ID already exists in OMS")
             client_id = f"client-{intent.order_id}"
             unsupported = intent.order_type is not OrderType.MARKET
-            reason = "initial simulated execution supports market orders only" if unsupported else None
+            reason = (
+                "initial simulated execution supports market orders only"
+                if unsupported
+                else None
+            )
             order = OrderRecord(
                 intent.order_id,
                 client_id,
@@ -528,7 +532,9 @@ class OrderManager:
             fill = simulated.fill
             duplicate = self._fill_idempotency.check(fill)
             if duplicate:
-                return OmsCommitProposal(current, None, simulated, payload.instrument_identity, True)
+                return OmsCommitProposal(
+                    current, None, simulated, payload.instrument_identity, True
+                )
             ledger_fill_digests = dict(self.ledger.state.applied_fills)
             ledger_digest = ledger_fill_digests.get(str(fill.fill_id))
             fill_digest = FillIdempotency.digest(fill)
@@ -542,9 +548,15 @@ class OrderManager:
                 OrderState.REPLACE_PENDING,
             }:
                 raise ValueError("fill received for an order that is not fill-eligible")
-            if fill.order_id != current.order_id or fill.instrument_id != current.intent.instrument_id:
+            if (
+                fill.order_id != current.order_id
+                or fill.instrument_id != current.intent.instrument_id
+            ):
                 raise ValueError("fill identity differs from accepted order")
-            if fill.side is not current.side or fill.fill_quantity.amount > current.leaves_quantity.amount:
+            if (
+                fill.side is not current.side
+                or fill.fill_quantity.amount > current.leaves_quantity.amount
+            ):
                 raise ValueError("fill side or quantity violates accepted leaves")
             if fill.execution_ts_ns.value != current.eligible_at_ns.value:
                 raise ValueError("fill timestamp differs from eligible execution boundary")
@@ -604,7 +616,10 @@ class OrderManager:
                 position = self.ledger.position(fill.instrument_id)
                 if position is None or fill.fill_quantity.amount > position.quantity:
                     return self._reject_fill(
-                        current, event_id, payload.timestamp_ns, RejectionCode.INSUFFICIENT_INVENTORY,
+                        current,
+                        event_id,
+                        payload.timestamp_ns,
+                        RejectionCode.INSUFFICIENT_INVENTORY,
                         "simulated sale exceeds available inventory",
                     )
             new_cum = current.cumulative_filled_quantity.amount + fill.fill_quantity.amount
@@ -615,7 +630,9 @@ class OrderManager:
                 cumulative_filled_quantity=type(current.cumulative_filled_quantity)(new_cum),
                 leaves_quantity=type(current.leaves_quantity)(new_leaves),
                 state=new_state,
-                cancel_requested=current.cancel_requested or current.state is OrderState.CANCEL_PENDING,
+                cancel_requested=(
+                    current.cancel_requested or current.state is OrderState.CANCEL_PENDING
+                ),
             )
             transition = self._transition(
                 current, updated, action, event_id, payload.timestamp_ns, "unique simulated fill"
@@ -635,7 +652,12 @@ class OrderManager:
                 current, code, payload.reason or "order rejected", payload.timestamp_ns
             )
             transition = self._transition(
-                current, updated, action, event_id, payload.timestamp_ns, payload.reason or code.value
+                current,
+                updated,
+                action,
+                event_id,
+                payload.timestamp_ns,
+                payload.reason or code.value,
             )
             return OmsCommitProposal(updated, transition, rejection=rejection)
 
@@ -661,11 +683,16 @@ class OrderManager:
                 return OmsCommitProposal(current, transition)
             if request.requested_leaves_quantity.amount > current.leaves_quantity.amount:
                 raise ValueError("replacement cannot increase accepted leaves quantity")
-            new_requested = current.cumulative_filled_quantity.amount + request.requested_leaves_quantity.amount
+            new_requested = (
+                current.cumulative_filled_quantity.amount
+                + request.requested_leaves_quantity.amount
+            )
             updated = replace(
                 current,
                 client_order_id=request.new_client_order_id,
-                original_client_order_id=current.original_client_order_id or current.client_order_id,
+                original_client_order_id=(
+                    current.original_client_order_id or current.client_order_id
+                ),
                 replacement_sequence=request.replacement_sequence,
                 requested_quantity=type(current.requested_quantity)(new_requested),
                 leaves_quantity=request.requested_leaves_quantity,
@@ -682,7 +709,10 @@ class OrderManager:
             )
             return OmsCommitProposal(updated, transition)
 
-        if action in (OmsAction.MARK_ORPHANED, OmsAction.REQUIRE_RECONCILIATION) and current.state in TERMINAL_STATES:
+        if (
+            action in (OmsAction.MARK_ORPHANED, OmsAction.REQUIRE_RECONCILIATION)
+            and current.state in TERMINAL_STATES
+        ):
             transition = self._transition(
                 current, current, action, event_id, payload.timestamp_ns,
                 "recovery marker ignored for terminal order",
@@ -708,14 +738,24 @@ class OrderManager:
             )
         elif action is OmsAction.CANCEL_REQUEST:
             updated = transition_order(current, action)
-        elif action in (OmsAction.VALIDATED, OmsAction.REJECT, OmsAction.CANCEL_REJECT, OmsAction.REPLACE_REJECT, OmsAction.EXPIRE):
+        elif action in (
+            OmsAction.VALIDATED,
+            OmsAction.REJECT,
+            OmsAction.CANCEL_REJECT,
+            OmsAction.REPLACE_REJECT,
+            OmsAction.EXPIRE,
+        ):
             updated = transition_order(current, action, reason=payload.reason)
         elif action is OmsAction.CANCEL_ACK:
             updated = transition_order(current, action)
         elif action is OmsAction.MARK_ORPHANED:
             updated = replace(current, state=OrderState.ORPHANED, rejection_reason=payload.reason)
         elif action is OmsAction.REQUIRE_RECONCILIATION:
-            updated = replace(current, state=OrderState.UNKNOWN_RECONCILE, rejection_reason=payload.reason)
+            updated = replace(
+                current,
+                state=OrderState.UNKNOWN_RECONCILE,
+                rejection_reason=payload.reason,
+            )
         else:
             raise ValueError(f"unsupported OMS action: {action.value}")
         transition = self._transition(
@@ -789,7 +829,11 @@ class OrderManager:
         timestamp_ns: TimestampNs,
         reason: str,
     ) -> OrderTransition:
-        before_filled = Decimal(0) if previous is None else previous.cumulative_filled_quantity.amount
+        before_filled = (
+            Decimal(0)
+            if previous is None
+            else previous.cumulative_filled_quantity.amount
+        )
         before_leaves = Decimal(0) if previous is None else previous.leaves_quantity.amount
         transition_id = sha256(
             canonical_json_bytes(
