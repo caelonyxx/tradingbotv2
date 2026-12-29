@@ -1,13 +1,15 @@
 """Authoritative Decimal portfolio ledger; all fills are booked exactly once."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
 from hashlib import sha256
 
 from momentum_research_lab.domain.enums import OrderSide
+from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import Fill
-from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import Money, TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.account import PortfolioAccount
@@ -133,6 +135,8 @@ class PortfolioLedger:
         event_id: str | None = None,
     ) -> LedgerTransaction:
         """Book one unique simulated fill; conflicting duplicate IDs fail closed."""
+        if self.account.status.value != "ACTIVE":
+            raise ValueError("account is not active")
         if fill.instrument_id != identity.instrument_id:
             raise ValueError("fill and instrument identity do not match")
         if identity.quote_currency != self.account.account_currency:
