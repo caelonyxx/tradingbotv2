@@ -588,6 +588,7 @@ def test_realized_volatility_state_rejects_operator_and_lineage_mismatch() -> No
 
 def test_realized_volatility_rejects_dependency_and_snapshot_mismatch() -> None:
     from momentum_research_lab.computation.operators.rolling_variance import RollingVariance
+    from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 
     feature = RealizedVolatilityFeature(20)
     item = obs(1)
