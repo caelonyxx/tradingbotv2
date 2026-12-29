@@ -11,12 +11,12 @@ from momentum_research_lab.features.price.drawdown import (
 )
 from momentum_research_lab.features.price.momentum import Momentum28Feature, MomentumWindowFeature
 from momentum_research_lab.features.price.returns import DailyCloseReturnFeature
-from momentum_research_lab.features.registry import FeatureRegistry, FeatureRegistrySnapshot
 from momentum_research_lab.features.regime.combined import (
     CombinedMarketStateFeature,
     MomentumRegimeFeature,
     VolatilityRegimeFeature,
 )
+from momentum_research_lab.features.registry import FeatureRegistry, FeatureRegistrySnapshot
 from momentum_research_lab.features.trend.moving_averages import (
     TrendRegimeFeature,
     TrendSpreadFeature,
@@ -48,7 +48,9 @@ def register_initial_feature_library(
     if settings.drawdown_window != 90:
         raise ValueError("initial rolling drawdown profile is fixed at 90 days")
     if settings.volatility_regime_window != 252:
-        raise ValueError("initial volatility regime profile is fixed at 252 prior RV20 observations")
+        raise ValueError(
+            "initial volatility regime profile is fixed at 252 prior RV20 observations"
+        )
 
     features: list[Feature] = [
         DailyCloseReturnFeature(logarithmic=False),
