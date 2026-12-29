@@ -253,3 +253,8 @@ class OmsCheckpoint:
             ):
                 raise ValueError("OMS checkpoint event digest is invalid")
         IdempotencySnapshot(1, self.stage4_idempotency_entries)
+        pending_batch_ids = tuple(
+            getattr(getattr(item, "batch", None), "batch_id", "") for item in self.pending_batch_plans
+        )
+        if any(not item for item in pending_batch_ids) or len(pending_batch_ids) != len(set(pending_batch_ids)):
+            raise ValueError("OMS checkpoint pending batch plans must have unique batch IDs")
