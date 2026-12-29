@@ -47,6 +47,7 @@ class FeatureOrchestrator:
         self._processed: dict[EventId, tuple[str, FeatureBatch]] = {}
         self._last_observation: dict[FeatureStateKey, int] = {}
         self._last_event_ids: dict[FeatureStateKey, str] = {}
+        self._last_validity: dict[FeatureStateKey, FeatureValidityStatus] = {}
         self._graph = FeatureDependencyGraph(self.registry.all())
 
     def process(
@@ -121,6 +122,7 @@ class FeatureOrchestrator:
         if missing_market_fields:
             self._states.pop(state_key, None)
             self._last_event_ids.pop(state_key, None)
+            self._last_validity.pop(state_key, None)
             self._last_observation[state_key] = context.observation_ts_ns.value
             computation = FeatureComputation(
                 value=None,
@@ -249,6 +251,11 @@ class FeatureOrchestrator:
             warmup_required=computation.warmup_required,
             warmup_observed=computation.warmup_observed,
         )
+        if metadata.stateful:
+            if computation.state is None:
+                self._last_validity.pop(state_key, None)
+            else:
+                self._last_validity[state_key] = computation.validity.status
         if not metadata.stateful and computation.validity.is_valid:
             self.cache.put(
                 FeatureCacheKey(
@@ -262,9 +269,7 @@ class FeatureOrchestrator:
             )
         return result
 
-    def snapshot(
-        self, key: FeatureStateKey, *, validity_status: FeatureValidityStatus
-    ) -> FeatureSnapshot:
+    def snapshot(self, key: FeatureStateKey) -> FeatureSnapshot:
         registration = self.registry.get(FeatureId(key.feature_id), key.feature_version)
         state = self._states[key].snapshot()
         return FeatureSnapshot.create(
@@ -275,7 +280,7 @@ class FeatureOrchestrator:
             parameter_hash=key.parameter_hash,
             last_processed_event_id=self._last_event_ids[key],
             last_observation_ts_ns=self._last_observation[key],
-            validity_status=validity_status,
+            validity_status=self._last_validity[key],
             operator_snapshots=state.operator_snapshots,
             scalar_state=state.scalar_state,
         )
@@ -297,6 +302,7 @@ class FeatureOrchestrator:
         self._states[key] = restored
         self._last_observation[key] = snapshot.last_observation_ts_ns
         self._last_event_ids[key] = snapshot.last_processed_event_id
+        self._last_validity[key] = snapshot.validity_status
 
     @property
     def state_keys(self) -> tuple[FeatureStateKey, ...]:
