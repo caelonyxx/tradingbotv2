@@ -11,7 +11,7 @@ from momentum_research_lab.domain.primitives import Currency, Money, Price, Quan
 from momentum_research_lab.portfolio.account import AccountStatus, PortfolioAccount
 from momentum_research_lab.portfolio.cash import CashState
 from momentum_research_lab.portfolio.errors import InsufficientCashError, ReconciliationError
-from momentum_research_lab.portfolio.journal import LedgerJournal, LedgerJournalSnapshot
+from momentum_research_lab.portfolio.journal import LedgerJournalSnapshot
 from momentum_research_lab.portfolio.ledger import LedgerCheckpoint, LedgerState, PortfolioLedger
 from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.snapshots import build_snapshot
@@ -95,7 +95,13 @@ def test_restore_rejects_invalid_checkpoint_contracts() -> None:
     with pytest.raises(ValueError, match="cannot be empty"):
         PortfolioLedger.restore(
             account,
-            LedgerCheckpoint(1, account.account_id, account.configuration_hash, checkpoint.state, empty_journal),
+            LedgerCheckpoint(
+                1,
+                account.account_id,
+                account.configuration_hash,
+                checkpoint.state,
+                empty_journal,
+            ),
         )
     bad_digest = replace(checkpoint, state=replace(checkpoint.state, realized_pnl=Decimal("1")))
     with pytest.raises(ValueError, match="state digest"):
@@ -112,13 +118,21 @@ def test_restore_rejects_invalid_checkpoint_contracts() -> None:
 def test_reservation_and_release_reject_invalid_amounts() -> None:
     ledger = PortfolioLedger(make_account())
     with pytest.raises(ValueError, match="reservation must be finite and positive"):
-        ledger.reserve_cash(Decimal(0), TimestampNs(2), source_reference="test", idempotency_key="r0")
+        ledger.reserve_cash(
+            Decimal(0), TimestampNs(2), source_reference="test", idempotency_key="r0"
+        )
     with pytest.raises(InsufficientCashError):
-        ledger.reserve_cash(Decimal("10001"), TimestampNs(2), source_reference="test", idempotency_key="r1")
+        ledger.reserve_cash(
+            Decimal("10001"), TimestampNs(2), source_reference="test", idempotency_key="r1"
+        )
     with pytest.raises(ValueError, match="release must be finite and positive"):
-        ledger.release_reserved_cash(Decimal(0), TimestampNs(2), source_reference="test", idempotency_key="u0")
+        ledger.release_reserved_cash(
+            Decimal(0), TimestampNs(2), source_reference="test", idempotency_key="u0"
+        )
     with pytest.raises(ValueError, match="exceeds reserved"):
-        ledger.release_reserved_cash(Decimal("1"), TimestampNs(2), source_reference="test", idempotency_key="u1")
+        ledger.release_reserved_cash(
+            Decimal("1"), TimestampNs(2), source_reference="test", idempotency_key="u1"
+        )
 
 
 def test_correction_rejects_invalid_metadata_and_position_deltas() -> None:
@@ -134,9 +148,13 @@ def test_correction_rejects_invalid_metadata_and_position_deltas() -> None:
     with pytest.raises(ValueError, match="reason and operator"):
         ledger.apply_correction(**base, reason="reason", operator_source="")
     with pytest.raises(ValueError, match="finite"):
-        ledger.apply_correction(**base, reason="reason", operator_source="test", cash_delta=Decimal("NaN"))
+        ledger.apply_correction(
+            **base, reason="reason", operator_source="test", cash_delta=Decimal("NaN")
+        )
     with pytest.raises(ValueError, match="requires canonical"):
-        ledger.apply_correction(**base, reason="reason", operator_source="test", quantity_delta=Decimal("1"))
+        ledger.apply_correction(
+            **base, reason="reason", operator_source="test", quantity_delta=Decimal("1")
+        )
     wrong_quote = InstrumentIdentity(
         IID, IDENTITY.venue_id, "BTC/USDT", USDT, BTC, "BTCUSDT"
     )
