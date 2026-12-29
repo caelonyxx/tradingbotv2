@@ -9,8 +9,8 @@ from momentum_research_lab.features.base import FeatureComputation, FeatureState
 from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
 from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
 from momentum_research_lab.features.execution_context import FeatureObservation
-from momentum_research_lab.features.lineage import FeatureLineage
 from momentum_research_lab.features.identifiers import FeatureId
+from momentum_research_lab.features.lineage import FeatureLineage
 from momentum_research_lab.features.registry import FeatureRegistration, FeatureRegistry
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.snapshots import FeatureSnapshot
