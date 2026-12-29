@@ -975,3 +975,22 @@ def test_identical_event_streams_produce_identical_oms_ledger_and_scheduler_snap
     assert first_ledger.state == second_ledger.state
     assert first.scheduler.snapshot() == second.scheduler.snapshot()
     assert first.checkpoint() == second.checkpoint()
+
+
+def test_interrupted_commit_recovers_ledger_applied_fill_without_double_booking() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    simulated = make_fill(accepted)
+    ledger.apply_fill(
+        simulated.fill,
+        identity(),
+        source_reference=f"oms:{simulated.execution_model_id}",
+        event_id="interrupted-commit",
+    )
+    sequence = ledger.state.ledger_sequence
+    oms.schedule_fill(simulated, identity(), delivery_id="replay-after-ledger-commit")
+    oms.process_all()
+    assert ledger.state.ledger_sequence == sequence
+    assert oms.order(accepted.order_id).state is OrderState.FILLED
+    assert oms.fills == (simulated,)
+    assert oms.reconcile().passed
