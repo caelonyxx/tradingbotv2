@@ -86,6 +86,7 @@ A proposal records:
 - dataset and dataset-revision IDs;
 - configuration and universe revision identities;
 - canonical instrument-to-Decimal-weight mapping;
+- ordered strategy decision and feature-result SHA-256 references;
 - counts of configured, eligible, valid, invalid, LONG, FLAT, and excluded instruments;
 - structured exclusion reason codes and descriptions.
 
