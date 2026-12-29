@@ -876,7 +876,6 @@ def test_strategy_decision_for_unknown_universe_member_is_rejected() -> None:
         )
 
 
-
 def test_future_metadata_revision_cannot_change_historical_proposal() -> None:
     original_btc = member("BTCUSDT")
     original_eth = member("ETHUSDT")
