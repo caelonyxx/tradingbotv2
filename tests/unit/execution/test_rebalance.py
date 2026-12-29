@@ -1006,8 +1006,14 @@ def test_execution_batch_rejects_currency_and_missing_price() -> None:
 
 def test_rebalance_plan_validates_order_identity_and_decision_values() -> None:
     _, _, _, _, _, _, plan = plan_default()
-    with pytest.raises(ValueError, match="follow"):
+    with pytest.raises(ValueError, match="phase-order authorization"):
         replace(plan, eligible_execution_ts_ns=plan.decision_ts_ns)
+    same_boundary = replace(
+        plan,
+        eligible_execution_ts_ns=plan.decision_ts_ns,
+        same_timestamp_phase_ordered=True,
+    )
+    assert same_boundary.same_timestamp_phase_ordered
     with pytest.raises(ValueError, match="account and dataset"):
         replace(plan, account_id="")
     with pytest.raises(ValueError, match="SHA-256"):
