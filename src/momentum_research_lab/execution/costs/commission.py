@@ -9,15 +9,13 @@ from momentum_research_lab.execution.costs.base import CostComponent, CostStatus
 
 
 class CommissionModel(Protocol):
-    model_id: str
-    model_version: str
+    @property
+    def model_id(self) -> str: ...
 
-    def calculate(
-        self,
-        quantity: Quantity,
-        fill_price: Price,
-        currency: Currency,
-    ) -> CostComponent: ...
+    @property
+    def model_version(self) -> str: ...
+
+    def calculate(self, quantity: Quantity, price: Price, currency: Currency) -> CostComponent: ...
 
 
 @dataclass(frozen=True, slots=True)
