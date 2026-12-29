@@ -13,6 +13,7 @@ class FeatureCacheKey:
     feature_id: FeatureId
     feature_version: str
     parameter_hash: str
+    configuration_hash: str
     instrument_id: str
     observation_ts_ns: int
     dataset_id: str
@@ -50,6 +51,8 @@ class FeatureCache:
             raise ValueError("cache result feature identity does not match its key")
         if result.parameter_hash != key.parameter_hash:
             raise ValueError("cache result parameter hash does not match its key")
+        if result.configuration_hash != key.configuration_hash:
+            raise ValueError("cache result configuration hash does not match its key")
         if result.numerical_policy_version != key.numerical_policy_version:
             raise ValueError("cache result numerical policy does not match its key")
         if str(result.instrument_id) != key.instrument_id:
