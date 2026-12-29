@@ -526,6 +526,6 @@ class AppConfig(StrictModel):
             raise ValueError(
                 "strategy.instruments must match strategy_engine.instrument_universe"
             )
-        if self.strategy_engine.quote_currency != self.portfolio.account_currency.code:
+        if self.strategy_engine.quote_currency != self.portfolio.account_currency:
             raise ValueError("strategy_engine.quote_currency must match portfolio account currency")
         return self
