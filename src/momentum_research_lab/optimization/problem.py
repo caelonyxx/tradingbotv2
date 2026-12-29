@@ -37,9 +37,8 @@ class OptimizationProblem:
     solver_configuration: SolverConfiguration
 
     def __post_init__(self) -> None:
-        if (
-            len(self.input_snapshot_id) != 64
-            or any(char not in "0123456789abcdef" for char in self.input_snapshot_id)
+        if len(self.input_snapshot_id) != 64 or any(
+            char not in "0123456789abcdef" for char in self.input_snapshot_id
         ):
             raise ValueError("optimization input snapshot ID must be lowercase SHA-256")
         if self.decision_timestamp.value != self.portfolio_state.decision_timestamp.value:
@@ -208,9 +207,7 @@ class OptimizationProblem:
                         "final_minimum_eigenvalue": (
                             covariance_estimate.diagnostics.final_minimum_eigenvalue
                         ),
-                        "maximum_eigenvalue": (
-                            covariance_estimate.diagnostics.maximum_eigenvalue
-                        ),
+                        "maximum_eigenvalue": (covariance_estimate.diagnostics.maximum_eigenvalue),
                         "condition_number": (
                             covariance_estimate.diagnostics.condition_number
                             if math.isfinite(covariance_estimate.diagnostics.condition_number)
