@@ -338,6 +338,7 @@ class FeatureOrchestrator:
             input_count=computation.input_count,
             warmup_required=computation.warmup_required,
             warmup_observed=computation.warmup_observed,
+            exact_sign=computation.exact_sign,
         )
         if metadata.stateful:
             if computation.state is None:
