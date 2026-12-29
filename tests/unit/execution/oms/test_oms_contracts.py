@@ -1152,6 +1152,126 @@ def test_lifecycle_event_matrix_routes_cancel_replace_expiry_reject_and_recovery
     assert manager.get_order(record.intent.order_id).state is OrderState.ACKED
 
 
+
+def test_lifecycle_event_payload_requirements_and_commit_transition_types() -> None:
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    invalid_cases = (
+        (
+            EventType.ORDER_REPLACE_REQUESTED,
+            OrderLifecyclePayload(str(record.intent.order_id), "replace-missing-fields"),
+            "replace request requires client ID",
+        ),
+        (
+            EventType.ORDER_REPLACED,
+            OrderLifecyclePayload(str(record.intent.order_id), "replace-ack-missing"),
+            "requires replacement sequence",
+        ),
+        (
+            EventType.ORDER_REPLACE_REJECTED,
+            OrderLifecyclePayload(str(record.intent.order_id), "replace-reject-missing"),
+            "requires replacement sequence",
+        ),
+        (
+            EventType.OMS_ORDER_REJECTED,
+            OrderLifecyclePayload(str(record.intent.order_id), "reject-missing"),
+            "requires structured code and reason",
+        ),
+    )
+    for event_type, payload, expected in invalid_cases:
+        manager = _new_manager()
+        record = manager.submit(_intent(), TimestampNs(11))
+        manager.schedule_lifecycle_event(event_type, replace(payload, order_id=str(record.intent.order_id)), TimestampNs(12))
+        with pytest.raises(ValueError, match=expected):
+            manager.process_next()
+
+    manager = _new_manager()
+    with pytest.raises(TypeError, match="OrderLifecyclePayload"):
+        manager.schedule_lifecycle_event(
+            EventType.OMS_ORDER_ACKNOWLEDGED, object(), TimestampNs(12)
+        )
+    for transition_type, message in (
+        ("APPLY_ORDER_LIFECYCLE", "lifecycle transition"),
+        ("RECORD_POST_SELL_CASH", "post-sell cash transition"),
+        ("APPLY_BUY_AFFORDABILITY", "buy affordability transition"),
+    ):
+        dispatch = SimpleNamespace(
+            event_id=EventId(f"malformed-{transition_type.lower()}"),
+            handler_results=(
+                SimpleNamespace(
+                    transitions=(
+                        SimpleNamespace(transition_type=transition_type, payload=object()),
+                    )
+                ),
+            ),
+        )
+        with pytest.raises(TypeError, match=message):
+            manager.commit_dispatch(dispatch)
+
+
+def test_batch_rejection_commit_updates_plan_and_derived_event_links() -> None:
+    manager = _new_manager()
+    intent = _intent()
+    record = manager.submit(intent, TimestampNs(10))
+    batch = _execution_batch((), (intent,), ())
+    plan = PendingBatchPlan(
+        batch, TimestampNs(20), (), (str(record.intent.order_id),),
+        (str(record.intent.order_id),), (), ("parent-event",)
+    )
+    manager._pending_batch_plans[batch.batch_id] = plan
+    manager._batch_event_to_batch["parent-event"] = batch.batch_id
+    manager._record_post_sell_cash(
+        BatchCashSnapshot(batch.batch_id, Money(Decimal("9000"), Currency("USDT")))
+    )
+    manager._apply_buy_affordability(
+        BuyAffordabilityDecision(
+            str(record.intent.order_id), TimestampNs(20), None,
+            OrderRejectionCode.INSUFFICIENT_CASH, "cash unavailable", "buy-reject-transition"
+        )
+    )
+    updated = manager._pending_batch_plans[batch.batch_id]
+    assert updated.accepted_buy_quantities[0][1].amount == 0
+    assert updated.target_deviations[0][1].amount == record.intent.requested_quantity.amount
+    assert manager.get_order(record.intent.order_id).state is OrderState.REJECTED
+
+    child = manager._build_lifecycle_event(
+        EventType.ORDER_EXPIRED,
+        OrderLifecyclePayload("derived-order", "derived-expiry", reason="expired"),
+        TimestampNs(20),
+        source_priority=3,
+        source_sequence=0,
+        causation_id=EventId("parent-event"),
+        correlation_id=EventId("parent-event"),
+    )
+    manager._commit_batch_dispatch(
+        SimpleNamespace(event_id=EventId("parent-event")), (child,)
+    )
+    assert str(child.event_id) in manager._pending_batch_plans[batch.batch_id].pending_event_ids
+    assert manager._batch_event_to_batch[str(child.event_id)] == batch.batch_id
+
+
+def test_batch_finalizer_and_restore_reject_invalid_reconciliation_baseline() -> None:
+    manager, _ = _manager_with_fill()
+    checkpoint = manager.checkpoint()
+    position = manager.ledger.position(InstrumentId("BTC-USDT"))
+    assert position is not None
+    corrupted = replace(checkpoint, initial_positions=(position,))
+    with pytest.raises(ValueError, match="does not reconcile"):
+        OrderManager.restore(
+            corrupted,
+            manager.ledger,
+            make_scheduler_for_test(),
+            manager.identity_resolver,
+            fill_model=manager.fill_model,
+            cost_engine=manager.cost_engine,
+        )
+
+    manager = _new_manager()
+    manager._halted = True
+    with pytest.raises(RuntimeError, match="OMS is halted"):
+        manager.process_next()
+
+
 def test_oms_lifecycle_and_batch_events_round_trip_through_journal_decoder() -> None:
     manager = _new_manager()
     lifecycle = manager.schedule_lifecycle_event(
