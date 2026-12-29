@@ -16,6 +16,7 @@ from momentum_research_lab.optimization.results import OptimizationResult
 from momentum_research_lab.optimization.validation import RiskDecision, RiskValidationReport
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.journal import LedgerJournalSnapshot
+from momentum_research_lab.portfolio.transactions import LedgerTransaction
 from momentum_research_lab.portfolio.ledger import LedgerState
 from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
@@ -420,6 +421,27 @@ class CrossStageReconciliationEngine:
             diagnostic,
         )
 
+    @staticmethod
+    def _position_quantity_map(
+        positions: tuple[PositionState, ...],
+    ) -> dict[str, Decimal]:
+        return {str(item.instrument_id): item.quantity for item in positions}
+
+    @staticmethod
+    def _position_cost_basis_map(
+        positions: tuple[PositionState, ...],
+    ) -> dict[str, Decimal]:
+        return {str(item.instrument_id): item.cost_basis for item in positions}
+
+    @staticmethod
+    def _journal_realized_pnl_total(
+        transactions: tuple[LedgerTransaction, ...],
+    ) -> Decimal:
+        return sum(
+            (item.realized_pnl_delta for item in transactions),
+            Decimal(0),
+        )
+
     def _cash_journal(
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
     ) -> InvariantResult:
@@ -443,8 +465,9 @@ class CrossStageReconciliationEngine:
         expected: dict[str, Decimal] = {}
         for item in evidence.journal.transactions:
             if item.instrument_id is not None:
-                expected[item.instrument_id] = expected.get(item.instrument_id, Decimal(0)) + item.quantity_delta
-        actual = {str(item.instrument_id): item.quantity for item in evidence.ledger_state.positions}
+                current = expected.get(item.instrument_id, Decimal(0))
+                expected[item.instrument_id] = current + item.quantity_delta
+        actual = self._position_quantity_map(evidence.ledger_state.positions)
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
@@ -470,7 +493,7 @@ class CrossStageReconciliationEngine:
                 expected[item.instrument_id] = (
                     expected.get(item.instrument_id, Decimal(0)) + item.cost_basis_delta
                 )
-        actual = {str(item.instrument_id): item.cost_basis for item in evidence.ledger_state.positions}
+        actual = self._position_cost_basis_map(evidence.ledger_state.positions)
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
@@ -513,7 +536,7 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(
                 definition, "ledger state or journal snapshot is missing"
             )
-        expected = sum((item.realized_pnl_delta for item in evidence.journal.transactions), Decimal(0))
+        expected = self._journal_realized_pnl_total(evidence.journal.transactions)
         return self._numeric(
             definition,
             expected,
@@ -547,7 +570,8 @@ class CrossStageReconciliationEngine:
             (item.market_value or Decimal(0) for item in snapshot.positions),
             Decimal(0),
         )
-        return self._numeric(definition, expected, snapshot.inventory_value, "snapshot inventory value equals the sum of marked positions")
+        diagnostic = "marked position value reconciles to snapshot inventory"
+        return self._numeric(definition, expected, snapshot.inventory_value, diagnostic)
 
     def _snapshot_ledger(
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
