@@ -1,6 +1,6 @@
 """Adversarial validation tests for immutable OMS records and fill models."""
 
-from dataclasses import replace
+from dataclasses import fields, replace
 from decimal import Decimal
 from hashlib import sha256
 from types import SimpleNamespace
@@ -973,6 +973,172 @@ def test_finalizing_pending_batch_captures_last_known_ledger_marks() -> None:
     assert result.actual_post_sell_cash == manager.ledger.available_cash
     assert result.post_execution_snapshot.valuation_snapshot is not None
     assert batch.batch_id not in manager._pending_batch_plans
+
+
+def test_order_manager_constructor_and_intent_validation_guards() -> None:
+    manager = _new_manager()
+    manager.scheduler.event_bus._handlers.pop(manager.handler_id)
+    with pytest.raises(ValueError, match="lifecycle handler is already registered"):
+        OrderManager(
+            manager.ledger, manager.scheduler, manager.identity_resolver,
+            fill_model=manager.fill_model, cost_engine=manager.cost_engine
+        )
+
+    manager = _new_manager()
+    manager.scheduler.event_bus._handlers.pop(manager.handler_id)
+    manager.scheduler.event_bus._handlers.pop(manager.lifecycle_handler_id)
+    with pytest.raises(ValueError, match="buy-batch handler is already registered"):
+        OrderManager(
+            manager.ledger, manager.scheduler, manager.identity_resolver,
+            fill_model=manager.fill_model, cost_engine=manager.cost_engine
+        )
+
+    base = _intent()
+    invalid = object.__new__(OrderIntent)
+    for item in fields(OrderIntent):
+        object.__setattr__(invalid, item.name, getattr(base, item.name))
+    object.__setattr__(invalid, "requested_quantity", Quantity(Decimal(0)))
+    assert manager._validate_intent(invalid) is OrderRejectionCode.INVALID_PROPOSAL
+
+
+def test_expired_order_repairs_stale_leaves_and_records_duplicate_observations() -> None:
+    manager, record = _active_manager()
+    object.__setattr__(record, "state", OrderState.EXPIRED)
+    manager._orders[str(record.intent.order_id)] = record
+    repaired = manager.expire(record.intent.order_id, TimestampNs(20), "repair stale expiry")
+    assert repaired.leaves_quantity.amount == 0
+    assert repaired.accepted_quantity.amount == 0
+
+    duplicate = manager.expire(record.intent.order_id, TimestampNs(21), "duplicate expiry")
+    assert duplicate.state is OrderState.EXPIRED
+    assert manager.transitions[-1].reason == "duplicate expiry observation"
+
+
+def test_execution_report_rejects_unreconciled_requested_and_deviation_quantities() -> None:
+    manager, record = _active_manager()
+    report = manager.execution_report(record.intent.order_id)
+    with pytest.raises(ValueError, match="requested quantity is below accepted"):
+        replace(report, requested_quantity=Quantity(Decimal("1")))
+    with pytest.raises(ValueError, match="target deviation does not reconcile"):
+        replace(report, target_deviation_quantity=Quantity(Decimal(0)))
+
+
+def test_lifecycle_event_matrix_routes_cancel_replace_expiry_reject_and_recovery() -> None:
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    manager.acknowledge(record.intent.order_id, TimestampNs(12))
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_CANCEL_REQUESTED,
+        OrderLifecyclePayload(str(record.intent.order_id), "cancel-request"),
+        TimestampNs(13),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.CANCEL_PENDING
+    manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED,
+        OrderLifecyclePayload(str(record.intent.order_id), "cancel-ack"),
+        TimestampNs(14),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.CANCELED
+
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    manager.acknowledge(record.intent.order_id, TimestampNs(12))
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_REPLACE_REQUESTED,
+        OrderLifecyclePayload(
+            str(record.intent.order_id), "replace-request",
+            client_order_id="replacement-client", requested_leaves_quantity="1",
+        ),
+        TimestampNs(13),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.REPLACE_PENDING
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_REPLACED,
+        OrderLifecyclePayload(
+            str(record.intent.order_id), "replace-ack", replacement_sequence=1
+        ),
+        TimestampNs(14),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).leaves_quantity.amount == Decimal("1")
+
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    manager.acknowledge(record.intent.order_id, TimestampNs(12))
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_REPLACE_REQUESTED,
+        OrderLifecyclePayload(
+            str(record.intent.order_id), "replace-request-reject",
+            client_order_id="replacement-client", requested_leaves_quantity="1",
+        ),
+        TimestampNs(13),
+    )
+    manager.process_next()
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_REPLACE_REJECTED,
+        OrderLifecyclePayload(
+            str(record.intent.order_id), "replace-reject", replacement_sequence=1
+        ),
+        TimestampNs(14),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).leaves_quantity.amount == Decimal("2")
+
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    manager.acknowledge(record.intent.order_id, TimestampNs(12))
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_EXPIRED,
+        OrderLifecyclePayload(str(record.intent.order_id), "expire-event", reason="no open"),
+        TimestampNs(20),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.EXPIRED
+
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_REJECTED,
+        OrderLifecyclePayload(
+            str(record.intent.order_id), "reject-event",
+            rejection_code=OrderRejectionCode.INVALID_PROPOSAL.value, reason="invalid",
+        ),
+        TimestampNs(12),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.REJECTED
+
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    manager.acknowledge(record.intent.order_id, TimestampNs(12))
+    manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_ORPHANED,
+        OrderLifecyclePayload(str(record.intent.order_id), "orphan-event"),
+        TimestampNs(13),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.ORPHANED
+
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    manager.acknowledge(record.intent.order_id, TimestampNs(12))
+    manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_UNKNOWN,
+        OrderLifecyclePayload(str(record.intent.order_id), "unknown-event"),
+        TimestampNs(13),
+    )
+    manager.process_next()
+    manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_RECONCILED,
+        OrderLifecyclePayload(str(record.intent.order_id), "reconciled-event"),
+        TimestampNs(14),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.ACKED
+
 
 def test_oms_lifecycle_and_batch_events_round_trip_through_journal_decoder() -> None:
     manager = _new_manager()
