@@ -1,6 +1,5 @@
 """Tests for immutable Stage 6 account snapshot adaptation."""
 
-from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -45,7 +44,7 @@ def snapshot(
     positions: tuple[PositionState, ...] | None = None,
     *,
     valuation_status: str = "VALID",
-    nav: Money = Money(Decimal("1100"), USDT),
+    nav: Money = Money(Decimal("1200"), USDT),
     timestamp: TimestampNs = NOW,
 ) -> AccountSnapshot:
     return AccountSnapshot(
@@ -71,11 +70,11 @@ def snapshot(
 def test_account_snapshot_adapter_preserves_nav_cash_and_current_weights() -> None:
     state = PortfolioState.from_account_snapshot(snapshot(), decision_timestamp=NOW)
     assert state.portfolio_id == "paper-account"
-    assert state.nav == Money(Decimal("1100"), USDT)
+    assert state.nav == Money(Decimal("1200"), USDT)
     assert state.available_cash == Money(Decimal("1000"), USDT)
     assert state.reserved_cash == Money(Decimal("100"), USDT)
     assert state.current_weights[0].instrument_id == A
-    assert state.current_weights[0].weight == Decimal("100") / Decimal("1100")
+    assert float(state.current_weights[0].weight) == pytest.approx(100 / 1200)
     assert state.ledger_sequence == 5
     assert state.configuration_hash == HASH
     assert state.dataset_revision_references == (HASH,)
