@@ -1,0 +1,506 @@
+"""Read-only cross-stage accounting and lineage reconciliation."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from enum import StrEnum
+from hashlib import sha256
+
+from momentum_research_lab.domain.orders import Fill
+from momentum_research_lab.execution.oms.models import OrderRecord
+from momentum_research_lab.execution.rebalance import RebalancePlan
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.optimization.problem import OptimizationProblem
+from momentum_research_lab.optimization.results import OptimizationResult
+from momentum_research_lab.optimization.validation import RiskDecision, RiskValidationReport
+from momentum_research_lab.portfolio.account import PortfolioAccount
+from momentum_research_lab.portfolio.journal import LedgerJournalSnapshot
+from momentum_research_lab.portfolio.ledger import LedgerState
+from momentum_research_lab.portfolio.positions import PositionState
+from momentum_research_lab.portfolio.snapshots import AccountSnapshot
+from momentum_research_lab.strategies.multi_instrument import TargetPortfolioProposal
+from momentum_research_lab.strategies.results import StrategyDecision
+
+
+class InvariantStatus(StrEnum):
+    PASS = "PASS"
+    FAIL = "FAIL"
+    INDETERMINATE = "INDETERMINATE"
+
+
+class InvariantSeverity(StrEnum):
+    CRITICAL = "CRITICAL"
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+
+
+class AccountingInvariantId(StrEnum):
+    CASH_JOURNAL = "CASH_JOURNAL"
+    INVENTORY_JOURNAL = "INVENTORY_JOURNAL"
+    COST_BASIS_JOURNAL = "COST_BASIS_JOURNAL"
+    FEES_JOURNAL = "FEES_JOURNAL"
+    REALIZED_PNL_JOURNAL = "REALIZED_PNL_JOURNAL"
+    NAV_CASH_INVENTORY = "NAV_CASH_INVENTORY"
+    POSITION_VALUATION = "POSITION_VALUATION"
+    SNAPSHOT_LEDGER = "SNAPSHOT_LEDGER"
+    OMS_FILL_LEDGER = "OMS_FILL_LEDGER"
+    OMS_ORDER_QUANTITY = "OMS_ORDER_QUANTITY"
+    STAGE5_STAGE7_DECISION_LINEAGE = "STAGE5_STAGE7_DECISION_LINEAGE"
+    STAGE7_PROBLEM_RESULT_LINEAGE = "STAGE7_PROBLEM_RESULT_LINEAGE"
+    STAGE7_RISK_VALIDATION_LINEAGE = "STAGE7_RISK_VALIDATION_LINEAGE"
+    STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE = "STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE"
+    STAGE7_STAGE6_EXECUTION_LINK = "STAGE7_STAGE6_EXECUTION_LINK"
+    TARGET_ACTUAL_HOLDINGS = "TARGET_ACTUAL_HOLDINGS"
+
+
+@dataclass(frozen=True, slots=True)
+class InvariantDefinition:
+    invariant_id: AccountingInvariantId
+    subsystem: str
+    formula: str
+    validator_key: str
+    tolerance: Decimal
+    severity: InvariantSeverity
+
+    def __post_init__(self) -> None:
+        if not self.subsystem.strip() or not self.formula.strip() or not self.validator_key.strip():
+            raise ValueError("invariant subsystem, formula and validator must be nonempty")
+        if not self.tolerance.is_finite() or self.tolerance < 0:
+            raise ValueError("invariant tolerance must be finite and nonnegative")
+
+
+@dataclass(frozen=True, slots=True)
+class InvariantResult:
+    invariant_id: AccountingInvariantId
+    status: InvariantStatus
+    severity: InvariantSeverity
+    expected: str | None
+    actual: str | None
+    residual: Decimal | None
+    tolerance: Decimal
+    diagnostic: str
+
+    def __post_init__(self) -> None:
+        if not self.diagnostic.strip():
+            raise ValueError("invariant result requires a diagnostic")
+        if not self.tolerance.is_finite() or self.tolerance < 0:
+            raise ValueError("invariant result tolerance must be finite and nonnegative")
+        if self.residual is not None and not self.residual.is_finite():
+            raise ValueError("invariant residual must be finite")
+
+
+@dataclass(frozen=True, slots=True)
+class ReconciliationEvidence:
+    account: PortfolioAccount | None = None
+    ledger_state: LedgerState | None = None
+    journal: LedgerJournalSnapshot | None = None
+    account_snapshot: AccountSnapshot | None = None
+    oms_orders: tuple[OrderRecord, ...] | None = None
+    oms_fills: tuple[Fill, ...] | None = None
+    oms_initial_positions: tuple[PositionState, ...] | None = None
+    oms_initial_applied_fill_ids: tuple[str, ...] | None = None
+    strategy_decisions: tuple[StrategyDecision, ...] | None = None
+    optimization_problem: OptimizationProblem | None = None
+    optimization_result: OptimizationResult | None = None
+    risk_validation_report: RiskValidationReport | None = None
+    target_proposal: TargetPortfolioProposal | None = None
+    rebalance_plan: RebalancePlan | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReconciliationReport:
+    report_id: str
+    registry_version: str
+    status: InvariantStatus
+    results: tuple[InvariantResult, ...]
+
+    def __post_init__(self) -> None:
+        if len(self.report_id) != 64 or any(
+            char not in "0123456789abcdef" for char in self.report_id
+        ):
+            raise ValueError("reconciliation report ID must be lowercase SHA-256")
+        ids = tuple(item.invariant_id for item in self.results)
+        if ids != tuple(sorted(set(ids), key=str)):
+            raise ValueError("reconciliation results must be unique and canonically ordered")
+        expected_status = (
+            InvariantStatus.FAIL
+            if any(item.status is InvariantStatus.FAIL for item in self.results)
+            else InvariantStatus.INDETERMINATE
+            if any(item.status is InvariantStatus.INDETERMINATE for item in self.results)
+            else InvariantStatus.PASS
+        )
+        if self.status is not expected_status:
+            raise ValueError("reconciliation report status does not match invariant results")
+
+
+class AccountingInvariantRegistry:
+    """Versioned immutable catalogue of mathematical and logical accounting checks."""
+
+    VERSION = "stage-8.3-accounting-invariants-v1"
+
+    def __init__(self, definitions: tuple[InvariantDefinition, ...] | None = None) -> None:
+        source = definitions or self.default_definitions()
+        ordered = tuple(sorted(source, key=lambda item: item.invariant_id.value))
+        ids = tuple(item.invariant_id for item in ordered)
+        if len(ids) != len(set(ids)):
+            raise ValueError("accounting invariant IDs must be unique")
+        self._definitions = ordered
+
+    @property
+    def definitions(self) -> tuple[InvariantDefinition, ...]:
+        return self._definitions
+
+    @staticmethod
+    def default_definitions() -> tuple[InvariantDefinition, ...]:
+        critical = InvariantSeverity.CRITICAL
+        high = InvariantSeverity.HIGH
+        medium = InvariantSeverity.MEDIUM
+        zero = Decimal(0)
+        items = (
+            (AccountingInvariantId.CASH_JOURNAL, "ledger", "sum(journal.cash_delta) = ledger.cash.total", "_cash_journal", critical),
+            (AccountingInvariantId.INVENTORY_JOURNAL, "ledger", "per-instrument sum(journal.quantity_delta) = ledger.position.quantity", "_inventory_journal", critical),
+            (AccountingInvariantId.COST_BASIS_JOURNAL, "ledger", "per-instrument sum(journal.cost_basis_delta) = ledger.position.cost_basis", "_cost_basis_journal", critical),
+            (AccountingInvariantId.FEES_JOURNAL, "ledger", "sum(journal.fee_amount) = ledger.total_fees", "_fees_journal", critical),
+            (AccountingInvariantId.REALIZED_PNL_JOURNAL, "ledger", "sum(journal.realized_pnl_delta) = ledger.realized_pnl", "_realized_pnl_journal", critical),
+            (AccountingInvariantId.NAV_CASH_INVENTORY, "valuation", "NAV = cash.total + marked_inventory_value", "_nav_cash_inventory", critical),
+            (AccountingInvariantId.POSITION_VALUATION, "valuation", "snapshot.inventory_value = sum(position.market_value)", "_position_valuation", high),
+            (AccountingInvariantId.SNAPSHOT_LEDGER, "portfolio", "snapshot identity and accounting fields = ledger/account state", "_snapshot_ledger", critical),
+            (AccountingInvariantId.OMS_FILL_LEDGER, "oms", "each OMS fill appears exactly once in ledger with identical digest", "_oms_fill_ledger", critical),
+            (AccountingInvariantId.OMS_ORDER_QUANTITY, "oms", "sum(fill.quantity by order) = order.cumulative_filled_quantity", "_oms_order_quantity", critical),
+            (AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE, "strategy-optimization", "Stage 7 eligibility source IDs resolve to matching Stage 5 decisions", "_stage5_stage7_decision_lineage", high),
+            (AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE, "optimization", "optimization result references the exact immutable problem snapshot", "_stage7_problem_result_lineage", high),
+            (AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE, "risk", "risk report references the exact optimization result", "_stage7_risk_validation_lineage", high),
+            (AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE, "execution-planning", "rebalance plan references the exact Stage 5 proposal and boundaries", "_stage5_stage6_proposal_plan_lineage", high),
+            (AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK, "optimization-execution", "Stage 6 plan and intents reference approved Stage 7 optimization and risk IDs", "_stage7_stage6_execution_link", high),
+            (AccountingInvariantId.TARGET_ACTUAL_HOLDINGS, "allocation-execution", "target weights are distinguished from ledger-derived actual holdings", "_target_actual_holdings", medium),
+        )
+        return tuple(
+            InvariantDefinition(invariant_id, subsystem, formula, validator, zero, severity)
+            for invariant_id, subsystem, formula, validator, severity in items
+        )
+
+
+class CrossStageReconciliationEngine:
+    """Evaluates immutable evidence; it never calls ledger or OMS mutation methods."""
+
+    def __init__(self, registry: AccountingInvariantRegistry | None = None) -> None:
+        self.registry = registry or AccountingInvariantRegistry()
+        self._validators = {
+            "_cash_journal": self._cash_journal,
+            "_inventory_journal": self._inventory_journal,
+            "_cost_basis_journal": self._cost_basis_journal,
+            "_fees_journal": self._fees_journal,
+            "_realized_pnl_journal": self._realized_pnl_journal,
+            "_nav_cash_inventory": self._nav_cash_inventory,
+            "_position_valuation": self._position_valuation,
+            "_snapshot_ledger": self._snapshot_ledger,
+            "_oms_fill_ledger": self._oms_fill_ledger,
+            "_oms_order_quantity": self._oms_order_quantity,
+            "_stage5_stage7_decision_lineage": self._stage5_stage7_decision_lineage,
+            "_stage7_problem_result_lineage": self._stage7_problem_result_lineage,
+            "_stage7_risk_validation_lineage": self._stage7_risk_validation_lineage,
+            "_stage5_stage6_proposal_plan_lineage": self._stage5_stage6_proposal_plan_lineage,
+            "_stage7_stage6_execution_link": self._stage7_stage6_execution_link,
+            "_target_actual_holdings": self._target_actual_holdings,
+        }
+
+    def reconcile(self, evidence: ReconciliationEvidence) -> ReconciliationReport:
+        results: list[InvariantResult] = []
+        for definition in self.registry.definitions:
+            validator = self._validators.get(definition.validator_key)
+            if validator is None:
+                result = self._indeterminate(
+                    definition, f"no validator is registered for {definition.validator_key}"
+                )
+            else:
+                result = validator(definition, evidence)
+            results.append(result)
+        ordered = tuple(sorted(results, key=lambda item: item.invariant_id.value))
+        status = (
+            InvariantStatus.FAIL
+            if any(item.status is InvariantStatus.FAIL for item in ordered)
+            else InvariantStatus.INDETERMINATE
+            if any(item.status is InvariantStatus.INDETERMINATE for item in ordered)
+            else InvariantStatus.PASS
+        )
+        payload = {
+            "registry_version": self.registry.VERSION,
+            "results": ordered,
+        }
+        report_id = sha256(canonical_json_bytes(payload)).hexdigest()
+        return ReconciliationReport(report_id, self.registry.VERSION, status, ordered)
+
+    @staticmethod
+    def _indeterminate(definition: InvariantDefinition, diagnostic: str) -> InvariantResult:
+        return InvariantResult(
+            definition.invariant_id,
+            InvariantStatus.INDETERMINATE,
+            definition.severity,
+            None,
+            None,
+            None,
+            definition.tolerance,
+            diagnostic,
+        )
+
+    @staticmethod
+    def _numeric(
+        definition: InvariantDefinition,
+        expected: Decimal,
+        actual: Decimal,
+        diagnostic: str,
+    ) -> InvariantResult:
+        residual = actual - expected
+        status = (
+            InvariantStatus.PASS
+            if abs(residual) <= definition.tolerance
+            else InvariantStatus.FAIL
+        )
+        return InvariantResult(
+            definition.invariant_id,
+            status,
+            definition.severity,
+            str(expected),
+            str(actual),
+            residual,
+            definition.tolerance,
+            diagnostic,
+        )
+
+    @staticmethod
+    def _logical(
+        definition: InvariantDefinition, expected: str, actual: str, passed: bool, diagnostic: str
+    ) -> InvariantResult:
+        return InvariantResult(
+            definition.invariant_id,
+            InvariantStatus.PASS if passed else InvariantStatus.FAIL,
+            definition.severity,
+            expected,
+            actual,
+            None,
+            definition.tolerance,
+            diagnostic,
+        )
+
+    def _cash_journal(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        if evidence.ledger_state is None or evidence.journal is None:
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
+        expected = sum((item.cash_delta for item in evidence.journal.transactions), Decimal(0))
+        return self._numeric(definition, expected, evidence.ledger_state.cash.total, "journal cash deltas reconcile to ledger cash")
+
+    def _inventory_journal(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        if evidence.ledger_state is None or evidence.journal is None:
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
+        expected: dict[str, Decimal] = {}
+        for item in evidence.journal.transactions:
+            if item.instrument_id is not None:
+                expected[item.instrument_id] = expected.get(item.instrument_id, Decimal(0)) + item.quantity_delta
+        actual = {str(item.instrument_id): item.quantity for item in evidence.ledger_state.positions}
+        keys = set(expected) | set(actual)
+        residual = sum((abs(expected.get(key, Decimal(0)) - actual.get(key, Decimal(0))) for key in keys), Decimal(0))
+        passed = residual <= definition.tolerance
+        return InvariantResult(definition.invariant_id, InvariantStatus.PASS if passed else InvariantStatus.FAIL, definition.severity, str(tuple(sorted(expected.items()))), str(tuple(sorted(actual.items()))), residual, definition.tolerance, "per-instrument journal quantities reconcile to ledger inventory")
+
+    def _cost_basis_journal(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        if evidence.ledger_state is None or evidence.journal is None:
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
+        expected: dict[str, Decimal] = {}
+        for item in evidence.journal.transactions:
+            if item.instrument_id is not None:
+                expected[item.instrument_id] = expected.get(item.instrument_id, Decimal(0)) + item.cost_basis_delta
+        actual = {str(item.instrument_id): item.cost_basis for item in evidence.ledger_state.positions}
+        keys = set(expected) | set(actual)
+        residual = sum((abs(expected.get(key, Decimal(0)) - actual.get(key, Decimal(0))) for key in keys), Decimal(0))
+        passed = residual <= definition.tolerance
+        return InvariantResult(definition.invariant_id, InvariantStatus.PASS if passed else InvariantStatus.FAIL, definition.severity, str(tuple(sorted(expected.items()))), str(tuple(sorted(actual.items()))), residual, definition.tolerance, "per-instrument journal cost basis reconciles to ledger positions")
+
+    def _fees_journal(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        if evidence.ledger_state is None or evidence.journal is None:
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
+        expected = sum((item.fee_amount for item in evidence.journal.transactions), Decimal(0))
+        return self._numeric(definition, expected, evidence.ledger_state.total_fees, "journal fees reconcile to ledger fees")
+
+    def _realized_pnl_journal(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        if evidence.ledger_state is None or evidence.journal is None:
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
+        expected = sum((item.realized_pnl_delta for item in evidence.journal.transactions), Decimal(0))
+        return self._numeric(definition, expected, evidence.ledger_state.realized_pnl, "journal realized PnL reconciles to ledger realized PnL")
+
+    def _nav_cash_inventory(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        snapshot = evidence.account_snapshot
+        if snapshot is None:
+            return self._indeterminate(definition, "account valuation snapshot is missing")
+        expected = snapshot.cash.total + snapshot.inventory_value
+        return self._numeric(definition, expected, snapshot.nav.amount, "NAV equals cash plus marked inventory value")
+
+    def _position_valuation(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        snapshot = evidence.account_snapshot
+        if snapshot is None:
+            return self._indeterminate(definition, "account valuation snapshot is missing")
+        expected = sum((item.market_value or Decimal(0) for item in snapshot.positions), Decimal(0))
+        return self._numeric(definition, expected, snapshot.inventory_value, "snapshot inventory value equals the sum of marked positions")
+
+    def _snapshot_ledger(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        account, state, snapshot = evidence.account, evidence.ledger_state, evidence.account_snapshot
+        if account is None or state is None or snapshot is None:
+            return self._indeterminate(definition, "account, ledger state or account snapshot is missing")
+        ledger_positions = {
+            str(item.instrument_id): (item.quantity, item.cost_basis, item.realized_pnl)
+            for item in state.positions
+        }
+        snapshot_positions = {
+            str(item.instrument_id): (item.quantity, item.cost_basis, item.realized_pnl)
+            for item in snapshot.positions
+        }
+        passed = (
+            snapshot.account_id == account.account_id
+            and snapshot.configuration_hash == account.configuration_hash
+            and snapshot.cash == state.cash
+            and snapshot.ledger_sequence == state.ledger_sequence
+            and snapshot.realized_pnl == state.realized_pnl
+            and snapshot.total_fees == state.total_fees
+            and ledger_positions == snapshot_positions
+        )
+        return self._logical(definition, "account + ledger state", "account snapshot", passed, "snapshot identity, cash, inventory, realized PnL, fees and sequence reconcile to the authoritative ledger")
+
+    def _oms_fill_ledger(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        state, fills, initial_ids = evidence.ledger_state, evidence.oms_fills, evidence.oms_initial_applied_fill_ids
+        if state is None or fills is None or initial_ids is None:
+            return self._indeterminate(definition, "ledger state, OMS fills or initial applied-fill baseline is missing")
+        fill_ids = [str(item.fill_id) for item in fills]
+        duplicates = len(fill_ids) != len(set(fill_ids))
+        applied = dict(state.applied_fills)
+        missing = sorted(set(fill_ids) - set(applied))
+        conflicting = sorted(
+            str(item.fill_id)
+            for item in fills
+            if applied.get(str(item.fill_id)) != sha256(canonical_json_bytes(item)).hexdigest()
+        )
+        untracked = sorted(set(applied) - set(fill_ids) - set(initial_ids))
+        passed = not (duplicates or missing or conflicting or untracked)
+        diagnostic = f"duplicate={duplicates}; missing={missing}; conflicting={conflicting}; untracked={untracked}"
+        return self._logical(definition, "OMS fill IDs and digests", "ledger applied-fill IDs and digests", passed, diagnostic)
+
+    def _oms_order_quantity(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        orders, fills = evidence.oms_orders, evidence.oms_fills
+        if orders is None or fills is None:
+            return self._indeterminate(definition, "OMS order or fill evidence is missing")
+        fill_quantities: dict[str, Decimal] = {}
+        fill_ids: dict[str, set[str]] = {}
+        for item in fills:
+            order_id = str(item.order_id)
+            fill_quantities[order_id] = fill_quantities.get(order_id, Decimal(0)) + item.fill_quantity.amount
+            fill_ids.setdefault(order_id, set()).add(str(item.fill_id))
+        mismatches: list[str] = []
+        for order in orders:
+            order_id = str(order.intent.order_id)
+            if fill_quantities.get(order_id, Decimal(0)) != order.cumulative_filled_quantity.amount:
+                mismatches.append(f"{order_id}:quantity")
+            if fill_ids.get(order_id, set()) != set(order.fill_ids):
+                mismatches.append(f"{order_id}:fill_ids")
+        known_orders = {str(item.intent.order_id) for item in orders}
+        if any(order_id not in known_orders for order_id in fill_quantities):
+            mismatches.append("fill references unknown order")
+        return self._logical(definition, "OMS order cumulative quantities and fill IDs", "aggregated fill records", not mismatches, "; ".join(sorted(mismatches)) or "OMS order quantities and fill IDs reconcile")
+
+    def _stage5_stage7_decision_lineage(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        problem, decisions = evidence.optimization_problem, evidence.strategy_decisions
+        if problem is None or decisions is None:
+            return self._indeterminate(definition, "Stage 7 problem or Stage 5 decision evidence is missing")
+        by_id = {item.decision_id: item for item in decisions}
+        mismatches: list[str] = []
+        for eligibility in problem.eligibility:
+            decision_id = eligibility.source_decision_id
+            if decision_id is None:
+                if eligibility.valid:
+                    mismatches.append(f"{eligibility.instrument_id}:missing decision ID")
+                continue
+            decision = by_id.get(decision_id)
+            if decision is None:
+                mismatches.append(f"{eligibility.instrument_id}:unresolved decision ID")
+                continue
+            if (
+                decision.instrument_id != eligibility.instrument_id
+                or decision.feature_result_id != eligibility.source_feature_result_id
+                or decision.decision_ts_ns.value > problem.decision_timestamp.value
+            ):
+                mismatches.append(f"{eligibility.instrument_id}:decision/feature lineage mismatch")
+        return self._logical(definition, "Stage 5 decisions referenced by Stage 7 eligibility", "resolved eligibility source IDs", not mismatches, "; ".join(sorted(mismatches)) or "Stage 5 decision and feature lineage reconciles to Stage 7 eligibility")
+
+    def _stage7_problem_result_lineage(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        problem, result = evidence.optimization_problem, evidence.optimization_result
+        if problem is None or result is None:
+            return self._indeterminate(definition, "Stage 7 problem or optimization result is missing")
+        passed = (
+            result.input_snapshot_id == problem.input_snapshot_id
+            and result.decision_timestamp == problem.decision_timestamp
+            and result.portfolio_id == problem.portfolio_state.portfolio_id
+        )
+        return self._logical(definition, problem.input_snapshot_id, result.input_snapshot_id, passed, "optimization result identity, decision timestamp and portfolio match its immutable problem snapshot")
+
+    def _stage7_risk_validation_lineage(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        result, report = evidence.optimization_result, evidence.risk_validation_report
+        if result is None or report is None:
+            return self._indeterminate(definition, "optimization result or independent risk-validation report is missing")
+        passed = (
+            report.optimization_id == result.optimization_id
+            and report.input_snapshot_id == result.input_snapshot_id
+            and report.decision_timestamp == result.decision_timestamp
+            and report.portfolio_id == result.portfolio_id
+        )
+        return self._logical(definition, result.optimization_id, report.optimization_id, passed, "independent risk report references the exact optimizer result and input snapshot")
+
+    def _stage5_stage6_proposal_plan_lineage(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        proposal, plan = evidence.target_proposal, evidence.rebalance_plan
+        if proposal is None or plan is None:
+            return self._indeterminate(definition, "Stage 5 target proposal or Stage 6 rebalance plan is missing")
+        intents = plan.sell_intents + plan.buy_intents
+        passed = (
+            plan.proposal_id == proposal.proposal_id
+            and plan.decision_ts_ns == proposal.decision_ts_ns
+            and plan.eligible_execution_ts_ns == proposal.eligible_execution_ts_ns
+            and plan.dataset_revision_id == str(proposal.dataset_revision_id)
+            and all(item.proposal_id == proposal.proposal_id for item in intents)
+        )
+        return self._logical(definition, proposal.proposal_id, plan.proposal_id, passed, "Stage 6 plan and intents retain Stage 5 proposal, decision, execution and dataset revision identity")
+
+    def _stage7_stage6_execution_link(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        result, risk, plan = evidence.optimization_result, evidence.risk_validation_report, evidence.rebalance_plan
+        if result is None or risk is None or plan is None:
+            return self._indeterminate(definition, "optimizer result, risk report or execution plan is missing")
+        if risk.decision is not RiskDecision.APPROVED:
+            return self._logical(definition, "approved Stage 7 risk decision", risk.decision.value, False, "execution plan exists despite a non-approved Stage 7 risk decision")
+        plan_optimization_id = getattr(plan, "optimization_id", None)
+        plan_validation_id = getattr(plan, "risk_validation_id", None)
+        if plan_optimization_id is None or plan_validation_id is None:
+            return self._indeterminate(definition, "accepted Stage 6 plan and order-intent contracts do not carry Stage 7 optimization or risk-validation IDs")
+        passed = plan_optimization_id == result.optimization_id and plan_validation_id == risk.validation_id
+        return self._logical(definition, result.optimization_id, str(plan_optimization_id), passed, "Stage 6 execution plan references the approved Stage 7 optimization and risk validation")
+
+    def _target_actual_holdings(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        proposal, snapshot = evidence.target_proposal, evidence.account_snapshot
+        if proposal is None or snapshot is None:
+            return self._indeterminate(definition, "target proposal or actual account snapshot is missing")
+        if snapshot.nav.amount <= 0:
+            return self._indeterminate(definition, "zero or negative NAV prevents actual portfolio-weight calculation")
+        target = {str(instrument_id): weight.amount for instrument_id, weight in proposal.target_weights}
+        actual = {
+            str(position.instrument_id): (position.market_value or Decimal(0)) / snapshot.nav.amount
+            for position in snapshot.positions
+        }
+        keys = set(target) | set(actual)
+        differences = {
+            key: target.get(key, Decimal(0)) - actual.get(key, Decimal(0)) for key in keys
+        }
+        residual = sum((abs(value) for value in differences.values()), Decimal(0))
+        return InvariantResult(
+            definition.invariant_id,
+            InvariantStatus.INDETERMINATE,
+            definition.severity,
+            str(tuple(sorted(target.items()))),
+            str(tuple(sorted(actual.items()))),
+            residual,
+            definition.tolerance,
+            "target-to-actual weight differences are reported as execution shortfall context; they are not forced equal because fills may be partial or incomplete",
+        )
