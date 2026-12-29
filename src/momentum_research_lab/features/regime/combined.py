@@ -38,7 +38,9 @@ class MomentumRegimeFeature:
         feature_id=feature_id,
         feature_version="1.0.0",
         feature_name="28-day momentum regime",
-        description="POSITIVE for strictly positive exact Decimal momentum; otherwise NON_POSITIVE.",
+        description=(
+            "POSITIVE for strictly positive exact Decimal momentum; otherwise NON_POSITIVE."
+        ),
         category=FeatureCategory.REGIME,
         output_type=FeatureValueType.CATEGORICAL,
         output_unit="category",
