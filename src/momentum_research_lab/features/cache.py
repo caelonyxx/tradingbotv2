@@ -23,13 +23,15 @@ class FeatureCacheKey:
     implementation_version: str
 
     def __post_init__(self) -> None:
-        for name in ("feature_version", "instrument_id", "dataset_id", "dataset_revision_id",
-                     "numerical_policy_version", "implementation_version"):
+        for name in (
+            "feature_version", "configuration_hash", "instrument_id", "dataset_id",
+            "dataset_revision_id", "numerical_policy_version", "implementation_version",
+        ):
             if not getattr(self, name).strip():
                 raise ValueError(f"{name} must be nonempty")
         if self.observation_ts_ns < 0:
             raise ValueError("observation timestamp must be nonnegative")
-        for name in ("parameter_hash", "lineage_digest"):
+        for name in ("parameter_hash", "configuration_hash", "lineage_digest"):
             value = getattr(self, name)
             if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
                 raise ValueError(f"{name} must be a lowercase SHA-256 digest")
