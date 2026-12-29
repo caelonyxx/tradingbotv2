@@ -297,6 +297,7 @@ def test_price_window_state_rejects_misaligned_history_and_snapshot() -> None:
 
 def test_operator_window_state_rejects_bad_lineage_snapshot() -> None:
     from momentum_research_lab.computation.operators.rolling_mean import RollingMean
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 
     feature = RollingMarketFieldFeature(
         feature_id="trend.sma.close.20d",
