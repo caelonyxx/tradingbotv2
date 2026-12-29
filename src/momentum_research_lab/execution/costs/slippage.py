@@ -22,7 +22,7 @@ class SlippageModel(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class FixedAdverseSlippageModel:
+class FixedAdverseSlippageModel(SlippageModel):
     rate_bps: Decimal
     model_id: str = "FIXED_ADVERSE_SLIPPAGE_BPS"
     model_version: str = "1.0.0"
