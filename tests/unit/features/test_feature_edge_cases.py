@@ -763,7 +763,7 @@ def test_stateful_feature_state_invariants_reject_incompatible_operators() -> No
         )
     with pytest.raises(ValueError, match="zero-mean"):
         EWMAVolatilityState(
-            EWMAVariance(0.94, EWMAMeanTreatment.CENTERED),
+            EWMAVariance(0.94, EWMAMeanTreatment.RECURSIVE_MEAN),
             RingBuffer(1), [], False, None, [],
         )
     with pytest.raises(ValueError, match="one prior close"):
@@ -803,7 +803,7 @@ def test_stateless_feature_contracts_reject_state_and_bad_dependencies() -> None
         TrendSpreadFeature().update(item, (wrong, wrong), None)
     with pytest.raises(ValueError, match="registered 20/50"):
         TrendRegimeFeature().update(item, (wrong,), None)
-    with pytest.raises(ValueError, match="stateless trend"):
+    with pytest.raises(ValueError, match="stateless dependency"):
         TrendRegimeFeature().update(item, (), object())
     with pytest.raises(ValueError, match="no restorable state"):
         QuoteLogVolumeFeature().restore_state(FeatureStateSnapshot(1, (), ()))
@@ -832,7 +832,30 @@ def test_derived_features_propagate_invalid_dependencies_and_reject_degenerate_i
     from momentum_research_lab.features.volatility.realized import AnnualizedRealizedVolatilityFeature
 
     item = obs(100)
-    invalid = dep(item, "trend.sma.close.20d", None)
+    invalid = FeatureResult.create(
+        feature_id=FeatureId("trend.sma.close.20d"),
+        feature_version="1.0.0",
+        instrument_id=item.context.instrument_id,
+        venue_id=item.context.venue_id,
+        interval=item.context.interval,
+        observation_ts_ns=item.context.observation_ts_ns,
+        available_at_ns=item.context.available_at_ns,
+        computed_at_ns=item.context.available_at_ns,
+        value=None,
+        value_type=FeatureValueType.NUMERIC,
+        unit="test",
+        validity=FeatureValidity(FeatureValidityStatus.DEPENDENCY_INVALID, "TEST_INVALID", "test"),
+        parameter_hash="b" * 64,
+        configuration_hash=item.context.configuration_hash,
+        numerical_policy_version=item.context.numerical_policy_version,
+        implementation_version="1.0.0",
+        dataset_id=item.context.dataset_id,
+        dataset_revision_id=item.context.dataset_revision_id,
+        lineage_digest="c" * 64,
+        input_count=0,
+        warmup_required=1,
+        warmup_observed=0,
+    )
     slow = dep(item, "trend.sma.close.50d", 100.0)
     result = TrendSpreadFeature().update(item, (invalid, slow), None)
     assert result.validity.status is FeatureValidityStatus.DEPENDENCY_INVALID
