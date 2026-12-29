@@ -6,7 +6,7 @@ from decimal import Decimal
 
 @dataclass(frozen=True, slots=True)
 class ExecutionConfig:
-    execution_model_id: str = "NEXT_BAR_OPEN"
+    execution_model_id: str = "NEXT_OPEN_ASSUMED_FULL_FILL"
     commission_bps: Decimal = Decimal("10")
     slippage_bps: Decimal = Decimal("5")
     strict_historical_constraints: bool = True
