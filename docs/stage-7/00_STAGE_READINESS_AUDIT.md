@@ -18,7 +18,7 @@ The current Python compatibility range is 3.11–3.13. The locked CI workflow ru
 | Stage 2 | InstrumentId, PortfolioWeight, Money, Currency, TimestampNs, canonical serialization | Exact identity, weight, money, time and serialization contracts |
 | Stage 3 | InstrumentRegistry / InstrumentMetadataRecord and point-in-time lookup | Historical instrument identity, status and constraints; enforce knowledge and ingestion cutoffs |
 | Stage 4 | Deterministic event/snapshot and replay infrastructure | Decision ordering, causality, replay identity and deterministic orchestration |
-| Stage 5 | StrategyDecision and TargetPortfolioProposal | Alpha/decision validity, LONG/FLAT direction, proposal weights, dataset and feature lineage |
+| Stage 5 | StrategyDecision and TargetPortfolioProposal | Alpha/decision validity, LONG/FLAT direction, proposal weights, dataset and feature lineage. No calibrated expected-return forecast is currently emitted; Stage 7.2 must require explicit AlphaEstimate input. |
 | Stage 6.1 | PortfolioAccount, AccountSnapshot, CashState, PositionState, LedgerState | Current NAV, available/reserved cash, holdings, inventory and immutable account state |
 | Stage 6.2 | RebalancePlanner, target/current quantity resolution and execution constraints | Downstream proposal-to-intent boundary; do not duplicate actual quantity sizing |
 | Stage 6.3 | ExecutionCostEngine, ExecutionCostTerms and ExecutionCostReport | Reuse cost assumptions/model identity; preserve estimated versus realized cost distinction |
