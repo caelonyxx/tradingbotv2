@@ -83,7 +83,12 @@ class PriceAdjustmentResult:
             raise ValueError("price adjustment model identity must be nonempty")
         if self.reference_price_amount <= 0 or self.adjusted_price_amount <= 0:
             raise ValueError("price adjustment must preserve positive prices")
-        if self.status is CostStatus.NOT_APPLICABLE:
+        if self.status is CostStatus.ZERO:
+            if self.cost_amount != 0 or self.rate_bps != 0:
+                raise ValueError("ZERO adjustment requires zero cost and rate")
+            if self.adjusted_price_amount != self.reference_price_amount:
+                raise ValueError("ZERO adjustment cannot change price")
+        elif self.status is CostStatus.NOT_APPLICABLE:
             if self.cost_amount != 0 or self.rate_bps is not None:
                 raise ValueError("not-applicable adjustment requires zero cost and no rate")
             if self.adjusted_price_amount != self.reference_price_amount:
