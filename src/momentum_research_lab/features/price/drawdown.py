@@ -81,7 +81,18 @@ class RollingDrawdownFeature:
             raise ValueError("drawdown requires one rolling-high dependency")
         rolling_high = dependencies[0]
         if rolling_high.feature_id != FeatureId("price.high.rolling_max.90d"):
-            raise ValueError("drawdown requires the registered 90-day rolling high")
+            return FeatureComputation(
+                None,
+                FeatureValidity(
+                    FeatureValidityStatus.DEPENDENCY_INVALID,
+                    "ROLLING_HIGH_ID_MISMATCH",
+                    "dependency is not the registered 90-day rolling high",
+                ),
+                0,
+                90,
+                0,
+                None,
+            )
         if not rolling_high.validity.is_valid or rolling_high.value is None:
             return FeatureComputation(
                 None,
