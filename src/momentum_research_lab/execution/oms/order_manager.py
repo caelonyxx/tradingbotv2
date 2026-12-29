@@ -817,6 +817,7 @@ class OrderManager:
         if prior_record is not None:
             if (
                 prior_record.fill != fill
+                or prior_record.idempotency_key != payload.idempotency_key
                 or prior_record.reference_price != reference_price
                 or prior_record.market_data_event_id != payload.market_data_event_id
                 or prior_record.execution_model_id != payload.execution_model_id
