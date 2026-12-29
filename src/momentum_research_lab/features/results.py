@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from hashlib import sha256
-import math
 
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import (
-    DatasetId, DatasetRevisionId, InstrumentId, VenueId,
+    DatasetId,
+    DatasetRevisionId,
+    InstrumentId,
+    VenueId,
 )
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureValueType
-from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
+from momentum_research_lab.features.validity import FeatureValidity
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 FeatureValue = float | int | bool | str | None
@@ -71,13 +74,19 @@ class FeatureResult:
                     raise ValueError("integer feature result must be an integer")
             elif self.value_type is FeatureValueType.BOOLEAN and not isinstance(self.value, bool):
                 raise ValueError("boolean feature result must be boolean")
-            elif self.value_type is FeatureValueType.CATEGORICAL and not isinstance(self.value, str):
+            elif (
+                self.value_type is FeatureValueType.CATEGORICAL
+                and not isinstance(self.value, str)
+            ):
                 raise ValueError("categorical feature result must be text")
         elif self.value is not None:
             raise ValueError("invalid feature result must not contain a substitute value")
         if self.input_count < 0 or self.warmup_required < 0 or self.warmup_observed < 0:
             raise ValueError("feature counts must be nonnegative")
-        if not all((self.unit, self.feature_version, self.implementation_version, self.numerical_policy_version)):
+        if not all((
+            self.unit, self.feature_version, self.implementation_version,
+            self.numerical_policy_version,
+        )):
             raise ValueError("feature result metadata must be nonempty")
 
     @classmethod
