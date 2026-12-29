@@ -117,9 +117,7 @@ def test_independent_mark_to_market_matches_nav_and_pnl_conservation() -> None:
             for fill in fills
         ),
     )
-    expected = value_reference_ledger(
-        expected_ledger, (("BTC-USDT", Decimal("140")),)
-    )
+    expected = value_reference_ledger(expected_ledger, (("BTC-USDT", Decimal("140")),))
 
     ledger = PortfolioLedger(_account())
     for fill in fills:
