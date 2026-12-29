@@ -117,6 +117,7 @@ class TrendRegimeFeature:
 
     feature_id = FeatureId("regime.trend.20_50")
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:trend-regime-v1"
     metadata = FeatureMetadata(
         feature_id=feature_id,
         feature_version="1.0.0",
