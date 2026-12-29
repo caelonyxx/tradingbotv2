@@ -8,15 +8,20 @@ from momentum_research_lab.data.instruments.history import (
     MetadataLookupResult,
     MetadataLookupStatus,
 )
-from momentum_research_lab.domain.enums import SignalDirection
+from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
+    SourceId,
     InstrumentId,
     StrategyId,
     VenueId,
 )
-from momentum_research_lab.domain.instruments import InstrumentIdentity
+from momentum_research_lab.domain.instruments import (
+    InstrumentConstraints,
+    InstrumentIdentity,
+    InstrumentMetadataRecord,
+)
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
 from momentum_research_lab.domain.signals import StrategySignal
 from momentum_research_lab.features.validity import FeatureValidityStatus
@@ -301,3 +306,35 @@ def test_future_listing_boundary_is_not_yet_listed() -> None:
     )
     universe = _universe(future_listing)
     assert universe.configured_instruments[0].status is UniverseStatus.NOT_YET_LISTED
+
+
+
+def test_pit_active_metadata_is_required_for_active_universe_member() -> None:
+    identity = InstrumentIdentity(
+        InstrumentId("BTCUSDT"),
+        VenueId("binance_spot"),
+        "BTCUSDT",
+        Currency("BTC"),
+        Currency("USDT"),
+        "BTCUSDT",
+    )
+    record = InstrumentMetadataRecord(
+        instrument_id=identity.instrument_id,
+        valid_from_ns=TimestampNs(0),
+        valid_to_ns=None,
+        as_of_ingest_ns=TimestampNs(10),
+        revision_id="metadata-r1",
+        status=InstrumentStatus.ACTIVE,
+        source_id=SourceId("binance"),
+        constraints=InstrumentConstraints(),
+        knowledge_ts_ns=TimestampNs(10),
+        listing_at_ns=TimestampNs(0),
+    )
+    member = universe_instrument_from_pit(
+        identity,
+        MetadataLookupResult(MetadataLookupStatus.FOUND, record),
+        decision_ts_ns=TimestampNs(100),
+        expected_quote_currency=Currency("USDT"),
+    )
+    assert member.status is UniverseStatus.ACTIVE
+    assert member.metadata_revision == "metadata-r1"
