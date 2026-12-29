@@ -14,7 +14,7 @@ from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.execution.costs.attribution import ExecutionCostReport
 
 if TYPE_CHECKING:
-    from momentum_research_lab.execution.oms.batch import PendingBatchPlan
+    from momentum_research_lab.execution.oms.batch import BatchExecutionResult, PendingBatchPlan
 
 
 class OrderState(StrEnum):
@@ -235,6 +235,7 @@ class OmsCheckpoint:
     pending_batch_plans: tuple[PendingBatchPlan, ...] = ()
     initial_positions: tuple[PositionState, ...] = ()
     initial_applied_fill_ids: tuple[str, ...] = ()
+    completed_batch_results: tuple[BatchExecutionResult, ...] = ()
 
     def __post_init__(self) -> None:
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
@@ -267,6 +268,9 @@ class OmsCheckpoint:
             raise ValueError("OMS checkpoint initial positions must be unique and canonically ordered")
         if self.initial_applied_fill_ids != tuple(sorted(set(self.initial_applied_fill_ids))):
             raise ValueError("OMS checkpoint baseline fill IDs must be unique and canonically ordered")
+        completed_ids = tuple(item.batch_id for item in self.completed_batch_results)
+        if completed_ids != tuple(sorted(set(completed_ids))):
+            raise ValueError("OMS checkpoint completed batch results must be unique and canonically ordered")
         pending_batch_ids = tuple(
             getattr(getattr(item, "batch", None), "batch_id", "") for item in self.pending_batch_plans
         )
