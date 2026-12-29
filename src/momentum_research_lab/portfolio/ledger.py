@@ -35,6 +35,8 @@ class LedgerState:
     applied_fills: tuple[tuple[str, str], ...]
 
     def __post_init__(self) -> None:
+        if not isinstance(self.realized_pnl, Decimal) or not isinstance(self.total_fees, Decimal):
+            raise TypeError("ledger PnL and fees must use Decimal")
         if not self.realized_pnl.is_finite() or not self.total_fees.is_finite():
             raise ValueError("ledger PnL and fees must be finite")
         if self.total_fees < 0 or self.ledger_sequence < 0:
@@ -159,13 +161,16 @@ class PortfolioLedger:
             raise ValueError("cash reservation must be finite and positive")
         if amount > self._state.cash.available:
             raise InsufficientCashError("reservation exceeds available cash")
-        next_state = replace(
-            self._state,
-            cash=replace(
+        with localcontext() as ctx:
+            ctx.prec = 34
+            next_cash = replace(
                 self._state.cash,
                 available=self._state.cash.available - amount,
                 reserved=self._state.cash.reserved + amount,
-            ),
+            )
+        next_state = replace(
+            self._state,
+            cash=next_cash,
             ledger_sequence=self._state.ledger_sequence + 1,
         )
         tx = self._append_transaction(
@@ -199,13 +204,16 @@ class PortfolioLedger:
             raise ValueError("cash release must be finite and positive")
         if amount > self._state.cash.reserved:
             raise ValueError("cash release exceeds reserved balance")
-        next_state = replace(
-            self._state,
-            cash=replace(
+        with localcontext() as ctx:
+            ctx.prec = 34
+            next_cash = replace(
                 self._state.cash,
                 available=self._state.cash.available + amount,
                 reserved=self._state.cash.reserved - amount,
-            ),
+            )
+        next_state = replace(
+            self._state,
+            cash=next_cash,
             ledger_sequence=self._state.ledger_sequence + 1,
         )
         tx = self._append_transaction(
@@ -252,7 +260,9 @@ class PortfolioLedger:
             raise ValueError("correction amounts must be finite")
         if identity is None and (quantity_delta != 0 or cost_basis_delta != 0):
             raise ValueError("position correction requires canonical instrument identity")
-        available = self._state.cash.available + cash_delta
+        with localcontext() as ctx:
+            ctx.prec = 34
+            available = self._state.cash.available + cash_delta
         if available < 0:
             raise InsufficientCashError("correction would create negative available cash")
         positions = {item.instrument_id: item for item in self._state.positions}
