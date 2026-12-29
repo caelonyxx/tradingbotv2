@@ -567,23 +567,24 @@ class OrderManager:
                     "fill quote currency differs from account currency",
                 )
             intent = current.intent
-            if not ledger_already_applied and intent.quantity_step is None:
-                return self._reject_fill(
-                    current, event_id, payload.timestamp_ns, RejectionCode.INVALID_QUANTITY_STEP,
-                    "accepted order lacks validated market quantity step",
+            constraint_reason = None
+            if not ledger_already_applied:
+                if intent.quantity_step is None:
+                    return self._reject_fill(
+                        current, event_id, payload.timestamp_ns,
+                        RejectionCode.INVALID_QUANTITY_STEP,
+                        "accepted order lacks validated market quantity step",
+                    )
+                constraints = MarketOrderConstraints(
+                    intent.quantity_step.amount,
+                    None if intent.minimum_quantity is None else intent.minimum_quantity.amount,
+                    None if intent.maximum_quantity is None else intent.maximum_quantity.amount,
+                    intent.minimum_notional,
+                    intent.maximum_notional,
                 )
-            constraints = MarketOrderConstraints(
-                intent.quantity_step.amount,
-                None if intent.minimum_quantity is None else intent.minimum_quantity.amount,
-                None if intent.maximum_quantity is None else intent.maximum_quantity.amount,
-                intent.minimum_notional,
-                intent.maximum_notional,
-            )
-            constraint_reason = (
-                None
-                if ledger_already_applied
-                else validate_market_order(fill.fill_quantity.amount, fill.fill_price, constraints)
-            )
+                constraint_reason = validate_market_order(
+                    fill.fill_quantity.amount, fill.fill_price, constraints
+                )
             if constraint_reason is not None:
                 lowered = constraint_reason.lower()
                 code = (
