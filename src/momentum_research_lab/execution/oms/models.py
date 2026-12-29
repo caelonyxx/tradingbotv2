@@ -193,6 +193,7 @@ class OrderTransition:
 @dataclass(frozen=True, slots=True)
 class SimulatedFillRecord:
     fill: Fill
+    idempotency_key: str
     reference_price: Price
     market_data_event_id: str
     execution_model_id: str
@@ -201,6 +202,8 @@ class SimulatedFillRecord:
     cost_report: ExecutionCostReport
 
     def __post_init__(self) -> None:
+        if not self.idempotency_key.strip():
+            raise ValueError("fill requires its originating order idempotency key")
         if not self.market_data_event_id.strip():
             raise ValueError("fill requires a market-data event reference")
         if not self.execution_model_id.strip() or not self.execution_model_version.strip():
