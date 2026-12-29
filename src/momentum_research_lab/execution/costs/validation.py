@@ -42,7 +42,9 @@ def validate_execution_cost_report(report: ExecutionCostReport) -> None:
     _validate_optional_component(report.impact_status, report.impact_cost)
     _validate_optional_component(report.slippage_status, report.slippage_cost)
     if report.slippage_status is CostStatus.ESTIMATED and (
-        report.slippage_rate_bps is None or report.slippage_rate_bps <= 0
+        report.slippage_rate_bps is None
+        or not report.slippage_rate_bps.is_finite()
+        or report.slippage_rate_bps <= 0
     ):
         raise ValueError("estimated slippage requires a positive rate")
     if report.slippage_status is CostStatus.ZERO and report.slippage_rate_bps != 0:
