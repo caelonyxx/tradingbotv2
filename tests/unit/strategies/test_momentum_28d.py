@@ -30,10 +30,10 @@ from momentum_research_lab.strategies.momentum_28d.strategy import (
     MOMENTUM_FEATURE_VERSION,
     Momentum28Strategy,
 )
-from momentum_research_lab.strategies.registry import StrategyRegistry
 from momentum_research_lab.strategies.momentum_28d.timing import (
     next_daily_open_at_or_after,
 )
+from momentum_research_lab.strategies.registry import StrategyRegistry
 from momentum_research_lab.strategies.validation import StrategyInputError
 
 PARAMETERS = (
