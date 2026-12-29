@@ -106,3 +106,8 @@ The Stage 5 feature framework is an explicit versioned registry with typed metad
 The 28-period momentum strategy is a separate feature-driven strategy layer. It consumes the registered 28-day close-return feature, emits immutable LONG/FLAT decisions after the completed close, and records next-daily-open eligibility. The multi-instrument coordinator resolves explicit USDT-quoted Binance Spot membership using Stage 3 point-in-time metadata, applies an explicit completeness policy and emits immutable equal-weight target proposals. It does not create orders, fills, holdings or accounting state.
 
 Stage 5 is research-only. Portfolio accounting, order sizing, execution simulation, transaction costs and live connectivity remain outside its boundary and are not implemented before Stage 6 authorization. Mathematical correctness and reproducibility do not imply predictive profitability.
+
+
+## Stage 5.4 — Multi-instrument proposal boundary
+
+Stage 5.4 adds a point-in-time configured universe adapter and a pure, deterministic strategy-evaluation/proposal path under strategies/. Each instrument is evaluated independently from its own immutable Stage 5 context. Stage 1's accepted invalid-instrument policy, owner-approved in ADR D-042, is explicit: invalid or ineligible instruments receive zero target weight and do not enter the valid-LONG allocation denominator. Structural proposal inconsistencies fail closed. Target proposals are research outputs only; they are not holdings, accounting entries or executable orders. Stage 6 remains separate.
