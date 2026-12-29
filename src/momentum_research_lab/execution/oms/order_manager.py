@@ -922,6 +922,7 @@ class OrderManager:
         )
         fill_record = SimulatedFillRecord(
             fill,
+            payload.idempotency_key,
             reference_price,
             payload.market_data_event_id,
             payload.execution_model_id,
