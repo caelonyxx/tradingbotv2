@@ -136,6 +136,8 @@ def universe_instrument_from_pit(
             status = UniverseStatus.DELISTED
         elif metadata.status is InstrumentStatus.ACTIVE:
             status = UniverseStatus.ACTIVE
+        elif metadata.status is InstrumentStatus.DELISTED:
+            status = UniverseStatus.DELISTED
         elif metadata.status in (InstrumentStatus.INACTIVE, InstrumentStatus.HALTED):
             status = UniverseStatus.SUSPENDED
         else:
