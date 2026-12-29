@@ -259,12 +259,6 @@ def classify_universe_member(
         or metadata.as_of_ingest_ns.value > snapshot_cutoff_ns.value
     ):
         return UniverseEligibility.UNKNOWN_STATUS, "METADATA_NOT_VISIBLE_AT_PIT_CUTOFF"
-    if metadata.valid_to_ns is not None and metadata.valid_to_ns.value <= decision_ts_ns.value:
-        return UniverseEligibility.UNKNOWN_STATUS, "METADATA_VALIDITY_INTERVAL_CLOSED"
-    if metadata.valid_from_ns.value > decision_ts_ns.value or (
-        metadata.listing_at_ns is not None and metadata.listing_at_ns.value > decision_ts_ns.value
-    ):
-        return UniverseEligibility.NOT_YET_LISTED, "NOT_YET_LISTED_AT_DECISION"
     if (
         metadata.delisted_at_ns is not None
         and metadata.delisted_at_ns.value <= decision_ts_ns.value
@@ -272,6 +266,12 @@ def classify_universe_member(
         return UniverseEligibility.DELISTED, "DELISTED_AT_DECISION"
     if metadata.status is InstrumentStatus.DELISTED:
         return UniverseEligibility.DELISTED, "METADATA_STATUS_DELISTED"
+    if metadata.valid_to_ns is not None and metadata.valid_to_ns.value <= decision_ts_ns.value:
+        return UniverseEligibility.UNKNOWN_STATUS, "METADATA_VALIDITY_INTERVAL_CLOSED"
+    if metadata.valid_from_ns.value > decision_ts_ns.value or (
+        metadata.listing_at_ns is not None and metadata.listing_at_ns.value > decision_ts_ns.value
+    ):
+        return UniverseEligibility.NOT_YET_LISTED, "NOT_YET_LISTED_AT_DECISION"
     if metadata.status is InstrumentStatus.HALTED:
         return UniverseEligibility.SUSPENDED, "METADATA_STATUS_HALTED"
     if metadata.status is InstrumentStatus.INACTIVE:
