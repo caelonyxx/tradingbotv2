@@ -15,6 +15,7 @@ from momentum_research_lab.engine.events.payloads import (
     TimerPayload,
 )
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.execution.oms.events import OmsEventPayload
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,6 +274,15 @@ def build_default_event_registry() -> EventRegistry:
             EventType.REPLAY_COMPLETED,
             EventType.REPLAY_INTERRUPTED,
             EventType.RISK_STATE_CHANGED,
+        )
+    )
+    definitions.append(
+        EventDefinition(
+            EventType.OMS_EVENT,
+            OmsEventPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "oms",
+            ("action", "timestamp_ns"),
         )
     )
     for definition in definitions:
