@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 from hashlib import sha256
-from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -243,7 +242,7 @@ class RiskValidationReport:
     def _content_payload(
         optimization_id: str,
         input_snapshot_id: str,
-        decision_timestamp: Any,
+        decision_timestamp: TimestampNs,
         portfolio_id: str,
         decision: RiskDecision,
         failure_codes: tuple[RiskValidationCode, ...],
