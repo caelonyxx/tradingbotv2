@@ -261,7 +261,8 @@ class ExecutionCostEngine:
             rate = result.rate_bps / Decimal("10000")
             sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
             expected_price = reference_price.amount * (Decimal(1) + sign * rate)
-            expected_cost = quantity.amount * reference_price.amount * result.rate_bps / Decimal("10000")
+            notional = quantity.amount * reference_price.amount
+            expected_cost = notional * result.rate_bps / Decimal("10000")
         if result.adjusted_price_amount != expected_price or result.cost_amount != expected_cost:
             raise ValueError("cost model adjustment does not reconcile to its rate and quantity")
 
