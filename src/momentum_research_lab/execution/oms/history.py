@@ -1,6 +1,6 @@
-from __future__ import annotations
-
 """Append-only immutable order lifecycle transition history."""
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 
