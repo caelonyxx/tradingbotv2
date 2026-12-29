@@ -116,14 +116,14 @@ Stage 6.5 acceptance requires the full Python 3.11/3.12/3.13 matrix, dedicated c
 
 ## 10. Validation record
 
-Implementation and dedicated validation are complete on commit `0c9c23e398d48284e0e5d031ed17754d4fe17e10` (the validation run below checked this commit).
+Implementation and dedicated validation are complete on commit `88ac01a29ae53fb4bfa4a8934a088a20db583341` (the validation run below checked this commit).
 
-GitHub Actions run: `52545055493`.
+GitHub Actions run: `52546019072`.
 
 - Python 3.11: passed.
 - Python 3.12: passed.
 - Python 3.13: passed.
-- Full repository suite: 1,318 passed on each Python version.
+- Full repository suite: 1,319 passed on each Python version.
 - Dedicated Stage 6.5 suite: 105 passed on each Python version.
 - Dedicated Stage 6.5 coverage: 98.62% (95% required).
 - Existing Stage 4, Stage 5, Stage 5.4, and Stage 6.1–6.4 coverage gates passed.
