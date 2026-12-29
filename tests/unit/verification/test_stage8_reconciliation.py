@@ -283,8 +283,13 @@ def test_oms_duplicate_missing_and_mismatched_fill_evidence_fails_closed() -> No
     assert missing_results[AccountingInvariantId.OMS_FILL_LEDGER].status is InvariantStatus.FAIL
     assert missing_results[AccountingInvariantId.FILL_CASH_FLOW].status is InvariantStatus.FAIL
 
+    mismatched_intent = replace(
+        evidence.oms_orders[0].intent,
+        requested_quantity=Quantity(Decimal("2")),
+    )
     mismatched_order = replace(
         evidence.oms_orders[0],
+        intent=mismatched_intent,
         accepted_quantity=Quantity(Decimal("2")),
         cumulative_filled_quantity=Quantity(Decimal("2")),
         leaves_quantity=Quantity(Decimal("0")),
