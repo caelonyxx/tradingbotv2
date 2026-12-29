@@ -1,6 +1,6 @@
 # Stage 6.2 — Rebalancing and Execution Timing
 
-**Status:** ACCEPTED — implementation and release gates passed  
+**Status:** ACCEPTED AND MERGED — PR #24; post-merge main CI passed  
 **Stage:** 06  
 **Chunk:** 6.2  
 **Authority:** Stage 6 Portfolio Accounting & Execution Simulation specification
@@ -87,4 +87,6 @@ Acceptance additionally requires a dedicated 95% execution-planning coverage gat
 - Strict mypy passed.
 - The Stage 6.2 implementation is deterministic and historical-only. It creates order intents and execution batches but does not submit orders, simulate fills, or mutate the authoritative portfolio ledger; those responsibilities remain in Chunk 6.4.
 - Sell and buy constraints are both revalidated at the next-open execution boundary using their adverse simulated fill references. Rejected sells and buys remain explicitly traceable.
-- CI run: `52453642155` (Python 3.11/3.12/3.13 matrix).
+- PR validation run: `52453642155` (Python 3.11/3.12/3.13 matrix).
+- Merge commit: `035a2451dff17a2b66cad85df6f5865bd6dde3b2`.
+- Post-merge main CI run: `52454196519` passed on Python 3.11, 3.12 and 3.13.
