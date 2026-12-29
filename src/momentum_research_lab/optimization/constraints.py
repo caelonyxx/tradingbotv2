@@ -6,11 +6,10 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
-from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
-
 from momentum_research_lab.domain.enums import SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import Money, TimestampNs
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
 class ConstraintCategory(StrEnum):
