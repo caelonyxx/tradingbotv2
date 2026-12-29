@@ -88,6 +88,8 @@ class OrderManager:
         self._transitions: list[OrderTransition] = []
         self._event_digests: dict[str, str] = {}
         self._fill_idempotency = FillIdempotencyLedger()
+        self._halted = False
+        self._last_reconciliation = None
         scheduler.event_bus.registry.definition(EventType.SIMULATED_FILL_RECORDED)
         if self.handler_id in scheduler.event_bus._handlers:
             raise ValueError("OMS fill handler is already registered")
@@ -1002,7 +1004,27 @@ class OrderManager:
 
     def process_next(self, *, through: TimestampNs | None = None) -> SchedulerStep | None:
         """Process the next queued event using the Stage 4 transactional coordinator."""
+        if self._halted:
+            raise RuntimeError("OMS is halted after a reconciliation failure")
         return self.scheduler.process_next(self.commit_dispatch, through=through)
+
+    @property
+    def halted(self) -> bool:
+        return self._halted
+
+    @property
+    def last_reconciliation(self):
+        return self._last_reconciliation
+
+    def _assert_reconciled(self):
+        from momentum_research_lab.execution.oms.reconciliation import reconcile_oms
+
+        report = reconcile_oms(self, self.ledger)
+        self._last_reconciliation = report
+        if not report.reconciled:
+            self._halted = True
+            raise RuntimeError("OMS-to-ledger reconciliation failed; execution is halted")
+        return report
 
     def _apply_fill_event(self, event: EventEnvelope) -> None:
         payload = event.payload
@@ -1040,6 +1062,7 @@ class OrderManager:
                 or prior_record.dataset_revision_id != payload.dataset_revision_id
             ):
                 raise ValueError("fill ID was reused with conflicting content or provenance")
+            self._assert_reconciled()
             return
         if timestamp.value < record.updated_at_ns.value:
             raise ValueError("fill event is older than current order state; process lifecycle events chronologically")
@@ -1213,6 +1236,7 @@ class OrderManager:
             "simulated fill applied exactly once through Stage 4 scheduler",
             event_id=str(event.event_id),
         )
+        self._assert_reconciled()
 
     def _reject_execution(
         self,
@@ -1296,6 +1320,7 @@ class OrderManager:
             IdempotencySnapshot(1, checkpoint.stage4_idempotency_entries),
             max_entries=manager.scheduler.event_bus.ledger.max_entries,
         )
+        manager._assert_reconciled()
         return manager
 
     def _commit_order_transition(
