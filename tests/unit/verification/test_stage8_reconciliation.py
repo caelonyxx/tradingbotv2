@@ -1,0 +1,398 @@
+"""Stage 8.3 independent accounting and cross-stage reconciliation tests."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+
+from momentum_research_lab.domain.enums import OrderSide, OrderType, SignalDirection
+from momentum_research_lab.domain.identifiers import (
+    DatasetRevisionId,
+    FillId,
+    InstrumentId,
+    OrderId,
+    RunId,
+    StrategyId,
+    VenueId,
+)
+from momentum_research_lab.domain.instruments import InstrumentIdentity
+from momentum_research_lab.domain.orders import Fill, OrderIntent
+from momentum_research_lab.domain.primitives import (
+    Currency,
+    Money,
+    PortfolioWeight,
+    Price,
+    Quantity,
+    TimestampNs,
+)
+from momentum_research_lab.execution.oms.models import (
+    LifecycleEvent,
+    OrderRecord,
+    OrderState,
+    OrderTransition,
+)
+from momentum_research_lab.optimization.validation import RiskDecision
+from momentum_research_lab.portfolio.account import PortfolioAccount
+from momentum_research_lab.portfolio.journal import LedgerJournalSnapshot
+from momentum_research_lab.portfolio.ledger import PortfolioLedger
+from momentum_research_lab.portfolio.snapshots import build_snapshot
+from momentum_research_lab.portfolio.valuation import ValuationMark
+from momentum_research_lab.verification.reconciliation import (
+    AccountingInvariantId,
+    AccountingInvariantRegistry,
+    CrossStageReconciliationEngine,
+    InvariantDefinition,
+    InvariantSeverity,
+    InvariantStatus,
+    ReconciliationEvidence,
+)
+
+ACCOUNT_CURRENCY = Currency("USDT")
+BASE_CURRENCY = Currency("BTC")
+INSTRUMENT = InstrumentId("BTCUSDT")
+VENUE = VenueId("binance_spot")
+STRATEGY = StrategyId("momentum-28d")
+ORDER_ID = OrderId("stage8-order-1")
+FILL_ID = FillId("stage8-fill-1")
+CONFIG_HASH = "a" * 64
+PROPOSAL_ID = "b" * 64
+DATASET_REVISION = DatasetRevisionId("stage8-revision-1")
+
+
+def make_accounting_evidence() -> ReconciliationEvidence:
+    account = PortfolioAccount(
+        "stage8-account",
+        ACCOUNT_CURRENCY,
+        Money(Decimal("10000"), ACCOUNT_CURRENCY),
+        TimestampNs(0),
+        CONFIG_HASH,
+    )
+    ledger = PortfolioLedger(account)
+    identity = InstrumentIdentity(
+        INSTRUMENT,
+        VENUE,
+        "BTCUSDT",
+        BASE_CURRENCY,
+        ACCOUNT_CURRENCY,
+        "BTCUSDT",
+    )
+    fill = Fill(
+        FILL_ID,
+        ORDER_ID,
+        INSTRUMENT,
+        OrderSide.BUY,
+        Quantity(Decimal("1")),
+        Price(Decimal("100")),
+        Decimal("1"),
+        ACCOUNT_CURRENCY,
+        TimestampNs(100),
+    )
+    ledger.apply_fill(fill, identity, source_reference="stage8.3-test-fill")
+    snapshot = build_snapshot(
+        account,
+        ledger.state,
+        TimestampNs(200),
+        {INSTRUMENT: ValuationMark(Price(Decimal("110")), TimestampNs(200), "stage8.3-mark")},
+        dataset_revision_references=("stage8-dataset:stage8-revision-1",),
+    )
+    intent = OrderIntent(
+        ORDER_ID,
+        INSTRUMENT,
+        OrderSide.BUY,
+        OrderType.MARKET,
+        Quantity(Decimal("1")),
+        TimestampNs(0),
+        STRATEGY,
+        RunId("stage8-run"),
+        account_id=account.account_id,
+        proposal_id=PROPOSAL_ID,
+        venue_id=VENUE,
+        eligible_execution_timestamp_ns=TimestampNs(100),
+        dataset_revision_id=DATASET_REVISION,
+        idempotency_key="stage8-order-key",
+    )
+    order = OrderRecord(
+        intent,
+        "stage8-client-order",
+        None,
+        OrderState.FILLED,
+        Quantity(Decimal("1")),
+        Quantity(Decimal("1")),
+        Quantity(Decimal("0")),
+        TimestampNs(50),
+        TimestampNs(100),
+        (str(FILL_ID),),
+        Price(Decimal("100")),
+    )
+    transitions = (
+        OrderTransition(
+            str(ORDER_ID),
+            None,
+            LifecycleEvent.CREATED,
+            OrderState.NEW_PENDING,
+            "stage8-event-created",
+            TimestampNs(50),
+            Decimal(0),
+            Decimal(0),
+            Decimal(0),
+            Decimal(0),
+            "order created",
+        ),
+        OrderTransition(
+            str(ORDER_ID),
+            OrderState.NEW_PENDING,
+            LifecycleEvent.VALIDATED,
+            OrderState.ACKED,
+            "stage8-event-acked",
+            TimestampNs(60),
+            Decimal(0),
+            Decimal(0),
+            Decimal(0),
+            Decimal("1"),
+            "order accepted",
+        ),
+        OrderTransition(
+            str(ORDER_ID),
+            OrderState.ACKED,
+            LifecycleEvent.FULL_FILL,
+            OrderState.FILLED,
+            "stage8-event-filled",
+            TimestampNs(100),
+            Decimal(0),
+            Decimal("1"),
+            Decimal("1"),
+            Decimal(0),
+            "order fully filled",
+        ),
+    )
+    return ReconciliationEvidence(
+        account=account,
+        ledger_state=ledger.state,
+        journal=LedgerJournalSnapshot(1, ledger.journal.transactions),
+        account_snapshot=snapshot,
+        oms_orders=(order,),
+        oms_fills=(fill,),
+        oms_transitions=transitions,
+        oms_initial_positions=(),
+        oms_initial_applied_fill_ids=(),
+    )
+
+
+def test_accounting_invariant_registry_is_unique_immutable_and_versioned() -> None:
+    registry = AccountingInvariantRegistry()
+    ids = tuple(item.invariant_id for item in registry.definitions)
+    assert len(ids) == len(set(ids))
+    assert registry.VERSION == "stage-8.3-accounting-invariants-v1"
+    assert AccountingInvariantId.NAV_CASH_INVENTORY in ids
+    assert AccountingInvariantId.JOURNAL_HASH_CHAIN in ids
+    assert AccountingInvariantId.OMS_TRANSITION_CHAIN in ids
+
+    definition = registry.definitions[0]
+    with pytest.raises(ValueError, match="must be unique"):
+        AccountingInvariantRegistry((definition, definition))
+    with pytest.raises(ValueError, match="finite and nonnegative"):
+        InvariantDefinition(
+            definition.invariant_id,
+            "ledger",
+            "x = y",
+            "_cash_journal",
+            Decimal("-1"),
+            InvariantSeverity.CRITICAL,
+        )
+
+
+def test_accounting_and_oms_invariants_reconcile_independent_ledger_evidence() -> None:
+    evidence = make_accounting_evidence()
+    report = CrossStageReconciliationEngine().reconcile(evidence)
+    by_id = {item.invariant_id: item for item in report.results}
+
+    for invariant_id in (
+        AccountingInvariantId.CASH_JOURNAL,
+        AccountingInvariantId.INVENTORY_JOURNAL,
+        AccountingInvariantId.COST_BASIS_JOURNAL,
+        AccountingInvariantId.FEES_JOURNAL,
+        AccountingInvariantId.REALIZED_PNL_JOURNAL,
+        AccountingInvariantId.JOURNAL_HASH_CHAIN,
+        AccountingInvariantId.FILL_CASH_FLOW,
+        AccountingInvariantId.NAV_CASH_INVENTORY,
+        AccountingInvariantId.POSITION_VALUATION,
+        AccountingInvariantId.SNAPSHOT_LEDGER,
+        AccountingInvariantId.OMS_FILL_LEDGER,
+        AccountingInvariantId.OMS_ORDER_QUANTITY,
+        AccountingInvariantId.OMS_INVENTORY,
+        AccountingInvariantId.OMS_TRANSITION_CHAIN,
+    ):
+        assert by_id[invariant_id].status is InvariantStatus.PASS
+
+    assert report.status is InvariantStatus.INDETERMINATE
+    assert by_id[AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK].status is InvariantStatus.INDETERMINATE
+    assert by_id[AccountingInvariantId.TARGET_ACTUAL_HOLDINGS].status is InvariantStatus.INDETERMINATE
+    assert report.report_id == CrossStageReconciliationEngine().reconcile(evidence).report_id
+
+
+def test_nav_and_journal_tampering_are_detected_without_mutating_evidence() -> None:
+    evidence = make_accounting_evidence()
+    bad_snapshot = replace(
+        evidence.account_snapshot,
+        nav=Money(Decimal("10010"), ACCOUNT_CURRENCY),
+    )
+    bad_transaction = replace(
+        evidence.journal.transactions[-1],
+        cash_delta=Decimal("-102"),
+    )
+    bad_journal = LedgerJournalSnapshot(
+        evidence.journal.schema_version,
+        evidence.journal.transactions[:-1] + (bad_transaction,),
+    )
+    report = CrossStageReconciliationEngine().reconcile(
+        replace(evidence, account_snapshot=bad_snapshot, journal=bad_journal)
+    )
+    by_id = {item.invariant_id: item for item in report.results}
+    assert by_id[AccountingInvariantId.NAV_CASH_INVENTORY].status is InvariantStatus.FAIL
+    assert by_id[AccountingInvariantId.CASH_JOURNAL].status is InvariantStatus.FAIL
+    assert by_id[AccountingInvariantId.JOURNAL_HASH_CHAIN].status is InvariantStatus.FAIL
+    assert evidence.account_snapshot.nav.amount == Decimal("10009")
+
+
+def test_oms_duplicate_missing_and_mismatched_fill_evidence_fails_closed() -> None:
+    evidence = make_accounting_evidence()
+    engine = CrossStageReconciliationEngine()
+
+    duplicate = engine.reconcile(replace(evidence, oms_fills=(evidence.oms_fills[0], evidence.oms_fills[0])))
+    duplicate_results = {item.invariant_id: item for item in duplicate.results}
+    assert duplicate_results[AccountingInvariantId.OMS_FILL_LEDGER].status is InvariantStatus.FAIL
+    assert duplicate_results[AccountingInvariantId.OMS_ORDER_QUANTITY].status is InvariantStatus.FAIL
+    assert duplicate_results[AccountingInvariantId.OMS_INVENTORY].status is InvariantStatus.FAIL
+
+    missing = engine.reconcile(replace(evidence, oms_fills=()))
+    missing_results = {item.invariant_id: item for item in missing.results}
+    assert missing_results[AccountingInvariantId.OMS_FILL_LEDGER].status is InvariantStatus.FAIL
+    assert missing_results[AccountingInvariantId.FILL_CASH_FLOW].status is InvariantStatus.PASS
+
+    mismatched_order = replace(
+        evidence.oms_orders[0],
+        accepted_quantity=Quantity(Decimal("2")),
+        cumulative_filled_quantity=Quantity(Decimal("2")),
+        leaves_quantity=Quantity(Decimal("0")),
+    )
+    mismatch = engine.reconcile(replace(evidence, oms_orders=(mismatched_order,)))
+    mismatch_results = {item.invariant_id: item for item in mismatch.results}
+    assert mismatch_results[AccountingInvariantId.OMS_ORDER_QUANTITY].status is InvariantStatus.FAIL
+
+
+def make_lineage_evidence(*, risk_decision: RiskDecision = RiskDecision.APPROVED) -> ReconciliationEvidence:
+    decision_id = "d" * 64
+    feature_id = "e" * 64
+    snapshot_id = "f" * 64
+    optimization_id = "1" * 64
+    validation_id = "2" * 64
+    decision = SimpleNamespace(
+        decision_id=decision_id,
+        instrument_id=INSTRUMENT,
+        feature_result_id=feature_id,
+        decision_ts_ns=TimestampNs(10),
+    )
+    eligibility = SimpleNamespace(
+        instrument_id=INSTRUMENT,
+        valid=True,
+        source_decision_id=decision_id,
+        source_feature_result_id=feature_id,
+    )
+    problem = SimpleNamespace(
+        input_snapshot_id=snapshot_id,
+        decision_timestamp=TimestampNs(10),
+        portfolio_state=SimpleNamespace(portfolio_id="portfolio-1"),
+        eligibility=(eligibility,),
+    )
+    result = SimpleNamespace(
+        optimization_id=optimization_id,
+        input_snapshot_id=snapshot_id,
+        decision_timestamp=TimestampNs(10),
+        portfolio_id="portfolio-1",
+    )
+    risk = SimpleNamespace(
+        validation_id=validation_id,
+        optimization_id=optimization_id,
+        input_snapshot_id=snapshot_id,
+        decision_timestamp=TimestampNs(10),
+        portfolio_id="portfolio-1",
+        decision=risk_decision,
+    )
+    proposal = SimpleNamespace(
+        proposal_id=PROPOSAL_ID,
+        decision_ts_ns=TimestampNs(10),
+        eligible_execution_ts_ns=TimestampNs(20),
+        dataset_revision_id=DATASET_REVISION,
+        weights=((INSTRUMENT, PortfolioWeight(Decimal("1"))),),
+    )
+    intent = SimpleNamespace(proposal_id=PROPOSAL_ID)
+    plan = SimpleNamespace(
+        proposal_id=PROPOSAL_ID,
+        decision_ts_ns=TimestampNs(10),
+        eligible_execution_ts_ns=TimestampNs(20),
+        dataset_revision_id=str(DATASET_REVISION),
+        sell_intents=(),
+        buy_intents=(intent,),
+    )
+    return ReconciliationEvidence(
+        strategy_decisions=(decision,),
+        optimization_problem=problem,
+        optimization_result=result,
+        risk_validation_report=risk,
+        target_proposal=proposal,
+        rebalance_plan=plan,
+    )
+
+
+def test_stage5_stage7_and_stage5_stage6_lineage_reconcile_but_stage7_execution_link_is_indeterminate() -> None:
+    report = CrossStageReconciliationEngine().reconcile(make_lineage_evidence())
+    by_id = {item.invariant_id: item for item in report.results}
+    assert by_id[AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE].status is InvariantStatus.PASS
+    assert by_id[AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE].status is InvariantStatus.PASS
+    assert by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status is InvariantStatus.PASS
+    assert by_id[AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE].status is InvariantStatus.PASS
+    assert by_id[AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK].status is InvariantStatus.INDETERMINATE
+
+
+def test_lineage_mismatches_and_rejected_risk_execution_are_failures() -> None:
+    evidence = make_lineage_evidence()
+    bad_problem = replace(
+        evidence.optimization_problem,
+        input_snapshot_id="9" * 64,
+    )
+    bad_result = replace(
+        evidence.optimization_result,
+        input_snapshot_id="8" * 64,
+    )
+    bad_risk = replace(
+        evidence.risk_validation_report,
+        optimization_id="7" * 64,
+    )
+    bad_plan = replace(evidence.rebalance_plan, proposal_id="6" * 64)
+    engine = CrossStageReconciliationEngine()
+    report = engine.reconcile(
+        replace(
+            evidence,
+            optimization_problem=bad_problem,
+            optimization_result=bad_result,
+            risk_validation_report=bad_risk,
+            rebalance_plan=bad_plan,
+        )
+    )
+    by_id = {item.invariant_id: item for item in report.results}
+    assert by_id[AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE].status is InvariantStatus.FAIL
+    assert by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status is InvariantStatus.FAIL
+    assert by_id[AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE].status is InvariantStatus.FAIL
+
+    rejected = engine.reconcile(make_lineage_evidence(risk_decision=RiskDecision.REJECTED))
+    rejected_results = {item.invariant_id: item for item in rejected.results}
+    assert rejected_results[AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK].status is InvariantStatus.FAIL
+
+
+def test_missing_accounting_evidence_is_indeterminate_not_zero_or_pass() -> None:
+    report = CrossStageReconciliationEngine().reconcile(ReconciliationEvidence())
+    assert report.status is InvariantStatus.INDETERMINATE
+    assert all(item.status is InvariantStatus.INDETERMINATE for item in report.results)
