@@ -57,7 +57,9 @@ class CostComponent:
                 raise ValueError("NOT_APPLICABLE component cannot claim a rate")
         elif self.status in (CostStatus.UNAVAILABLE, CostStatus.UNMODELED):
             if self.amount is not None or self.rate_bps is not None:
-                raise ValueError("unavailable and unmodeled components require None amount and rate")
+                raise ValueError(
+                    "unavailable and unmodeled components require None amount and rate"
+                )
         elif (
             self.amount is None
             or not self.amount.is_finite()
@@ -66,7 +68,9 @@ class CostComponent:
             or not self.rate_bps.is_finite()
             or self.rate_bps <= 0
         ):
-            raise ValueError("estimated cost component requires finite positive rate and nonnegative amount")
+            raise ValueError(
+                "estimated cost component requires finite positive rate and nonnegative amount"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,4 +116,6 @@ class PriceAdjustmentResult:
             or not self.rate_bps.is_finite()
             or self.rate_bps <= 0
         ):
-            raise ValueError("estimated adjustment requires finite positive rate and nonnegative cost")
+            raise ValueError(
+                "estimated adjustment requires finite positive rate and nonnegative cost"
+            )
