@@ -33,8 +33,29 @@ class ParameterField:
 
 
 @dataclass(frozen=True, slots=True)
+class ParameterRelation(StrEnum):
+    LESS_THAN = "LESS_THAN"
+    LESS_THAN_OR_EQUAL = "LESS_THAN_OR_EQUAL"
+    GREATER_THAN = "GREATER_THAN"
+    GREATER_THAN_OR_EQUAL = "GREATER_THAN_OR_EQUAL"
+    NOT_EQUAL = "NOT_EQUAL"
+
+
+@dataclass(frozen=True, slots=True)
+class ParameterConstraint:
+    left: str
+    relation: ParameterRelation
+    right: str | int | float | Decimal
+
+    def __post_init__(self) -> None:
+        if not self.left.strip():
+            raise ValueError("constraint left parameter must be nonempty")
+
+
+@dataclass(frozen=True, slots=True)
 class FeatureParameterSchema:
     fields: tuple[ParameterField, ...]
+    constraints: tuple[ParameterConstraint, ...] = ()
 
     def __post_init__(self) -> None:
         names = [item.name for item in self.fields]
@@ -69,6 +90,20 @@ class FeatureParameterSchema:
             if field.allowed_values and value not in field.allowed_values:
                 raise ValueError(f"parameter {field.name} is not an allowed value")
             result[field.name] = value
+        for constraint in self.constraints:
+            if constraint.left not in result:
+                raise ValueError(f"constraint references unknown parameter: {constraint.left}")
+            left = result[constraint.left]
+            right = result.get(constraint.right, constraint.right) if isinstance(constraint.right, str) else constraint.right
+            valid = {
+                ParameterRelation.LESS_THAN: left < right,
+                ParameterRelation.LESS_THAN_OR_EQUAL: left <= right,
+                ParameterRelation.GREATER_THAN: left > right,
+                ParameterRelation.GREATER_THAN_OR_EQUAL: left >= right,
+                ParameterRelation.NOT_EQUAL: left != right,
+            }[constraint.relation]
+            if not valid:
+                raise ValueError(f"cross-parameter constraint failed: {constraint.left} {constraint.relation.value} {constraint.right}")
         return result
 
     def parameter_hash(self, supplied: dict[str, Any] | None = None) -> str:
