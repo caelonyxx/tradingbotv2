@@ -54,7 +54,7 @@ The Stage 8.6 policy requires fresh passing evidence for every mandatory categor
 
 ## 6. Required next authorization
 
-To move beyond BLOCKED, the owner must either authorize a separately scoped Stage 4 change implementing or locating the missing historical backtest/performance-calculation surfaces, followed by independent Stage 8 verification, or formally amend the governing specification to resolve those requirements. Stage 8 itself must not invent those calculations as a certification workaround. After resolution, the full Stage 8 evidence matrix must be rerun against the resulting exact release-candidate commit.
+To move beyond BLOCKED, the separately authorized Stage 6.5 extension must implement the historical backtest/performance-calculation surfaces, pass its independent validation matrix and be integrated into the release candidate, followed by independent Stage 8 verification. Stage 8 itself must not invent those calculations as a certification workaround. After resolution, the full Stage 8 evidence matrix must be rerun against the resulting exact release-candidate commit.
 
 ---
 
