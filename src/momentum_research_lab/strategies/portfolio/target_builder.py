@@ -1,7 +1,7 @@
 """Deterministic equal-weight target proposal construction."""
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_EVEN, localcontext
+from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from hashlib import sha256
 
 from momentum_research_lab.domain.identifiers import (
