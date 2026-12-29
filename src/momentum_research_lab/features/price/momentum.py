@@ -339,7 +339,9 @@ class MomentumWindowFeature:
             feature_id=self.feature_id,
             feature_version="1.0.0",
             feature_name=f"{window}-day close momentum",
-            description=f"Close-to-close simple return over exactly {window} contiguous daily intervals.",
+            description=(
+                f"Close-to-close simple return over exactly {window} contiguous daily intervals."
+            ),
             category=FeatureCategory.MOMENTUM,
             output_type=FeatureValueType.NUMERIC,
             output_unit="decimal_return",
@@ -374,7 +376,10 @@ class MomentumWindowFeature:
     ) -> FeatureComputation:
         if dependencies:
             raise ValueError("momentum window feature has no feature dependencies")
-        if not isinstance(state, PriceWindowState) or state.buffer.capacity != self.required_closes:
+        if (
+            not isinstance(state, PriceWindowState)
+            or state.buffer.capacity != self.required_closes
+        ):
             raise ValueError("momentum window state is incompatible with its configured period")
         close = observation.bar.close.amount
         if not isinstance(close, Decimal) or not close.is_finite() or close <= 0:
@@ -422,7 +427,13 @@ class MomentumWindowFeature:
             )
         previous_decimal = Decimal(state.decimal_values[0])
         current_decimal = Decimal(state.decimal_values[-1])
-        exact_sign = 1 if current_decimal > previous_decimal else -1 if current_decimal < previous_decimal else 0
+        exact_sign = (
+            1
+            if current_decimal > previous_decimal
+            else -1
+            if current_decimal < previous_decimal
+            else 0
+        )
         return FeatureComputation(
             value,
             FeatureValidity(FeatureValidityStatus.VALID),
