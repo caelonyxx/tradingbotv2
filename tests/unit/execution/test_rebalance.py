@@ -42,6 +42,7 @@ from momentum_research_lab.features.validity import FeatureValidityStatus
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.snapshots import build_snapshot
+from momentum_research_lab.portfolio.valuation import ValuationMark
 from momentum_research_lab.strategies.multi_instrument import (
     MultiInstrumentProposalEngine,
     TargetPortfolioProposal,
@@ -153,6 +154,7 @@ def make_proposal(
     outcome = MultiInstrumentProposalEngine().propose(
         tuple(UniverseInstrument(item, record) for item, record in zip(items, records)),
         tuple(decision(item) for item in items),
+        instrument_failures=(),
         strategy_id=str(STRATEGY),
         strategy_version="1.0.0",
         decision_ts_ns=DECISION,
@@ -415,9 +417,7 @@ def test_current_holding_missing_from_target_universe_gets_sell_intent() -> None
         account,
         ledger.state,
         DECISION,
-        {sol.instrument_id: __import__(
-            "momentum_research_lab.portfolio.valuation", fromlist=["ValuationMark"]
-        ).ValuationMark(Price(Decimal("20")), DECISION, "close-sol")},
+        {sol.instrument_id: ValuationMark(Price(Decimal("20")), DECISION, "close-sol")},
         dataset_revision_references=(dataset_revision_reference(DATASET, REVISION),),
     )
     prices[sol.instrument_id] = DecisionPrice(Price(Decimal("20")), DECISION, REVISION, "close-sol")
