@@ -498,7 +498,7 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(definition, "target proposal or actual account snapshot is missing")
         if snapshot.nav.amount <= 0:
             return self._indeterminate(definition, "zero or negative NAV prevents actual portfolio-weight calculation")
-        target = {str(instrument_id): weight.amount for instrument_id, weight in proposal.target_weights}
+        target = {str(instrument_id): weight.amount for instrument_id, weight in proposal.weights}
         actual = {
             str(position.instrument_id): (position.market_value or Decimal(0)) / snapshot.nav.amount
             for position in snapshot.positions
