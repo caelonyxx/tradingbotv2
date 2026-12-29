@@ -69,13 +69,13 @@ class TradeRecord:
     def __post_init__(self) -> None:
         if len(self.trade_id) != 64 or not self.instrument_id.strip():
             raise ValueError("trade identity is invalid")
-        if self.entry_timestamp_ns < 0 or self.quantity_bought <= 0 or self.quantity_sold < 0:
-            raise ValueError("trade quantities or entry timestamp are invalid")
         if any(
             not value.is_finite()
             for value in (self.quantity_bought, self.quantity_sold, self.realized_pnl)
         ):
             raise ValueError("trade quantities and realized PnL must be finite")
+        if self.entry_timestamp_ns < 0 or self.quantity_bought <= 0 or self.quantity_sold < 0:
+            raise ValueError("trade quantities or entry timestamp are invalid")
         if self.status is TradeStatus.CLOSED:
             if self.exit_timestamp_ns is None or self.quantity_sold != self.quantity_bought:
                 raise ValueError("closed trade must be fully exited")
