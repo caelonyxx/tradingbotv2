@@ -1,11 +1,11 @@
 """Content-addressed in-memory feature result cache."""
 
 from dataclasses import dataclass
+from hashlib import sha256
 
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
-from hashlib import sha256
 
 
 @dataclass(frozen=True, slots=True)
