@@ -900,8 +900,9 @@ def test_schedule_batch_orders_sells_before_buys() -> None:
     assert [event.source_priority for event in result.events] == [0, 1, 2]
     assert manager.get_order(sell.order_id).state is OrderState.FILLED
     assert manager.get_order(buy.order_id).state is OrderState.FILLED
-    assert result.actual_post_sell_cash > result.planned_post_sell_cash - Money(
-        Decimal("1"), Currency("USDT")
+    assert (
+        result.actual_post_sell_cash.amount
+        > result.planned_post_sell_cash.amount - Decimal("1")
     )
     assert result.reconciliation.reconciled
     assert result.post_execution_snapshot.ledger_state.ledger_sequence == manager.ledger.state.ledger_sequence
@@ -1808,6 +1809,7 @@ def test_reconciliation_uses_initial_portfolio_position_and_fill_baseline() -> N
     intent = replace(
         _intent(), order_id=OrderId("incremental-buy"),
         idempotency_key="a" * 64,
+        requested_quantity=Quantity(Decimal("1")),
         eligible_execution_timestamp_ns=TimestampNs(20),
     )
     manager.submit(intent, TimestampNs(11))
