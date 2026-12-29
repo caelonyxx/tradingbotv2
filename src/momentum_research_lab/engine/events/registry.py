@@ -11,10 +11,10 @@ from momentum_research_lab.engine.events.payloads import (
     DataQualityPayload,
     EntityReferencePayload,
     MarketDataReferencePayload,
+    OmsEventPayload,
     SystemPayload,
     TimerPayload,
 )
-from momentum_research_lab.engine.events.payloads import OmsEventPayload
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
