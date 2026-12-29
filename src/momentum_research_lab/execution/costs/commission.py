@@ -19,7 +19,7 @@ class CommissionModel(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class BpsCommissionModel(CommissionModel):
+class BpsCommissionModel:
     rate_bps: Decimal
     model_id: str = "PER_SIDE_BPS_COMMISSION"
     model_version: str = "1.0.0"
