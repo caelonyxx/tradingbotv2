@@ -75,6 +75,7 @@ class RealizedVolatilityFeature:
     """Sample standard deviation of N consecutive daily log returns."""
 
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:realized-volatility-v1"
 
     def __init__(self, window: int) -> None:
         if isinstance(window, bool) or not isinstance(window, int) or window <= 1:
