@@ -1,5 +1,10 @@
 """Deterministic stateful numerical computation primitives."""
 
+from momentum_research_lab.computation.comparator import (
+    NumericalComparison,
+    NumericalTolerance,
+    compare_float64,
+)
 from momentum_research_lab.computation.buffers import (
     RingBuffer,
     RingBufferSnapshot,
@@ -30,6 +35,9 @@ from momentum_research_lab.computation.states import (
 )
 
 __all__ = [
+    "NumericalComparison",
+    "NumericalTolerance",
+    "compare_float64",
     "EmaSeedPolicy",
     "EWMACovariance",
     "EWMAMeanTreatment",
