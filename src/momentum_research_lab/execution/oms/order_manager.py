@@ -815,6 +815,7 @@ class OrderManager:
                     source_priority=source_priority,
                     source_record_ordinal=item.ordinal,
                     ingest_sequence=None if derived else 0,
+                    derived_event_ordinal=item.ordinal if derived else None,
                     available_at_ns=execution_price.timestamp_ns,
                     barrier_ts_ns=execution_price.timestamp_ns,
                     idempotency_key=f"oms-fill:{fill_id}",
@@ -899,8 +900,8 @@ class OrderManager:
                 ledger_state,
                 timestamp,
                 marks,
-                (plan.batch.dataset_revision_id,),
-                ValuationMode.LAST_KNOWN_INDICATIVE,
+                mode=ValuationMode.LAST_KNOWN_INDICATIVE,
+                dataset_revision_references=(plan.batch.dataset_revision_id,),
             )
         except (ValuationError, ValueError) as exc:
             valuation_error = str(exc)
@@ -1180,6 +1181,7 @@ class OrderManager:
             source_priority=source_priority,
             source_record_ordinal=int(digest[:15], 16),
             ingest_sequence=None,
+            derived_event_ordinal=source_sequence,
             available_at_ns=timestamp_ns,
             barrier_ts_ns=timestamp_ns,
             idempotency_key=payload.idempotency_key,
@@ -1570,7 +1572,7 @@ class OrderManager:
                     if not isinstance(proposal.payload, BuyAffordabilityDecision):
                         raise TypeError("buy affordability transition payload is invalid")
                     self._apply_buy_affordability(proposal.payload)
-            derived_events.extend(result.derived_events)
+            derived_events.extend(getattr(result, "derived_events", ()))
         self._commit_batch_dispatch(dispatch, tuple(derived_events))
 
 
