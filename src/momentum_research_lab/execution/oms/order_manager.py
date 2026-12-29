@@ -63,7 +63,6 @@ class OmsCommitProposal:
     identity: InstrumentIdentity | None = None
     duplicate_fill: bool = False
     rejection: OrderRejection | None = None
-    rejection: OrderRejection | None = None
 
 
 def build_oms_scheduler() -> EventScheduler:
