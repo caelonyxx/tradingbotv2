@@ -260,7 +260,7 @@ def build_reproducibility_manifest(
     ):
         raise ValueError("reproducibility requires successful final-state replay parity")
     if replay.failed_event_count != 0:
-        raise ValueError("reproducibility cannot be built from a replay with failed events")
+        raise ValueError("reproducibility cannot be built from failed replay events")
     replay_manifest = replay.manifest
     if str(run_context.run_id) != str(replay_manifest.replay_id):
         raise ValueError("run context and replay manifest identities differ")
