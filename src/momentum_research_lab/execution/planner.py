@@ -5,7 +5,12 @@ from hashlib import sha256
 from typing import Protocol
 
 from momentum_research_lab.domain.enums import InstrumentStatus, OrderSide
-from momentum_research_lab.domain.identifiers import DatasetId, DatasetRevisionId, InstrumentId, RunId
+from momentum_research_lab.domain.identifiers import (
+    DatasetId,
+    DatasetRevisionId,
+    InstrumentId,
+    RunId,
+)
 from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
 from momentum_research_lab.domain.primitives import Quantity, TimestampNs
 from momentum_research_lab.execution.config import ExecutionConfig
@@ -306,7 +311,9 @@ class RebalancePlanner:
         if snapshot.nav.currency != account.account_currency:
             raise InconsistentDecisionBoundaryError("snapshot NAV currency differs from account")
         if snapshot.timestamp_ns != proposal.decision_ts_ns:
-            raise InconsistentDecisionBoundaryError("snapshot and proposal decision timestamps differ")
+            raise InconsistentDecisionBoundaryError(
+                "snapshot and proposal decision timestamps differ"
+            )
         if proposal.eligible_execution_ts_ns != next_daily_open_at_or_after(
             proposal.decision_ts_ns
         ):
@@ -314,11 +321,15 @@ class RebalancePlanner:
                 "proposal is not eligible at the first UTC daily open after decision"
             )
         if snapshot.valuation_status != "VALID":
-            raise InconsistentDecisionBoundaryError("rebalance requires strict decision-time valuation")
+            raise InconsistentDecisionBoundaryError(
+                "rebalance requires strict decision-time valuation"
+            )
         expected_revision = dataset_revision_reference(
             proposal.dataset_id, proposal.dataset_revision_id
         )
         if expected_revision not in snapshot.dataset_revision_references:
-            raise InconsistentDecisionBoundaryError("account snapshot dataset revision does not match proposal")
+            raise InconsistentDecisionBoundaryError(
+                "account snapshot dataset revision does not match proposal"
+            )
         if snapshot.nav.amount <= 0:
             raise InconsistentDecisionBoundaryError("decision-time NAV must be positive")
