@@ -167,3 +167,46 @@ The latest observed main workflow run `52416052566` for `0af0fdb5934a3cc92ee3edd
 
 **Stage 6: NOT AUTHORIZED / NOT STARTED.**
 
+
+
+## 10. Stage 5.2 source and contract audit
+
+### 10.1 Original strategy source
+
+The Stage 1 quantitative specification is available and authoritative for the reference strategy:
+
+- (M_{i,t}=C_{i,t}/C_{i,t-28}-1).
+- Valid only with 29 validated consecutive daily bars for the same instrument.
+- Signal is LONG iff the current Decimal close is strictly greater than the Decimal close 28 intervals earlier; otherwise valid FLAT.
+- Invalid is distinct from FLAT.
+- Decision is after close availability; default execution eligibility is the next open, with the Stage 1 same-instant event-ordering rule.
+- The baseline has no filters, leverage or short selling.
+
+A source-code implementation of this 28-day strategy was not located. Stage 1's own completion report records LIM-01: no legacy source was supplied, and legacy execution assumptions remain provisional. The protected `gedon111/python-backtest-bot-research-purposes` repository was inspected read-only; it contains a separate MACD/KDJ/ATR/order-block research system, not this 28-day close-momentum baseline. The current `caelonyxx/tradingbotv2` repository is the renamed `newolimapo89-blip/dont-mind` repository and its accepted Stage 1–4 code contains no prior strategy implementation.
+
+**Decision for 5.2:** use the Stage 1 quantitative specification as the authoritative mathematical and signal reference. Implement independent Decimal reference calculations and golden signal tests. Do not claim source-code parity with an unavailable legacy implementation. Legacy accounting/performance parity remains excluded from Stage 5 and belongs to Stage 6; source-level comparison can be added if the original source is later supplied.
+
+### 10.2 Precedence findings
+
+| ID | Earlier contract | Stage 5 wording | Resolution / affected chunk |
+|---|---|---|---|
+| CONFLICT-52-01 | Stage 1 §2 requires the signal comparison to use exact Decimal source closes. | Stage 5 §6.3 describes a float64 momentum threshold. | The numeric feature remains float64, but it carries an exact Decimal-derived sign; the strategy uses that sign. Stage 1 precedence. Applies to 5.2 and the shared 5.3 28D feature. |
+| CONFLICT-52-02 | Stage 1 §4 executes at the next open after decision availability; the initial zero-publication-lag profile makes this the same instant as bar end. | Stage 5 §6.4 names the next daily boundary. | Eligibility is the first UTC daily open boundary at or after logical decision availability. If availability is later than the immediate next open, do not backdate eligibility. Applies to 5.2 and 5.4. |
+| CONFLICT-54-01 | Stage 1 §3 assigns zero target weight to an invalid signal while valid LONG signals remain eligible for equal-weight allocation. | Stage 5 §8.6 makes STRICT_ALL_ELIGIBLE the default and invalidates the whole proposal if any eligible instrument is invalid. | Unresolved policy conflict. Stage 5.4 implementation is blocked pending owner resolution or an explicit Stage 1 ADR. |
+| CONFLICT-54-02 | Stage 1 §3 rounds each weight down to (10^{-12}), guaranteeing total exposure no greater than one. | Stage 5 §8.10 specifies ROUND_HALF_EVEN plus a residual adjustment to make the sum exact. | Stage 1 precedence: use ROUND_DOWN at (10^{-12}); do not assign a residual that increases a rounded-down weight. Applies to 5.4. |
+
+### 10.3 Reusable domain and infrastructure contracts
+
+- Reuse Stage 2 `StrategyId`, `StrategySignal`, `TargetWeight`, `TargetPortfolio`, `PortfolioWeight`, `TimestampNs`, `Price`, `Currency`, `DatasetId`, `DatasetRevisionId` and `RunId`.
+- Reuse Stage 3 `DailyBar.close.amount` as Decimal, pinned `DatasetManifest` revisions, `MarketDataQueryService`, `PointInTimeSelector` and point-in-time instrument metadata. Do not add another OHLCV or instrument model.
+- Reuse Stage 4 `BAR_CLOSE`, deterministic event ordering, scheduler barriers, `RingBuffer`, operator snapshots and numerical parity comparator.
+- Strategy code receives immutable contexts and feature results only; it must not query storage or read files.
+- The Stage 2 `StrategySignal` and `TargetPortfolio` models are immutable outputs, not portfolio accounting.
+
+### 10.4 Readiness decision
+
+**5.2: READY TO IMPLEMENT AGAINST STAGE 1 MATHEMATICS.** Source-level legacy parity is unavailable and will be stated as a limitation; mathematical and signal parity against the Stage 1 specification are mandatory.
+
+**5.3: SEQUENCED AFTER 5.2.** The 28D feature produced in 5.2 is the shared implementation; 5.3 must not recalculate it for the baseline strategy.
+
+**5.4: BLOCKED ON CONFLICT-54-01.** Do not implement the default completeness policy until the project owner resolves the Stage 1 versus Stage 5 conflict. Weight precision follows Stage 1 unless a later accepted ADR changes it.
