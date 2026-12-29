@@ -133,9 +133,18 @@ class ConstraintRule:
         ):
             if self.threshold is None:
                 raise ValueError(f"{self.category.value} rule requires a threshold")
-        elif self.category in (ConstraintCategory.GROUP_EXPOSURE, ConstraintCategory.LIQUIDITY):
+        elif self.category in (
+            ConstraintCategory.GROUP_EXPOSURE,
+            ConstraintCategory.LIQUIDITY,
+            ConstraintCategory.INSTRUMENT_TRANSACTION_COST,
+        ):
             if not self.scope or self.threshold is None:
                 raise ValueError(f"{self.category.value} rule requires scope and threshold")
+            if (
+                self.category is ConstraintCategory.INSTRUMENT_TRANSACTION_COST
+                and len(self.scope) != 1
+            ):
+                raise ValueError("instrument transaction-cost rule requires one instrument")
 
 
 @dataclass(frozen=True, slots=True)
