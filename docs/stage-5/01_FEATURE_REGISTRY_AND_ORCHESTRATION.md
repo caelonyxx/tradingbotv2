@@ -27,6 +27,7 @@ The package currently contains:
 - `snapshots.py`: versioned, digest-verified feature-state snapshots composed from Stage 4 operator snapshots.
 - `orchestration.py`: serial feature execution, instrument/revision state isolation, dependency validity propagation, event idempotency and explicit simulation processing time.
 - `events.py`: typed Stage 5 FEATURE_UPDATED / FEATURE_INVALIDATED payloads, deterministic derived-event factories, a synchronous batch publisher adapter and an explicit Stage 5 event-registry extension.
+- `event_handler.py`: a Stage 4 EventBus BAR_CLOSE handler. It resolves the exact source reference from the immutable Stage 3 dataset revision, verifies the bar and event identities/availability, re-applies the Stage 3 strict PIT selector against the pinned manifest cutoff, constructs FeatureContext and returns deterministic derived events through HandlerResult.
 
 The numerical comparator is exported from `momentum_research_lab.computation` as `NumericalTolerance`, `NumericalComparison` and `compare_float64`. Stage 4's incremental operators remain the only rolling-state implementation.
 
