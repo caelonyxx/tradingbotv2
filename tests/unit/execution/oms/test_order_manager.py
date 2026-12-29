@@ -635,6 +635,8 @@ def test_oms_payload_and_checkpoint_reject_invalid_contracts() -> None:
         replace(checkpoint, execution_model_ids=("z", "a"))
     with pytest.raises(ValueError, match="unique and sorted"):
         replace(checkpoint, dataset_revision_ids=("z", "a"))
+    with pytest.raises(ValueError, match="configuration hashes"):
+        replace(checkpoint, configuration_hashes=("z", "a"))
     snapshot = oms.snapshot()
     with pytest.raises(ValueError, match="snapshot version"):
         replace(snapshot, schema_version=2)
@@ -776,3 +778,26 @@ def test_schedule_rejects_blank_delivery_and_unknown_order_lookup() -> None:
         oms.schedule(OmsAction.NEW, DECISION, order_intent=intent(), delivery_id=" ")
     with pytest.raises(KeyError, match="unknown OMS order"):
         oms.order(OrderId("missing"))
+
+
+def test_snapshot_preserves_structured_rejections() -> None:
+    oms, _ = manager()
+    limit = replace(intent(), order_type=OrderType.LIMIT, price_limit=Price(Decimal("100")))
+    oms.submit(limit, DECISION)
+    oms.process_all()
+    snapshot = oms.snapshot()
+    restored = OrderManager(oms.ledger, build_oms_scheduler(), snapshot)
+    assert restored.rejections == oms.rejections
+    assert restored.order(limit.order_id).state is OrderState.REJECTED
+
+
+def test_execution_report_uses_latest_transition_for_its_order() -> None:
+    oms, _ = manager()
+    first = accept_order(oms)
+    second = replace(intent("order-2"), requested_quantity=Quantity(Decimal("2")))
+    oms.submit(second, TimestampNs(120))
+    oms.process_all()
+    oms.validate(second.order_id, TimestampNs(130))
+    oms.process_all()
+    report = oms.execution_report(first.order_id)
+    assert report.updated_at_ns == TimestampNs(110)
