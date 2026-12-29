@@ -6,12 +6,13 @@ from hashlib import sha256
 
 import pytest
 
-from momentum_research_lab.domain.enums import OrderSide, OrderType
+from momentum_research_lab.domain.enums import LiquidityFlag, OrderSide, OrderType
 from momentum_research_lab.engine.errors import HandlerExecutionError
 from momentum_research_lab.engine.events.payloads import OmsEventPayload
 from momentum_research_lab.domain.identifiers import (
     DatasetRevisionId,
     InstrumentId,
+    FillId,
     OrderId,
     RunId,
     StrategyId,
@@ -819,3 +820,141 @@ def test_batch_submission_prevents_self_cross_and_orders_sells_first() -> None:
         buy_a.order_id,
         buy_b.order_id,
     )
+
+
+def test_fill_wrapper_rejects_each_provenance_mismatch() -> None:
+    accepted = accept_order(manager()[0])
+    fill = make_fill(accepted)
+    with pytest.raises(ValueError, match="model identity"):
+        replace(fill, execution_model_id=" ")
+    with pytest.raises(ValueError, match="model identity"):
+        replace(fill, execution_model_version=" ")
+    with pytest.raises(ValueError, match="idempotency key"):
+        replace(fill, idempotency_key=" ")
+    with pytest.raises(ValueError, match="fill identity"):
+        replace(fill, cost_report=replace(fill.cost_report, fill_id=FillId("other-fill")))
+    with pytest.raises(ValueError, match="order identity"):
+        replace(fill, cost_report=replace(fill.cost_report, order_id=OrderId("other-order")))
+    with pytest.raises(ValueError, match="quantity differ"):
+        replace(
+            fill,
+            cost_report=replace(
+                fill.cost_report, fill_quantity=Quantity(Decimal("0.5"))
+            ),
+        )
+    with pytest.raises(ValueError, match="price differ"):
+        replace(
+            fill,
+            cost_report=replace(
+                fill.cost_report, fill_price=Price(Decimal("99"))
+            ),
+        )
+    with pytest.raises(ValueError, match="TAKER"):
+        replace(fill, fill=replace(fill.fill, liquidity_flag=LiquidityFlag.UNKNOWN))
+
+
+def test_fill_processing_rejects_missing_decision_price_and_invalid_model_identity() -> None:
+    accepted = accept_order(manager()[0])
+    missing_reference = replace(
+        accepted,
+        intent=replace(accepted.intent, decision_reference_price=None),
+    )
+    engine = ExecutionCostEngine.from_execution_config(ExecutionConfig())
+    with pytest.raises(ValueError, match="decision reference"):
+        build_simulated_fill(
+            missing_reference,
+            FillAllocation(Quantity(Decimal("1")), True),
+            price(),
+            identity(),
+            engine,
+            fill_sequence=1,
+            model_id="MODEL",
+            model_version="1",
+        )
+    with pytest.raises(ValueError, match="fill sequence"):
+        build_simulated_fill(
+            accepted,
+            FillAllocation(Quantity(Decimal("1")), True),
+            price(),
+            identity(),
+            engine,
+            fill_sequence=0,
+            model_id="MODEL",
+            model_version="1",
+        )
+
+
+def test_fill_rejection_for_minimum_notional_and_missing_quantity_step() -> None:
+    oms, ledger = manager()
+    minimum = replace(intent(), minimum_notional=Decimal("1000"))
+    accepted = accept_order(oms, minimum)
+    oms.process_open(accepted.order_id, price(), identity())
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.REJECTED
+    assert oms.rejections[-1].code is RejectionCode.BELOW_MINIMUM_NOTIONAL
+    assert ledger.position(BTC) is None
+
+    oms2, ledger2 = manager()
+    no_step = replace(intent("order-no-step"), quantity_step=None)
+    accepted2 = accept_order(oms2, no_step)
+    oms2.process_open(accepted2.order_id, price(), identity())
+    oms2.process_all()
+    assert oms2.order(accepted2.order_id).state is OrderState.REJECTED
+    assert oms2.rejections[-1].code is RejectionCode.INVALID_QUANTITY_STEP
+    assert ledger2.position(BTC) is None
+
+
+def test_fill_event_wrong_identity_is_structured_rejection() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    simulated = make_fill(accepted)
+    wrong = replace(identity(), instrument_id=InstrumentId("ETHUSDT"))
+    oms.schedule_fill(simulated, wrong, delivery_id="wrong-identity")
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.REJECTED
+    assert oms.rejections[-1].code is RejectionCode.INVALID_INSTRUMENT
+    assert ledger.position(BTC) is None
+
+
+def test_duplicate_order_identity_and_invalid_replace_ack_are_fail_closed() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    oms.submit(accepted.intent, TimestampNs(120))
+    with pytest.raises(HandlerExecutionError):
+        oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.ACKED
+    oms.acknowledge_replace(accepted.order_id, TimestampNs(130), None)  # type: ignore[arg-type]
+    oms.process_all()
+    assert "mismatched" in oms.history[-1].reason
+
+
+def test_fill_model_rejects_unsupported_order_type() -> None:
+    accepted = accept_order(manager()[0])
+    limit_intent = replace(
+        accepted.intent, order_type=OrderType.LIMIT, price_limit=Price(Decimal("100"))
+    )
+    limit_order = replace(accepted, intent=limit_intent)
+    with pytest.raises(ValueError, match="does not support"):
+        NextOpenAssumedFullFill().allocate(limit_order)
+
+
+def test_execution_report_rejected_state_requires_reason() -> None:
+    accepted = accept_order(manager()[0])
+    with pytest.raises(ValueError, match="requires a reason"):
+        OmsExecutionReport(
+            accepted.order_id,
+            OrderState.REJECTED,
+            accepted.requested_quantity,
+            accepted.cumulative_filled_quantity,
+            accepted.leaves_quantity,
+            None,
+            accepted.created_at_ns,
+            accepted.created_at_ns,
+        )
+
+
+def test_order_manager_snapshot_restore_rejects_invalid_fill_record_type() -> None:
+    oms, ledger = manager()
+    snapshot = replace(oms.snapshot(), fill_records=("not-a-fill",))
+    with pytest.raises(TypeError, match="invalid simulated fill"):
+        OrderManager(ledger, build_oms_scheduler(), snapshot)
