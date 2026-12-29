@@ -91,7 +91,7 @@ class OrderManager:
                     raise TypeError("OMS snapshot contains an invalid simulated fill")
                 self._fills[str(item.fill.fill_id)] = item
             result = reconcile_orders(
-                tuple(self._orders.values()), tuple(self._fills.values())
+                tuple(self._orders.values()), tuple(self._fills.values()), self.ledger
             )
             if not result.passed:
                 raise ValueError("OMS snapshot does not reconcile to its fill records")
@@ -305,7 +305,7 @@ class OrderManager:
             steps.append(step)
 
     def reconcile(self) -> OmsReconciliation:
-        result = reconcile_orders(self.orders, self.fills)
+        result = reconcile_orders(self.orders, self.fills, self.ledger)
         if not result.passed:
             raise ValueError("OMS cumulative fills do not reconcile to unique fill records")
         ledger_fill_ids = {fill_id for fill_id, _ in self.ledger.state.applied_fills}
