@@ -109,10 +109,10 @@ class PortfolioLedger:
         if account_mismatch:
             raise ValueError("portfolio ledger checkpoint account/configuration mismatch")
         journal = LedgerJournal.restore(checkpoint.journal)
-        if checkpoint.state.ledger_sequence != len(journal.transactions):
-            raise ValueError("ledger checkpoint sequence does not match journal")
         if not journal.transactions:
             raise ValueError("ledger checkpoint journal cannot be empty")
+        if checkpoint.state.ledger_sequence != len(journal.transactions):
+            raise ValueError("ledger checkpoint sequence does not match journal")
         final_digest = journal.transactions[-1].resulting_state_digest
         if final_digest != cls.state_digest(checkpoint.state):
             raise ValueError("ledger checkpoint state digest does not match journal")
