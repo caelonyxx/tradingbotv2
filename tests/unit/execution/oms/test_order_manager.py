@@ -454,7 +454,6 @@ def test_late_cancel_ack_is_audited_without_terminal_regression() -> None:
 
 
 
-
 def test_fill_model_metadata_and_invalid_allocations() -> None:
     accepted = accept_order(manager()[0])
     model = NextOpenAssumedFullFill()
