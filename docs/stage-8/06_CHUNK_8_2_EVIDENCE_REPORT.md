@@ -4,7 +4,7 @@
 **Chunk:** 8.2 — Temporal Integrity & Look-Ahead Detection  
 **Tested commit:** `feb5b7b9b1f4229e511356eb852523c5b2e1d29e`  
 **CI run:** [52492926419](https://github.com/caelonyxx/tradingbotv2/actions/runs/52492926419)  
-**Status:** PARTIAL — all implemented temporal contracts verified; multi-timeframe and absent backtest surfaces remain unavailable.
+**Status:** PARTIAL — implemented daily temporal contracts verified; multi-timeframe remains unavailable and Stage 6.5 end-to-end temporal evidence awaits integration into this release candidate.
 
 ## 1. Automated validation
 
