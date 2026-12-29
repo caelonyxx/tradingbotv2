@@ -325,3 +325,83 @@ def test_cost_term_validation_detects_mismatched_component_sum() -> None:
         Quantity(Decimal("1")), OrderSide.BUY, Price(Decimal("100")),
         Price(Decimal("101")), Price(Decimal("101.05")), Decimal("0.10105"),
     )
+
+
+
+class NotApplicableSpreadModel:
+    model_id = "SPREAD_NOT_APPLICABLE"
+    model_version = "1.0.0"
+
+    def adjust(self, quantity, reference_price, side):
+        del quantity, side
+        return PriceAdjustmentResult(
+            CostStatus.NOT_APPLICABLE,
+            reference_price.amount,
+            reference_price.amount,
+            Decimal(0),
+            None,
+            self.model_id,
+            self.model_version,
+        )
+
+
+class MismatchedReferenceSpreadModel:
+    model_id = "MISMATCHED_SPREAD"
+    model_version = "1.0.0"
+
+    def adjust(self, quantity, reference_price, side):
+        del side
+        mismatched = reference_price.amount + Decimal("1")
+        rate = Decimal("1")
+        adjusted = mismatched * (
+            Decimal(1) + rate / Decimal("10000")
+        )
+        cost = quantity.amount * mismatched * rate / Decimal("10000")
+        return PriceAdjustmentResult(
+            CostStatus.ESTIMATED,
+            mismatched,
+            adjusted,
+            cost,
+            rate,
+            self.model_id,
+            self.model_version,
+        )
+
+
+def test_not_applicable_spread_is_distinct_from_unavailable() -> None:
+    engine = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        FixedAdverseSlippageModel(Decimal("5")),
+        NotApplicableSpreadModel(),
+        NoMarketImpactAssumption(),
+    )
+    terms = engine.calculate_fill_terms(
+        Quantity(Decimal("1")), Price(Decimal("100")), OrderSide.BUY, USDT
+    )
+    assert terms.spread.status is CostStatus.NOT_APPLICABLE
+    assert terms.spread.amount == 0
+    assert terms.slippage.status is CostStatus.ESTIMATED
+
+
+def test_cost_engine_rejects_mismatched_component_reference_price() -> None:
+    engine = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        FixedAdverseSlippageModel(Decimal("5")),
+        MismatchedReferenceSpreadModel(),
+        NoMarketImpactAssumption(),
+    )
+    with pytest.raises(ValueError, match="mismatched reference price"):
+        engine.calculate_fill_terms(
+            Quantity(Decimal("1")), Price(Decimal("100")), OrderSide.BUY, USDT
+        )
+
+
+def test_cost_scenario_manifest_records_exact_assumptions() -> None:
+    record = BASELINE.to_manifest_record()
+    assert record == {
+        "cost_scenario_id": "BASELINE",
+        "commission_bps_per_side": "10",
+        "slippage_bps_per_side": "5",
+    }
+    assert len(BASELINE.configuration_hash) == 64
+    assert BASELINE.configuration_hash == BASELINE.configuration_hash
