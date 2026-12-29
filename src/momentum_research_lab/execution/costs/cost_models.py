@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from enum import StrEnum
 from hashlib import sha256
+from typing import cast
 
 from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.domain.primitives import Currency, Price, Quantity
@@ -118,6 +119,15 @@ class ExecutionCostTerms:
         }
         if len(currencies) != 1:
             raise ValueError("all execution cost components must use one quote currency")
+        modeled_rates = [
+            cast(Decimal, component.rate_bps)
+            for component in (self.spread, self.slippage, self.market_impact)
+            if component.status in (CostStatus.ZERO, CostStatus.ESTIMATED)
+        ]
+        if sum(modeled_rates, Decimal(0)) != self.total_adverse_rate_bps:
+            raise ValueError("total adverse rate must equal modeled component rates")
+        if self.commission.status not in (CostStatus.ZERO, CostStatus.ESTIMATED):
+            raise ValueError("commission must be modeled for every executed fill")
 
 
 class ExecutionCostEngine:
@@ -269,15 +279,13 @@ class ExecutionCostEngine:
         for result in assumptions:
             self._validate_adjustment(result, quantity, reference_price, side)
         rates = [
-            item.rate_bps
+            cast(Decimal, item.rate_bps)
             for item in assumptions
             if item.status in (CostStatus.ZERO, CostStatus.ESTIMATED)
         ]
-        if any(rate is None for rate in rates):
-            raise ValueError("modeled cost assumption is missing its rate")
         with localcontext() as ctx:
             ctx.prec = 34
-            total_rate = sum((rate for rate in rates if rate is not None), Decimal(0))
+            total_rate = sum(rates, Decimal(0))
             sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
             fill_amount = reference_price.amount * (
                 Decimal(1) + sign * total_rate / Decimal("10000")
