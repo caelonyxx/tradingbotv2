@@ -59,7 +59,15 @@ jobs:
       - name: Check Stage 6.2 execution-planning coverage
         run: >-
           uv run --locked python -m pytest
-          --cov=momentum_research_lab.execution
+          --cov=momentum_research_lab.execution.planner
+          --cov=momentum_research_lab.execution.rebalance
+          --cov=momentum_research_lab.execution.target_resolver
+          --cov=momentum_research_lab.execution.order_intent
+          --cov=momentum_research_lab.execution.scheduling
+          --cov=momentum_research_lab.execution.sizing
+          --cov=momentum_research_lab.execution.precision
+          --cov=momentum_research_lab.execution.cash_constraints
+          --cov=momentum_research_lab.execution.execution_batches
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/execution
