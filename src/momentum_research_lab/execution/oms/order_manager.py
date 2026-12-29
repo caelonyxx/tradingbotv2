@@ -539,10 +539,10 @@ class OrderManager:
                 "duplicate expiry observation",
             )
             return record
-        if record.state not in (OrderState.ACKED, OrderState.PARTIALLY_FILLED):
-            raise ValueError("only active accepted orders can expire")
         if record.pending_cancel or record.pending_replacement is not None:
             raise ValueError("order with a pending cancel or replace cannot expire")
+        if record.state not in (OrderState.ACKED, OrderState.PARTIALLY_FILLED):
+            raise ValueError("only active accepted orders can expire")
         updated = replace(
             record, state=OrderState.EXPIRED, updated_at_ns=timestamp_ns,
             pending_cancel=False, pending_replacement=None,
