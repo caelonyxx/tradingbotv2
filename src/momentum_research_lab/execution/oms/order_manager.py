@@ -316,7 +316,7 @@ class OrderManager:
                     record, record.state, LifecycleEvent.REJECT, record.state, timestamp_ns,
                     record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
                     record.leaves_quantity.amount, record.leaves_quantity.amount,
-                    "duplicate order rejection", None,
+                    "duplicate order rejection", event_id,
                 )
                 return record
             raise ValueError("rejected order cannot be assigned a conflicting rejection")
@@ -332,7 +332,7 @@ class OrderManager:
             updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.REJECT, timestamp_ns, reason, None
+            updated, record, LifecycleEvent.REJECT, timestamp_ns, reason, event_id
         )
         return updated
 
@@ -345,7 +345,7 @@ class OrderManager:
                 record, record.state, LifecycleEvent.CANCEL_REQUEST, record.state, timestamp_ns,
                 record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
                 record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "duplicate cancel request",
+                "duplicate cancel request", event_id,
             )
             return record
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.CANCEL_REQUEST)
@@ -353,7 +353,7 @@ class OrderManager:
             record, state=next_state, pending_cancel=True, updated_at_ns=timestamp_ns
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.CANCEL_REQUEST, timestamp_ns, "cancel requested", None
+            updated, record, LifecycleEvent.CANCEL_REQUEST, timestamp_ns, "cancel requested", event_id
         )
         return updated
 
@@ -366,7 +366,7 @@ class OrderManager:
                 record, record.state, LifecycleEvent.CANCEL_ACK, record.state, timestamp_ns,
                 record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
                 record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "late cancel acknowledgment after full fill" if record.state is OrderState.FILLED else "duplicate cancel acknowledgment",
+                "late cancel acknowledgment after full fill" if record.state is OrderState.FILLED else "duplicate cancel acknowledgment", event_id,
             )
             return record
         if not record.pending_cancel:
@@ -377,7 +377,7 @@ class OrderManager:
             record, state=OrderState.CANCELED, pending_cancel=False, updated_at_ns=timestamp_ns
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.CANCEL_ACK, timestamp_ns, "remaining leaves canceled", None
+            updated, record, LifecycleEvent.CANCEL_ACK, timestamp_ns, "remaining leaves canceled", event_id
         )
         return updated
 
@@ -401,7 +401,7 @@ class OrderManager:
                     record, record.state, LifecycleEvent.REPLACE_REQUEST, record.state, timestamp_ns,
                     record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
                     record.leaves_quantity.amount, record.leaves_quantity.amount,
-                    "duplicate replacement request",
+                    "duplicate replacement request", event_id,
                 )
                 return record
             raise ValueError("a different replacement request is already pending")
@@ -470,7 +470,7 @@ class OrderManager:
                     record, record.state, LifecycleEvent.REPLACE_ACK, record.state, timestamp_ns,
                     record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
                     record.leaves_quantity.amount, record.leaves_quantity.amount,
-                    "duplicate or stale replacement acknowledgment",
+                    "duplicate or stale replacement acknowledgment", event_id,
                 )
                 return record
             raise ValueError("replacement acknowledgment has no matching pending request")
@@ -479,7 +479,7 @@ class OrderManager:
                 record, record.state, LifecycleEvent.REPLACE_ACK, record.state, timestamp_ns,
                 record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
                 record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "stale replacement acknowledgment ignored",
+                "stale replacement acknowledgment ignored", event_id,
             )
             return record
         if replacement_sequence > pending.replacement_sequence:
@@ -507,7 +507,7 @@ class OrderManager:
         )
         self._commit_order_transition(
             updated, record, replacement_event, timestamp_ns,
-            "replacement acknowledged with cumulative fills preserved", None
+            "replacement acknowledged with cumulative fills preserved", event_id
         )
         return updated
 
@@ -521,7 +521,7 @@ class OrderManager:
             self._append_transition(
                 record, record.state, LifecycleEvent.REPLACE_REJECT, record.state, timestamp_ns,
                 record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                Decimal(0), Decimal(0), "late replacement rejection after full fill",
+                Decimal(0), Decimal(0), "late replacement rejection after full fill", event_id,
             )
             return record
         if pending is None and replacement_sequence <= record.replacement_sequence:
@@ -529,7 +529,7 @@ class OrderManager:
                 record, record.state, LifecycleEvent.REPLACE_REJECT, record.state, timestamp_ns,
                 record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
                 record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "duplicate or stale replacement rejection",
+                "duplicate or stale replacement rejection", event_id,
             )
             return record
         if pending is None or pending.replacement_sequence != replacement_sequence:
@@ -546,7 +546,7 @@ class OrderManager:
         )
         self._commit_order_transition(
             updated, record, rejection_event, timestamp_ns,
-            "replacement rejected; prior leaves retained", None
+            "replacement rejected; prior leaves retained", event_id
         )
         return updated
 
@@ -563,7 +563,7 @@ class OrderManager:
                 record, record.state, LifecycleEvent.EXPIRE, record.state, timestamp_ns,
                 record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
                 record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "duplicate expiry observation",
+                "duplicate expiry observation", event_id,
             )
             return record
         if record.pending_cancel or record.pending_replacement is not None:
@@ -575,7 +575,7 @@ class OrderManager:
             pending_cancel=False, pending_replacement=None,
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.EXPIRE, timestamp_ns, reason, None
+            updated, record, LifecycleEvent.EXPIRE, timestamp_ns, reason, event_id
         )
         return updated
 
@@ -585,6 +585,12 @@ class OrderManager:
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is OrderState.ORPHANED:
+            self._append_transition(
+                record, record.state, LifecycleEvent.MARK_ORPHANED, record.state, timestamp_ns,
+                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount, record.leaves_quantity.amount,
+                "duplicate orphan observation", event_id,
+            )
             return record
         if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
             raise ValueError("only accepted nonterminal orders can become orphaned")
@@ -594,7 +600,7 @@ class OrderManager:
             pending_cancel=False, pending_replacement=None,
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.MARK_ORPHANED, timestamp_ns, reason, None
+            updated, record, LifecycleEvent.MARK_ORPHANED, timestamp_ns, reason, event_id
         )
         return updated
 
@@ -604,6 +610,12 @@ class OrderManager:
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is OrderState.UNKNOWN_RECONCILE:
+            self._append_transition(
+                record, record.state, LifecycleEvent.MARK_UNKNOWN, record.state, timestamp_ns,
+                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount, record.leaves_quantity.amount,
+                "duplicate unknown-state observation", event_id,
+            )
             return record
         if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
             raise ValueError("only accepted nonterminal orders can become unknown")
@@ -613,7 +625,7 @@ class OrderManager:
             pending_cancel=False, pending_replacement=None,
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.MARK_UNKNOWN, timestamp_ns, reason, None
+            updated, record, LifecycleEvent.MARK_UNKNOWN, timestamp_ns, reason, event_id
         )
         return updated
 
@@ -635,7 +647,7 @@ class OrderManager:
         updated = replace(record, state=next_state, updated_at_ns=timestamp_ns)
         self._commit_order_transition(
             updated, record, recovery_event, timestamp_ns,
-            "external simulation state reconciled to accepted order", None
+            "external simulation state reconciled to accepted order", event_id
         )
         return updated
 
