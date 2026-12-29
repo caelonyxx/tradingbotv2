@@ -1,0 +1,76 @@
+"""Typed feature parameter validation and canonical SHA-256 identity."""
+
+from dataclasses import dataclass
+from decimal import Decimal
+from enum import StrEnum
+from hashlib import sha256
+from typing import Any
+
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+
+
+class ParameterType(StrEnum):
+    INTEGER = "INTEGER"
+    NUMBER = "NUMBER"
+    BOOLEAN = "BOOLEAN"
+    STRING = "STRING"
+
+
+@dataclass(frozen=True, slots=True)
+class ParameterField:
+    name: str
+    value_type: ParameterType
+    default: int | float | bool | str | Decimal
+    minimum: int | float | Decimal | None = None
+    maximum: int | float | Decimal | None = None
+    allowed_values: tuple[int | float | bool | str | Decimal, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.name.strip():
+            raise ValueError("parameter name must be nonempty")
+        if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
+            raise ValueError("parameter minimum must not exceed maximum")
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureParameterSchema:
+    fields: tuple[ParameterField, ...]
+
+    def __post_init__(self) -> None:
+        names = [item.name for item in self.fields]
+        if len(names) != len(set(names)):
+            raise ValueError("parameter field names must be unique")
+
+    def validate(self, supplied: dict[str, Any] | None = None) -> dict[str, Any]:
+        values = dict(supplied or {})
+        definitions = {item.name: item for item in self.fields}
+        unknown = set(values) - set(definitions)
+        if unknown:
+            raise ValueError(f"unknown feature parameters: {sorted(unknown)}")
+        result: dict[str, Any] = {}
+        for field in self.fields:
+            value = values.get(field.name, field.default)
+            if field.value_type is ParameterType.INTEGER:
+                valid = isinstance(value, int) and not isinstance(value, bool)
+            elif field.value_type is ParameterType.NUMBER:
+                valid = isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
+            elif field.value_type is ParameterType.BOOLEAN:
+                valid = isinstance(value, bool)
+            else:
+                valid = isinstance(value, str)
+            if not valid:
+                raise ValueError(f"parameter {field.name} has an invalid type")
+            if isinstance(value, float) and (value != value or abs(value) == float("inf")):
+                raise ValueError(f"parameter {field.name} must be finite")
+            if field.minimum is not None and value < field.minimum:
+                raise ValueError(f"parameter {field.name} is below its minimum")
+            if field.maximum is not None and value > field.maximum:
+                raise ValueError(f"parameter {field.name} is above its maximum")
+            if field.allowed_values and value not in field.allowed_values:
+                raise ValueError(f"parameter {field.name} is not an allowed value")
+            result[field.name] = value
+        return result
+
+    def parameter_hash(self, supplied: dict[str, Any] | None = None) -> str:
+        values = self.validate(supplied)
+        return sha256(canonical_json_bytes(values)).hexdigest()
