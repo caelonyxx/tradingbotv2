@@ -241,7 +241,7 @@ class AnnualizedRealizedVolatilityFeature:
     """Annualized derivative of an already-daily realized volatility feature."""
 
     implementation_version = "1.0.0"
-    reference_id = "stage-5-reference:realized-volatility-v1"
+    reference_id = "stage-5-reference:annualized-realized-volatility-v1"
 
     def __init__(self, window: int) -> None:
         self.window = window
