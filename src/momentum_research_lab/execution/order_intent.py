@@ -1,5 +1,6 @@
 """Deterministic Stage 2 OrderIntent construction for Stage 6 planning."""
 
+from decimal import Decimal
 from hashlib import sha256
 
 from momentum_research_lab.domain.enums import OrderSide, OrderType
@@ -20,11 +21,15 @@ def create_order_intent(
     side: OrderSide,
     quantity: Quantity,
     target_quantity: Quantity,
-    current_quantity,
+    current_quantity: Decimal,
     decision_price: Price,
     quantity_step: Quantity,
     metadata_revision_id: str,
     execution_model_id: str,
+    minimum_quantity: Quantity | None,
+    maximum_quantity: Quantity | None,
+    minimum_notional: Decimal | None,
+    maximum_notional: Decimal | None,
 ) -> OrderIntent:
     payload = {
         "account_id": account_id,
@@ -41,6 +46,10 @@ def create_order_intent(
         "execution_model_id": execution_model_id,
         "configuration_hash": proposal.configuration_hash,
         "dataset_revision_id": proposal.dataset_revision_id,
+        "minimum_quantity": minimum_quantity,
+        "maximum_quantity": maximum_quantity,
+        "minimum_notional": minimum_notional,
+        "maximum_notional": maximum_notional,
     }
     digest = sha256(canonical_json_bytes(payload)).hexdigest()
     return OrderIntent(
@@ -66,4 +75,8 @@ def create_order_intent(
         configuration_hash=proposal.configuration_hash,
         dataset_revision_id=proposal.dataset_revision_id,
         idempotency_key=digest,
+        minimum_quantity=minimum_quantity,
+        maximum_quantity=maximum_quantity,
+        minimum_notional=minimum_notional,
+        maximum_notional=maximum_notional,
     )
