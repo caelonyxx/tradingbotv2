@@ -342,7 +342,7 @@ class BacktestRunner:
             or day.proposal.strategy_version != manifest.strategy_version
             or day.proposal.dataset_id != manifest.dataset_id
             or day.proposal.dataset_revision_id != manifest.dataset_revision_id
-            or day.proposal.quote_currency != self.account.currency
+            or day.proposal.quote_currency != self.account.account_currency
             or not {item[0] for item in day.proposal.weights}.issubset(
                 set(manifest.instrument_universe)
             )
