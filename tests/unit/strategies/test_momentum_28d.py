@@ -244,6 +244,4 @@ def test_next_daily_open_eligibility_uses_availability_ceil_semantics() -> None:
     assert next_daily_open_at_or_after(TimestampNs(0)) == TimestampNs(0)
     assert next_daily_open_at_or_after(TimestampNs(DAY_NS)) == TimestampNs(DAY_NS)
     assert next_daily_open_at_or_after(TimestampNs(DAY_NS + 1)) == TimestampNs(2 * DAY_NS)
-    assert next_daily_open_at_or_after(TimestampNs(2 * DAY_NS - 1)) == TimestampNs(
-        2 * DAY_NS
-    )
+    assert next_daily_open_at_or_after(TimestampNs(2 * DAY_NS - 1)) == TimestampNs(2 * DAY_NS)
