@@ -52,7 +52,9 @@ def _required_cash(intent: OrderIntent, price: Decimal, config: ExecutionConfig)
 
 def _rejection_code(reason: str) -> PlanningRejectionCode:
     lowered = reason.lower()
-    if "minimum quantity" in lowered or "zero" in lowered:
+    if "insufficient cash" in lowered:
+        return PlanningRejectionCode.INSUFFICIENT_CASH
+    if "minimum quantity" in lowered:
         return PlanningRejectionCode.BELOW_MINIMUM_QUANTITY
     if "minimum notional" in lowered:
         return PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL
@@ -116,7 +118,7 @@ def scale_buy_intents(
                 intent.maximum_notional,
             )
             reason = (
-                "scaled quantity is zero"
+                "insufficient cash to support one valid quantity step"
                 if scaled_quantity == 0
                 else validate_market_order(scaled_quantity, Price(fill_price), constraints)
             )
