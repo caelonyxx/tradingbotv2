@@ -520,9 +520,7 @@ class MultiInstrumentProposalEngine:
         typed_dataset_revision_id = DatasetRevisionId(dataset_revision_id)
         dataset_revisions = ((typed_dataset_id, typed_dataset_revision_id),)
         quote_currency = Currency(self.quote_currency)
-        completeness_status = (
-            "VALID_WITH_EXCLUSIONS" if canonical_exclusions else "COMPLETE"
-        )
+        completeness_status = "VALID_WITH_EXCLUSIONS" if canonical_exclusions else "COMPLETE"
         proposal_validity = "VALID"
         failed_feature_refs = tuple(
             (item.instrument_id, item.feature_result_refs)
@@ -645,7 +643,6 @@ class MultiInstrumentStrategyEngine:
             decisions=tuple(decisions),
             failures=tuple(failures),
         )
-
 
 
     def evaluate_after_barrier(
