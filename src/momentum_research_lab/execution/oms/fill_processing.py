@@ -6,7 +6,6 @@ from momentum_research_lab.domain.enums import LiquidityFlag
 from momentum_research_lab.domain.identifiers import EventId, FillId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import Fill
-from momentum_research_lab.domain.primitives import Quantity
 from momentum_research_lab.execution.costs.attribution import build_execution_cost_report
 from momentum_research_lab.execution.costs.cost_models import ExecutionCostEngine
 from momentum_research_lab.execution.oms.fill_models import FillAllocation
