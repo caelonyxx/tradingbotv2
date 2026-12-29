@@ -108,7 +108,11 @@ class RebalancePlanner:
                     )
                 )
                 continue
-            if identity.instrument_id != instrument_id or identity.quote_currency != account.account_currency:
+            if (
+                identity.instrument_id != instrument_id
+                or identity.quote_currency != account.account_currency
+                or str(identity.venue_id) != "binance_spot"
+            ):
                 rejections.append(
                     PlanningRejection(
                         instrument_id,
@@ -175,6 +179,22 @@ class RebalancePlanner:
                         instrument_id,
                         PlanningRejectionCode.INACTIVE_INSTRUMENT,
                         f"instrument status is {metadata.status.value}",
+                        metadata.revision_id,
+                    )
+                )
+                continue
+            if (
+                metadata.listing_at_ns is not None
+                and metadata.listing_at_ns.value > proposal.eligible_execution_ts_ns.value
+            ) or (
+                metadata.delisted_at_ns is not None
+                and metadata.delisted_at_ns.value <= proposal.eligible_execution_ts_ns.value
+            ):
+                rejections.append(
+                    PlanningRejection(
+                        instrument_id,
+                        PlanningRejectionCode.INACTIVE_INSTRUMENT,
+                        "instrument is not listed and active at the execution boundary",
                         metadata.revision_id,
                     )
                 )
