@@ -21,7 +21,7 @@ class MarketImpactModel(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class NoMarketImpactAssumption(MarketImpactModel):
+class NoMarketImpactAssumption:
     model_id: str = "NO_MARKET_IMPACT_ASSUMPTION"
     model_version: str = "1.0.0"
 
