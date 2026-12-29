@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum
 
@@ -447,6 +447,21 @@ class PortfolioConstraintEvaluator:
         return InfeasibilityReport(evaluated_at, tuple(issues))
 
     def evaluate(self, inputs: ConstraintEvaluationInput) -> ConstraintEvaluationReport:
+        inputs = replace(
+            inputs,
+            target_weights=tuple(
+                sorted(inputs.target_weights, key=lambda item: str(item.instrument_id))
+            ),
+            current_weights=tuple(
+                sorted(inputs.current_weights, key=lambda item: str(item.instrument_id))
+            ),
+            eligibility=tuple(
+                sorted(inputs.eligibility, key=lambda item: str(item.instrument_id))
+            ),
+            liquidity_capacities=tuple(
+                sorted(inputs.liquidity_capacities, key=lambda item: str(item.instrument_id))
+            ),
+        )
         target = {item.instrument_id: item.weight for item in inputs.target_weights}
         current = {item.instrument_id: item.weight for item in inputs.current_weights}
         eligibility = {item.instrument_id: item for item in inputs.eligibility}
