@@ -125,10 +125,16 @@ class OptimizationEngine:
                         f"liquidity capacity is missing for instruments: {missing}",
                     )
 
-        alpha_values = np.asarray(
-            [item.expected_return_per_period for item in alpha],
-            dtype=np.float64,
-        )
+        expected_values: list[float] = []
+        for item in alpha:
+            if item.expected_return_per_period is None:
+                return self._failure(
+                    problem,
+                    OptimizationFailureCode.MISSING_ALPHA,
+                    "valid alpha forecast is missing its expected-return value",
+                )
+            expected_values.append(item.expected_return_per_period)
+        alpha_values = np.asarray(expected_values, dtype=np.float64)
         covariance_matrix = np.asarray(covariance.covariance_matrix, dtype=np.float64)
         if not np.isfinite(alpha_values).all() or not np.isfinite(covariance_matrix).all():
             return self._failure(
@@ -505,6 +511,8 @@ class OptimizationEngine:
                     and abs(value) < float(rule.minimum)
                 ):
                     expected = alpha[index].expected_return_per_period
+                    if expected is None:
+                        raise ValueError("alpha expected-return value is missing")
                     value = float(rule.minimum) if expected >= 0 else -float(rule.minimum)
             lower, upper = bounds[index]
             if lower is not None:
@@ -517,7 +525,7 @@ class OptimizationEngine:
     @staticmethod
     def _solver_constraints(
         problem: OptimizationProblem,
-        rules: tuple[object, ...],
+        rules: tuple[ConstraintRule, ...],
         instrument_ids: tuple[InstrumentId, ...],
         instrument_index: dict[InstrumentId, int],
         full_target_ids: tuple[InstrumentId, ...],
@@ -527,8 +535,8 @@ class OptimizationEngine:
             [NDArray[np.float64]], tuple[tuple[AllocationWeight, ...], TransitionCostEstimate]
         ],
         long_only: bool,
-    ) -> tuple[dict[str, object], ...]:
-        constraints: list[dict[str, object]] = []
+    ) -> tuple[dict[str, Any], ...]:
+        constraints: list[dict[str, Any]] = []
         nav = problem.portfolio_state.nav.amount
         available_cash = problem.portfolio_state.available_cash.amount
         turnover_convention = problem.constraint_configuration.turnover_convention
@@ -583,27 +591,30 @@ class OptimizationEngine:
             elif category is ConstraintCategory.LONG_ONLY:
                 continue
             elif category is ConstraintCategory.GROSS_EXPOSURE:
-                threshold = float(rule.threshold)
+                threshold = OptimizationEngine._threshold(rule)
                 constraints.append(
                     {
                         "type": "ineq",
                         "fun": lambda values, threshold=threshold: (
-                            threshold - sum(abs(value) for value in maps(values)[0].values())
+                            threshold - float(
+                                sum(abs(value) for value in maps(values)[0].values())
+                            )
                         ),
                     }
                 )
             elif category is ConstraintCategory.NET_EXPOSURE:
-                threshold = float(rule.threshold)
+                threshold = OptimizationEngine._threshold(rule)
                 constraints.append(
                     {
                         "type": "ineq",
                         "fun": lambda values, threshold=threshold: (
-                            threshold - abs(sum(maps(values)[0].values(), Decimal(0)))
+                            threshold
+                            - abs(float(sum(maps(values)[0].values(), Decimal(0))))
                         ),
                     }
                 )
             elif category is ConstraintCategory.GROUP_EXPOSURE:
-                threshold = float(rule.threshold)
+                threshold = OptimizationEngine._threshold(rule)
                 scope = rule.scope
                 constraints.append(
                     {
@@ -618,7 +629,7 @@ class OptimizationEngine:
                     }
                 )
             elif category is ConstraintCategory.TURNOVER:
-                threshold = float(rule.threshold)
+                threshold = OptimizationEngine._threshold(rule)
                 constraints.append(
                     {
                         "type": "ineq",
@@ -628,7 +639,7 @@ class OptimizationEngine:
                     }
                 )
             elif category is ConstraintCategory.TRANSACTION_COST:
-                threshold = float(rule.threshold)
+                threshold = OptimizationEngine._threshold(rule)
                 constraints.append(
                     {
                         "type": "ineq",
@@ -638,7 +649,7 @@ class OptimizationEngine:
                     }
                 )
             elif category is ConstraintCategory.INSTRUMENT_TRANSACTION_COST:
-                threshold = float(rule.threshold)
+                threshold = OptimizationEngine._threshold(rule)
                 instrument_id = rule.scope[0]
 
                 def instrument_cost_residual(
@@ -659,7 +670,8 @@ class OptimizationEngine:
                 for instrument_id in rule.scope:
                     capacity = capacity_by_id[instrument_id]
                     effective_limit = min(
-                        rule.threshold, capacity.maximum_trade_notional.amount
+                        OptimizationEngine._required_decimal_threshold(rule),
+                        capacity.maximum_trade_notional.amount,
                     )
 
                     def liquidity_residual(
@@ -676,7 +688,7 @@ class OptimizationEngine:
 
                     constraints.append({"type": "ineq", "fun": liquidity_residual})
             elif category is ConstraintCategory.CASH_BALANCE:
-                threshold = float(rule.threshold)
+                threshold = OptimizationEngine._threshold(rule)
                 constraints.append(
                     {
                         "type": "ineq",
@@ -709,7 +721,7 @@ class OptimizationEngine:
             elif category is ConstraintCategory.MIN_POSITIONS:
                 continue
             elif category is ConstraintCategory.FULLY_INVESTED:
-                threshold = float(rule.threshold)
+                threshold = OptimizationEngine._threshold(rule)
                 constraints.append(
                     {
                         "type": "eq",
@@ -719,6 +731,18 @@ class OptimizationEngine:
                     }
                 )
         return tuple(constraints)
+
+    @staticmethod
+    def _threshold(rule: ConstraintRule) -> float:
+        if rule.threshold is None:
+            raise ValueError(f"constraint {rule.constraint_id} requires a threshold")
+        return float(rule.threshold)
+
+    @staticmethod
+    def _required_decimal_threshold(rule: ConstraintRule) -> Decimal:
+        if rule.threshold is None:
+            raise ValueError(f"constraint {rule.constraint_id} requires a threshold")
+        return rule.threshold
 
     @staticmethod
     def _reproducibility_metadata(
