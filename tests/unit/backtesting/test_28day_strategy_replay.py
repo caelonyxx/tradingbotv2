@@ -345,7 +345,7 @@ def test_original_momentum_28d_long_flat_strategy_replays_as_one_closed_trade() 
         PerformanceMetricConfig(365, Decimal(0)),
     )
 
-    assert proposal_long.weights[0][1] == Decimal(1)
+    assert proposal_long.weights[0][1].value == Decimal(1)
     assert dict((str(key), weight.value) for key, weight in proposal_rotate.weights) == {
         "BTCUSDT": Decimal(0),
         "ETHUSDT": Decimal(1),
