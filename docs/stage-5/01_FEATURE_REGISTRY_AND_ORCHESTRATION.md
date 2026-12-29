@@ -26,7 +26,7 @@ The package currently contains:
 - `cache.py`: content-addressed result cache with revision invalidation.
 - `snapshots.py`: versioned, digest-verified feature-state snapshots composed from Stage 4 operator snapshots.
 - `orchestration.py`: serial feature execution, instrument/revision state isolation, dependency validity propagation, event idempotency and explicit simulation processing time.
-- `events.py`: typed Stage 5 FEATURE_UPDATED / FEATURE_INVALIDATED payloads and an explicit Stage 5 event-registry extension.
+- `events.py`: typed Stage 5 FEATURE_UPDATED / FEATURE_INVALIDATED payloads, deterministic derived-event factories, a synchronous batch publisher adapter and an explicit Stage 5 event-registry extension.
 
 The numerical comparator is exported from `momentum_research_lab.computation` as `NumericalTolerance`, `NumericalComparison` and `compare_float64`. Stage 4's incremental operators remain the only rolling-state implementation.
 
