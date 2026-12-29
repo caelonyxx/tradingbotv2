@@ -79,6 +79,12 @@ jobs:
           tests/unit/computation
       - name: Check lint
         run: uv run --locked python -m ruff check .
+      - name: Temporary Ruff formatting diff preview
+        run: |
+          uv run --locked python -m ruff format src tests
+          git diff --stat
+          git diff -- src tests
+
       - name: Check formatting
         run: uv run --locked python -m ruff format --check .
       - name: Type check
