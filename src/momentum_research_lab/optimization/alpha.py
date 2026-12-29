@@ -174,6 +174,11 @@ def validate_alpha_estimates(
             "eligible alpha instrument universe contains duplicates",
         )
     if not instrument_ids:
+        if estimates:
+            raise AlphaInputError(
+                AlphaInputFailureCode.UNEXPECTED_INSTRUMENT,
+                "alpha forecasts cannot be supplied when no eligible instruments remain",
+            )
         return ()
     ordered_ids = tuple(sorted(instrument_ids, key=str))
     expected = set(ordered_ids)
@@ -189,7 +194,9 @@ def validate_alpha_estimates(
             "alpha forecast contains an instrument outside the eligible universe",
         )
     by_instrument = {item.instrument_id: item for item in estimates}
-    missing = tuple(instrument_id for instrument_id in ordered_ids if instrument_id not in by_instrument)
+    missing = tuple(
+        instrument_id for instrument_id in ordered_ids if instrument_id not in by_instrument
+    )
     if missing:
         raise AlphaInputError(
             AlphaInputFailureCode.MISSING_FORECAST,
