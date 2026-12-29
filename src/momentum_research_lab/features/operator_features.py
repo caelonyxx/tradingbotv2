@@ -90,7 +90,7 @@ class RollingMarketFieldFeature:
             self._new_operator(),
             self.window,
             deque(maxlen=self.window),
-            __import__("collections").deque(maxlen=self.window),
+            deque(maxlen=self.window),
         )
 
     def update(
