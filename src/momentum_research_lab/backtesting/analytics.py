@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from enum import StrEnum
 from hashlib import sha256
-from typing import Sequence
+from collections.abc import Sequence
 
 from momentum_research_lab.execution.oms.models import SimulatedFillRecord
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
@@ -301,7 +301,16 @@ def aggregate_trades(
                 tuple(sorted(state.transaction_ids)),
             )
         )
-    return tuple(sorted(completed, key=lambda item: (item.entry_timestamp_ns, item.instrument_id, item.trade_id)))
+    return tuple(
+        sorted(
+            completed,
+            key=lambda item: (
+                item.entry_timestamp_ns,
+                item.instrument_id,
+                item.trade_id,
+            ),
+        )
+    )
 
 
 def calculate_performance_metrics(
