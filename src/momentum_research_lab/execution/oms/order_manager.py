@@ -32,6 +32,7 @@ from momentum_research_lab.execution.oms.fill_models import FillModel, NextOpenA
 from momentum_research_lab.execution.oms.fill_processing import build_simulated_fill
 from momentum_research_lab.execution.oms.fills import SimulatedFill
 from momentum_research_lab.execution.oms.execution_reports import OmsExecutionReport
+from momentum_research_lab.execution.oms.expiration import evaluate_expiration
 from momentum_research_lab.execution.oms.history import OrderHistory
 from momentum_research_lab.execution.oms.idempotency import FillIdempotency
 from momentum_research_lab.execution.oms.order_records import (
@@ -325,6 +326,11 @@ class OrderManager:
         )
 
     def expire(self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str) -> EventId:
+        decision = evaluate_expiration(
+            self.order(order_id), timestamp_ns, valid_open_available=False
+        )
+        if not decision.expired:
+            raise ValueError(decision.reason)
         return self.schedule(OmsAction.EXPIRE, timestamp_ns, order_id=order_id, reason=reason)
 
     def mark_orphaned(self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str) -> EventId:
