@@ -14,6 +14,11 @@ from momentum_research_lab.domain.identifiers import (
     SourceId,
 )
 from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.engine.events.payloads import (
+    OrderBatchReadyPayload,
+    OrderLifecyclePayload,
+    SimulatedFillPayload,
+)
 from momentum_research_lab.engine.errors import (
     EventSchemaError,
     HandlerExecutionError,
@@ -570,3 +575,73 @@ def test_event_definition_rejects_fields_not_present_in_registered_schemas() -> 
             "market-data",
             required_envelope_fields=("not_an_envelope_field",),
         )
+
+
+def test_simulated_fill_payload_validates_identity_numeric_and_timestamp_fields() -> None:
+    payload = SimulatedFillPayload(
+        "order-1", "fill-1", "a" * 64, "BTC-USDT", "BUY",
+        "1", "100", "100", "0.1", "USDT", 20,
+        "market-event-1", "NEXT_OPEN", "1.0.0", "revision-1", "MAKER",
+    )
+    assert payload.idempotency_key == "a" * 64
+    for field in (
+        "order_id", "fill_id", "idempotency_key", "instrument_id", "side",
+        "commission_currency", "market_data_event_id", "execution_model_id",
+        "execution_model_version", "dataset_revision_id", "liquidity_flag",
+    ):
+        with pytest.raises(ValueError, match=f"{field} must be nonempty"):
+            replace(payload, **{field: ""})
+    for field in ("fill_quantity", "fill_price", "reference_price", "commission"):
+        with pytest.raises(ValueError, match="valid Decimal string"):
+            replace(payload, **{field: "not-a-number"})
+        with pytest.raises(ValueError, match="must be finite"):
+            replace(payload, **{field: "NaN"})
+    with pytest.raises(ValueError, match="fill_quantity must be positive"):
+        replace(payload, fill_quantity="0")
+    with pytest.raises(ValueError, match="fill_price must be positive"):
+        replace(payload, fill_price="0")
+    with pytest.raises(ValueError, match="reference_price must be positive"):
+        replace(payload, reference_price="0")
+    with pytest.raises(ValueError, match="commission must be nonnegative"):
+        replace(payload, commission="-0.1")
+    for timestamp in (True, -1, 1.5):
+        with pytest.raises(ValueError, match="execution timestamp"):
+            replace(payload, execution_timestamp_ns=timestamp)
+
+
+def test_order_lifecycle_payload_validates_all_optional_fields() -> None:
+    payload = OrderLifecyclePayload(
+        "order-1", "idempotency-1", "client-1", "1", "0.5", 1, "REJECTED", "reason"
+    )
+    assert payload.order_id == "order-1"
+    with pytest.raises(ValueError, match="identities must be nonempty"):
+        OrderLifecyclePayload("", "key")
+    with pytest.raises(ValueError, match="identities must be nonempty"):
+        OrderLifecyclePayload("order", "")
+    for field in ("client_order_id", "rejection_code", "reason"):
+        with pytest.raises(ValueError, match=f"{field} must be nonempty"):
+            replace(payload, **{field: ""})
+    for field in ("accepted_quantity", "requested_leaves_quantity"):
+        with pytest.raises(ValueError, match="valid Decimal string"):
+            replace(payload, **{field: "bad"})
+        with pytest.raises(ValueError, match="finite and positive"):
+            replace(payload, **{field: "NaN"})
+        with pytest.raises(ValueError, match="finite and positive"):
+            replace(payload, **{field: "0"})
+    for sequence in (True, 0, -1, 1.5):
+        with pytest.raises(ValueError, match="positive integer"):
+            replace(payload, replacement_sequence=sequence)
+
+
+def test_order_batch_ready_payload_validates_identity_and_timestamp() -> None:
+    payload = OrderBatchReadyPayload("batch-1", "batch-key", 20)
+    assert payload.execution_timestamp_ns == 20
+    with pytest.raises(ValueError, match="identity and idempotency"):
+        OrderBatchReadyPayload("", "key", 20)
+    with pytest.raises(ValueError, match="identity and idempotency"):
+        OrderBatchReadyPayload("batch", "", 20)
+    for timestamp in (True, -1, 1.5):
+        with pytest.raises(ValueError, match="timestamp must be nonnegative"):
+            OrderBatchReadyPayload("batch", "key", timestamp)
+
+
