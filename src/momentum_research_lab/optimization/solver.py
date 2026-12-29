@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import scipy
@@ -179,7 +180,7 @@ class ScipySLSQPSolver:
         weights: NDArray[np.float64],
     ) -> float:
         maximum = 0.0
-        for value, (lower, upper) in zip(weights, bounds):
+        for value, (lower, upper) in zip(weights, bounds, strict=True):
             if lower is not None:
                 maximum = max(maximum, lower - float(value))
             if upper is not None:
