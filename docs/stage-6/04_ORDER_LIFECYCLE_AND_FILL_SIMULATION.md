@@ -56,7 +56,7 @@ The full-fill behavior is an explicit simplifying assumption, not an execution-c
 
 ## 5. Scheduler and accounting path
 
-Every fill is represented by a typed `SIMULATED_FILL_RECORDED` Stage 4 event. The event carries fill identity, order/instrument/side, quantity, execution and reference prices, commission/currency, exact execution timestamp, market-data event ID, model identity/version, dataset revision and simulated liquidity flag.
+Every fill is represented by a typed `SIMULATED_FILL_RECORDED` Stage 4 event. The event carries fill identity, order/instrument/side, quantity, execution and reference prices, commission/currency, exact execution timestamp, market-data event ID, originating order idempotency key, model identity/version, dataset revision and simulated liquidity flag. Typed acknowledgment, cancel, replace, rejection, expiry and recovery events also traverse the Stage 4 scheduler and retain their event identities for deterministic replay.
 
 The OMS registers a Stage 4 event handler that returns a transition proposal. The ledger booking and OMS update occur in the scheduler's commit callback. If the callback fails, Stage 4 aborts the event idempotency reservation and requeues the event. If a process stops after ledger booking but before the OMS state update, replay verifies the ledger's fill digest and completes the OMS update without applying the financial transaction again.
 
@@ -78,7 +78,7 @@ The baseline account-level self-trade guard rejects opposite-side intents for th
 
 ## 8. Deterministic batch ordering
 
-Execution batches schedule eligible sells first, then scaled buys. Within each side, instruments and order IDs are canonicalized. Stage 4 source priority preserves the sell-before-buy ordering at a shared timestamp. Stage 6.2 remains responsible for proportional buy scaling; Stage 6.4 rechecks actual fill affordability before ledger booking.
+Execution batches schedule eligible sells first, then a post-sell cash barrier, then buys. Within each side, instruments and order IDs are canonicalized. Stage 4 source priority preserves the sell-before-buy ordering at a shared timestamp. After sell fills commit to the ledger, Stage 6.4 reads actual available cash and scales the original buy targets proportionally, rounds down to each instrument's quantity step, enforces minimums, and checks the deterministic fill costs before scheduling buy fills. Stale planning-time cash cannot under-size or over-commit the buy batch.
 
 ## 9. Audit and reconciliation
 
@@ -86,7 +86,7 @@ Every transition records order ID, previous state, event type, next state, event
 
 `reconcile_oms` verifies order cumulative quantity against unique fill records, fill digests against the ledger's applied-fill index, and account inventory against signed OMS fills. The ledger remains authoritative.
 
-`OmsCheckpoint` captures immutable OMS orders, fills, transition history and event digests. It must be checkpointed alongside the Stage 4 scheduler snapshot and Stage 6.1 ledger checkpoint; these are separate state owners and must be restored as one coordinated simulation checkpoint.
+`OmsCheckpoint` captures immutable OMS orders, fills, transition history, event digests, Stage 4 idempotency entries, pending batch plans, the original position baseline and the set of ledger fills already present at that baseline. It must be checkpointed alongside the Stage 4 scheduler snapshot and Stage 6.1 ledger checkpoint; these are separate state owners and must be restored as one coordinated simulation checkpoint.
 
 ## 10. Explicit limitations
 
