@@ -92,36 +92,30 @@ class InstrumentReferencePrice:
             raise ValueError("reference price requires source provenance")
 
 
+@dataclass(frozen=True, slots=True)
 class Stage6TransitionCostModel:
-    """Candidate-dependent transition cost estimator backed by Stage 6.3."""
+    """Immutable candidate-dependent transition cost estimator backed by Stage 6.3."""
 
-    def __init__(
-        self,
-        engine: ExecutionCostEngine,
-        reference_prices: tuple[InstrumentReferencePrice, ...],
-    ) -> None:
-        instrument_ids = tuple(item.instrument_id for item in reference_prices)
+    engine: ExecutionCostEngine
+    reference_prices: tuple[InstrumentReferencePrice, ...]
+
+    def __post_init__(self) -> None:
+        instrument_ids = tuple(item.instrument_id for item in self.reference_prices)
         if len(instrument_ids) != len(set(instrument_ids)):
             raise ValueError("transition reference prices must have unique instruments")
-        self._engine = engine
-        self._reference_prices = {
-            item.instrument_id: item for item in reference_prices
-        }
+        object.__setattr__(
+            self,
+            "reference_prices",
+            tuple(sorted(self.reference_prices, key=lambda item: str(item.instrument_id))),
+        )
 
     @property
     def model_identity(self) -> tuple[str, str, str, str]:
         return (
-            self._engine.model_id,
-            self._engine.model_version,
-            self._engine.scenario_id,
-            self._engine.scenario_configuration_hash,
-        )
-
-    @property
-    def reference_prices(self) -> tuple[InstrumentReferencePrice, ...]:
-        return tuple(
-            self._reference_prices[instrument_id]
-            for instrument_id in sorted(self._reference_prices, key=str)
+            self.engine.model_id,
+            self.engine.model_version,
+            self.engine.scenario_id,
+            self.engine.scenario_configuration_hash,
         )
 
     def estimate(
@@ -152,7 +146,10 @@ class Stage6TransitionCostModel:
                     InstrumentTransitionCost(instrument_id, Money(Decimal(0), nav.currency))
                 )
                 continue
-            reference = self._reference_prices.get(instrument_id)
+            reference = next(
+                (item for item in self.reference_prices if item.instrument_id == instrument_id),
+                None,
+            )
             if reference is None:
                 raise ValueError(
                     f"reference price is missing for traded instrument {instrument_id}"
@@ -181,10 +178,10 @@ class Stage6TransitionCostModel:
         if not terms_by_instrument:
             return TransitionCostEstimate(
                 Money(Decimal(0), nav.currency),
-                self._engine.model_id,
-                self._engine.model_version,
-                self._engine.scenario_id,
-                self._engine.scenario_configuration_hash,
+                self.engine.model_id,
+                self.engine.model_version,
+                self.engine.scenario_id,
+                self.engine.scenario_configuration_hash,
                 tuple(zero_costs),
             )
         estimate = transition_cost_estimate_from_stage6_terms(tuple(terms_by_instrument))
