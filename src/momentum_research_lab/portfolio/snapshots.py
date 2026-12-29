@@ -36,8 +36,11 @@ class AccountSnapshot:
 
 
 def build_snapshot(
-    account: PortfolioAccount, state: LedgerState, timestamp_ns: TimestampNs,
-    marks: dict[InstrumentId, ValuationMark], *,
+    account: PortfolioAccount,
+    state: LedgerState,
+    timestamp_ns: TimestampNs,
+    marks: dict[InstrumentId, ValuationMark],
+    *,
     mode: ValuationMode = ValuationMode.STRICT_VALUATION,
     dataset_revision_references: tuple[str, ...] = (),
 ) -> AccountSnapshot:
@@ -49,10 +52,21 @@ def build_snapshot(
     statuses = {p.valuation_status for p in positions if p.quantity > 0}
     valuation_status = "STALE_INDICATIVE" if "STALE_INDICATIVE" in statuses else "VALID"
     return AccountSnapshot(
-        account.account_id, timestamp_ns, state.cash, positions, nav_result.nav,
-        nav_result.inventory_value, state.realized_pnl, unrealized, state.total_fees,
-        nav_result.gross_exposure, nav_result.net_exposure, nav_result.cash_exposure,
-        valuation_status, state.ledger_sequence, account.configuration_hash,
+        account.account_id,
+        timestamp_ns,
+        state.cash,
+        positions,
+        nav_result.nav,
+        nav_result.inventory_value,
+        state.realized_pnl,
+        unrealized,
+        state.total_fees,
+        nav_result.gross_exposure,
+        nav_result.net_exposure,
+        nav_result.cash_exposure,
+        valuation_status,
+        state.ledger_sequence,
+        account.configuration_hash,
         tuple(sorted(set(dataset_revision_references))),
     )
 
