@@ -7,7 +7,7 @@ from decimal import Decimal, localcontext
 from hashlib import sha256
 from typing import cast
 
-from momentum_research_lab.domain.enums import EventType
+from momentum_research_lab.domain.enums import EventType, OrderType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, OrderId, SourceId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
@@ -45,6 +45,7 @@ from momentum_research_lab.execution.oms.order_records import (
     TERMINAL_STATES,
 )
 from momentum_research_lab.execution.oms.reconciliation import OmsReconciliation, reconcile_orders
+from momentum_research_lab.execution.oms.rejection import OrderRejection, RejectionCode
 from momentum_research_lab.execution.oms.state_machine import transition_order
 from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
@@ -60,6 +61,7 @@ class OmsCommitProposal:
     fill: SimulatedFill | None = None
     identity: InstrumentIdentity | None = None
     duplicate_fill: bool = False
+    rejection: OrderRejection | None = None
 
 
 def build_oms_scheduler() -> EventScheduler:
@@ -87,11 +89,13 @@ class OrderManager:
         self._fills: dict[str, SimulatedFill] = {}
         self._fill_idempotency = FillIdempotency()
         self._history = OrderHistory()
+        self._rejections: list[OrderRejection] = []
         if snapshot is not None:
             if snapshot.schema_version != 1:
                 raise ValueError("unsupported OMS snapshot schema")
             self._orders = {item.order_id: item for item in snapshot.orders}
             self._history = OrderHistory(snapshot.transitions)
+            self._rejections = list(snapshot.rejections)
             self._fill_idempotency = FillIdempotency(snapshot.fill_digests)
             for item in snapshot.fill_records:
                 if not isinstance(item, SimulatedFill):
@@ -122,6 +126,10 @@ class OrderManager:
     @property
     def history(self) -> tuple[OrderTransition, ...]:
         return self._history.transitions
+
+    @property
+    def rejections(self) -> tuple[OrderRejection, ...]:
+        return tuple(self._rejections)
 
     def order(self, order_id: OrderId) -> OrderRecord:
         try:
@@ -181,6 +189,7 @@ class OrderManager:
             self.history,
             self._fill_idempotency.snapshot(),
             self.fills,
+            tuple(self._rejections),
         )
 
     def schedule(
@@ -194,6 +203,7 @@ class OrderManager:
         simulated_fill: SimulatedFill | None = None,
         instrument_identity: InstrumentIdentity | None = None,
         replace_request: ReplaceRequest | None = None,
+        rejection_code: RejectionCode | None = None,
         delivery_id: str | None = None,
     ) -> EventId:
         payload = OmsEventPayload(
@@ -205,6 +215,7 @@ class OrderManager:
             simulated_fill,
             instrument_identity,
             replace_request,
+            None if rejection_code is None else rejection_code.value,
         )
         if delivery_id is not None and not delivery_id.strip():
             raise ValueError("delivery ID must be nonempty when supplied")
@@ -233,8 +244,20 @@ class OrderManager:
     def validate(self, order_id: OrderId, timestamp_ns: TimestampNs) -> EventId:
         return self.schedule(OmsAction.VALIDATED, timestamp_ns, order_id=order_id)
 
-    def reject(self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str) -> EventId:
-        return self.schedule(OmsAction.REJECT, timestamp_ns, order_id=order_id, reason=reason)
+    def reject(
+        self,
+        order_id: OrderId,
+        timestamp_ns: TimestampNs,
+        reason: str,
+        code: RejectionCode = RejectionCode.INVALID_PROPOSAL,
+    ) -> EventId:
+        return self.schedule(
+            OmsAction.REJECT,
+            timestamp_ns,
+            order_id=order_id,
+            reason=reason,
+            rejection_code=code,
+        )
 
     def process_open(
         self,
