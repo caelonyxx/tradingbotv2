@@ -20,8 +20,12 @@ class FillSlice:
     def __post_init__(self) -> None:
         if self.quantity.amount <= 0:
             raise ValueError("fill slice quantity must be positive")
-        if isinstance(self.ordinal, bool) or self.ordinal < 0:
-            raise ValueError("fill slice ordinal must be nonnegative")
+        if (
+            isinstance(self.ordinal, bool)
+            or not isinstance(self.ordinal, int)
+            or self.ordinal < 0
+        ):
+            raise ValueError("fill slice ordinal must be a nonnegative integer")
 
 
 @dataclass(frozen=True, slots=True)
