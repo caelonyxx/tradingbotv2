@@ -915,8 +915,7 @@ def test_batch_buy_affordability_is_proportional_and_cash_safe() -> None:
     )
     second = replace(
         _intent(), order_id=OrderId("batch-buy-2"),
-        requested_quantity=Quantity(Decimal("80")), idempotency_key="d" * 64,
-        idempotency_key="2" * 64,
+        requested_quantity=Quantity(Decimal("80")), idempotency_key="2" * 64,
     )
     price = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "btc-open"
@@ -965,6 +964,7 @@ def test_batch_buy_sizing_uses_original_targets_not_stale_planned_scaling() -> N
     assert sum(accepted) < Decimal("160")
     assert result.actual_post_sell_cash == Money(Decimal("10000"), Currency("USDT"))
     assert result.reconciliation.reconciled
+
 
 def test_schedule_batch_rejects_missing_and_wrong_boundary_price_references() -> None:
     manager = _new_manager()
