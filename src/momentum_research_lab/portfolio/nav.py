@@ -5,8 +5,8 @@ from decimal import Decimal, localcontext
 
 from momentum_research_lab.domain.primitives import Money
 from momentum_research_lab.portfolio.cash import CashState
-from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.errors import ValuationError
+from momentum_research_lab.portfolio.positions import PositionState
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,8 +25,11 @@ def calculate_nav(cash: CashState, positions: tuple[PositionState, ...]) -> NavR
         for position in positions:
             if position.quote_currency != cash.currency:
                 raise ValuationError("cross-currency position is not supported")
-            if position.quantity and (position.market_price is None or position.valuation_status not in {"VALID", "STALE_INDICATIVE"}):
-                raise ValuationError(f"position {position.instrument_id} has no valid valuation")
+            valid_status = position.valuation_status in {"VALID", "STALE_INDICATIVE"}
+            if position.quantity and (position.market_price is None or not valid_status):
+                raise ValuationError(
+                    f"position {position.instrument_id} has no valid valuation"
+                )
             values.append(position.market_value or Decimal(0))
         inventory_value = sum(values, Decimal(0))
         nav = cash.total + inventory_value
