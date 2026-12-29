@@ -62,18 +62,18 @@ from momentum_research_lab.optimization.risk import (
     portfolio_variance,
     portfolio_volatility,
 )
+from momentum_research_lab.optimization.solver import (
+    ScipySLSQPSolver,
+    SolverConfiguration,
+    SolverResult,
+    SolverStatus,
+)
 from momentum_research_lab.optimization.validation import (
     IndependentRiskValidationEngine,
     RiskDecision,
     RiskValidationCode,
     RiskValidationConfiguration,
     RiskValidationReport,
-)
-from momentum_research_lab.optimization.solver import (
-    ScipySLSQPSolver,
-    SolverConfiguration,
-    SolverResult,
-    SolverStatus,
 )
 
 __all__ = [
