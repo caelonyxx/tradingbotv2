@@ -25,7 +25,11 @@ class OmsReconciliation:
 
 def reconcile_oms(manager: OrderManager, ledger: PortfolioLedger) -> OmsReconciliation:
     fill_by_order: dict[str, Decimal] = {}
-    signed_inventory: dict[str, Decimal] = {}
+    signed_inventory: dict[str, Decimal] = {
+        str(position.instrument_id): position.quantity
+        for position in manager.initial_positions
+        if position.quantity != 0
+    }
     missing: list[str] = []
     conflicting: list[str] = []
     applied = dict(ledger.state.applied_fills)
