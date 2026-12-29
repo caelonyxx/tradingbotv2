@@ -64,10 +64,10 @@ class ExecutionCostEngine:
         reference_price: Price,
         currency: Currency,
     ) -> CostComponent:
-        if assumption.status is CostStatus.UNAVAILABLE:
+        if assumption.status in (CostStatus.UNAVAILABLE, CostStatus.UNMODELED):
             amount = None
-        elif assumption.status is CostStatus.UNMODELED:
-            amount = None
+        elif assumption.status is CostStatus.NOT_APPLICABLE:
+            amount = Decimal(0)
         else:
             assert assumption.rate_bps is not None
             with localcontext() as ctx:
