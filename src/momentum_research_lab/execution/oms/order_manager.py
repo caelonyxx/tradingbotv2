@@ -321,6 +321,13 @@ class OrderManager:
             raise ValueError("client order ID must be nonempty")
         if any(item.client_order_id == client_id for item in self._orders.values()):
             raise ValueError("client order ID is already in use")
+        if allow_same_timestamp_execution and not (
+            created_at_ns == intent.decision_ts_ns
+            and created_at_ns == intent.eligible_execution_timestamp_ns
+        ):
+            raise ValueError(
+                "same-timestamp authorization requires creation, decision and execution equality"
+            )
         rejection = self._validate_intent(intent)
         if created_at_ns.value < intent.decision_ts_ns.value:
             rejection = (
@@ -1312,7 +1319,11 @@ class OrderManager:
                 rejection_intent = buy_intents_by_instrument.get(str(rejection.instrument_id))
                 if rejection_intent is None:
                     raise ValueError("buy planning rejection has no matching original intent")
-                record = self.submit(rejection_intent, decision_timestamp)
+                record = self.submit(
+                    rejection_intent,
+                    decision_timestamp,
+                    allow_same_timestamp_execution=batch.same_timestamp_phase_ordered,
+                )
                 rejected_buy_ids.add(str(record.intent.order_id))
                 if record.state is OrderState.NEW_PENDING:
                     self.reject(
@@ -1785,7 +1796,7 @@ class OrderManager:
                         EventType.ORDER_EXPIRED,
                         expiry_payload,
                         timestamp,
-                        source_priority=3,
+                        source_priority=4,
                         source_sequence=index,
                         causation_id=event.event_id,
                         correlation_id=event.correlation_id or event.event_id,
