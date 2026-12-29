@@ -179,6 +179,11 @@ def test_one_invalid_instrument_does_not_invalidate_valid_long_instruments() -> 
     )
     assert outcome.proposal is not None
     assert outcome.proposal.quote_currency == Currency("USDT")
+    assert outcome.proposal.target_weights == outcome.proposal.weights
+    assert outcome.proposal.instrument_decision_references == outcome.proposal.decision_refs
+    assert outcome.proposal.excluded_instruments == outcome.proposal.exclusions
+    assert outcome.proposal.eligible_instrument_count == 3
+    assert outcome.proposal.invalid_instrument_count == 1
     assert outcome.proposal.completeness_policy is CompletenessPolicy.STRICT_ALL_ELIGIBLE
     assert outcome.proposal.completeness_status == "VALID_WITH_EXCLUSIONS"
     assert outcome.proposal.proposal_validity == "VALID"
