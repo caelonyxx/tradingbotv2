@@ -941,7 +941,7 @@ def test_buy_batch_ready_handler_expires_unfilled_sells_and_checks_payload_time(
     manager = _new_manager()
     sell = replace(
         _intent(), order_id=OrderId("unfilled-sell"), instrument_id=InstrumentId("BTC-USDT"),
-        side=OrderSide.SELL, idempotency_key="s" * 64,
+        side=OrderSide.SELL, idempotency_key="a" * 64,
     )
     record = manager.submit(sell, TimestampNs(10))
     manager.acknowledge(record.intent.order_id, TimestampNs(11))
@@ -1015,7 +1015,7 @@ def test_order_manager_constructor_and_intent_validation_guards() -> None:
     for item in fields(OrderIntent):
         object.__setattr__(invalid, item.name, getattr(base, item.name))
     object.__setattr__(invalid, "requested_quantity", Quantity(Decimal(0)))
-    assert manager._validate_intent(invalid) is OrderRejectionCode.INVALID_PROPOSAL
+    assert manager._validate_intent(invalid)[0] is OrderRejectionCode.INVALID_PROPOSAL
 
 
 def test_expired_order_repairs_stale_leaves_and_records_duplicate_observations() -> None:
@@ -1749,7 +1749,7 @@ def _pending_buy_batch(
     if cash is not None:
         state = manager.ledger.state
         manager.ledger._state = replace(
-            state, cash=replace(state.cash, amount=cash)
+            state, cash=replace(state.cash, available=cash)
         )
     price = price or ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20),
