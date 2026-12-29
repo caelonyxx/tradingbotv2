@@ -122,6 +122,8 @@ class StrategyRegistry:
             or decision.eligible_execution_ts_ns != context.eligible_execution_ts_ns
             or decision.dataset_id != context.dataset_id
             or decision.dataset_revision_id != context.dataset_revision_id
+            or decision.instrument_metadata_revision != context.instrument_metadata_revision
+            or decision.universe_revision != context.universe_revision
             or decision.configuration_hash != context.configuration_hash
             or decision.causation_event_id != context.causation_event_id
         ):
