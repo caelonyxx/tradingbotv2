@@ -8,11 +8,11 @@ from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
-    FeatureId,
     InstrumentId,
     VenueId,
 )
 from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureValueType
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
