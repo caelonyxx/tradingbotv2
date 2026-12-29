@@ -627,7 +627,7 @@ def test_oms_payload_and_checkpoint_reject_invalid_contracts() -> None:
         OmsEventPayload("REJECT", DECISION, order_id=OrderId("x"))
     oms, _ = manager()
     checkpoint = oms.checkpoint()
-    with pytest.raises(ValueError, match="schema"):
+    with pytest.raises(ValueError, match="checkpoint version"):
         replace(checkpoint, schema_version=2)
     with pytest.raises(ValueError, match="account ID"):
         replace(checkpoint, account_id=" ")
