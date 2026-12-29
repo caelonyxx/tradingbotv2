@@ -1,6 +1,6 @@
 # Stage 6.2 — Rebalancing and Execution Timing
 
-**Status:** Implementation in progress  
+**Status:** ACCEPTED — implementation and release gates passed  
 **Stage:** 06  
 **Chunk:** 6.2  
 **Authority:** Stage 6 Portfolio Accounting & Execution Simulation specification
@@ -42,7 +42,7 @@ The planner performs a point-in-time metadata lookup at the eligible execution t
 - ACTIVE status and listing/delisting validity.
 - A known market quantity step, minimum quantity, maximum quantity and minimum notional; MARKET_LOT_SIZE values take precedence and LOT_SIZE values are used only when no relevant unknown source filter is recorded.
 
-Unknown mandatory LOT_SIZE, MARKET_LOT_SIZE, MIN_NOTIONAL or NOTIONAL filters fail closed. Quantity calculations use Decimal and round down to the applicable step. Known minimum/maximum quantity and notional filters are checked using the decision close and checked again at the execution boundary using the simulated fill reference.
+Unknown mandatory LOT_SIZE, MARKET_LOT_SIZE, MIN_NOTIONAL or NOTIONAL filters fail closed. Missing historical market minimum quantity, maximum quantity or minimum notional constraints also fail closed. Quantity calculations use Decimal and round down to the applicable step. Known minimum/maximum quantity and notional filters are checked using the decision close and checked again at the execution boundary using the simulated fill reference.
 
 An instrument-level metadata or price failure produces a structured planning rejection and does not silently alter the Stage 5 proposal or invalidate unrelated instruments.
 
@@ -77,3 +77,14 @@ At the execution boundary, missing, wrong-timestamp or wrong-revision open refer
 Tests cover decision-close sizing, next-open eligibility, deterministic identity, canonical order sorting, missing/invalid/inactive metadata, PIT metadata checks, market quantity-step rounding, minimum notional, current holdings absent from the proposal, no-change targets, partial reductions, sell-first ordering, buy and sell execution-boundary constraint checks, proportional cash scaling, price gaps, residual cash, zero affordability, missing opens and wrong execution timestamps/revisions.
 
 Acceptance additionally requires a dedicated 95% execution-planning coverage gate, the full Python 3.11/3.12/3.13 matrix, Ruff lint/format and strict mypy. End-to-end order lifecycle and fill application remain in Chunk 6.4.
+
+
+## 8. Acceptance evidence
+
+- Full repository test suite: **946 passed** on Python 3.11, 3.12 and 3.13.
+- Dedicated execution-planning coverage gate: **96.11%**, above the required 95% threshold, on all three Python versions.
+- Ruff lint and Ruff formatting checks passed.
+- Strict mypy passed.
+- The Stage 6.2 implementation is deterministic and historical-only. It creates order intents and execution batches but does not submit orders, simulate fills, or mutate the authoritative portfolio ledger; those responsibilities remain in Chunk 6.4.
+- Sell and buy constraints are both revalidated at the next-open execution boundary using their adverse simulated fill references. Rejected sells and buys remain explicitly traceable.
+- CI run: `52453642155` (Python 3.11/3.12/3.13 matrix).
