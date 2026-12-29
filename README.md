@@ -4,11 +4,35 @@ Momentum Research Lab (MRL) is an offline historical quantitative research and m
 
 ## Current project status
 
-- Stages 1–3: accepted with documented limitations.
-- Stage 4: accepted with documented limitations; chunks 4.1–4.5 merged and post-merge Python 3.11/3.12/3.13 CI passed.
-- Stage 5: in progress. Chunks 5.1–5.3 (feature registry/orchestration, 28-day momentum strategy, and quantitative feature library) are implemented and have passed the Python 3.11/3.12/3.13 quality matrix. Chunk 5.4 is in progress: owner-approved D-042 preserves Stage 1 invalid-instrument allocation semantics; multi-instrument implementation and release gates are underway.
+**The [Master Plan](MASTER_PLAN.md) is the authoritative source for stage status, acceptance decisions, and release evidence.** This section is a concise overview. If it disagrees with the Master Plan, the Master Plan takes precedence.
 
-See [Master Plan](MASTER_PLAN.md), [Stage 4 completion report](docs/stage-4/STAGE_4_COMPLETION_REPORT.md), the [Stage 5 readiness audit](docs/stage-5/00_STAGE_READINESS_AUDIT.md), and [Stage 5 implementation traceability](docs/stage-5/09_IMPLEMENTATION_TRACEABILITY.md).
+| Stage | Scope | Current status |
+|---|---|---|
+| 1 | Product scope, quantitative specification, architecture decisions, contracts and invariants | Complete with documented research-data and execution-model limitations |
+| 2 | Python package, typed configuration, domain models and infrastructure utilities | Accepted with documented limitations; final cross-module CI passed on 2026-12-28 |
+| 3 | Market-data ingestion, quality validation, historical adapter, immutable point-in-time storage and instrument metadata | Accepted with documented limitations; integrated chunks 3.1–3.5 and full CI matrix passed |
+| 4 | Deterministic event processing, scheduling, journal/replay/checkpoints and stateful computation | Accepted with documented limitations; chunks 4.1–4.5 merged and post-merge Python 3.11/3.12/3.13 CI passed on 2026-12-29 |
+| 5 | Quantitative research and alpha engine, including features, momentum strategy and multi-instrument target proposals | Complete with documented limitations; chunks 5.1–5.4 accepted and final release audit passed |
+| 6 | Portfolio accounting and deterministic historical execution simulation | Complete with documented offline-simulation limitations; chunks 6.1–6.4 accepted and post-merge CI passed on Python 3.11/3.12/3.13 |
+| 7 | Portfolio optimization and risk management | In progress; original 7.1 acceptance recorded, foundational hardening pending fresh revalidation; 7.2 and 7.3 pending |
+
+### Current focus: Stage 7
+
+- **7.1 — Portfolio constraints and feasibility:** original acceptance recorded in PR #28. A subsequent hardening patch adds typed threshold dimensions/currencies, logical liquidity availability and immutable source revision identity. The revised contract is pending a fresh full CI matrix and dedicated coverage gate.
+- **7.2 — Covariance and optimization engine:** pending.
+- **7.3 — Independent metric verification and risk decisions:** pending.
+- **Stage 8:** deferred until all Stage 7 chunks and combined acceptance pass.
+
+Historical acceptance counts and CI results describe their recorded runs, not the current live CI state.
+
+### Acceptance records and implementation traceability
+
+- [Master Plan](MASTER_PLAN.md) — authoritative stage status and release rules.
+- [Architecture](ARCHITECTURE.md) and [Decision Log](DECISIONS.md) — system boundaries and accepted design decisions.
+- [Stage 4 completion report](docs/stage-4/STAGE_4_COMPLETION_REPORT.md).
+- [Stage 5 completion report](docs/stage-5/STAGE_5_COMPLETION_REPORT.md), [readiness audit](docs/stage-5/00_STAGE_READINESS_AUDIT.md), and [implementation traceability](docs/stage-5/09_IMPLEMENTATION_TRACEABILITY.md).
+- [Stage 6 completion report](docs/stage-6/STAGE_6_COMPLETION_REPORT.md).
+- [Stage 7 readiness audit](docs/stage-7/00_STAGE_READINESS_AUDIT.md) and [Chunk 7.1 acceptance report](docs/stage-7/02_CHUNK_7_1_ACCEPTANCE_REPORT.md).
 
 ## Development setup
 
@@ -34,7 +58,7 @@ uv run --locked python -m mypy
 
 The installable package uses a `src/` layout. Package version metadata has one source of truth in `src/momentum_research_lab/version.py`. Importing the package does not load configuration, create files, configure logging, access the network, or generate identifiers.
 
-The architecture is layered across configuration, domain, infrastructure, Stage 3 data ingestion/storage/metadata, and Stage 4 event scheduling/replay/computation. See [Architecture](ARCHITECTURE.md), [Decision Log](DECISIONS.md), [Stage 2 package architecture](docs/stage-2/01_PACKAGE_ARCHITECTURE.md), and the [roadmap reconciliation](docs/stage-2/00A_ROADMAP_RECONCILIATION.md).
+The system is layered across configuration, domain, infrastructure, Stage 3 data ingestion/storage/metadata, Stage 4 deterministic event processing, Stage 5 quantitative research and target proposals, and Stage 6 portfolio accounting/historical execution simulation. Stage 7 adds portfolio optimization and risk management on top of those foundations. Each stage's scope, dependencies and limitations are documented in the [Master Plan](MASTER_PLAN.md) and its linked stage records.
 
 ## Scope and safety boundaries
 
