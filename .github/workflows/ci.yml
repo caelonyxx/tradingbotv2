@@ -77,6 +77,11 @@ jobs:
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/computation
+      - name: Temporary Ruff import fix preview
+        run: |
+          uv run --locked python -m ruff check --fix tests/unit/config/test_models.py tests/unit/features/test_feature_framework.py
+          git diff -- tests/unit/config/test_models.py tests/unit/features/test_feature_framework.py
+
       - name: Check lint
         run: uv run --locked python -m ruff check .
       - name: Check formatting
