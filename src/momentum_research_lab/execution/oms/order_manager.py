@@ -1977,6 +1977,8 @@ class OrderManager:
             manager._fill_idempotency.register(item.fill)
         manager._transitions = list(checkpoint.transitions)
         manager._event_digests = dict(checkpoint.event_digests)
+        manager._initial_positions = checkpoint.initial_positions
+        manager._initial_applied_fill_ids = checkpoint.initial_applied_fill_ids
         manager._pending_batch_plans = {
             plan.batch.batch_id: plan for plan in checkpoint.pending_batch_plans
         }
