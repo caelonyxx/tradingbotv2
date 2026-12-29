@@ -10,6 +10,7 @@ from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
 from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.lineage import FeatureLineage
+from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.registry import FeatureRegistration, FeatureRegistry
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.snapshots import FeatureSnapshot
@@ -89,6 +90,10 @@ class FeatureOrchestrator:
         )
         if computed_at_ns.value < availability:
             raise ValueError("feature computation timestamp precedes input availability")
+        state_key = FeatureStateKey(
+            str(metadata.feature_id), metadata.feature_version, registration.parameter_hash,
+            str(context.instrument_id), str(context.dataset_revision_id),
+        )
         if any(
             not item.validity.is_valid
             or item.instrument_id != context.instrument_id
@@ -96,6 +101,8 @@ class FeatureOrchestrator:
             or item.dataset_revision_id != context.dataset_revision_id
             for item in dependencies
         ):
+            self._states.pop(state_key, None)
+            self._last_observation.pop(state_key, None)
             computation = FeatureComputation(
                 value=None,
                 validity=FeatureValidity(
@@ -131,13 +138,6 @@ class FeatureOrchestrator:
             cached = None if metadata.stateful else self.cache.get(cache_key)
             if cached is not None:
                 return cached
-            state_key = FeatureStateKey(
-                str(metadata.feature_id),
-                metadata.feature_version,
-                registration.parameter_hash,
-                str(context.instrument_id),
-                str(context.dataset_revision_id),
-            )
             previous_ts = self._last_observation.get(state_key)
             if previous_ts is not None and context.observation_ts_ns.value <= previous_ts:
                 raise ValueError("feature observations must be strictly increasing per state key")
@@ -198,10 +198,7 @@ class FeatureOrchestrator:
 
     def snapshot(self, key: FeatureStateKey, *, last_event_id: str,
                  validity_status: FeatureValidityStatus) -> FeatureSnapshot:
-        registration = self.registry.get(
-            __import__("momentum_research_lab.features.identifiers", fromlist=["FeatureId"]).FeatureId(key.feature_id),
-            key.feature_version,
-        )
+        registration = self.registry.get(FeatureId(key.feature_id), key.feature_version)
         state = self._states[key].snapshot()
         return FeatureSnapshot.create(
             feature_id=registration.feature_id,
@@ -218,8 +215,6 @@ class FeatureOrchestrator:
 
     def restore(self, snapshot: FeatureSnapshot) -> None:
         from momentum_research_lab.features.base import FeatureStateSnapshot
-        from momentum_research_lab.features.identifiers import FeatureId
-
         registration = self.registry.get(snapshot.feature_id, snapshot.feature_version)
         if registration.parameter_hash != snapshot.parameter_hash:
             raise ValueError("feature snapshot parameter hash mismatch")
