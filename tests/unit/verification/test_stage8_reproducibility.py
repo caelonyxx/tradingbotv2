@@ -1,3 +1,5 @@
+import hashlib
+
 import pytest
 
 from momentum_research_lab.domain.enums import Environment
@@ -34,6 +36,7 @@ def _build(
     lock_bytes: bytes = b"locked dependencies",
     artifact_content: bytes = b'{"result":"stable"}',
     event_ids: tuple[str, ...] = ("event-1", "event-2"),
+    input_event_digests: tuple[tuple[str, str], ...] | None = None,
     journal_hash: str = JOURNAL_HASH,
     code_revision: str = CODE_REVISION,
     source_revision: str | None = CODE_REVISION,
@@ -109,12 +112,21 @@ def _build(
         if artifacts is None
         else artifacts
     )
+    selected_event_digests = (
+        tuple(
+            (event_id, hashlib.sha256(event_id.encode("utf-8")).hexdigest())
+            for event_id in event_ids
+        )
+        if input_event_digests is None
+        else input_event_digests
+    )
     return build_reproducibility_manifest(
         run_context,
         software,
         replay,
         research_configuration_sha256=research_hash,
         dependency_lock_bytes=lock_bytes,
+        input_event_digests=selected_event_digests,
         artifacts=selected_artifacts,
     )
 
@@ -154,10 +166,14 @@ def test_reproduction_fingerprint_ignores_run_identity_but_tracks_run_content() 
     changed_artifact = _build(artifact_content=b'{"result":"changed"}')
     changed_lock = _build(lock_bytes=b"different lockfile")
     changed_events = _build(event_ids=("event-2", "event-1"))
+    changed_event_content = _build(
+        input_event_digests=(("event-1", "f" * 64), ("event-2", "0" * 64))
+    )
     changed_config = _build(config_hash="9" * 64, research_hash="8" * 64)
     assert first.reproduction_fingerprint != changed_artifact.reproduction_fingerprint
     assert first.reproduction_fingerprint != changed_lock.reproduction_fingerprint
     assert first.reproduction_fingerprint != changed_events.reproduction_fingerprint
+    assert first.reproduction_fingerprint != changed_event_content.reproduction_fingerprint
     assert first.reproduction_fingerprint != changed_config.reproduction_fingerprint
 
 
@@ -181,6 +197,8 @@ def test_reproducibility_requires_complete_verified_replay_and_matching_provenan
         _build(failed_event_count=1)
     with pytest.raises(ValueError, match="source revision"):
         _build(source_revision="f" * 40)
+    with pytest.raises(ValueError, match="processed event order"):
+        _build(input_event_digests=(("event-2", "f" * 64), ("event-1", "0" * 64)))
 
 
 def test_reproducibility_rejects_missing_lockfile_or_artifacts() -> None:
