@@ -1593,7 +1593,7 @@ def test_pinned_resolver_rejects_bar_venue_and_barrier_mismatch() -> None:
 
     with pytest.raises(ValueError, match="venue or interval"):
         PinnedRevisionBarResolver(WrongVenueBarQuery(wrong_venue_bar)).resolve(event)
-    with pytest.raises(ValueError, match="barrier precedes"):
+    with pytest.raises(ValueError, match="barrier cannot precede"):
         PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar)).resolve(
             replace(event, barrier_ts_ns=TimestampNs(observation.bar.available_at_ns.value - 1))
         )
