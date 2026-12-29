@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections import deque
 from decimal import Decimal
+from typing import cast
 
 from momentum_research_lab.computation.operators.rolling_mean import RollingMean
 from momentum_research_lab.computation.operators.rolling_minmax import RollingMinMax
@@ -82,7 +83,7 @@ class RollingMarketFieldFeature:
             formula_reference=formula_reference,
         )
 
-    def _new_operator(self):
+    def _new_operator(self) -> RollingMean | RollingQuantile | RollingMinMax:
         if self.operator_kind == "mean":
             return RollingMean(self.window)
         if self.operator_kind == "median":
@@ -129,7 +130,8 @@ class RollingMarketFieldFeature:
                 f"{self.field} cannot be represented as float64",
                 FeatureValidityStatus.NUMERICALLY_UNSTABLE,
             )
-        operator_result = state.operator.update(
+        operator = cast(RollingMean | RollingQuantile | RollingMinMax, state.operator)
+        operator_result = operator.update(
             numeric, observation.context.observation_ts_ns.value
         )
         state.append_lineage(observation.context.available_at_ns, observation.source_record_id)
