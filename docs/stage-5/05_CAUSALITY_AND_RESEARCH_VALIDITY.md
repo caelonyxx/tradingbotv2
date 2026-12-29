@@ -1,42 +1,11 @@
 # Stage 5 — Causality and Research Validity
 
-## Decision-time information set
+All feature and strategy inputs are restricted to completed observations whose logical availability is no later than the decision timestamp. Stage 5.4 consumes only Stage 3 point-in-time universe metadata and immutable Stage 5 feature results. The evaluator rejects a context whose instrument, venue, quote currency, decision boundary or universe revision differs from the resolved member.
 
-For an instrument and decision boundary (t), a feature may consume only completed canonical bars and feature dependencies whose `available_at_ns` is no later than the processing boundary. Feature computation time is separate from information availability.
+Future observations and later metadata revisions are not inputs to a historical decision. Current exchange listings are never substituted for historical PIT membership. Missing/unknown metadata yields UNKNOWN_STATUS and is excluded, not assumed active.
 
-For every feature:
-[
-F_t(E_{0:t}) = F_t(E_{0:t}, E'_{t+1:T})
-]
-Future perturbations must not change prior outputs.
+## Future-perturbation protocol
 
-## Rolling references
+For each instrument decision at boundary t, recompute after changing all data and metadata strictly after t. Feature results, per-instrument decisions, universe classification and target proposal content through t must remain unchanged. Repeat with later close and volume changes; later instrument metadata revisions; future listing and delisting changes; reordered future events; and cache and dataset revision perturbations.
 
-- Rolling price, volume, return and volatility features use contiguous completed daily observations only.
-- The volume anomaly's reference sample is the 30 observations before the current bar.
-- The volatility regime's reference sample is the 252 RV20 values before the current RV20.
-- No full-sample mean, variance, quantile, winsorization, PCA, SVD or selection statistic is permitted in a decision-time feature.
-- The 28-day momentum baseline uses the current close and exactly the close 28 daily intervals earlier.
-
-## Instrument and metadata causality
-
-The feature engine receives an immutable Stage 3 dataset revision and the PIT-eligible instrument metadata selected by the upstream query layer. Stage 5 features do not query current exchange membership or arbitrary storage. Future metadata revisions cannot rewrite an earlier feature result.
-
-## Future-label boundary
-
-No future-return label is part of FeatureContext or StrategyContext. Label construction is outside Stage 5 and requires a separately authorized subsystem.
-
-## Required perturbation protocol
-
-For each feature and strategy decision at (t):
-
-1. Save outputs through (t).
-2. Change all source observations strictly after (t).
-3. Rebuild the deterministic event stream and recompute.
-4. Compare outputs through (t) using the feature's declared tolerance.
-5. Repeat with future volume, instrument metadata and dataset revisions.
-6. Require exact categorical and signal equivalence.
-
-## Research interpretation
-
-A valid feature is a mathematically valid, causally available measurement. It is not evidence of alpha, profitability or a deployable trading edge. The descriptive regime library does not modify the reference momentum strategy.
+The test suite's future-data checks in 5.1–5.3 remain mandatory. Stage 5.4 acceptance additionally requires proposal identity invariance under future-only perturbations.
