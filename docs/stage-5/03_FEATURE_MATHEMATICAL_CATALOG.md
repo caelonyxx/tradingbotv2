@@ -1,6 +1,6 @@
 # Stage 5.3 — Quantitative Feature Mathematical Catalog
 
-**Status:** Implemented in the Stage 5 feature-library branch; acceptance remains pending CI, differential tests and coverage.
+**Status:** ACCEPTED — 18 specified feature families implemented with parameterized registrations; Python 3.11/3.12/3.13 quality gates passed on 2026-12-29.
 
 All calculations consume canonical completed UTC daily bars. Prices and volumes are converted from validated Decimal values to float64 only at the feature boundary. Every stateful window requires contiguous daily observations and resets after an invalid or missing input.
 
