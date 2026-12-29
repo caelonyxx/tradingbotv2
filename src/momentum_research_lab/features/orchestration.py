@@ -63,14 +63,34 @@ class FeatureOrchestrator:
                 raise ValueError("event ID was reused with different feature input content")
             return prior[1]
 
+        state_backup = {
+            key: (
+                self.registry.get(FeatureId(key.feature_id), key.feature_version).feature,
+                state.snapshot(),
+            )
+            for key, state in self._states.items()
+        }
+        last_observation_backup = self._last_observation.copy()
+        last_event_backup = self._last_event_ids.copy()
+        last_validity_backup = self._last_validity.copy()
         results_by_key: dict[tuple[str, str], FeatureResult] = {}
         output: list[FeatureResult] = []
-        for registration in self._graph.ordered:
-            result = self._process_registration(
-                registration, observation, computed_at_ns, results_by_key
-            )
-            results_by_key[(str(result.feature_id), result.feature_version)] = result
-            output.append(result)
+        try:
+            for registration in self._graph.ordered:
+                result = self._process_registration(
+                    registration, observation, computed_at_ns, results_by_key
+                )
+                results_by_key[(str(result.feature_id), result.feature_version)] = result
+                output.append(result)
+        except Exception:
+            self._states = {
+                key: feature.restore_state(snapshot)
+                for key, (feature, snapshot) in state_backup.items()
+            }
+            self._last_observation = last_observation_backup
+            self._last_event_ids = last_event_backup
+            self._last_validity = last_validity_backup
+            raise
         batch = FeatureBatch(event_id, tuple(output))
         self._processed[event_id] = (event_digest, batch)
         return batch
