@@ -958,7 +958,8 @@ class OrderManager:
             raise ValueError("execution batch account does not match OMS ledger account")
         if batch.execution_timestamp_ns <= batch.decision_timestamp_ns:
             raise ValueError("batch execution boundary must follow its decision boundary")
-        if self.scheduler.clock.current_timestamp_ns.value > batch.execution_timestamp_ns:
+        current_clock_time = self.scheduler.clock.current_time_ns
+        if current_clock_time is not None and current_clock_time.value > batch.execution_timestamp_ns:
             raise ValueError("batch execution boundary precedes the scheduler clock")
         timestamp = TimestampNs(batch.execution_timestamp_ns)
         decision_timestamp = TimestampNs(batch.decision_timestamp_ns)
