@@ -1,6 +1,7 @@
 """Direct invariant tests for feature window snapshot structures."""
 
 from collections import deque
+from decimal import InvalidOperation
 
 import pytest
 
@@ -111,7 +112,7 @@ def test_price_window_state_rejects_capacity_alignment_and_invalid_values() -> N
             deque(["record"], maxlen=2),
             deque(["0"], maxlen=2),
         )
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidOperation):
         PriceWindowState(
             ring,
             deque([1], maxlen=2),
@@ -124,7 +125,6 @@ def test_price_window_restore_rejects_bad_operator_and_encoded_state() -> None:
     bad_operator = OperatorSnapshot.create("wrong", "1.0.0", {}, {})
     with pytest.raises(ValueError, match="incompatible"):
         PriceWindowState.restore(FeatureStateSnapshot(1, (bad_operator,), ()))
-    valid_ring = RingBuffer(2)
     ring_snapshot = OperatorSnapshot.create(
         "ring_buffer",
         "1.0.0",
