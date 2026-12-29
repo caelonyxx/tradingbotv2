@@ -1041,6 +1041,8 @@ def test_parameter_allowed_values_and_cross_parameter_failure_are_enforced() -> 
 def test_feature_state_snapshot_and_metadata_require_complete_contracts() -> None:
     with pytest.raises(ValueError, match="schema"):
         FeatureStateSnapshot(2, (), ())
+    with pytest.raises(ValueError, match="finite"):
+        FeatureStateSnapshot(1, (), (("variance", float("nan")),))
     metadata = DummyFeature("f.complete").metadata
     for field in (
         "feature_version", "feature_name", "description", "output_unit", "frequency",
