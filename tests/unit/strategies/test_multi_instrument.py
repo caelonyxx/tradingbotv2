@@ -352,3 +352,29 @@ def test_decision_context_mismatch_isolated_as_invalid_instrument() -> None:
     assert outcome.proposal is not None
     assert outcome.audit.invalid_count == 1
     assert any(item.reason_code == "DECISION_CONTEXT_MISMATCH" for item in outcome.exclusions)
+
+
+
+def test_closed_metadata_validity_interval_is_not_treated_as_active() -> None:
+    original = member("BTCUSDT")
+    closed_metadata = InstrumentMetadataRecord(
+        instrument_id=original.identity.instrument_id,
+        valid_from_ns=TimestampNs(0),
+        valid_to_ns=TimestampNs(999),
+        as_of_ingest_ns=TimestampNs(100),
+        revision_id="metadata-closed",
+        status=InstrumentStatus.ACTIVE,
+        source_id=SourceId("fixture"),
+        constraints=InstrumentConstraints(),
+        knowledge_ts_ns=TimestampNs(100),
+        revision_seq=2,
+        historical_evidence=True,
+    )
+    eligibility, reason = classify_universe_member(
+        UniverseInstrument(original.identity, closed_metadata),
+        decision_ts_ns=DECISION,
+        snapshot_cutoff_ns=CUTOFF,
+        quote_currency="USDT",
+    )
+    assert eligibility is UniverseEligibility.UNKNOWN_STATUS
+    assert reason == "METADATA_VALIDITY_INTERVAL_CLOSED"
