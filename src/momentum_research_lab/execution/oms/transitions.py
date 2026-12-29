@@ -1,6 +1,6 @@
 """Versioned order lifecycle transition table."""
 
-from momentum_research_lab.execution.oms.order_records import OrderState, OmsAction
+from momentum_research_lab.execution.oms.order_records import OmsAction, OrderState
 
 TRANSITIONS: dict[tuple[OrderState, OmsAction], OrderState] = {
     (OrderState.NEW_PENDING, OmsAction.VALIDATED): OrderState.ACKED,
