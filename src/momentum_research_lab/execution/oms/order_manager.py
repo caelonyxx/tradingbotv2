@@ -1593,7 +1593,7 @@ class OrderManager:
         )
         accepted: dict[str, Decimal] = {}
         rejection: dict[str, tuple[OrderRejectionCode, str]] = {}
-        for order_id, record, candidate_quantity, price, identity in buy_candidates:
+        for order_id, record, candidate_quantity, price, _identity in buy_candidates:
             step = record.intent.quantity_step
             assert step is not None
             units = (candidate_quantity * scaling_factor / step.amount).to_integral_value(
@@ -2068,7 +2068,8 @@ class OrderManager:
             return
         if timestamp.value < record.updated_at_ns.value:
             raise ValueError(
-                "fill event is older than current order state; process lifecycle events chronologically"
+                "fill event is older than current order state; "
+                "process lifecycle events chronologically"
             )
         if record.state not in (
             OrderState.ACKED,
