@@ -100,6 +100,7 @@ class OrderManager:
             ExecutionCostScenario.named(ExecutionCostScenarioName.BASELINE)
         )
         self._orders: dict[str, OrderRecord] = {}
+        self._initial_positions = tuple(self.ledger.state.positions)
         self._fills: dict[str, SimulatedFillRecord] = {}
         self._transitions: list[OrderTransition] = []
         self._event_digests: dict[str, str] = {}
@@ -1652,6 +1653,10 @@ class OrderManager:
         return step
 
     @property
+    def initial_positions(self):
+        return self._initial_positions
+
+    @property
     def halted(self) -> bool:
         return self._halted
 
@@ -1928,6 +1933,7 @@ class OrderManager:
             tuple(sorted(self._event_digests.items())),
             self.scheduler.event_bus.ledger.snapshot().entries,
             tuple(self._pending_batch_plans[key] for key in sorted(self._pending_batch_plans)),
+            self._initial_positions,
         )
 
     @classmethod
