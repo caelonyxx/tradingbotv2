@@ -1,0 +1,477 @@
+"""Unit tests for decomposed transaction costs and attribution."""
+
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+
+from momentum_research_lab.domain.enums import OrderSide
+from momentum_research_lab.domain.identifiers import FillId, InstrumentId, OrderId
+from momentum_research_lab.domain.primitives import Currency, Price, Quantity
+from momentum_research_lab.execution.config import ExecutionConfig
+from momentum_research_lab.execution.costs import (
+    BpsCommissionModel,
+    CostComponent,
+    CostRateAssumption,
+    CostStatus,
+    ExecutionCostEngine,
+    ExecutionCostReport,
+    ExecutionCostScenario,
+    ExecutionCostScenarioName,
+    FixedAdverseSlippageModel,
+    NoMarketImpactAssumption,
+    OpportunityCostEstimate,
+    PriceAdjustmentResult,
+    UnavailableSpreadModel,
+    build_execution_cost_report,
+    calculate_implementation_shortfall,
+    calculate_opportunity_cost,
+    validate_execution_cost_report,
+)
+
+USDT = Currency("USDT")
+BTC = InstrumentId("BTCUSDT")
+QTY = Quantity(Decimal("2"))
+REFERENCE = Price(Decimal("100"))
+
+
+def test_commission_is_calculated_per_executed_fill() -> None:
+    model = BpsCommissionModel(Decimal("10"))
+    fee = model.calculate(QTY, REFERENCE, USDT)
+    assert fee.status is CostStatus.ESTIMATED
+    assert fee.amount == Decimal("0.2")
+    assert fee.rate_bps == Decimal("10")
+    assert fee.currency == USDT
+
+
+def test_multiple_fill_commissions_sum_without_round_trip_double_charge() -> None:
+    model = BpsCommissionModel(Decimal("10"))
+    first = model.calculate(Quantity(Decimal("1")), Price(Decimal("100")), USDT)
+    second = model.calculate(Quantity(Decimal("1")), Price(Decimal("200")), USDT)
+    assert first.amount == Decimal("0.1")
+    assert second.amount == Decimal("0.2")
+    assert first.amount + second.amount == Decimal("0.3")
+
+
+def test_zero_commission_is_explicitly_zero() -> None:
+    component = BpsCommissionModel(Decimal(0)).calculate(QTY, REFERENCE, USDT)
+    assert component.status is CostStatus.ZERO
+    assert component.amount == 0
+    assert component.rate_bps == 0
+
+
+@pytest.mark.parametrize(
+    "rate",
+    [Decimal("-1"), Decimal("NaN"), Decimal("Infinity")],
+)
+def test_commission_rejects_invalid_rates(rate: Decimal) -> None:
+    with pytest.raises(ValueError):
+        BpsCommissionModel(rate)
+
+
+def test_commission_rejects_non_decimal_rate_and_empty_identity() -> None:
+    with pytest.raises(TypeError):
+        BpsCommissionModel(10)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        BpsCommissionModel(Decimal("1"), model_id=" ")
+
+
+def test_commission_is_not_calculated_for_zero_quantity() -> None:
+    with pytest.raises(ValueError, match="positive executed quantity"):
+        BpsCommissionModel(Decimal("10")).calculate(
+            Quantity(Decimal(0)), REFERENCE, USDT
+        )
+
+
+def test_fixed_slippage_is_adverse_for_buys_and_sells() -> None:
+    model = FixedAdverseSlippageModel(Decimal("5"))
+    buy = model.adjust(QTY, REFERENCE, OrderSide.BUY)
+    sell = model.adjust(QTY, REFERENCE, OrderSide.SELL)
+    assert buy.adjusted_price_amount == Decimal("100.05")
+    assert sell.adjusted_price_amount == Decimal("99.95")
+    assert buy.cost_amount == Decimal("0.10")
+    assert sell.cost_amount == Decimal("0.10")
+    assert buy.status is CostStatus.ESTIMATED
+    assert sell.status is CostStatus.ESTIMATED
+
+
+def test_zero_slippage_does_not_change_reference_price() -> None:
+    result = FixedAdverseSlippageModel(Decimal(0)).adjust(
+        QTY, REFERENCE, OrderSide.BUY
+    )
+    assert result.status is CostStatus.ZERO
+    assert result.adjusted_price_amount == REFERENCE.amount
+    assert result.cost_amount == 0
+    assert result.rate_bps == 0
+
+
+@pytest.mark.parametrize("rate", [Decimal("-1"), Decimal("10000"), Decimal("NaN")])
+def test_slippage_rejects_invalid_rate(rate: Decimal) -> None:
+    with pytest.raises(ValueError):
+        FixedAdverseSlippageModel(rate)
+
+
+def test_slippage_requires_positive_executed_quantity() -> None:
+    with pytest.raises(ValueError, match="positive executed quantity"):
+        FixedAdverseSlippageModel(Decimal("5")).adjust(
+            Quantity(Decimal(0)), REFERENCE, OrderSide.BUY
+        )
+
+
+def test_spread_is_unavailable_without_bid_ask_observations() -> None:
+    result = UnavailableSpreadModel().adjust(QTY, REFERENCE, OrderSide.BUY)
+    assert result.status is CostStatus.UNAVAILABLE
+    assert result.cost_amount is None
+    assert result.rate_bps is None
+    assert result.adjusted_price_amount == REFERENCE.amount
+
+
+def test_market_impact_is_unmodeled_not_measured_zero() -> None:
+    result = NoMarketImpactAssumption().adjust(QTY, REFERENCE, OrderSide.BUY)
+    assert result.status is CostStatus.UNMODELED
+    assert result.cost_amount is None
+    assert result.rate_bps is None
+
+
+def test_baseline_engine_composes_slippage_and_commission_once() -> None:
+    engine = ExecutionCostEngine.from_execution_config(ExecutionConfig())
+    terms = engine.calculate_fill_terms(QTY, REFERENCE, OrderSide.BUY, USDT)
+    assert terms.fill_price.amount == Decimal("100.05")
+    assert terms.total_adverse_rate_bps == Decimal("5")
+    assert terms.slippage.status is CostStatus.ESTIMATED
+    assert terms.slippage.amount == Decimal("0.10")
+    assert terms.spread.status is CostStatus.UNAVAILABLE
+    assert terms.spread.amount is None
+    assert terms.market_impact.status is CostStatus.UNMODELED
+    assert terms.market_impact.amount is None
+    assert terms.commission.amount == Decimal("0.2001")
+    assert terms.commission.status is CostStatus.ESTIMATED
+
+
+def test_baseline_engine_adjusts_sell_price_downward() -> None:
+    terms = ExecutionCostEngine.from_execution_config(ExecutionConfig()).calculate_fill_terms(
+        QTY, REFERENCE, OrderSide.SELL, USDT
+    )
+    assert terms.fill_price.amount == Decimal("99.95")
+    assert terms.slippage.amount == Decimal("0.10")
+    assert terms.commission.amount == Decimal("0.1999")
+
+
+def test_zero_cost_configuration_is_not_reported_as_unavailable() -> None:
+    config = ExecutionConfig(commission_bps=Decimal(0), slippage_bps=Decimal(0))
+    terms = ExecutionCostEngine.from_execution_config(config).calculate_fill_terms(
+        QTY, REFERENCE, OrderSide.BUY, USDT
+    )
+    assert terms.fill_price == REFERENCE
+    assert terms.slippage.status is CostStatus.ZERO
+    assert terms.slippage.amount == 0
+    assert terms.commission.status is CostStatus.ZERO
+    assert terms.commission.amount == 0
+
+
+def test_not_applicable_component_is_preserved_without_price_change() -> None:
+    class NotApplicableSpread:
+        model_id = "SPREAD_NOT_APPLICABLE"
+        model_version = "1.0.0"
+
+        def adjust(self, quantity, reference_price, side):
+            del quantity, side
+            return PriceAdjustmentResult(
+                CostStatus.NOT_APPLICABLE,
+                reference_price.amount,
+                reference_price.amount,
+                Decimal(0),
+                None,
+                self.model_id,
+                self.model_version,
+            )
+
+    engine = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        FixedAdverseSlippageModel(Decimal("5")),
+        NotApplicableSpread(),
+        NoMarketImpactAssumption(),
+    )
+    terms = engine.calculate_fill_terms(QTY, REFERENCE, OrderSide.BUY, USDT)
+    assert terms.spread.status is CostStatus.NOT_APPLICABLE
+    assert terms.spread.amount == 0
+    assert terms.fill_price.amount == Decimal("100.05")
+
+
+def test_engine_rejects_inconsistent_model_reference_price() -> None:
+    class WrongReferenceSlippage:
+        model_id = "WRONG_REFERENCE"
+        model_version = "1.0.0"
+
+        def adjust(self, quantity, reference_price, side):
+            del quantity, side
+            return PriceAdjustmentResult(
+                CostStatus.UNAVAILABLE,
+                reference_price.amount + Decimal(1),
+                reference_price.amount + Decimal(1),
+                None,
+                None,
+                self.model_id,
+                self.model_version,
+            )
+
+    engine = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        WrongReferenceSlippage(),
+        UnavailableSpreadModel(),
+        NoMarketImpactAssumption(),
+    )
+    with pytest.raises(ValueError, match="reference price"):
+        engine.calculate_fill_terms(QTY, REFERENCE, OrderSide.BUY, USDT)
+
+
+def test_engine_rejects_nonpositive_fill_quantity() -> None:
+    engine = ExecutionCostEngine.from_execution_config(ExecutionConfig())
+    with pytest.raises(ValueError, match="positive executed quantity"):
+        engine.calculate_fill_terms(
+            Quantity(Decimal(0)), REFERENCE, OrderSide.BUY, USDT
+        )
+
+
+@pytest.mark.parametrize(
+    ("name", "commission", "slippage"),
+    [
+        (ExecutionCostScenarioName.LOW_COST, Decimal("5"), Decimal("2")),
+        (ExecutionCostScenarioName.BASELINE, Decimal("10"), Decimal("5")),
+        (ExecutionCostScenarioName.HIGH_COST, Decimal("20"), Decimal("10")),
+        (ExecutionCostScenarioName.STRESS, Decimal("30"), Decimal("20")),
+    ],
+)
+def test_named_cost_scenarios_preserve_exact_per_side_parameters(
+    name: ExecutionCostScenarioName, commission: Decimal, slippage: Decimal
+) -> None:
+    scenario = ExecutionCostScenario.named(name)
+    assert scenario.commission_bps == commission
+    assert scenario.slippage_bps == slippage
+    assert dict(scenario.manifest_parameters) == {
+        "execution_cost_scenario": name.value,
+        "commission_bps_per_side": str(commission),
+        "slippage_bps_per_side": str(slippage),
+    }
+    assert len(scenario.configuration_hash) == 64
+
+
+def test_custom_scenario_requires_explicit_rates() -> None:
+    with pytest.raises(ValueError, match="explicit"):
+        ExecutionCostScenario.named(ExecutionCostScenarioName.CUSTOM)
+    custom = ExecutionCostScenario(
+        ExecutionCostScenarioName.CUSTOM, Decimal("7"), Decimal("3")
+    )
+    engine = ExecutionCostEngine.from_scenario(custom)
+    assert engine.scenario_id == "CUSTOM"
+    assert engine.scenario_configuration_hash == custom.configuration_hash
+
+
+def test_named_scenarios_produce_reproducible_cost_terms() -> None:
+    scenario = ExecutionCostScenario.named(ExecutionCostScenarioName.STRESS)
+    first = ExecutionCostEngine.from_scenario(scenario).calculate_fill_terms(
+        QTY, REFERENCE, OrderSide.BUY, USDT
+    )
+    second = ExecutionCostEngine.from_scenario(scenario).calculate_fill_terms(
+        QTY, REFERENCE, OrderSide.BUY, USDT
+    )
+    assert first == second
+    assert first.fill_price.amount == Decimal("100.2")
+    assert first.scenario_configuration_hash == scenario.configuration_hash
+
+
+def test_implementation_shortfall_decomposes_buy_market_move_and_friction() -> None:
+    result = calculate_implementation_shortfall(
+        QTY,
+        OrderSide.BUY,
+        Price(Decimal("100")),
+        Price(Decimal("102")),
+        Price(Decimal("102.05")),
+        Decimal("0.2041"),
+    )
+    assert result.price_shortfall == Decimal("4.10")
+    assert result.market_movement_cost == Decimal("4")
+    assert result.execution_friction_cost == Decimal("0.10")
+    assert result.total_shortfall == Decimal("4.3041")
+
+
+def test_implementation_shortfall_uses_correct_sell_sign() -> None:
+    result = calculate_implementation_shortfall(
+        QTY,
+        OrderSide.SELL,
+        Price(Decimal("100")),
+        Price(Decimal("98")),
+        Price(Decimal("97.95")),
+        Decimal("0.1959"),
+    )
+    assert result.price_shortfall == Decimal("4.10")
+    assert result.market_movement_cost == Decimal("4")
+    assert result.execution_friction_cost == Decimal("0.10")
+    assert result.total_shortfall == Decimal("4.2959")
+
+
+def test_implementation_shortfall_rejects_invalid_quantity_and_commission() -> None:
+    with pytest.raises(ValueError, match="positive filled quantity"):
+        calculate_implementation_shortfall(
+            Quantity(Decimal(0)),
+            OrderSide.BUY,
+            REFERENCE,
+            REFERENCE,
+            REFERENCE,
+            Decimal(0),
+        )
+    with pytest.raises(ValueError, match="commission"):
+        calculate_implementation_shortfall(
+            QTY, OrderSide.BUY, REFERENCE, REFERENCE, REFERENCE, Decimal("-1")
+        )
+
+
+def test_opportunity_cost_handles_buy_sell_zero_and_unavailable() -> None:
+    buy = calculate_opportunity_cost(
+        QTY, OrderSide.BUY, Price(Decimal("100")), Price(Decimal("105"))
+    )
+    sell = calculate_opportunity_cost(
+        QTY, OrderSide.SELL, Price(Decimal("100")), Price(Decimal("95"))
+    )
+    zero = calculate_opportunity_cost(
+        Quantity(Decimal(0)), OrderSide.BUY, REFERENCE, None
+    )
+    unavailable = calculate_opportunity_cost(QTY, OrderSide.BUY, REFERENCE, None)
+    assert buy == OpportunityCostEstimate(CostStatus.ESTIMATED, Decimal("10"))
+    assert sell == OpportunityCostEstimate(CostStatus.ESTIMATED, Decimal("10"))
+    assert zero == OpportunityCostEstimate(CostStatus.ZERO, Decimal(0))
+    assert unavailable == OpportunityCostEstimate(CostStatus.UNAVAILABLE, None)
+
+
+def test_opportunity_cost_can_represent_a_favorable_signed_move() -> None:
+    result = calculate_opportunity_cost(
+        QTY, OrderSide.BUY, Price(Decimal("100")), Price(Decimal("95"))
+    )
+    assert result.status is CostStatus.ESTIMATED
+    assert result.amount == Decimal("-10")
+
+
+def test_opportunity_cost_rejects_negative_unfilled_quantity() -> None:
+    with pytest.raises(ValueError, match="nonnegative"):
+        calculate_opportunity_cost(
+            Quantity(Decimal("-1")), OrderSide.BUY, REFERENCE, REFERENCE
+        )
+
+
+def make_report() -> ExecutionCostReport:
+    terms = ExecutionCostEngine.from_execution_config(ExecutionConfig()).calculate_fill_terms(
+        QTY, Price(Decimal("102")), OrderSide.BUY, USDT
+    )
+    return build_execution_cost_report(
+        order_id=OrderId("order-1"),
+        fill_id=FillId("fill-1"),
+        instrument_id=BTC,
+        side=OrderSide.BUY,
+        fill_quantity=QTY,
+        decision_reference_price=Price(Decimal("100")),
+        terms=terms,
+    )
+
+
+def test_execution_cost_report_reconciles_shortfall_and_fee_once() -> None:
+    report = make_report()
+    assert report.market_movement_cost == Decimal("4")
+    assert report.execution_friction_cost == Decimal("0.102")
+    assert report.implementation_shortfall == Decimal("4.102")
+    assert report.commission_amount == Decimal("0.204102")
+    assert report.total_attributed_cost == Decimal("4.306102")
+    assert report.spread_status is CostStatus.UNAVAILABLE
+    assert report.spread_cost is None
+    assert report.impact_status is CostStatus.UNMODELED
+    assert report.impact_cost is None
+    assert report.funding_status is CostStatus.NOT_APPLICABLE
+    assert report.borrow_status is CostStatus.NOT_APPLICABLE
+
+
+def test_execution_cost_report_includes_optional_opportunity_estimate() -> None:
+    opportunity = calculate_opportunity_cost(
+        Quantity(Decimal("1")), OrderSide.BUY, Price(Decimal("100")), Price(Decimal("105"))
+    )
+    terms = ExecutionCostEngine.from_execution_config(ExecutionConfig()).calculate_fill_terms(
+        QTY, Price(Decimal("102")), OrderSide.BUY, USDT
+    )
+    report = build_execution_cost_report(
+        order_id=OrderId("order-2"),
+        fill_id=FillId("fill-2"),
+        instrument_id=BTC,
+        side=OrderSide.BUY,
+        fill_quantity=QTY,
+        decision_reference_price=Price(Decimal("100")),
+        terms=terms,
+        opportunity_cost=opportunity,
+    )
+    assert report.opportunity_cost_status is CostStatus.ESTIMATED
+    assert report.opportunity_cost == Decimal("5")
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        ({"total_attributed_cost": Decimal("999")}, "exactly once"),
+        ({"implementation_shortfall": Decimal("999")}, "does not reconcile"),
+        ({"commission_status": CostStatus.UNAVAILABLE}, "commission must be modeled"),
+        ({"spread_status": CostStatus.UNAVAILABLE, "spread_cost": Decimal(0)}, "unavailable"),
+        ({"slippage_status": CostStatus.ESTIMATED, "slippage_rate_bps": None}, "positive rate"),
+        ({"funding_status": CostStatus.ESTIMATED}, "funding is not applicable"),
+        ({"borrow_cost": Decimal("1")}, "borrow is not applicable"),
+        ({"opportunity_cost_status": CostStatus.ESTIMATED, "opportunity_cost": None}, "opportunity cost must be finite"),
+    ],
+)
+def test_cost_report_validator_rejects_inconsistent_status_or_arithmetic(
+    mutation: dict[str, object], message: str
+) -> None:
+    from momentum_research_lab.execution.costs.validation import validate_execution_cost_report
+
+    report = replace(make_report(), **mutation)
+    with pytest.raises(ValueError, match=message):
+        validate_execution_cost_report(report)
+
+
+def test_cost_report_validator_accepts_signed_opportunity_benefit() -> None:
+    opportunity = OpportunityCostEstimate(CostStatus.ESTIMATED, Decimal("-5"))
+    report = replace(
+        make_report(),
+        opportunity_cost_status=opportunity.status,
+        opportunity_cost=opportunity.amount,
+    )
+    validate_execution_cost_report(report)
+
+
+def test_cost_component_statuses_are_not_collapsed_to_zero() -> None:
+    unavailable = CostComponent(
+        CostStatus.UNAVAILABLE, None, USDT, None, "SPREAD", "1.0.0"
+    )
+    unmodeled = CostComponent(
+        CostStatus.UNMODELED, None, USDT, None, "IMPACT", "1.0.0"
+    )
+    not_applicable = CostComponent(
+        CostStatus.NOT_APPLICABLE, Decimal(0), USDT, None, "FUNDING", "1.0.0"
+    )
+    assert unavailable.amount is None
+    assert unmodeled.amount is None
+    assert not_applicable.amount == 0
+
+
+def test_cost_rate_assumption_rejects_status_rate_conflict() -> None:
+    with pytest.raises(ValueError, match="ZERO cost status"):
+        CostRateAssumption(CostStatus.ZERO, Decimal("1"), "MODEL", "1.0.0")
+    with pytest.raises(ValueError, match="None"):
+        CostRateAssumption(CostStatus.UNAVAILABLE, Decimal(0), "MODEL", "1.0.0")
+
+
+def test_price_adjustment_rejects_fabricated_unavailable_cost() -> None:
+    with pytest.raises(ValueError, match="cannot fabricate"):
+        PriceAdjustmentResult(
+            CostStatus.UNAVAILABLE,
+            REFERENCE.amount,
+            REFERENCE.amount,
+            Decimal("1"),
+            None,
+            "MODEL",
+            "1.0.0",
+        )
