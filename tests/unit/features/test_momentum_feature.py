@@ -777,9 +777,11 @@ def test_drawdown_and_combined_descriptive_state() -> None:
 
 
 def momentum_regime_result(computation, item: FeatureObservation):
+    from momentum_research_lab.features.metadata import FeatureValueType
+
     return make_feature_result(
         item,
         "regime.momentum.28",
         computation.value,
-        value_type=__import__("momentum_research_lab.features.metadata", fromlist=["FeatureValueType"]).FeatureValueType.CATEGORICAL,
+        value_type=FeatureValueType.CATEGORICAL,
     )
