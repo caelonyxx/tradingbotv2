@@ -965,14 +965,26 @@ def test_buy_batch_ready_handler_expires_unfilled_sells_and_checks_payload_time(
 
 def test_finalizing_pending_batch_captures_last_known_ledger_marks() -> None:
     manager, _ = _manager_with_fill()
+    state = manager.ledger.state
+    marked_positions = tuple(
+        replace(
+            position,
+            market_price=Price(Decimal("100")),
+            valuation_timestamp_ns=19,
+        )
+        for position in state.positions
+    )
+    manager.ledger._state = replace(state, positions=marked_positions)
     batch = _execution_batch((), (), ())
     manager._pending_batch_plans[batch.batch_id] = PendingBatchPlan(
         batch, TimestampNs(20), (), (), (), (), (), actual_post_sell_cash=None
     )
+    manager._batch_event_to_batch["stale-batch-event"] = batch.batch_id
     result = manager._finalize_batch(batch.batch_id)
     assert result.actual_post_sell_cash == manager.ledger.available_cash
     assert result.post_execution_snapshot.valuation_snapshot is not None
     assert batch.batch_id not in manager._pending_batch_plans
+    assert "stale-batch-event" not in manager._batch_event_to_batch
 
 
 def test_order_manager_constructor_and_intent_validation_guards() -> None:
