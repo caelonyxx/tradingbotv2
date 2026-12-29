@@ -32,7 +32,9 @@ def build_instrument_eligibility(
     if not set(decision_ids).issubset(configured) or not set(exclusion_ids).issubset(
         configured
     ):
-        raise ValueError("decision and exclusion instruments must belong to the configured universe")
+        raise ValueError(
+            "decision and exclusion instruments must belong to the configured universe"
+        )
     if set(decision_ids) & set(exclusion_ids):
         raise ValueError("an instrument cannot have both a strategy decision and an exclusion")
     decisions_by_id = {item.instrument_id: item for item in decisions}
