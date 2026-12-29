@@ -60,7 +60,7 @@ def portfolio_risk_metrics(
     variance = max(variance, 0.0)
     volatility = math.sqrt(variance)
 
-    if volatility <= reconciliation_tolerance:
+    if variance <= tolerance:
         marginal: tuple[float, ...] | None = None
         component: tuple[float, ...] | None = None
         contribution_sum: float | None = None
