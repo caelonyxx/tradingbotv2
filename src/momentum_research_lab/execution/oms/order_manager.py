@@ -40,6 +40,7 @@ from momentum_research_lab.execution.oms.fill_models import (
     NextOpenAssumedFullFill,
 )
 from momentum_research_lab.execution.oms.batch import (
+    BatchCashSnapshot,
     BatchExecutionResult,
     BuyAffordabilityDecision,
     PendingBatchPlan,
@@ -935,6 +936,296 @@ class OrderManager:
         )
         self.scheduler.schedule(event)
         return event
+
+
+    def _build_lifecycle_event(
+        self,
+        event_type: EventType,
+        payload: OrderLifecyclePayload,
+        timestamp_ns: TimestampNs,
+        *,
+        source_priority: int,
+        source_sequence: int,
+        causation_id: EventId,
+    ) -> EventEnvelope:
+        digest = sha256(
+            canonical_json_bytes(
+                (event_type.value, payload, timestamp_ns.value, str(causation_id))
+            )
+        ).hexdigest()
+        return EventEnvelope(
+            event_id=EventId(f"evt-{digest}"),
+            event_type=event_type,
+            source_id=SourceId("oms-batch-lifecycle"),
+            ingest_ts_ns=timestamp_ns,
+            schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+            payload=payload,
+            source_sequence=source_sequence,
+            source_priority=source_priority,
+            source_record_ordinal=int(digest[:15], 16),
+            ingest_sequence=None,
+            available_at_ns=timestamp_ns,
+            barrier_ts_ns=timestamp_ns,
+            idempotency_key=payload.idempotency_key,
+            causation_id=causation_id,
+            correlation_id=EventId(payload.order_id),
+            producer_category="oms",
+        )
+
+    def _build_buy_batch_ready_event(
+        self, batch_id: str, timestamp_ns: TimestampNs
+    ) -> EventEnvelope:
+        payload = OrderBatchReadyPayload(
+            batch_id, f"oms-buy-batch:{batch_id}", timestamp_ns.value
+        )
+        digest = sha256(canonical_json_bytes(payload)).hexdigest()
+        return EventEnvelope(
+            event_id=EventId(f"evt-{digest}"),
+            event_type=EventType.OMS_BUY_BATCH_READY,
+            source_id=SourceId("oms-buy-batch"),
+            ingest_ts_ns=timestamp_ns,
+            schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+            payload=payload,
+            source_sequence=0,
+            source_priority=1,
+            source_record_ordinal=int(digest[:15], 16),
+            ingest_sequence=0,
+            available_at_ns=timestamp_ns,
+            barrier_ts_ns=timestamp_ns,
+            idempotency_key=payload.idempotency_key,
+            correlation_id=EventId(f"batch-{batch_id}"),
+            producer_category="oms",
+        )
+
+    def _handle_buy_batch_ready(self, event: EventEnvelope) -> HandlerResult:
+        payload = event.payload
+        if not isinstance(payload, OrderBatchReadyPayload):
+            raise TypeError("buy-batch event payload is invalid")
+        plan = self._pending_batch_plans.get(payload.batch_id)
+        if plan is None:
+            raise ValueError("buy-batch event references an unknown batch")
+        timestamp = event.barrier_ts_ns
+        if timestamp is None or timestamp.value != plan.timestamp_ns.value:
+            raise ValueError("buy-batch event timestamp differs from its execution boundary")
+        if payload.execution_timestamp_ns != timestamp.value:
+            raise ValueError("buy-batch payload timestamp differs from its event boundary")
+
+        transitions: list[StateTransitionProposal] = [
+            StateTransitionProposal(
+                f"{payload.batch_id}:post-sell-cash",
+                "RECORD_POST_SELL_CASH",
+                BatchCashSnapshot(payload.batch_id, self.ledger.available_cash),
+            )
+        ]
+        derived_events: list[EventEnvelope] = []
+        references = dict(plan.price_references)
+
+        # Sells are already committed because their fill events have source priority 0.
+        for index, order_id in enumerate(plan.sell_order_ids):
+            record = self.get_order(order_id)
+            if record.state in (OrderState.ACKED, OrderState.PARTIALLY_FILLED) and record.leaves_quantity.amount > 0:
+                expiry_payload = OrderLifecyclePayload(
+                    order_id,
+                    f"batch-expire:{payload.batch_id}:sell:{order_id}",
+                    reason="unfilled eligible sell quantity expired at the execution boundary",
+                )
+                derived_events.append(
+                    self._build_lifecycle_event(
+                        EventType.ORDER_EXPIRED,
+                        expiry_payload,
+                        timestamp,
+                        source_priority=3,
+                        source_sequence=index,
+                        causation_id=event.event_id,
+                    )
+                )
+
+        buy_candidates: list[tuple[str, OrderRecord, Decimal, ExecutionPrice, InstrumentIdentity]] = []
+        total_required = Decimal(0)
+        for order_id in plan.buy_order_ids:
+            record = self.get_order(order_id)
+            candidate = next(
+                item for item in plan.batch.scaled_buy_intents
+                if str(item.order_id) == order_id
+            )
+            price = references[record.intent.instrument_id]
+            if price.timestamp_ns.value != timestamp.value:
+                raise ValueError("buy execution price is not from the exact eligible open")
+            if price.dataset_revision_id != record.intent.dataset_revision_id:
+                raise ValueError("buy execution price dataset revision differs from its order")
+            if record.intent.execution_model_id != self.fill_model.model_id:
+                raise ValueError("buy order execution model differs from configured fill model")
+            identity = self.identity_resolver(record.intent.instrument_id)
+            if identity.instrument_id != record.intent.instrument_id:
+                raise ValueError("resolved buy instrument identity is not canonical")
+            if identity.quote_currency != self.ledger.account.account_currency:
+                raise ValueError("buy quote currency differs from account currency")
+            step = record.intent.quantity_step
+            if step is None:
+                raise ValueError("buy order lacks historical quantity-step constraints")
+            candidate_quantity = min(
+                candidate.requested_quantity.amount,
+                record.intent.requested_quantity.amount,
+            )
+            terms = self.cost_engine.calculate_fill_terms(
+                Quantity(candidate_quantity), price.price, OrderSide.BUY, identity.quote_currency
+            )
+            required = terms.fill_price.amount * candidate_quantity + terms.commission.amount
+            if not required.is_finite() or required <= 0:
+                raise ValueError("buy affordability estimate is invalid")
+            total_required += required
+            buy_candidates.append((order_id, record, candidate_quantity, price, identity))
+
+        available_cash = self.ledger.available_cash.amount
+        scaling_factor = Decimal(1) if total_required <= available_cash else (
+            available_cash / total_required if total_required > 0 else Decimal(0)
+        )
+        accepted: dict[str, Decimal] = {}
+        rejection: dict[str, tuple[OrderRejectionCode, str]] = {}
+        for order_id, record, candidate_quantity, price, identity in buy_candidates:
+            step = record.intent.quantity_step
+            assert step is not None
+            units = (candidate_quantity * scaling_factor / step.amount).to_integral_value(
+                rounding=ROUND_DOWN
+            )
+            quantity = units * step.amount
+            if quantity <= 0:
+                rejection[order_id] = (
+                    OrderRejectionCode.INSUFFICIENT_CASH,
+                    "post-sell available cash cannot fund the minimum executable quantity",
+                )
+                continue
+            if record.intent.minimum_quantity is not None and quantity < record.intent.minimum_quantity.amount:
+                rejection[order_id] = (
+                    OrderRejectionCode.BELOW_MINIMUM_QUANTITY,
+                    "post-sell affordability scaling falls below minimum quantity",
+                )
+                continue
+            notional = quantity * price.price.amount
+            if record.intent.minimum_notional is not None and notional < record.intent.minimum_notional:
+                rejection[order_id] = (
+                    OrderRejectionCode.BELOW_MINIMUM_NOTIONAL,
+                    "post-sell affordability scaling falls below minimum notional",
+                )
+                continue
+            accepted[order_id] = quantity
+
+        def total_accepted_cost() -> Decimal:
+            total = Decimal(0)
+            for order_id, quantity in accepted.items():
+                record = self.get_order(order_id)
+                price = references[record.intent.instrument_id]
+                identity = self.identity_resolver(record.intent.instrument_id)
+                terms = self.cost_engine.calculate_fill_terms(
+                    Quantity(quantity), price.price, OrderSide.BUY, identity.quote_currency
+                )
+                total += terms.fill_price.amount * quantity + terms.commission.amount
+            return total
+
+        # Decimal fee rounding can add a few atoms after proportional flooring.
+        while accepted and total_accepted_cost() > available_cash:
+            reduced = False
+            for order_id in reversed(tuple(accepted)):
+                record = self.get_order(order_id)
+                step = record.intent.quantity_step
+                assert step is not None
+                next_quantity = accepted[order_id] - step.amount
+                if next_quantity <= 0:
+                    del accepted[order_id]
+                    rejection[order_id] = (
+                        OrderRejectionCode.INSUFFICIENT_CASH,
+                        "post-sell cash is insufficient after quantity-step rounding",
+                    )
+                elif (
+                    record.intent.minimum_quantity is not None
+                    and next_quantity < record.intent.minimum_quantity.amount
+                ):
+                    del accepted[order_id]
+                    rejection[order_id] = (
+                        OrderRejectionCode.BELOW_MINIMUM_QUANTITY,
+                        "affordable quantity falls below the instrument minimum",
+                    )
+                elif (
+                    record.intent.minimum_notional is not None
+                    and next_quantity * references[record.intent.instrument_id].price.amount
+                    < record.intent.minimum_notional
+                ):
+                    del accepted[order_id]
+                    rejection[order_id] = (
+                        OrderRejectionCode.BELOW_MINIMUM_NOTIONAL,
+                        "affordable quantity falls below the instrument minimum notional",
+                    )
+                else:
+                    accepted[order_id] = next_quantity
+                reduced = True
+                break
+            if not reduced:
+                raise RuntimeError("buy affordability rounding could not satisfy cash constraint")
+
+        for index, (order_id, record, _, price, _) in enumerate(buy_candidates):
+            if order_id in rejection:
+                code, reason = rejection[order_id]
+                decision = BuyAffordabilityDecision(
+                    order_id, timestamp, None, code, reason,
+                    f"{payload.batch_id}:buy-decision:{order_id}",
+                )
+                transitions.append(
+                    StateTransitionProposal(
+                        decision.transition_id, "APPLY_BUY_AFFORDABILITY", decision
+                    )
+                )
+                continue
+            quantity = accepted[order_id]
+            decision = BuyAffordabilityDecision(
+                order_id, timestamp, Quantity(quantity), None, None,
+                f"{payload.batch_id}:buy-decision:{order_id}",
+            )
+            transitions.append(
+                StateTransitionProposal(
+                    decision.transition_id, "APPLY_BUY_AFFORDABILITY", decision
+                )
+            )
+            simulated_record = replace(
+                record,
+                state=OrderState.ACKED,
+                accepted_quantity=Quantity(quantity),
+                leaves_quantity=Quantity(quantity),
+                updated_at_ns=timestamp,
+            )
+            fills = self._build_fill_events(
+                simulated_record,
+                price,
+                source_priority=2,
+                source_sequence=index,
+                causation_id=event.event_id,
+                derived=True,
+            )
+            derived_events.extend(fills)
+            filled_quantity = sum(
+                (Decimal(item.payload.fill_quantity) for item in fills), Decimal(0)
+            )
+            if filled_quantity < quantity:
+                expiry_payload = OrderLifecyclePayload(
+                    order_id,
+                    f"batch-expire:{payload.batch_id}:buy:{order_id}",
+                    reason="unfilled eligible buy quantity expired at the execution boundary",
+                )
+                derived_events.append(
+                    self._build_lifecycle_event(
+                        EventType.ORDER_EXPIRED,
+                        expiry_payload,
+                        timestamp,
+                        source_priority=3,
+                        source_sequence=index,
+                        causation_id=event.event_id,
+                    )
+                )
+
+        return HandlerResult(
+            self.batch_handler_id,
+            transitions=tuple(transitions),
+            derived_events=tuple(derived_events),
+        )
 
     def _handle_lifecycle_event(self, event: EventEnvelope) -> HandlerResult:
         if not isinstance(event.payload, OrderLifecyclePayload):
