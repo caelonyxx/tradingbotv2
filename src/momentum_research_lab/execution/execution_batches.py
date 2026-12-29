@@ -35,8 +35,10 @@ class ExecutionBatch:
     execution_price_references: tuple[tuple[InstrumentId, ExecutionPrice], ...]
     post_sell_available_cash: Money
     cash_scaling_factor: Decimal
+    original_required_buy_cash: Decimal
     required_buy_cash: Decimal
     residual_cash: Decimal
+    execution_config_hash: str
     discarded_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     status: ExecutionBatchStatus = ExecutionBatchStatus.READY
 
@@ -49,9 +51,12 @@ def build_execution_batch(
 ) -> tuple[ExecutionBatch, CashScalingResult]:
     if post_sell_available_cash.currency != plan.account_currency:
         raise ValueError("post-sale cash currency differs from the portfolio account")
-    required_ids = {
-        intent.instrument_id for intent in plan.sell_intents + plan.buy_intents
-    }
+    required_ids = tuple(
+        sorted(
+            {intent.instrument_id for intent in plan.sell_intents + plan.buy_intents},
+            key=str,
+        )
+    )
     for instrument_id in required_ids:
         reference = execution_prices.get(instrument_id)
         if reference is None:
@@ -83,7 +88,9 @@ def build_execution_batch(
         "original_buy_intents": scaling.original_buy_intents,
         "scaled_buy_intents": scaling.scaled_buy_intents,
         "buy_rejections": scaling.rejected_buys,
+        "execution_config": config,
     }
+    execution_config_hash = sha256(canonical_json_bytes(config)).hexdigest()
     batch_id = sha256(canonical_json_bytes(payload)).hexdigest()
     batch = ExecutionBatch(
         batch_id,
@@ -99,8 +106,10 @@ def build_execution_batch(
         ordered_price_refs,
         post_sell_available_cash,
         scaling.scaling_factor,
+        scaling.original_required_cash,
         scaling.required_cash,
         scaling.residual_cash,
+        execution_config_hash,
         scaling.discarded_quantities,
     )
     return batch, scaling
