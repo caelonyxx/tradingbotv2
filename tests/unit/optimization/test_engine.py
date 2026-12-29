@@ -40,6 +40,7 @@ from momentum_research_lab.optimization.constraints import (
     PortfolioConstraintEvaluator,
     ConstraintCategory,
     ConstraintConfiguration,
+    ConstraintOutcome,
     ConstraintRule,
     InstrumentEligibility,
     LiquidityCapacity,
@@ -70,6 +71,7 @@ from momentum_research_lab.optimization.validation import (
     RiskDecision,
     RiskValidationCode,
     RiskValidationConfiguration,
+    RiskValidationReport,
 )
 from momentum_research_lab.portfolio.cash import CashState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
@@ -766,3 +768,96 @@ def test_independent_risk_validation_rejects_objective_tampering() -> None:
     report = IndependentRiskValidationEngine().validate(problem, tampered)
     assert report.decision is RiskDecision.REJECTED
     assert RiskValidationCode.OBJECTIVE_MISMATCH in report.failure_codes
+
+
+def test_risk_validation_report_enforces_all_immutable_field_invariants() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    report = IndependentRiskValidationEngine().validate(problem, result)
+    assert report.decision is RiskDecision.APPROVED
+    with pytest.raises(ValueError, match="identifiers must be lowercase SHA-256"):
+        replace(report, optimization_id="invalid")
+    with pytest.raises(ValueError, match="portfolio ID must be nonempty"):
+        replace(report, portfolio_id="")
+    with pytest.raises(ValueError, match="failure codes must be unique and ordered"):
+        replace(
+            report,
+            failure_codes=(
+                RiskValidationCode.REPRODUCIBILITY_METADATA_MISMATCH,
+                RiskValidationCode.INPUT_SNAPSHOT_MISMATCH,
+            ),
+        )
+    with pytest.raises(ValueError, match="diagnostics must be unique and ordered"):
+        replace(report, diagnostics=("z-diagnostic", "a-diagnostic"))
+    with pytest.raises(ValueError, match="metadata must be unique and ordered"):
+        replace(report, reproducibility_metadata=(("z", "1"), ("a", "1")))
+    with pytest.raises(ValueError, match="cannot contain failure codes"):
+        replace(report, failure_codes=(RiskValidationCode.INVALID_ALPHA,))
+    with pytest.raises(ValueError, match="requires complete recomputed evidence"):
+        replace(report, risk_metrics=None)
+    with pytest.raises(ValueError, match="requires an explicit failure code"):
+        replace(report, decision=RiskDecision.REJECTED, failure_codes=())
+    with pytest.raises(ValueError, match="expected return must be finite"):
+        replace(report, expected_return_per_period=float("nan"))
+    with pytest.raises(ValueError, match="turnover must be finite and nonnegative"):
+        replace(report, turnover=Decimal("-1"))
+    with pytest.raises(ValueError, match="risk metrics must be finite"):
+        replace(report, risk_metrics=replace(report.risk_metrics, variance=float("nan")))
+    with pytest.raises(ValueError, match="variance and volatility must be nonnegative"):
+        replace(report, risk_metrics=replace(report.risk_metrics, variance=-1.0))
+    with pytest.raises(ValueError, match="annualized volatility must be nonnegative"):
+        replace(
+            report,
+            risk_metrics=replace(report.risk_metrics, annualized_volatility=-1.0),
+        )
+    with pytest.raises(ValueError, match="zero-volatility metrics"):
+        replace(
+            report,
+            risk_metrics=replace(report.risk_metrics, zero_volatility=True),
+        )
+    with pytest.raises(ValueError, match="require risk contributions"):
+        replace(
+            report,
+            risk_metrics=replace(
+                report.risk_metrics,
+                marginal_contributions=None,
+                component_contributions=None,
+                component_contribution_sum=None,
+            ),
+        )
+    with pytest.raises(ValueError, match="dimensions differ"):
+        replace(
+            report,
+            risk_metrics=replace(
+                report.risk_metrics,
+                component_contributions=(0.1,),
+            ),
+        )
+    with pytest.raises(ValueError, match="must reconcile to volatility"):
+        replace(
+            report,
+            risk_metrics=replace(
+                report.risk_metrics,
+                component_contribution_sum=(
+                    report.risk_metrics.component_contribution_sum + 1.0
+                ),
+            ),
+        )
+    with pytest.raises(ValueError, match="contributions must be finite"):
+        replace(
+            report,
+            risk_metrics=replace(
+                report.risk_metrics,
+                marginal_contributions=(float("nan"), 0.0),
+            ),
+        )
+    non_satisfied = next(
+        outcome for outcome in ConstraintOutcome if outcome is not ConstraintOutcome.SATISFIED
+    )
+    with pytest.raises(ValueError, match="requires a satisfied constraint report"):
+        replace(
+            report,
+            constraint_report=replace(report.constraint_report, outcome=non_satisfied),
+        )
+    with pytest.raises(ValueError, match="policy version must be nonempty"):
+        RiskValidationConfiguration(numerical_policy_version=" ")
