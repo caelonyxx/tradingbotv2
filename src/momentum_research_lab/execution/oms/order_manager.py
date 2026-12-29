@@ -1443,6 +1443,7 @@ class OrderManager:
                         source_priority=3,
                         source_sequence=index,
                         causation_id=event.event_id,
+                        correlation_id=event.correlation_id or event.event_id,
                     )
                 )
 
