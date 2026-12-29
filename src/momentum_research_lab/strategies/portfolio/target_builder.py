@@ -50,14 +50,38 @@ def build_target_proposal(
         char not in "0123456789abcdef" for char in configuration_hash
     ):
         raise ValueError("configuration_hash must be lowercase SHA-256")
+    if not strategy_version.strip():
+        raise ValueError("strategy_version must be nonempty")
     by_id = {item.instrument_id: item for item in evaluations}
     if len(by_id) != len(evaluations):
         raise ValueError("duplicate instrument evaluation")
-    universe_ids = {item.instrument_id for item in universe.configured_instruments}
-    if set(by_id) != universe_ids:
+    universe_by_id = {item.instrument_id: item for item in universe.configured_instruments}
+    if set(by_id) != set(universe_by_id):
         raise ValueError("evaluations must cover every configured universe instrument exactly once")
     if eligible_execution_ts_ns.value < universe.decision_ts_ns.value:
         raise ValueError("execution eligibility cannot precede decision boundary")
+
+    for instrument_id, evaluation in by_id.items():
+        member = universe_by_id[instrument_id]
+        if evaluation.universe_status is not member.status:
+            raise ValueError("evaluation universe status differs from PIT universe snapshot")
+        decision = evaluation.decision
+        if decision is not None:
+            if (
+                decision.instrument_id != instrument_id
+                or decision.strategy_id != strategy_id
+                or decision.strategy_version != strategy_version
+                or decision.decision_ts_ns != universe.decision_ts_ns
+                or decision.eligible_execution_ts_ns != eligible_execution_ts_ns
+                or decision.universe_revision != universe.revision
+                or decision.configuration_hash != configuration_hash
+            ):
+                raise ValueError("strategy decision identity does not match proposal context")
+        if evaluation.status in (
+            InstrumentEvaluationStatus.VALID_LONG,
+            InstrumentEvaluationStatus.VALID_FLAT,
+        ) and member.status.value != "ACTIVE":
+            raise ValueError("ineligible universe member cannot participate in allocation")
 
     ordered = tuple(sorted(evaluations, key=lambda item: str(item.instrument_id)))
     active_count = sum(item.universe_status.value == "ACTIVE" for item in ordered)
