@@ -1060,9 +1060,7 @@ def test_same_timestamp_plan_and_execution_batch_markers_fail_closed() -> None:
         )
         for intent in plan.buy_intents
     }
-    batch, _ = build_execution_batch(
-        plan, Money(Decimal("10000"), USDT), prices, ExecutionConfig()
-    )
+    batch, _ = build_execution_batch(plan, Money(Decimal("10000"), USDT), prices, ExecutionConfig())
     with pytest.raises(TypeError, match="must be boolean"):
         replace(batch, same_timestamp_phase_ordered=1)
     with pytest.raises(ValueError, match="cannot execute before"):
