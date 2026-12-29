@@ -17,7 +17,10 @@ from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureValueType
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
-from momentum_research_lab.optimization.covariance import CovarianceConfig, SampleCovarianceEstimator
+from momentum_research_lab.optimization.covariance import (
+    CovarianceConfig,
+    SampleCovarianceEstimator,
+)
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
 
 A = InstrumentId("BTCUSDT")
@@ -124,6 +127,8 @@ def test_covariance_is_invariant_to_input_record_order(
     )
     decision = TimestampNs(BASE + len(values) * DAY_NS)
     first = estimator.estimate(instruments, observations, decision_timestamp=decision)
-    second = estimator.estimate(instruments, tuple(reversed(observations)), decision_timestamp=decision)
+    second = estimator.estimate(
+        instruments, tuple(reversed(observations)), decision_timestamp=decision
+    )
     assert first.covariance_matrix == second.covariance_matrix
     assert first.feature_result_ids == second.feature_result_ids
