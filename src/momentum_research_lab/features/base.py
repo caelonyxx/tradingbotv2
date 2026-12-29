@@ -43,6 +43,7 @@ class FeatureComputation:
     warmup_required: int
     warmup_observed: int
     state: FeatureState | None
+    exact_sign: int | None = None
 
 
 class Feature(Protocol):
