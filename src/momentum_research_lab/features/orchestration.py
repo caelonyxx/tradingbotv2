@@ -149,6 +149,8 @@ class FeatureOrchestrator:
             str(metadata.feature_id), metadata.feature_version, registration.parameter_hash,
             str(context.instrument_id), str(context.dataset_revision_id),
         )
+        if self._last_event_ids.get(state_key) == str(context.event_id):
+            raise ValueError("duplicate event was already applied to restored feature state")
         previous_ts = self._last_observation.get(state_key)
         if previous_ts is not None and context.observation_ts_ns.value <= previous_ts:
             raise ValueError("feature observations must be strictly increasing per state key")
