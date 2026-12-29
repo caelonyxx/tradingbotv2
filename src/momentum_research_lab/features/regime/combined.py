@@ -191,6 +191,19 @@ class VolatilityRegimeFeature:
                 0,
                 state,
             )
+        if isinstance(current.value, bool) or not isinstance(current.value, (int, float)):
+            return FeatureComputation(
+                None,
+                FeatureValidity(
+                    FeatureValidityStatus.INVALID_INPUT,
+                    "RV20_NOT_NUMERIC",
+                    "RV20 dependency must contain a numeric value",
+                ),
+                0,
+                273,
+                0,
+                state,
+            )
         current_value = float(current.value)
         if current_value < 0:
             return FeatureComputation(
