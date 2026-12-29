@@ -6,7 +6,6 @@ import math
 from collections import deque
 from decimal import Decimal
 from typing import cast
-from typing import cast
 
 from momentum_research_lab.computation.operators.rolling_mean import RollingMean
 from momentum_research_lab.computation.operators.rolling_minmax import RollingMinMax
@@ -132,9 +131,7 @@ class RollingMarketFieldFeature:
                 FeatureValidityStatus.NUMERICALLY_UNSTABLE,
             )
         operator = cast(RollingMean | RollingQuantile | RollingMinMax, state.operator)
-        operator_result = operator.update(
-            numeric, observation.context.observation_ts_ns.value
-        )
+        operator_result = operator.update(numeric, observation.context.observation_ts_ns.value)
         state.append_lineage(observation.context.available_at_ns, observation.source_record_id)
         status = operator_result.status
         if status is OperatorStatus.WARMING_UP:
