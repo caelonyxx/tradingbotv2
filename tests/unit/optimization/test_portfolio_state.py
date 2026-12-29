@@ -16,6 +16,8 @@ USDT = Currency("USDT")
 BTC = Currency("BTC")
 NOW = TimestampNs(1_000)
 HASH = "a" * 64
+DEFAULT_PRICE = Price(Decimal("100"))
+DEFAULT_NAV = Money(Decimal("1200"), USDT)
 
 
 def position(
@@ -23,7 +25,7 @@ def position(
     *,
     quantity: Decimal = Decimal("1"),
     quote_currency: Currency = USDT,
-    market_price: Price | None = Price(Decimal("100")),
+    market_price: Price | None = DEFAULT_PRICE,
     valuation_status: str = "VALID",
 ) -> PositionState:
     return PositionState(
@@ -44,7 +46,7 @@ def snapshot(
     positions: tuple[PositionState, ...] | None = None,
     *,
     valuation_status: str = "VALID",
-    nav: Money = Money(Decimal("1200"), USDT),
+    nav: Money = DEFAULT_NAV,
     timestamp: TimestampNs = NOW,
 ) -> AccountSnapshot:
     return AccountSnapshot(
