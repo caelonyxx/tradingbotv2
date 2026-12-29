@@ -23,7 +23,6 @@ from momentum_research_lab.engine.events.payloads import (
 )
 from momentum_research_lab.engine.events.results import (
     DispatchResult,
-    DispatchStatus,
     HandlerResult,
     StateTransitionProposal,
 )
