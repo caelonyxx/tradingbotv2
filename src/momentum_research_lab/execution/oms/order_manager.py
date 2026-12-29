@@ -25,7 +25,11 @@ from momentum_research_lab.engine.events.results import (
 )
 from momentum_research_lab.engine.scheduler.event_queue import EventQueue
 from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
+from momentum_research_lab.execution.config import ExecutionConfig
+from momentum_research_lab.execution.costs.cost_models import ExecutionCostEngine
 from momentum_research_lab.execution.oms.checkpoint import ExecutionCheckpoint
+from momentum_research_lab.execution.oms.fill_models import FillModel, NextOpenAssumedFullFill
+from momentum_research_lab.execution.oms.fill_processing import build_simulated_fill
 from momentum_research_lab.execution.oms.fills import SimulatedFill
 from momentum_research_lab.execution.oms.execution_reports import OmsExecutionReport
 from momentum_research_lab.execution.oms.history import OrderHistory
@@ -41,6 +45,7 @@ from momentum_research_lab.execution.oms.order_records import (
 )
 from momentum_research_lab.execution.oms.reconciliation import OmsReconciliation, reconcile_orders
 from momentum_research_lab.execution.oms.state_machine import transition_order
+from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.journal import LedgerJournal
@@ -233,17 +238,14 @@ class OrderManager:
     def process_open(
         self,
         order_id: OrderId,
-        execution_price,
+        execution_price: ExecutionPrice,
         identity: InstrumentIdentity,
         *,
-        fill_model=None,
+        fill_model: FillModel | None = None,
         cost_engine: ExecutionCostEngine | None = None,
         delivery_id: str | None = None,
     ) -> SimulatedFill:
         """Generate a fill from the exact eligible open and enqueue it for scheduler commit."""
-        from momentum_research_lab.execution.oms.fill_models import NextOpenAssumedFullFill
-        from momentum_research_lab.execution.oms.fill_processing import build_simulated_fill
-
         order = self.order(order_id)
         model = fill_model or NextOpenAssumedFullFill()
         if execution_price.timestamp_ns.value != order.eligible_at_ns.value:
