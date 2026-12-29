@@ -23,6 +23,7 @@ from momentum_research_lab.engine.events.payloads import (
 )
 from momentum_research_lab.engine.events.results import (
     DispatchResult,
+    DispatchStatus,
     HandlerResult,
     StateTransitionProposal,
 )
@@ -1101,7 +1102,7 @@ class OrderManager:
                 self._batch_event_to_batch[event_id] = batch.batch_id
 
         while self._pending_batch_plans[batch.batch_id].pending_event_ids:
-            step = self.process_next(through=timestamp)
+            step = self.process_next(through=timestamp, include_duplicates=True)
             if step is None:
                 raise RuntimeError("Stage 4 scheduler drained before the execution batch completed")
 
@@ -1649,13 +1650,20 @@ class OrderManager:
             plan, scheduler_steps=plan.scheduler_steps + (step,)
         )
 
-    def process_next(self, *, through: TimestampNs | None = None) -> SchedulerStep | None:
+    def process_next(
+        self,
+        *,
+        through: TimestampNs | None = None,
+        include_duplicates: bool = False,
+    ) -> SchedulerStep | None:
         """Process the next queued event using the Stage 4 transactional coordinator."""
         if self._halted:
             raise RuntimeError("OMS is halted after a reconciliation failure")
         step = self.scheduler.process_next(self.commit_dispatch, through=through)
         if step is not None:
             self._record_batch_step(step)
+            if step.dispatch.status is DispatchStatus.DUPLICATE and not include_duplicates:
+                return None
         return step
 
     @property
