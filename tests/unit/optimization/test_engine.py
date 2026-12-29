@@ -297,6 +297,12 @@ def constraint_configuration(
                 threshold=Decimal("0.9"),
             ),
             ConstraintRule(
+                "active-group-exposure",
+                ConstraintCategory.GROUP_EXPOSURE,
+                scope=(A, B),
+                threshold=Decimal("0.9"),
+            ),
+            ConstraintRule(
                 "max-btc",
                 ConstraintCategory.INSTRUMENT_WEIGHT,
                 scope=(A,),
@@ -1055,3 +1061,89 @@ def test_independent_risk_validation_returns_indeterminate_when_covariance_is_ab
     report = IndependentRiskValidationEngine().validate(problem_without_covariance, matching_result)
     assert report.decision is RiskDecision.INDETERMINATE
     assert report.failure_codes == (RiskValidationCode.MISSING_COVARIANCE,)
+
+
+def test_stage8_independently_recalculates_optimizer_constraints() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+
+    weights = {item.instrument_id: item.weight for item in result.target_weights}
+    current = {item.instrument_id: item.weight for item in problem.portfolio_state.current_weights}
+    gross = sum((abs(value) for value in weights.values()), Decimal(0))
+    net = abs(sum(weights.values(), Decimal(0)))
+    turnover = sum(
+        (
+            abs(weights.get(instrument_id, Decimal(0)) - current.get(instrument_id, Decimal(0)))
+            for instrument_id in set(weights) | set(current)
+        ),
+        Decimal(0),
+    )
+    assert gross <= Decimal("0.9")
+    assert net <= Decimal("0.9")
+    group_exposure = abs(weights[A]) + abs(weights[B])
+    assert group_exposure <= Decimal("0.9")
+    assert turnover <= Decimal("1")
+    assert max((abs(value) for value in weights.values()), default=Decimal(0)) <= Decimal("0.8")
+
+    eligibility_by_id = {item.instrument_id: item for item in problem.eligibility}
+    for instrument_id, item in eligibility_by_id.items():
+        if not item.valid or item.signal_direction is not SignalDirection.LONG:
+            assert weights[instrument_id] == 0
+    assert (
+        sum(
+            1
+            for instrument_id, item in eligibility_by_id.items()
+            if item.valid
+            and item.signal_direction is SignalDirection.LONG
+            and weights[instrument_id] > 0
+        )
+        >= 2
+    )
+
+    capacities = {
+        item.instrument_id: item.maximum_trade_notional.amount
+        for item in problem.liquidity_capacities
+    }
+    for instrument_id in (A, B):
+        trade_notional = abs(weights[instrument_id] - current.get(instrument_id, Decimal(0))) * (
+            problem.portfolio_state.nav.amount
+        )
+        assert trade_notional <= min(Decimal("10000"), capacities[instrument_id])
+
+    buy_notional = (
+        sum(
+            (
+                max(
+                    weights.get(instrument_id, Decimal(0)) - current.get(instrument_id, Decimal(0)),
+                    Decimal(0),
+                )
+                for instrument_id in set(weights) | set(current)
+            ),
+            Decimal(0),
+        )
+        * problem.portfolio_state.nav.amount
+    )
+    sell_notional = (
+        sum(
+            (
+                max(
+                    current.get(instrument_id, Decimal(0)) - weights.get(instrument_id, Decimal(0)),
+                    Decimal(0),
+                )
+                for instrument_id in set(weights) | set(current)
+            ),
+            Decimal(0),
+        )
+        * problem.portfolio_state.nav.amount
+    )
+    estimated_cost = result.estimated_transition_cost.amount.amount
+    post_transition_cash = (
+        problem.portfolio_state.available_cash.amount
+        + sell_notional
+        - buy_notional
+        - estimated_cost
+    )
+    assert post_transition_cash >= Decimal(0)
+    assert result.solver_result.status is SolverStatus.OPTIMAL
+    assert result.constraint_report.outcome is ConstraintOutcome.SATISFIED
