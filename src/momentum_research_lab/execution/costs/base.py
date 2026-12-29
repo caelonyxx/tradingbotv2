@@ -83,8 +83,13 @@ class PriceAdjustmentResult:
     def __post_init__(self) -> None:
         if not self.model_id.strip() or not self.model_version.strip():
             raise ValueError("price adjustment model identity must be nonempty")
-        if self.reference_price_amount <= 0 or self.adjusted_price_amount <= 0:
-            raise ValueError("price adjustment must preserve positive prices")
+        if (
+            not self.reference_price_amount.is_finite()
+            or not self.adjusted_price_amount.is_finite()
+            or self.reference_price_amount <= 0
+            or self.adjusted_price_amount <= 0
+        ):
+            raise ValueError("price adjustment must preserve finite positive prices")
         if self.status is CostStatus.ZERO:
             if self.cost_amount != 0 or self.rate_bps != 0:
                 raise ValueError("ZERO adjustment requires zero cost and rate")
@@ -102,6 +107,7 @@ class PriceAdjustmentResult:
                 raise ValueError("unavailable adjustment cannot change price")
         elif (
             self.cost_amount is None
+            or not self.cost_amount.is_finite()
             or self.cost_amount < 0
             or self.rate_bps is None
             or not self.rate_bps.is_finite()
