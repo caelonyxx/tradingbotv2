@@ -106,10 +106,16 @@ class InstrumentExclusion:
     instrument_id: InstrumentId
     reason_code: str
     reason: str
+    feature_result_refs: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.reason_code.strip() or not self.reason.strip():
             raise ValueError("instrument exclusion requires a reason code and description")
+        if self.feature_result_refs != tuple(sorted(set(self.feature_result_refs))):
+            raise ValueError("excluded feature references must be unique and canonically ordered")
+        for reference in self.feature_result_refs:
+            if len(reference) != 64 or any(char not in "0123456789abcdef" for char in reference):
+                raise ValueError("excluded feature references must be lowercase SHA-256")
 
 
 @dataclass(frozen=True, slots=True)
@@ -506,7 +512,16 @@ class MultiInstrumentProposalEngine:
             "VALID_WITH_EXCLUSIONS" if canonical_exclusions else "COMPLETE"
         )
         proposal_validity = "VALID"
-        feature_lineage_digest = sha256(canonical_json_bytes(decision_refs)).hexdigest()
+        failed_feature_refs = tuple(
+            (item.instrument_id, item.feature_result_refs)
+            for item in canonical_exclusions
+            if item.feature_result_refs
+        )
+        feature_lineage_digest = sha256(
+            canonical_json_bytes(
+                {"decision_refs": decision_refs, "failed_feature_refs": failed_feature_refs}
+            )
+        ).hexdigest()
         proposal_reason = "EQUAL_WEIGHT_VALID_LONG_ONLY"
         payload = {
             "strategy_id": typed_strategy_id,
@@ -604,6 +619,12 @@ class MultiInstrumentStrategyEngine:
                         context.instrument_id,
                         "STRATEGY_INPUT_INVALID",
                         str(exc),
+                        tuple(
+                            sorted(
+                                result.feature_result_id
+                                for result in getattr(context, "feature_results", ())
+                            )
+                        ),
                     )
                 )
             else:
