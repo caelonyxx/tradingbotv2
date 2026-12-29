@@ -1304,7 +1304,7 @@ def test_order_record_rejects_corrupt_pending_flags_and_sequences() -> None:
     with pytest.raises(ValueError, match="cannot both be pending"):
         replace(
             _pending_record(),
-            state=OrderState.REPLACE_PENDING,
+            state=OrderState.CANCEL_PENDING,
             pending_cancel=True,
             pending_replacement=PendingReplacement(
                 "new-client", 1, Quantity(Decimal("1")), TimestampNs(12)
