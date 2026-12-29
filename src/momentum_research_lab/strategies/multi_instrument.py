@@ -104,6 +104,28 @@ class InstrumentExclusion:
 
 
 @dataclass(frozen=True, slots=True)
+class MultiInstrumentEvaluation:
+    """Decisions and structured instrument-local failures from one evaluation batch."""
+
+    decisions: tuple[StrategyDecision, ...]
+    failures: tuple[InstrumentExclusion, ...]
+
+    def __post_init__(self) -> None:
+        decision_ids = tuple(item.instrument_id for item in self.decisions)
+        failure_ids = tuple(item.instrument_id for item in self.failures)
+        if decision_ids != tuple(sorted(decision_ids, key=str)):
+            raise ValueError("multi-instrument decisions must be canonically ordered")
+        if failure_ids != tuple(sorted(failure_ids, key=str)):
+            raise ValueError("multi-instrument failures must be canonically ordered")
+        if len(decision_ids) != len(set(decision_ids)):
+            raise ValueError("multi-instrument decisions must be unique")
+        if len(failure_ids) != len(set(failure_ids)):
+            raise ValueError("multi-instrument failures must be unique")
+        if set(decision_ids).intersection(failure_ids):
+            raise ValueError("an instrument cannot have both a decision and an evaluation failure")
+
+
+@dataclass(frozen=True, slots=True)
 class AllocationAudit:
     configured_count: int
     eligible_count: int
@@ -257,6 +279,7 @@ class MultiInstrumentProposalEngine:
         universe: tuple[UniverseInstrument, ...],
         decisions: tuple[StrategyDecision, ...],
         *,
+        instrument_failures: tuple[InstrumentExclusion, ...] = (),
         strategy_id: str,
         strategy_version: str,
         decision_ts_ns: TimestampNs,
@@ -281,6 +304,13 @@ class MultiInstrumentProposalEngine:
             raise ValueError("multiple strategy decisions supplied for one instrument")
         if any(item not in set(ids) for item in decision_ids):
             raise ValueError("strategy decision is outside the configured universe")
+        failure_ids = tuple(item.instrument_id for item in instrument_failures)
+        if len(failure_ids) != len(set(failure_ids)):
+            raise ValueError("multiple strategy failures supplied for one instrument")
+        if any(item not in set(ids) for item in failure_ids):
+            raise ValueError("strategy failure is outside the configured universe")
+        if set(decision_ids).intersection(failure_ids):
+            raise ValueError("instrument cannot have both a decision and an evaluation failure")
 
         eligible: list[UniverseInstrument] = []
         exclusions: list[InstrumentExclusion] = []
@@ -306,10 +336,16 @@ class MultiInstrumentProposalEngine:
             )
 
         by_id = {item.instrument_id: item for item in ordered_decisions}
+        failures_by_id = {item.instrument_id: item for item in instrument_failures}
         valid_count = invalid_count = long_count = flat_count = 0
         long_ids: list[InstrumentId] = []
         for member in eligible:
             instrument_id = member.identity.instrument_id
+            failure = failures_by_id.get(instrument_id)
+            if failure is not None:
+                invalid_count += 1
+                exclusions.append(failure)
+                continue
             decision = by_id.get(instrument_id)
             if decision is None:
                 invalid_count += 1
@@ -425,53 +461,29 @@ class MultiInstrumentStrategyEngine:
     def __init__(self, registry: StrategyRegistry) -> None:
         self._registry = registry
 
-    def evaluate(self, contexts: tuple[StrategyContext, ...]) -> tuple[StrategyDecision, ...]:
-        """Return one decision per context; expected input failures remain instrument-local."""
+    def evaluate(self, contexts: tuple[StrategyContext, ...]) -> MultiInstrumentEvaluation:
+        """Return decisions and instrument-local failures without synthetic feature values."""
         ordered = tuple(sorted(contexts, key=lambda item: str(item.instrument_id)))
         instrument_ids = tuple(item.instrument_id for item in ordered)
         if len(instrument_ids) != len(set(instrument_ids)):
             raise ValueError("multiple strategy contexts supplied for one instrument")
         decisions: list[StrategyDecision] = []
+        failures: list[InstrumentExclusion] = []
         for context in ordered:
-            registration = self._registry.get(
-                str(context.strategy_id), context.strategy_version
-            )
+            self._registry.get(str(context.strategy_id), context.strategy_version)
             try:
                 decision = self._registry.evaluate(context)
             except StrategyValidationError as exc:
-                reason = str(exc)
-                missing_input_id = sha256(canonical_json_bytes({
-                    "strategy_id": str(context.strategy_id),
-                    "strategy_version": context.strategy_version,
-                    "instrument_id": str(context.instrument_id),
-                    "decision_ts_ns": context.decision_ts_ns,
-                    "dataset_id": context.dataset_id,
-                    "dataset_revision_id": context.dataset_revision_id,
-                    "configuration_hash": context.configuration_hash,
-                    "reason": reason,
-                })).hexdigest()
-                decision = StrategyDecision.create(
-                    strategy_id=context.strategy_id,
-                    strategy_version=context.strategy_version,
-                    instrument_id=context.instrument_id,
-                    venue_id=context.venue_id,
-                    decision_ts_ns=context.decision_ts_ns,
-                    eligible_execution_ts_ns=context.eligible_execution_ts_ns,
-                    signal=None,
-                    momentum_value=None,
-                    exact_sign=None,
-                    validity_status=FeatureValidityStatus.INVALID_INPUT,
-                    validity_reason_code="STRATEGY_INPUT_INVALID",
-                    validity_reason=reason,
-                    decision_reason="INVALID_INSTRUMENT_STRATEGY_INPUT",
-                    feature_result_id=missing_input_id,
-                    dataset_id=context.dataset_id,
-                    dataset_revision_id=context.dataset_revision_id,
-                    instrument_metadata_revision=context.instrument_metadata_revision,
-                    universe_revision=context.universe_revision,
-                    parameter_hash=registration.parameter_hash,
-                    configuration_hash=context.configuration_hash,
-                    causation_event_id=context.causation_event_id,
+                failures.append(
+                    InstrumentExclusion(
+                        context.instrument_id,
+                        "STRATEGY_INPUT_INVALID",
+                        str(exc),
+                    )
                 )
-            decisions.append(decision)
-        return tuple(decisions)
+            else:
+                decisions.append(decision)
+        return MultiInstrumentEvaluation(
+            decisions=tuple(decisions),
+            failures=tuple(failures),
+        )
