@@ -114,13 +114,15 @@ def build_execution_cost_report(
     terms: ExecutionCostTerms,
     opportunity_cost: OpportunityCostEstimate | None = None,
 ) -> ExecutionCostReport:
+    if terms.commission.amount is None or terms.commission.rate_bps is None:
+        raise ValueError("executed fill requires a modeled commission amount and rate")
     shortfall = calculate_implementation_shortfall(
         fill_quantity,
         side,
         decision_reference_price,
         terms.reference_price,
         terms.fill_price,
-        terms.commission.amount or Decimal(0),
+        terms.commission.amount,
     )
     opportunity = opportunity_cost or OpportunityCostEstimate(CostStatus.UNAVAILABLE, None)
     report = ExecutionCostReport(
@@ -134,8 +136,8 @@ def build_execution_cost_report(
         execution_reference_price=terms.reference_price,
         fill_price=terms.fill_price,
         commission_status=terms.commission.status,
-        commission_amount=terms.commission.amount or Decimal(0),
-        commission_rate_bps=terms.commission.rate_bps or Decimal(0),
+        commission_amount=terms.commission.amount,
+        commission_rate_bps=terms.commission.rate_bps,
         spread_status=terms.spread.status,
         spread_cost=terms.spread.amount,
         slippage_status=terms.slippage.status,
