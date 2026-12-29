@@ -45,7 +45,15 @@ def build_instrument_eligibility(
                 direction = decision.signal_direction
                 if direction not in (SignalDirection.LONG, SignalDirection.FLAT):
                     raise ValueError("valid Stage 5 decision has no supported signal direction")
-                result.append(InstrumentEligibility(instrument_id, True, direction))
+                result.append(
+                    InstrumentEligibility(
+                        instrument_id,
+                        True,
+                        direction,
+                        source_decision_id=decision.decision_id,
+                        source_feature_result_id=decision.feature_result_id,
+                    )
+                )
             else:
                 result.append(
                     InstrumentEligibility(
@@ -54,6 +62,8 @@ def build_instrument_eligibility(
                         None,
                         decision.validity_reason_code or "INVALID_DECISION",
                         decision.validity_reason or "Stage 5 decision is invalid",
+                        source_decision_id=decision.decision_id,
+                        source_feature_result_id=decision.feature_result_id,
                     )
                 )
             continue
@@ -66,6 +76,7 @@ def build_instrument_eligibility(
                     None,
                     exclusion.reason_code,
                     exclusion.reason,
+                    source_exclusion_refs=exclusion.feature_result_refs,
                 )
             )
         else:
