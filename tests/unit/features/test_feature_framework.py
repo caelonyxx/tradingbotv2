@@ -764,3 +764,139 @@ def test_feature_orchestrator_rejects_stateless_restore_and_parameter_mismatch()
             ),
             validity_status=FeatureValidityStatus.VALID,
         )
+
+
+def test_parameter_fields_enforce_types_ranges_allowed_values_and_relations() -> None:
+    with pytest.raises(ValueError):
+        ParameterField(" ", ParameterType.STRING, "x")
+    with pytest.raises(ValueError):
+        ParameterConstraint(" ", ParameterRelation.NOT_EQUAL, 0)
+    cases = (
+        (ParameterType.INTEGER, True),
+        (ParameterType.NUMBER, False),
+        (ParameterType.BOOLEAN, 1),
+        (ParameterType.STRING, 1),
+        (ParameterType.NUMBER, float("nan")),
+        (ParameterType.NUMBER, float("inf")),
+    )
+    for value_type, value in cases:
+        schema = FeatureParameterSchema((ParameterField("p", value_type, 1),))
+        with pytest.raises(ValueError):
+            schema.validate({"p": value})
+    bounded = FeatureParameterSchema((
+        ParameterField("p", ParameterType.INTEGER, 2, minimum=1, maximum=3, allowed_values=(1, 2, 3)),
+    ))
+    assert bounded.validate() == {"p": 2}
+    for bad in (0, 4, 5):
+        with pytest.raises(ValueError):
+            bounded.validate({"p": bad})
+
+    relation_cases = (
+        (ParameterRelation.LESS_THAN, 1, 2, True),
+        (ParameterRelation.LESS_THAN_OR_EQUAL, 2, 2, True),
+        (ParameterRelation.GREATER_THAN, 3, 2, True),
+        (ParameterRelation.GREATER_THAN_OR_EQUAL, 2, 2, True),
+        (ParameterRelation.NOT_EQUAL, 2, 3, True),
+    )
+    for relation, left, right, expected in relation_cases:
+        schema = FeatureParameterSchema(
+            (ParameterField("left", ParameterType.INTEGER, left),),
+            (ParameterConstraint("left", relation, right),),
+        )
+        assert bool(schema.validate()) is expected
+    with pytest.raises(ValueError, match="constraint references"):
+        FeatureParameterSchema(
+            (), (ParameterConstraint("missing", ParameterRelation.NOT_EQUAL, 0),)
+        ).validate()
+
+
+def test_feature_result_accepts_each_declared_value_type() -> None:
+    result = _feature_result()
+    assert replace(result, value_type=FeatureValueType.INTEGER, value=1).value == 1
+    assert replace(result, value_type=FeatureValueType.BOOLEAN, value=True).value is True
+    assert replace(result, value_type=FeatureValueType.CATEGORICAL, value="UP").value == "UP"
+
+
+def test_feature_event_payload_rejects_invalid_identity_availability_and_digest() -> None:
+    with pytest.raises(ValueError):
+        FeatureUpdatedPayload(
+            "", FeatureId("f.x"), "1.0.0", InstrumentId("BTCUSDT"),
+            TimestampNs(DAY_NS), TimestampNs(DAY_NS + 1),
+            FeatureValidityStatus.VALID, "a" * 64, EventId("parent"),
+        )
+    with pytest.raises(ValueError):
+        FeatureUpdatedPayload(
+            "result", FeatureId("f.x"), " ", InstrumentId("BTCUSDT"),
+            TimestampNs(DAY_NS), TimestampNs(DAY_NS + 1),
+            FeatureValidityStatus.VALID, "a" * 64, EventId("parent"),
+        )
+    with pytest.raises(ValueError):
+        FeatureUpdatedPayload(
+            "result", FeatureId("f.x"), "1.0.0", InstrumentId("BTCUSDT"),
+            TimestampNs(DAY_NS), TimestampNs(DAY_NS - 1),
+            FeatureValidityStatus.VALID, "a" * 64, EventId("parent"),
+        )
+    with pytest.raises(ValueError):
+        FeatureUpdatedPayload(
+            "result", FeatureId("f.x"), "1.0.0", InstrumentId("BTCUSDT"),
+            TimestampNs(DAY_NS), TimestampNs(DAY_NS + 1),
+            FeatureValidityStatus.VALID, "z" * 64, EventId("parent"),
+        )
+
+
+def test_feature_orchestrator_rejects_nonmonotonic_and_invalid_feature_implementations() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.monotonic"))
+    engine = FeatureOrchestrator(registry)
+    first = make_observation(event="mono-1")
+    engine.process(first, computed_at_ns=first.context.available_at_ns)
+    repeated = make_observation(event="mono-2")
+    with pytest.raises(ValueError, match="strictly increasing"):
+        engine.process(repeated, computed_at_ns=repeated.context.available_at_ns)
+
+    class BadInitialization(DummyFeature):
+        def initialize(self, observation):
+            return None
+
+    bad_init_registry = FeatureRegistry()
+    register(bad_init_registry, BadInitialization("f.bad-init", stateful=True))
+    with pytest.raises(ValueError, match="initialization"):
+        FeatureOrchestrator(bad_init_registry).process(
+            first, computed_at_ns=first.context.available_at_ns
+        )
+
+    class StatelessWithState(DummyFeature):
+        def update(self, observation, dependencies, state):
+            return FeatureComputation(
+                1.0, FeatureValidity(FeatureValidityStatus.VALID), 1, 1, 1,
+                CounterState(1),
+            )
+
+    bad_state_registry = FeatureRegistry()
+    register(bad_state_registry, StatelessWithState("f.bad-state"))
+    with pytest.raises(ValueError, match="stateless"):
+        FeatureOrchestrator(bad_state_registry).process(
+            first, computed_at_ns=first.context.available_at_ns
+        )
+
+    class ValidWithoutValue(DummyFeature):
+        def update(self, observation, dependencies, state):
+            return FeatureComputation(
+                None, FeatureValidity(FeatureValidityStatus.VALID), 1, 1, 1, None
+            )
+
+    bad_value_registry = FeatureRegistry()
+    register(bad_value_registry, ValidWithoutValue("f.no-value"))
+    with pytest.raises(ValueError, match="no value"):
+        FeatureOrchestrator(bad_value_registry).process(
+            first, computed_at_ns=first.context.available_at_ns
+        )
+
+
+def test_feature_registry_rejects_missing_implementation_or_reference_identity() -> None:
+    class NoReference(DummyFeature):
+        reference_id = ""
+
+    registry = FeatureRegistry()
+    with pytest.raises(ValueError, match="reference"):
+        register(registry, NoReference("f.no-reference"))
