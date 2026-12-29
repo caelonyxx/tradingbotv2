@@ -64,7 +64,11 @@ class PortfolioLedger:
         self.journal = journal or LedgerJournal()
         self._state = LedgerState(
             CashState(account.account_currency, Decimal(0)),
-            (), Decimal(0), Decimal(0), 0, (),
+            (),
+            Decimal(0),
+            Decimal(0),
+            0,
+            (),
         )
         self._fill_digests: dict[str, str] = {}
         if self.journal.transactions:
