@@ -554,3 +554,61 @@ def test_ewma_restore_rejects_non_ring_close_snapshot() -> None:
     )
     with pytest.raises(ValueError, match="close buffer snapshot type"):
         feature.restore_state(snapshot)
+
+
+def test_realized_volatility_state_rejects_operator_and_lineage_mismatch() -> None:
+    from momentum_research_lab.computation.operators.rolling_variance import RollingVariance
+    from momentum_research_lab.features.volatility.realized import RealizedVolatilityState
+
+    with pytest.raises(ValueError, match="sample variance"):
+        RealizedVolatilityState(
+            20,
+            RollingVariance(20, ddof=0),
+            RingBuffer(2),
+            deque(maxlen=21),
+            deque(maxlen=21),
+        )
+    with pytest.raises(ValueError, match="two-close bridge"):
+        RealizedVolatilityState(
+            20,
+            RollingVariance(20, ddof=1),
+            RingBuffer(1),
+            deque(maxlen=21),
+            deque(maxlen=21),
+        )
+    with pytest.raises(ValueError, match="availability capacity"):
+        RealizedVolatilityState(
+            20,
+            RollingVariance(20, ddof=1),
+            RingBuffer(2),
+            deque(maxlen=20),
+            deque(maxlen=21),
+        )
+
+
+def test_realized_volatility_rejects_dependency_and_snapshot_mismatch() -> None:
+    from momentum_research_lab.computation.operators.rolling_variance import RollingVariance
+
+    feature = RealizedVolatilityFeature(20)
+    item = obs(1)
+    with pytest.raises(ValueError, match="initialized state"):
+        feature.update(item, (dep(item, "f.unexpected", 0.1),), None)
+    wrong_window = FeatureStateSnapshot(
+        1,
+        (RollingVariance(30, ddof=1).snapshot(), OperatorSnapshot.create(
+            "ring_buffer",
+            "1.0.0",
+            {"capacity": 2},
+            {"schema_version": 1, "values": [], "timestamps_ns": []},
+        )),
+        (("window", 30), ("available_at_ns_json", "[]"), ("source_record_ids_json", "[]")),
+    )
+    with pytest.raises(ValueError, match="window mismatch"):
+        feature.restore_state(wrong_window)
+    wrong_type = FeatureStateSnapshot(
+        1,
+        (RollingVariance(20, ddof=1).snapshot(), OperatorSnapshot.create("wrong", "1.0.0", {}, {})),
+        (("window", 20), ("available_at_ns_json", "[]"), ("source_record_ids_json", "[]")),
+    )
+    with pytest.raises(ValueError, match="close-buffer snapshot"):
+        feature.restore_state(wrong_type)
