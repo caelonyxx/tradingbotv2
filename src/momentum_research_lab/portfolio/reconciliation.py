@@ -63,20 +63,16 @@ def reconcile(
             snapshot.realized_pnl + snapshot.unrealized_pnl
         )
         transactions = journal.transactions
-        cash_from_ledger = sum(
-            (item.cash_delta for item in transactions), Decimal(0)
-        )
+        cash_from_ledger = sum((item.cash_delta for item in transactions), Decimal(0))
         inventory_from_ledger: dict[str, Decimal] = {}
         basis_from_ledger: dict[str, Decimal] = {}
         for item in transactions:
             if item.instrument_id is not None:
                 inventory_from_ledger[item.instrument_id] = (
-                    inventory_from_ledger.get(item.instrument_id, Decimal(0))
-                    + item.quantity_delta
+                    inventory_from_ledger.get(item.instrument_id, Decimal(0)) + item.quantity_delta
                 )
                 basis_from_ledger[item.instrument_id] = (
-                    basis_from_ledger.get(item.instrument_id, Decimal(0))
-                    + item.cost_basis_delta
+                    basis_from_ledger.get(item.instrument_id, Decimal(0)) + item.cost_basis_delta
                 )
         inventory_from_state = {
             str(position.instrument_id): position.quantity for position in state.positions
@@ -97,16 +93,13 @@ def reconcile(
             basis_from_ledger.get(key, Decimal(0)) == value
             for key, value in basis_from_state.items()
         ) and all(
-            value == 0
-            for key, value in basis_from_ledger.items()
-            if key not in basis_from_state
+            value == 0 for key, value in basis_from_ledger.items() if key not in basis_from_state
         )
-        fees_ok = sum(
-            (item.fee_amount for item in transactions), Decimal(0)
-        ) == state.total_fees
-        realized_ok = sum(
-            (item.realized_pnl_delta for item in transactions), Decimal(0)
-        ) == state.realized_pnl
+        fees_ok = sum((item.fee_amount for item in transactions), Decimal(0)) == state.total_fees
+        realized_ok = (
+            sum((item.realized_pnl_delta for item in transactions), Decimal(0))
+            == state.realized_pnl
+        )
         sequence_ok = state.ledger_sequence == len(transactions)
         result = ReconciliationResult(
             cash_ok,
