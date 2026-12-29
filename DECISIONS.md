@@ -245,3 +245,12 @@ A rolling covariance window must return exactly zero when every value in either 
 **Alternatives considered:** widen the reference test's absolute tolerance; clamp all small covariance values to zero; leave the negative residual. Widening/clipping could conceal real small covariance, and leaving it violates the exact constant-coordinate invariant.
 
 **Consequences:** windows of at most 16 observations use a bounded O(window) update; larger windows retain the incremental O(1) update with periodic and exact-degeneracy rebases. Deterministic regression fixtures preserve both discovered edge cases.
+
+
+## D-035 — Atomic per-event feature state transitions
+
+A BAR_CLOSE event is applied as one feature-graph transaction. Before evaluating the graph, the orchestrator captures versioned snapshots of all existing stateful feature states and the per-state timestamp/event/validity ledgers. If any feature fails, it restores the prior state map and ledgers and leaves the event uncommitted so the same event can be retried. The event result ledger is committed only after every registered feature completes.
+
+**Alternatives considered:** committing each feature independently; marking the event processed before all features finish; retrying after partial mutation. These approaches can leave upstream feature state advanced while downstream features are missing, or make retries impossible.
+
+**Consequences:** stateful feature snapshots must be restorable. Valid stateless cache entries created before a later failure may remain because they are content-addressed and deterministic; they do not advance mutable state and cannot alter retry results.
