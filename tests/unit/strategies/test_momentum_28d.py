@@ -213,3 +213,17 @@ def test_next_daily_open_boundary_is_causal_and_deterministic() -> None:
     assert next_daily_open_at_or_after(TimestampNs(boundary.value + 1)) == TimestampNs(
         boundary.value + DAY_NS
     )
+
+
+def test_strategy_rejects_later_than_next_open_execution_eligibility() -> None:
+    base = context(feature_result(sign=1, value=0.1))
+    late = StrategyContext(
+        **{
+            field: getattr(base, field)
+            for field in base.__dataclass_fields__
+            if field != "eligible_execution_ts_ns"
+        },
+        eligible_execution_ts_ns=TimestampNs(31 * DAY_NS),
+    )
+    with pytest.raises(StrategyInputError, match="first UTC daily open"):
+        Momentum28Strategy().evaluate(late, PARAMETERS, HASH)
