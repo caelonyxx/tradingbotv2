@@ -87,7 +87,12 @@ class ReleaseManifest:
             raise ValueError("release candidate identifier must be nonempty")
         if not _GIT_SHA.fullmatch(self.repository_commit):
             raise ValueError("release repository commit must be a full lowercase Git SHA")
-        incomplete_status = self.status in {ReleaseStatus.IN_PROGRESS, ReleaseStatus.NOT_EVALUATED}
+        incomplete_status = self.status in {
+            ReleaseStatus.NOT_EVALUATED,
+            ReleaseStatus.IN_PROGRESS,
+            ReleaseStatus.BLOCKED,
+            ReleaseStatus.REJECTED,
+        }
         if self.dependency_lock_sha256 and not _SHA256.fullmatch(self.dependency_lock_sha256):
             raise ValueError("dependency lock identity must be lowercase SHA-256")
         if not self.dependency_lock_sha256 and not incomplete_status:
