@@ -1,0 +1,126 @@
+from decimal import Decimal
+
+import pytest
+
+from momentum_research_lab.domain.enums import OrderSide
+from momentum_research_lab.domain.identifiers import FillId, InstrumentId, OrderId, VenueId
+from momentum_research_lab.domain.instruments import InstrumentIdentity
+from momentum_research_lab.domain.orders import Fill
+from momentum_research_lab.domain.primitives import Currency, Money, Price, Quantity, TimestampNs
+from momentum_research_lab.portfolio.account import PortfolioAccount
+from momentum_research_lab.portfolio.cost_basis import purchase_cost_basis, sale_cost_basis
+from momentum_research_lab.portfolio.errors import DuplicateTransactionError, InsufficientCashError, InsufficientInventoryError
+from momentum_research_lab.portfolio.ledger import PortfolioLedger
+from momentum_research_lab.portfolio.valuation import ValuationMark, ValuationMode
+from momentum_research_lab.portfolio.snapshots import build_snapshot
+from momentum_research_lab.portfolio.reconciliation import reconcile
+
+USDT = Currency("USDT")
+BTC = Currency("BTC")
+IID = InstrumentId("BINANCE:BTCUSDT")
+IDENTITY = InstrumentIdentity(IID, VenueId("binance_spot"), "BTC/USDT", BTC, USDT, "BTCUSDT")
+
+
+def account() -> PortfolioAccount:
+    return PortfolioAccount("paper-1", USDT, Money(Decimal("10000"), USDT), TimestampNs(1), "a" * 64)
+
+
+def fill(fill_id: str, side: OrderSide, quantity: str, price: str, fee: str, ts: int) -> Fill:
+    return Fill(FillId(fill_id), OrderId("order-1"), IID, side, Quantity(Decimal(quantity)), Price(Decimal(price)), Decimal(fee), USDT, TimestampNs(ts))
+
+
+def test_initial_capital_and_initial_nav() -> None:
+    ledger = PortfolioLedger(account())
+    assert ledger.available_cash.amount == Decimal("10000")
+    assert ledger.state.cash.reserved == 0
+    assert ledger.state.ledger_sequence == 1
+    assert len(ledger.journal.transactions) == 1
+    snapshot = build_snapshot(account(), ledger.state, TimestampNs(2), {})
+    assert snapshot.nav.amount == Decimal("10000")
+    assert snapshot.inventory_value == 0
+
+
+def test_purchase_average_cost_fee_and_strict_nav_reconciliation() -> None:
+    ledger = PortfolioLedger(account())
+    ledger.apply_fill(fill("buy-1", OrderSide.BUY, "1", "100", "1", 10), IDENTITY, source_reference="fixture:buy-1")
+    ledger.apply_fill(fill("buy-2", OrderSide.BUY, "1", "110", "1.1", 11), IDENTITY, source_reference="fixture:buy-2")
+    position = ledger.position(IID)
+    assert position is not None
+    assert position.quantity == Decimal("2")
+    assert position.cost_basis == Decimal("212.1")
+    assert position.average_entry_cost == Decimal("106.05")
+    assert ledger.available_cash.amount == Decimal("9787.9")
+    snapshot = build_snapshot(account(), ledger.state, TimestampNs(12), {IID: ValuationMark(Price(Decimal("120")), TimestampNs(12), "fixture:mark")})
+    assert snapshot.nav.amount == Decimal("10027.9")
+    assert snapshot.unrealized_pnl == Decimal("27.9")
+    assert snapshot.total_fees == Decimal("2.1")
+    assert reconcile(account(), ledger.state, snapshot).passed
+
+
+def test_partial_sale_and_full_liquidation() -> None:
+    ledger = PortfolioLedger(account())
+    ledger.apply_fill(fill("buy", OrderSide.BUY, "2", "100", "2", 10), IDENTITY, source_reference="fixture:buy")
+    ledger.apply_fill(fill("sell-part", OrderSide.SELL, "1", "120", "1.2", 11), IDENTITY, source_reference="fixture:sell")
+    position = ledger.position(IID)
+    assert position is not None
+    assert position.quantity == Decimal("1")
+    assert position.cost_basis == Decimal("101")
+    assert position.realized_pnl == Decimal("17.8")
+    ledger.apply_fill(fill("sell-rest", OrderSide.SELL, "1", "90", "0.9", 12), IDENTITY, source_reference="fixture:sell-rest")
+    position = ledger.position(IID)
+    assert position is not None
+    assert position.quantity == 0
+    assert position.cost_basis == 0
+    assert position.average_entry_cost is None
+    assert ledger.state.realized_pnl == Decimal("6.9")
+
+
+def test_duplicate_fill_is_rejected_and_does_not_mutate_state() -> None:
+    ledger = PortfolioLedger(account())
+    item = fill("dup", OrderSide.BUY, "1", "10", "0.1", 10)
+    ledger.apply_fill(item, IDENTITY, source_reference="fixture:dup")
+    before = ledger.state
+    with pytest.raises(DuplicateTransactionError):
+        ledger.apply_fill(item, IDENTITY, source_reference="fixture:dup")
+    assert ledger.state == before
+    conflict = fill("dup", OrderSide.BUY, "1", "11", "0.1", 10)
+    with pytest.raises(DuplicateTransactionError):
+        ledger.apply_fill(conflict, IDENTITY, source_reference="fixture:dup")
+    assert ledger.state == before
+
+
+def test_insufficient_cash_and_inventory_fail_without_mutation() -> None:
+    ledger = PortfolioLedger(account())
+    with pytest.raises(InsufficientCashError):
+        ledger.apply_fill(fill("too-big", OrderSide.BUY, "1000", "100", "0", 10), IDENTITY, source_reference="fixture")
+    assert ledger.state.ledger_sequence == 1
+    with pytest.raises(InsufficientInventoryError):
+        ledger.apply_fill(fill("no-inventory", OrderSide.SELL, "1", "100", "0", 10), IDENTITY, source_reference="fixture")
+    assert ledger.state.ledger_sequence == 1
+
+
+def test_cost_basis_functions_and_strict_missing_mark() -> None:
+    bought = purchase_cost_basis(Decimal("0"), Decimal("0"), Decimal("2"), Decimal("10"), Decimal("1"))
+    assert bought.cost_basis == Decimal("21")
+    sold = sale_cost_basis(bought.quantity, bought.cost_basis, Decimal("1"), Decimal("12"), Decimal("0.5"))
+    assert sold.cost_basis == Decimal("10.5")
+    assert sold.realized_pnl_delta == Decimal("1")
+    ledger = PortfolioLedger(account())
+    ledger.apply_fill(fill("buy", OrderSide.BUY, "1", "10", "0", 10), IDENTITY, source_reference="fixture")
+    with pytest.raises(Exception):
+        build_snapshot(account(), ledger.state, TimestampNs(12), {})
+
+
+def test_indicative_last_known_mark_is_explicit() -> None:
+    ledger = PortfolioLedger(account())
+    ledger.apply_fill(fill("buy", OrderSide.BUY, "1", "10", "0", 10), IDENTITY, source_reference="fixture")
+    first = build_snapshot(account(), ledger.state, TimestampNs(11), {IID: ValuationMark(Price(Decimal("12")), TimestampNs(11), "fixture:mark")})
+    marked_state = ledger.state
+    from dataclasses import replace
+    position = replace(marked_state.positions[0], market_price=Price(Decimal("12")), valuation_timestamp_ns=11, valuation_status="VALID")
+    from momentum_research_lab.portfolio.ledger import LedgerState
+    stale_state = LedgerState(marked_state.cash, (position,), marked_state.realized_pnl, marked_state.total_fees, marked_state.ledger_sequence, marked_state.applied_fills)
+    stale = build_snapshot(account(), stale_state, TimestampNs(20), {}, mode=ValuationMode.LAST_KNOWN_INDICATIVE)
+    assert stale.valuation_status == "STALE_INDICATIVE"
+    assert stale.positions[0].valuation_timestamp_ns == 11
+    assert first.nav.amount == Decimal("10002")
