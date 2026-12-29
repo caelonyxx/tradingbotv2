@@ -220,7 +220,10 @@ def test_cost_report_contains_decomposed_cost_statuses_and_shortfall() -> None:
     assert report.market_movement_cost == Decimal("4")
     assert report.execution_friction_cost == Decimal("0.102")
     assert report.implementation_shortfall == Decimal("4.102")
-    assert report.total_attributed_cost == report.implementation_shortfall + report.commission_amount
+    assert (
+        report.total_attributed_cost
+        == report.implementation_shortfall + report.commission_amount
+    )
     assert report.spread_status is CostStatus.UNAVAILABLE
     assert report.spread_cost is None
     assert report.impact_status is CostStatus.UNMODELED
@@ -270,7 +273,11 @@ def test_opportunity_cost_for_sell_and_negative_quantity() -> None:
     assert result.amount == Decimal("10")
     with pytest.raises(ValueError, match="cannot be negative"):
         calculate_opportunity_cost(
-            Quantity(Decimal("-1")), OrderSide.BUY, Price(Decimal("100")), Price(Decimal("101")), USDT
+            Quantity(Decimal("-1")),
+            OrderSide.BUY,
+            Price(Decimal("100")),
+            Price(Decimal("101")),
+            USDT
         )
 
 
