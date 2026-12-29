@@ -1315,3 +1315,24 @@ def test_realized_pnl_reconciles_after_buy_and_sell_fills() -> None:
     result = oms.reconcile()
     assert result.passed
     assert result.pnl_residual == 0
+
+
+def test_reconciliation_detects_same_fill_id_with_different_content() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    original = make_fill(accepted)
+    ledger.apply_fill(
+        original.fill,
+        identity(),
+        source_reference="reconciliation-test",
+        event_id="reconciliation-fill",
+    )
+    changed_price = Price(Decimal("101"))
+    conflicting = replace(
+        original,
+        fill=replace(original.fill, fill_price=changed_price),
+        cost_report=replace(original.cost_report, fill_price=changed_price),
+    )
+    result = reconcile_orders((accepted,), (conflicting,), ledger)
+    assert result.ledger_fill_mismatches == (str(original.fill.fill_id),)
+    assert not result.passed
