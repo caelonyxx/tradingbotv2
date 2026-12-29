@@ -538,8 +538,7 @@ def test_ewma_feature_rejects_dependency_and_unrepresentable_close() -> None:
 
 def test_ewma_restore_rejects_non_ring_close_snapshot() -> None:
     from momentum_research_lab.computation.operators.ewma import EWMAMeanTreatment, EWMAVariance
-    from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
-
+    
     feature = ZeroMeanEWMAVolatilityFeature()
     variance = EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN).snapshot()
     wrong = OperatorSnapshot.create("wrong", "1.0.0", {}, {})
