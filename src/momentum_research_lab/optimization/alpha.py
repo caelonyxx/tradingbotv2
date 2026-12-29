@@ -56,6 +56,7 @@ class AlphaEstimate:
         if self.validity.is_valid:
             if (
                 self.expected_return_per_period is None
+                or isinstance(self.expected_return_per_period, bool)
                 or not math.isfinite(self.expected_return_per_period)
             ):
                 raise ValueError("valid alpha estimate requires a finite expected return")
@@ -63,6 +64,27 @@ class AlphaEstimate:
                 raise ValueError("valid alpha estimate requires feature lineage")
         elif self.expected_return_per_period is not None:
             raise ValueError("invalid alpha estimate cannot carry a substitute expected return")
+        expected_id = sha256(
+            canonical_json_bytes(
+                {
+                    "instrument_id": self.instrument_id,
+                    "expected_return_per_period": self.expected_return_per_period,
+                    "signal_timestamp": self.signal_timestamp,
+                    "available_at": self.available_at,
+                    "computed_at": self.computed_at,
+                    "forecast_horizon_periods": self.forecast_horizon_periods,
+                    "frequency": self.frequency,
+                    "return_convention": self.return_convention,
+                    "model_id": self.model_id,
+                    "model_version": self.model_version,
+                    "configuration_hash": self.configuration_hash,
+                    "feature_result_refs": self.feature_result_refs,
+                    "validity": self.validity,
+                }
+            )
+        ).hexdigest()
+        if self.alpha_estimate_id != expected_id:
+            raise ValueError("alpha_estimate_id does not match its immutable content")
 
     @classmethod
     def create(
