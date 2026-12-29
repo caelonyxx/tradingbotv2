@@ -18,7 +18,6 @@ from momentum_research_lab.computation import (
     RollingVariance,
     WelfordAccumulator,
 )
-from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.enums import MarketDataInterval, OrderSide
 from momentum_research_lab.domain.identifiers import FillId, InstrumentId, OrderId, VenueId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
@@ -47,7 +46,6 @@ from momentum_research_lab.portfolio.nav import calculate_nav
 from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.reconciliation import reconcile
 from momentum_research_lab.portfolio.snapshots import build_snapshot
-from momentum_research_lab.portfolio.valuation import ValuationMark
 from momentum_research_lab.verification import references as ref
 
 
