@@ -663,6 +663,47 @@ class OrderManager:
         )
         if terms.fill_price != fill_price or terms.commission.amount != fee:
             raise ValueError("fill price or commission differs from deterministic cost model")
+        step = record.intent.quantity_step
+        if step is None or quantity.amount % step.amount != 0:
+            self._reject_execution(
+                record, OrderRejectionCode.INVALID_QUANTITY_STEP,
+                "fill quantity violates the accepted instrument quantity step", timestamp,
+            )
+            return
+        if (
+            record.intent.minimum_quantity is not None
+            and quantity.amount < record.intent.minimum_quantity.amount
+        ):
+            self._reject_execution(
+                record, OrderRejectionCode.BELOW_MINIMUM_QUANTITY,
+                "fill quantity is below the instrument minimum", timestamp,
+            )
+            return
+        notional = quantity.amount * fill_price.amount
+        if (
+            record.intent.minimum_notional is not None
+            and notional < record.intent.minimum_notional
+        ):
+            self._reject_execution(
+                record, OrderRejectionCode.BELOW_MINIMUM_NOTIONAL,
+                "fill notional is below the instrument minimum", timestamp,
+            )
+            return
+        if record.intent.side is OrderSide.BUY:
+            if notional + fee > self.ledger.available_cash.amount:
+                self._reject_execution(
+                    record, OrderRejectionCode.INSUFFICIENT_CASH,
+                    "purchase fill including commission exceeds available cash", timestamp,
+                )
+                return
+        else:
+            position = self.ledger.position(record.intent.instrument_id)
+            if position is None or quantity.amount > position.quantity:
+                self._reject_execution(
+                    record, OrderRejectionCode.INSUFFICIENT_INVENTORY,
+                    "sale fill exceeds available ledger inventory", timestamp,
+                )
+                return
         report = build_execution_cost_report(
             order_id=record.intent.order_id,
             fill_id=fill_id,
@@ -749,6 +790,42 @@ class OrderManager:
             leaves,
             "simulated fill applied exactly once through Stage 4 scheduler",
             event_id=str(event.event_id),
+        )
+
+    def _reject_execution(
+        self,
+        record: OrderRecord,
+        code: OrderRejectionCode,
+        reason: str,
+        timestamp_ns: TimestampNs,
+    ) -> None:
+        """Reject an unfilled order or cancel only its remaining quantity after partial fills."""
+        if record.cumulative_filled_quantity.amount == 0:
+            updated = replace(
+                record,
+                state=OrderState.REJECTED,
+                accepted_quantity=Quantity(Decimal(0)),
+                leaves_quantity=Quantity(Decimal(0)),
+                updated_at_ns=timestamp_ns,
+                pending_cancel=False,
+                pending_replacement=None,
+                rejection_code=code,
+                rejection_reason=reason,
+            )
+        else:
+            updated = replace(
+                record,
+                state=OrderState.CANCELED,
+                accepted_quantity=record.cumulative_filled_quantity,
+                leaves_quantity=Quantity(Decimal(0)),
+                updated_at_ns=timestamp_ns,
+                pending_cancel=False,
+                pending_replacement=None,
+                rejection_code=code,
+                rejection_reason=reason,
+            )
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.REJECT, timestamp_ns, reason, None
         )
 
     def checkpoint(self) -> OmsCheckpoint:
