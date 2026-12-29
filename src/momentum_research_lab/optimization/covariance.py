@@ -171,6 +171,13 @@ class CovarianceEstimate:
             for value in row
         ):
             raise ValueError("correlation matrix values must be finite or explicitly undefined")
+        if any(
+            self.correlation_matrix[row][column]
+            != self.correlation_matrix[column][row]
+            for row in range(size)
+            for column in range(size)
+        ):
+            raise ValueError("correlation matrix must be symmetric")
         if any(not math.isfinite(value) or value < 0 for value in self.variances):
             raise ValueError("variance estimates must be finite and nonnegative")
         for digest in (self.configuration_hash, self.lineage_digest):
@@ -178,6 +185,11 @@ class CovarianceEstimate:
                 raise ValueError("covariance metadata digests must be lowercase SHA-256")
         if self.feature_result_ids != tuple(sorted(set(self.feature_result_ids))):
             raise ValueError("covariance feature references must be unique and ordered")
+        if any(
+            len(reference) != 64 or any(char not in "0123456789abcdef" for char in reference)
+            for reference in self.feature_result_ids
+        ):
+            raise ValueError("covariance feature references must be lowercase SHA-256")
 
     @property
     def annualized_covariance_matrix(self) -> tuple[tuple[float, ...], ...] | None:
