@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_DOWN
+from decimal import ROUND_DOWN, Decimal
 
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
 from momentum_research_lab.domain.identifiers import (
@@ -21,11 +22,11 @@ from momentum_research_lab.domain.instruments import (
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
 from momentum_research_lab.domain.signals import StrategySignal
 from momentum_research_lab.features.validity import FeatureValidityStatus
-from momentum_research_lab.strategies.results import StrategyDecision
 from momentum_research_lab.strategies.multi_instrument import (
     MultiInstrumentProposalEngine,
     UniverseInstrument,
 )
+from momentum_research_lab.strategies.results import StrategyDecision
 
 SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT")
 STRATEGY = StrategyId("momentum_28d")
