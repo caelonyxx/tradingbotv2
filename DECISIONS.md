@@ -189,3 +189,50 @@ Timer creation accepts a pre-commit callback after the deterministic timer event
 **Alternatives considered:** append after scheduling (crash can lose an accepted timer); append before constructing the deterministic event (journal cannot record its exact identity/order key); serialize timer creation only in periodic checkpoints (loses timers scheduled since the last checkpoint).
 
 **Consequences:** timer admission has the same write-ahead durability boundary as external events. The callback is optional, so existing direct scheduler users retain the original behavior.
+
+
+## D-028 — Explicit versioned feature registration
+
+Stage 5 features register explicitly by `(feature_id, feature_version)`. Importing a module never mutates a registry. Every registration validates a typed parameter schema and records its canonical SHA-256 parameter hash, implementation version and independent reference identifier. Feature dependencies pin both identifier and version. The registry snapshot is canonically ordered and captures parameter, implementation, reference and metadata identity.
+
+**Alternatives considered:** implicit registration during imports; resolving "latest" dependency versions; process-random Python hashes. These approaches make run identity dependent on import order, mutable registry state or process environment.
+
+**Consequences:** feature catalog changes are explicit and auditable. A feature implementation or mathematical semantic change requires a version or identity change.
+
+## D-029 — Feature state isolation and strict daily continuity
+
+Feature state is owned by `(feature_id, feature_version, parameter_hash, instrument_id, dataset_revision_id)`. Stage 5 daily rolling features require consecutive UTC daily observation boundaries. A skipped daily interval or missing required canonical field invalidates the current output, resets the affected state and restarts warm-up; no forward-fill or synthetic observation is permitted. Stage 4 operators remain generic count-window primitives and are not redefined as calendar windows.
+
+**Alternatives considered:** sharing state by feature name only; treating the N most recent rows as consecutive days; skipping missing observations without resetting state. These would permit cross-instrument contamination or silently bridge gaps.
+
+**Consequences:** warm-up is restarted independently per instrument and immutable dataset revision. The first observation at a gap boundary is explicitly invalidated; subsequent contiguous observations rebuild state.
+
+## D-030 — Causal feature lineage and content-addressed cache
+
+Every feature result retains source dataset/revision, source event, dependency result identities, parameter/configuration identity, logical availability, processing time, implementation and numerical policy. Cache keys include feature/version, parameter hash, instrument, observation timestamp, dataset/revision, dependency lineage, numerical policy and implementation version. Only valid stateless results are currently short-circuited from cache; stateful features still advance their owned operator state in order.
+
+**Alternatives considered:** caching by feature name and timestamp; caching invalid or warming-up outputs as valid; bypassing PIT validation on cache hit. These allow stale or incompatible results to leak across revisions and runs.
+
+**Consequences:** cache hits cannot change values or bypass causality/validity checks. Revision invalidation is explicit. Stateful cache acceleration remains deferred until an operator-state digest is part of the cache identity.
+
+## D-031 — Typed Stage 5 feature events
+
+Stage 4's FEATURE_UPDATED and FEATURE_INVALIDATED enum values remain stable, but their default Stage 4 registry definitions use generic entity references. Stage 5 builds an explicit event-registry extension with typed feature payloads and deterministic derived-event identity, preserving parent causation and correlation. The Stage 4 default registry is not silently reinterpreted.
+
+**Alternatives considered:** overloading generic entity references with hidden JSON fields; mutating Stage 4 payload meaning; introducing new duplicate event-type names. Typed Stage 5 payloads preserve the existing event taxonomy while making the new contract explicit.
+
+**Consequences:** consumers of Stage 5 feature events must use the Stage 5 event registry. All derived events are validated through the existing EventEnvelope, idempotency and scheduler contracts.
+
+## D-032 — Numerical parity comparator and tolerance profile
+
+Stage 4.5's independent test references did not expose a general reusable public comparator. Stage 5 adds a small binary64 comparator to the Stage 4 computation package. It reports absolute error, relative error with a documented denominator floor, allowed error and equivalence. Nonfinite values always fail. The baseline relative target remains (10^{-12}), with a separate absolute tolerance near zero.
+
+**Alternatives considered:** duplicating approximate comparisons in every feature test; relying on one global pytest approximation; raising tolerances globally. A shared explicit comparator gives consistent reports without sharing incremental operator calculations.
+
+**Consequences:** independent feature references remain independent; only comparison policy is shared. Feature-specific tolerance exceptions require mathematical justification.
+
+## D-033 — Defer SciPy until a locked numerical reference requires it
+
+Stage 5's quantitative specification names NumPy and SciPy. Stage 5.1's typed registry, orchestration and comparator require only the existing NumPy/runtime and Python standard library. The SciPy dependency was briefly added, but the automated lock-refresh workflow resolved it and could not push the generated uv.lock commit. To keep every Stage 5 commit reproducible, SciPy is deferred until the first 5.3 reference that materially uses it; at that point it must be added with a regenerated committed lock and a passing Python 3.11–3.13 matrix. Do not merge an unlocked dependency.
+
+**Consequences:** 5.1 can proceed without an unused dependency. Stage 5.3 cannot claim full completion if SciPy is required by an implemented reference but is absent from the locked environment.
