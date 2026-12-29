@@ -10,6 +10,7 @@ on:
       - "stage-5/**"
       - "stage-6/**"
       - "stage-7/**"
+      - "stage-8/**"
   pull_request:
     branches:
       - "main"
@@ -109,6 +110,13 @@ jobs:
           tests/unit/optimization/test_engine.py
           -k "risk_validation or independent_risk_calculation or risk_metric_reconciliation"
 
+      - name: Check Stage 8.1 independent mathematical reference coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.verification.references
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/verification
       - name: Check Stage 4 event-engine coverage
         run: >-
           uv run --locked python -m pytest
