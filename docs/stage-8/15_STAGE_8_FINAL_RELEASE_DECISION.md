@@ -29,7 +29,7 @@ The Stage 8.6 evidence/registry/certification combined coverage was 96.70%, abov
 
 ## 3. Chunk outcomes
 
-- **8.1 Mathematical and numerical verification:** Independent references validate the implemented Stage 4 computation operators, all 18 Stage 5 feature families, Stage 6 accounting scenarios and Stage 7 risk calculations. Full acceptance is withheld because mandatory Stage 4 backtest/equity-curve/trade-aggregation/performance calculations do not exist in the repository.
+- **8.1 Mathematical and numerical verification:** Independent references validate the implemented Stage 4 computation operators, all 18 Stage 5 feature families, Stage 6 accounting scenarios and Stage 7 risk calculations. Full acceptance is withheld because the Stage 6.5 backtest/equity-curve/trade-aggregation/performance layer was not present in the validated Stage 8 commit.
 - **8.2 Temporal integrity:** Daily UTC causal and look-ahead checks pass. Intraday and multi-timeframe parity remain INDETERMINATE because the underlying contracts are unavailable.
 - **8.3 Accounting and cross-stage reconciliation:** Independent Decimal accounting replay and cross-stage invariant/lineage checks pass their coverage gates. Missing optimizer-to-execution integration is explicitly INDETERMINATE; accepted Stage 6 behavior was not rewritten.
 - **8.4 Robustness and sensitivity:** Available numerical stress, perturbation, long-horizon and reset-boundary tests pass. Experiment registry, multiple-testing correction and walk-forward research-selection services are unavailable and remain INDETERMINATE.
