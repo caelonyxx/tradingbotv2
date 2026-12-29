@@ -15,6 +15,7 @@ from momentum_research_lab.strategies.metadata import (
     StrategyMetadata,
     StrategyMissingDataPolicy,
 )
+from momentum_research_lab.strategies.momentum_28d.timing import next_daily_open_at_or_after
 from momentum_research_lab.strategies.results import StrategyDecision
 from momentum_research_lab.strategies.validation import StrategyInputError
 
@@ -51,6 +52,11 @@ class Momentum28Strategy:
         parameter_hash: str,
     ) -> StrategyDecision:
         values = dict(parameters)
+        expected_execution = next_daily_open_at_or_after(context.decision_ts_ns)
+        if context.eligible_execution_ts_ns != expected_execution:
+            raise StrategyInputError(
+                "decision must be eligible at the first UTC daily open not earlier than availability"
+            )
         if (
             values.get("lookback_period") != 28
             or values.get("long_threshold") != Decimal("0")
