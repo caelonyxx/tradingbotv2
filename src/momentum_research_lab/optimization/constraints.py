@@ -283,6 +283,7 @@ class InfeasibilityReport:
 @dataclass(frozen=True, slots=True)
 class ConstraintEvaluationReport:
     policy_version: str
+    configuration: ConstraintConfiguration
     input_snapshot_id: str
     evaluated_at: TimestampNs
     outcome: ConstraintOutcome
@@ -548,6 +549,7 @@ class PortfolioConstraintEvaluator:
             outcome = ConstraintOutcome.SATISFIED
         return ConstraintEvaluationReport(
             self.configuration.policy_version,
+            self.configuration,
             inputs.input_snapshot_id,
             inputs.decision_timestamp,
             outcome,
