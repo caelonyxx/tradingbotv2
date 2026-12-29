@@ -33,6 +33,7 @@ from momentum_research_lab.execution.oms.models import (
     OrderTransition, PendingReplacement
 )
 from momentum_research_lab.execution.oms.order_manager import OrderManager
+from momentum_research_lab.execution.oms.reconciliation import reconcile_oms
 from momentum_research_lab.execution.oms.order_records import OrderRecord as PublicOrderRecord
 from momentum_research_lab.execution.oms.rejection import OrderRejectionCode as PublicRejectionCode
 from momentum_research_lab.execution.oms.state_machine import OrderStateMachine, TERMINAL_STATES
@@ -735,10 +736,7 @@ def test_reconciliation_reports_missing_ledger_fill_and_inventory_difference() -
         TimestampNs(1), sha256(b"cfg").hexdigest()
     ))
     manager.ledger = empty_ledger
-    report = __import__(
-        "momentum_research_lab.execution.oms.reconciliation",
-        fromlist=["reconcile_oms"]
-    ).reconcile_oms(manager, empty_ledger)
+    report = reconcile_oms(manager, empty_ledger)
     assert not report.reconciled
     assert report.missing_ledger_fill_ids
     assert report.inventory_differences
