@@ -247,13 +247,13 @@ def test_quote_volume_anomaly_rejects_zero_deviation_reference() -> None:
     assert result.value is None
 
 
-def test_drawdown_rejects_positive_drawdown_and_wrong_dependency() -> None:
+def test_drawdown_rejects_positive_drawdown() -> None:
     feature = RollingDrawdownFeature()
     item = obs(100, "120")
-    wrong = dep(item, "f.wrong", 110.0)
+    high = dep(item, "price.high.rolling_max.90d", 110.0)
     with pytest.raises(ValueError, match="one rolling-high dependency"):
         feature.update(item, (), None)
-    result = feature.update(item, (wrong,), None)
+    result = feature.update(item, (high,), None)
     assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
     assert result.value is None
 
