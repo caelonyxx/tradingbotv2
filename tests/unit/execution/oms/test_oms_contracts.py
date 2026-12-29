@@ -52,7 +52,7 @@ from momentum_research_lab.execution.oms.rejection import OrderRejectionCode as 
 from momentum_research_lab.execution.oms.state_machine import OrderStateMachine, TERMINAL_STATES
 from momentum_research_lab.execution.oms.transitions import OrderTransition as PublicOrderTransition
 from momentum_research_lab.execution.prices import ExecutionPrice
-from momentum_research_lab.execution.rebalance import PlanningRejection, PlanningRejectionCode
+from momentum_research_lab.execution.rebalance import PlanningRejectionCodeRejection, PlanningRejectionCode
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 
@@ -614,6 +614,106 @@ def test_order_manager_fill_builder_rejects_invalid_models_and_commissions() -> 
     with pytest.raises(ValueError, match="finite nonnegative amount"):
         manager._build_fill_events(record, price, source_priority=0, source_sequence=0)
 
+
+
+def test_schedule_batch_rejects_invalid_identity_provenance_and_duplicate_inputs() -> None:
+    manager = _new_manager()
+    with pytest.raises(TypeError, match="ExecutionBatch"):
+        manager.schedule_batch(object())
+    batch = _execution_batch((), (), ())
+    with pytest.raises(ValueError, match="account does not match"):
+        manager.schedule_batch(replace(batch, account_id="other"))
+
+    intent = _intent()
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "batch-open"
+    )
+    duplicate_refs = _execution_batch(
+        (), (intent,),
+        ((InstrumentId("BTC-USDT"), price), (InstrumentId("BTC-USDT"), price)),
+    )
+    with pytest.raises(ValueError, match="duplicate price references"):
+        manager.schedule_batch(duplicate_refs)
+
+    second = replace(
+        _intent(), order_id=OrderId("duplicate-key-order"), idempotency_key=intent.idempotency_key
+    )
+    duplicate_keys = _execution_batch(
+        (), (intent, second), ((InstrumentId("BTC-USDT"), price),)
+    )
+    with pytest.raises(ValueError, match="unique nonempty order idempotency"):
+        manager.schedule_batch(duplicate_keys)
+
+    pending = PendingBatchPlan(batch, TimestampNs(20), (), (), (), (), ())
+    manager._pending_batch_plans[batch.batch_id] = pending
+    with pytest.raises(ValueError, match="conflicting execution content"):
+        manager.schedule_batch(replace(batch, execution_config_hash="e" * 64))
+
+
+def test_schedule_batch_rejects_planning_rejections_without_original_intents() -> None:
+    manager = _new_manager()
+    missing_sell = replace(
+        _execution_batch((), (), ()),
+        sell_rejections=(
+            SimpleNamespace(
+                instrument_id=InstrumentId("BTC-USDT"),
+                code=PlanningRejectionCode.INVALID_INSTRUMENT,
+                reason="missing original sell",
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="sell planning rejection has no matching"):
+        manager.schedule_batch(missing_sell)
+    missing_buy = replace(
+        _execution_batch((), (), ()),
+        buy_rejections=(
+            SimpleNamespace(
+                instrument_id=InstrumentId("BTC-USDT"),
+                code=PlanningRejectionCode.INVALID_INSTRUMENT,
+                reason="missing original buy",
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="buy planning rejection has no matching"):
+        manager.schedule_batch(missing_buy)
+
+
+def test_schedule_batch_finalizes_empty_batch_and_maps_all_planning_codes() -> None:
+    manager = _new_manager()
+    batch = _execution_batch((), (), ())
+    result = manager.schedule_batch(batch)
+    assert result.batch_id == batch.batch_id
+    assert manager.schedule_batch(batch) is result
+    assert manager._map_planning_rejection(PlanningRejectionCode.INVALID_INSTRUMENT) is (
+        OrderRejectionCode.INVALID_INSTRUMENT
+    )
+    assert manager._map_planning_rejection(PlanningRejectionCode.INACTIVE_INSTRUMENT) is (
+        OrderRejectionCode.INACTIVE_INSTRUMENT
+    )
+    assert manager._map_planning_rejection(PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS) is (
+        OrderRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
+    )
+    assert manager._map_planning_rejection(PlanningRejectionCode.INVALID_QUANTITY_STEP) is (
+        OrderRejectionCode.INVALID_QUANTITY_STEP
+    )
+    assert manager._map_planning_rejection(PlanningRejectionCode.BELOW_MINIMUM_QUANTITY) is (
+        OrderRejectionCode.BELOW_MINIMUM_QUANTITY
+    )
+    assert manager._map_planning_rejection(PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL) is (
+        OrderRejectionCode.BELOW_MINIMUM_NOTIONAL
+    )
+    assert manager._map_planning_rejection(PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY) is (
+        OrderRejectionCode.INVALID_PROPOSAL
+    )
+    assert manager._map_planning_rejection(PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL) is (
+        OrderRejectionCode.INVALID_PROPOSAL
+    )
+    assert manager._map_planning_rejection(PlanningRejectionCode.MISSING_DECISION_PRICE) is (
+        OrderRejectionCode.INVALID_REFERENCE_PRICE
+    )
+    assert manager._map_planning_rejection(PlanningRejectionCode.INSUFFICIENT_CASH) is (
+        OrderRejectionCode.INSUFFICIENT_CASH
+    )
 
 def test_oms_scheduler_handlers_reject_malformed_and_unknown_events() -> None:
     manager = _new_manager()
