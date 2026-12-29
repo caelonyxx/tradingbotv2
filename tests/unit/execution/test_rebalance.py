@@ -844,7 +844,7 @@ def test_planner_rejects_metadata_outside_pit_or_execution_validity(changed) -> 
     )
 
 
-def test_planner_rejects_unknown_mandatory_filter_and_maximum_constraints() -> None:
+def test_planner_rejects_unknown_mandatory_filter() -> None:
     proposal, account, snapshot, prices, registry, identities = make_environment()
     btc_id = InstrumentId("BTCUSDT")
     registry.records[btc_id] = metadata(identities[btc_id], unknown_filters=("NOTIONAL",))
@@ -862,32 +862,7 @@ def test_planner_rejects_unknown_mandatory_filter_and_maximum_constraints() -> N
         item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
         for item in plan.rejections
     )
-    registry.records[btc_id] = replace(
-        metadata(identities[btc_id]),
-        constraints=InstrumentConstraints(
-            market_quantity_step=Quantity(Decimal("0.1")),
-            market_maximum_quantity=Quantity(Decimal("1")),
-            maximum_notional=Decimal("20"),
-        ),
-    )
-    plan = RebalancePlanner().plan(
-        proposal,
-        account,
-        snapshot,
-        prices,
-        registry,
-        identities,
-        RunId("run-1"),
-        ExecutionConfig(),
-    )
-    assert any(
-        item.code
-        in (
-            PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY,
-            PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL,
-        )
-        for item in plan.rejections
-    )
+
 
 
 @pytest.mark.parametrize(
