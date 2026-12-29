@@ -47,7 +47,19 @@ The Stage 7.1 implementation currently uses Stage 2 financial/time primitives an
 - Cash feasibility at portfolio-proposal time is an estimate. Stage 6.2/6.4 remains authoritative at the execution boundary, including sell-first cash barriers, buy scaling and fill affordability.
 - The supplied Stage 8 specification is recorded as future scope only. No Stage 8 code, verification registry or release certifier is implemented in this stage.
 
-## 6. Validation baseline and implementation sequence
+## 6. Post-acceptance foundational integrity hardening
+
+A follow-up hardening change is required before Stage 7.2 integration. The original Stage 7.1 acceptance report remains historical evidence for the accepted commit; it does not validate subsequent contract changes.
+
+- Constraint thresholds and instrument bounds carry an explicit unit: portfolio weight, currency amount, or count. Currency-denominated rules declare the account NAV currency; incompatible or missing dimensions are rejected.
+- Liquidity capacity distinguishes market observation time from logical information-availability time. Availability cannot precede observation and must be no later than the decision timestamp.
+- Liquidity capacity retains a content-addressed source revision identifier in addition to a human-readable source reference.
+- CI executes a dedicated Stage 7.1 constraint coverage gate and runs on Stage 7 development branch pushes and pull requests.
+- Historical Stage 5/6 release reports preserve their original acceptance evidence while explicitly identifying stage-progression statements that were superseded later.
+
+The hardening patch is not accepted until the complete Python 3.11/3.12/3.13 matrix, Stage 7.1 coverage threshold, all prior Stage 4–6 coverage gates, Ruff lint/format and strict mypy pass. Stage 7.2 remains blocked until that revalidation succeeds.
+
+## 7. Validation baseline and implementation sequence
 
 The main-branch Stage 6 completion report records the accepted 6.1–6.4 gates and post-merge Python 3.11/3.12/3.13 CI success. The Stage 5 completion report and D-042 record establish the multi-instrument and invalid-instrument contracts.
 
