@@ -41,14 +41,19 @@ class Momentum28State:
 
     ring_buffer: RingBuffer
     decimal_closes: deque[str]
+    available_at_ns: deque[int]
 
     def __post_init__(self) -> None:
         if self.ring_buffer.capacity != REQUIRED_CLOSES:
             raise ValueError("momentum ring buffer must have exactly 29 slots")
         if self.decimal_closes.maxlen != REQUIRED_CLOSES:
             raise ValueError("momentum Decimal history must have exactly 29 slots")
-        if len(self.ring_buffer) != len(self.decimal_closes):
-            raise ValueError("numeric and Decimal momentum histories must align")
+        if self.available_at_ns.maxlen != REQUIRED_CLOSES:
+            raise ValueError("momentum availability history must have exactly 29 slots")
+        if len(self.ring_buffer) != len(self.decimal_closes) or len(self.ring_buffer) != len(
+            self.available_at_ns
+        ):
+            raise ValueError("numeric, Decimal and availability histories must align")
 
     def snapshot(self) -> FeatureStateSnapshot:
         buffer_snapshot = self.ring_buffer.snapshot()
@@ -65,7 +70,10 @@ class Momentum28State:
         return FeatureStateSnapshot(
             schema_version=1,
             operator_snapshots=(operator_snapshot,),
-            scalar_state=(("decimal_closes", "|".join(self.decimal_closes)),),
+            scalar_state=(
+                ("decimal_closes", "|".join(self.decimal_closes)),
+                ("available_at_ns", "|".join(str(value) for value in self.available_at_ns)),
+            ),
         )
 
 
@@ -105,6 +113,7 @@ class Momentum28Feature:
         return Momentum28State(
             ring_buffer=RingBuffer(REQUIRED_CLOSES),
             decimal_closes=deque(maxlen=REQUIRED_CLOSES),
+            available_at_ns=deque(maxlen=REQUIRED_CLOSES),
         )
 
     def update(
@@ -118,6 +127,11 @@ class Momentum28Feature:
         if not isinstance(state, Momentum28State):
             raise ValueError("28-day momentum state must be initialized and compatible")
 
+        current_availability = observation.context.available_at_ns.value
+        result_availability = max(
+            current_availability,
+            max(state.available_at_ns, default=current_availability),
+        )
         close = observation.bar.close.amount
         if not close.is_finite() or close <= 0:
             return self._invalid(
@@ -125,6 +139,7 @@ class Momentum28Feature:
                 "CLOSE_NOT_POSITIVE_FINITE",
                 "source close must be positive and finite",
                 len(state.ring_buffer),
+                TimestampNs(result_availability),
             )
 
         close_float = float(close)
@@ -134,14 +149,17 @@ class Momentum28Feature:
                 "CLOSE_NOT_FLOAT64_REPRESENTABLE",
                 "source close cannot be represented as a positive finite float64",
                 len(state.ring_buffer),
+                TimestampNs(result_availability),
             )
 
         state.ring_buffer.append(
             close_float, observation.context.observation_ts_ns.value
         )
         state.decimal_closes.append(str(close))
+        state.available_at_ns.append(current_availability)
 
         observed = len(state.ring_buffer)
+        result_availability = max(state.available_at_ns)
         if observed < REQUIRED_CLOSES:
             return FeatureComputation(
                 value=None,
@@ -154,6 +172,7 @@ class Momentum28Feature:
                 warmup_required=REQUIRED_CLOSES,
                 warmup_observed=observed,
                 state=state,
+                available_at_ns=TimestampNs(result_availability),
             )
 
         values = state.ring_buffer.values()
@@ -165,6 +184,7 @@ class Momentum28Feature:
                 "PRIOR_CLOSE_NOT_FLOAT64_REPRESENTABLE",
                 "lookback close is not a positive finite float64",
                 observed,
+                TimestampNs(result_availability),
             )
         momentum = current_float / prior_float - 1.0
         if not math.isfinite(momentum):
@@ -173,6 +193,7 @@ class Momentum28Feature:
                 "MOMENTUM_OVERFLOW",
                 "28-day return is not finite in float64",
                 observed,
+                TimestampNs(result_availability),
             )
 
         prior_decimal = Decimal(state.decimal_closes[0])
@@ -190,6 +211,7 @@ class Momentum28Feature:
             warmup_observed=REQUIRED_CLOSES,
             state=state,
             exact_sign=exact_sign,
+            available_at_ns=TimestampNs(result_availability),
         )
 
     def restore_state(self, snapshot: FeatureStateSnapshot) -> Momentum28State:
@@ -220,12 +242,19 @@ class Momentum28Feature:
         encoded_closes = scalar_state.get("decimal_closes")
         if not isinstance(encoded_closes, str):
             raise ValueError("momentum snapshot is missing Decimal close history")
+        encoded_availability = scalar_state.get("available_at_ns")
+        if not isinstance(encoded_availability, str):
+            raise ValueError("momentum snapshot is missing input availability history")
         decimal_closes = deque(
             encoded_closes.split("|") if encoded_closes else [],
             maxlen=REQUIRED_CLOSES,
         )
+        availability = deque(
+            (int(value) for value in encoded_availability.split("|") if value),
+            maxlen=REQUIRED_CLOSES,
+        )
         ring_buffer = RingBuffer.from_snapshot(ring_snapshot)
-        return Momentum28State(ring_buffer, decimal_closes)
+        return Momentum28State(ring_buffer, decimal_closes, availability)
 
     @staticmethod
     def _invalid(
@@ -233,6 +262,7 @@ class Momentum28Feature:
         reason_code: str,
         reason: str,
         observed: int,
+        available_at_ns: TimestampNs,
     ) -> FeatureComputation:
         return FeatureComputation(
             value=None,
@@ -241,4 +271,5 @@ class Momentum28Feature:
             warmup_required=REQUIRED_CLOSES,
             warmup_observed=observed,
             state=None,
+            available_at_ns=available_at_ns,
         )
