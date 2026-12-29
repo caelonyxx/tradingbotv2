@@ -1,6 +1,7 @@
 """Explicit registration of the initial Stage 5 quantitative feature library."""
 
 from momentum_research_lab.config.models import FeatureLibraryConfig
+from momentum_research_lab.features.base import Feature
 from momentum_research_lab.features.parameters import FeatureParameterSchema
 from momentum_research_lab.features.price.drawdown import (
     RollingDrawdownFeature,
@@ -47,7 +48,7 @@ def register_initial_feature_library(
     if settings.volatility_regime_window != 252:
         raise ValueError("initial volatility regime profile is fixed at 252 prior RV20 observations")
 
-    features = [
+    features: list[Feature] = [
         DailyCloseReturnFeature(logarithmic=False),
         DailyCloseReturnFeature(logarithmic=True),
     ]
