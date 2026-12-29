@@ -27,6 +27,7 @@ from momentum_research_lab.strategies.multi_instrument import (
     UniverseEligibility,
     UniverseInstrument,
     classify_universe_member,
+    resolve_universe,
 )
 from momentum_research_lab.strategies.results import StrategyDecision
 
@@ -378,3 +379,29 @@ def test_closed_metadata_validity_interval_is_not_treated_as_active() -> None:
     )
     assert eligibility is UniverseEligibility.UNKNOWN_STATUS
     assert reason == "METADATA_VALIDITY_INTERVAL_CLOSED"
+
+
+
+def test_universe_resolution_uses_stage3_point_in_time_lookup() -> None:
+    class Registry:
+        def __init__(self) -> None:
+            self.calls = []
+
+        def lookup(self, instrument_id, *, valid_at_ns, decision_ts_ns, snapshot_cutoff_ns):
+            self.calls.append((instrument_id, valid_at_ns, decision_ts_ns, snapshot_cutoff_ns))
+            return member(str(instrument_id)).metadata
+
+    registry = Registry()
+    identities = (member("ETHUSDT").identity, member("BTCUSDT").identity)
+    resolved = resolve_universe(
+        identities,
+        registry,
+        decision_ts_ns=DECISION,
+        snapshot_cutoff_ns=CUTOFF,
+    )
+    assert tuple(str(item.identity.instrument_id) for item in resolved) == (
+        "BTCUSDT",
+        "ETHUSDT",
+    )
+    assert len(registry.calls) == 2
+    assert all(call[1:] == (DECISION, DECISION, CUTOFF) for call in registry.calls)
