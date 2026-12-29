@@ -389,3 +389,11 @@ def test_preflight_detects_conflicting_fully_invested_targets() -> None:
         issue.code == "CONFLICTING_FULLY_INVESTED_TARGETS"
         for issue in report.infeasibility.issues
     )
+
+
+def test_no_allocation_is_explicit_without_unneeded_cost_estimates() -> None:
+    report = evaluator(
+        rule("cost", ConstraintCategory.TRANSACTION_COST, threshold="10"),
+        rule("liquidity", ConstraintCategory.LIQUIDITY, threshold="100", scope=(A,)),
+    ).evaluate(inputs((weight(A, "0"),), (flat(A),)))
+    assert report.outcome is ConstraintOutcome.NO_ALLOCATION
