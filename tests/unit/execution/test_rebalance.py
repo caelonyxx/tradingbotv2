@@ -29,6 +29,7 @@ from momentum_research_lab.execution.cash_constraints import scale_buy_intents
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.errors import (
     InconsistentDecisionBoundaryError,
+    InvalidProposalError,
     MissingExecutionPriceError,
 )
 from momentum_research_lab.execution.execution_batches import build_execution_batch
