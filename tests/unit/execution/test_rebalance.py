@@ -551,7 +551,19 @@ def test_execution_batch_preserves_sell_first_ordering() -> None:
     )
     assert tuple(item.side for item in batch.ordered_sell_intents) == (OrderSide.SELL,)
     assert batch.ordered_sell_intents[0].instrument_id == sol.instrument_id
+    assert batch.eligible_sell_intents == batch.ordered_sell_intents
+    assert batch.sell_rejections == ()
     assert tuple(item.side for item in batch.scaled_buy_intents) == (OrderSide.BUY, OrderSide.BUY)
+
+    gap_prices = dict(open_prices)
+    gap_prices[sol.instrument_id] = ExecutionPrice(
+        Price(Decimal("5")), EXECUTION, REVISION, "open-sol-gap"
+    )
+    gap_batch, _ = build_execution_batch(
+        plan, Money(Decimal("10000"), USDT), gap_prices, ExecutionConfig()
+    )
+    assert gap_batch.eligible_sell_intents == ()
+    assert gap_batch.sell_rejections[0].code is PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL
 
 
 def test_execution_boundary_rechecks_minimum_notional_after_price_gap() -> None:
