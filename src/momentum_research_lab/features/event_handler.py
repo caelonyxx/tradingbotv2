@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Protocol
 
 from momentum_research_lab.data.storage.manifests import DatasetManifest
 from momentum_research_lab.data.storage.query import DatasetQuery, MarketDataQueryService
 from momentum_research_lab.data.storage.pit import PITCandidate
-from momentum_research_lab.domain.enums import DatasetStatus, EventType
+from momentum_research_lab.domain.enums import DatasetStatus, EventType, MarketDataInterval
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import RunId
 from momentum_research_lab.domain.market_data import DailyBar
@@ -46,16 +45,6 @@ class PinnedRevisionBarResolver:
             raise ValueError("BAR_CLOSE payload must identify a completed interval")
         if event.available_at_ns is None or event.barrier_ts_ns is None:
             raise ValueError("BAR_CLOSE event requires logical availability and barrier timestamps")
-        expected_event_id = market_data_event_id(
-            source_id=payload.source_id,
-            instrument_id=payload.instrument_id,
-            interval=payload.valid_to_ns.value and "1d" or "1d",
-            source_record_id=payload.source_record_id,
-            source_revision_id=payload.source_revision_id,
-        )
-        if expected_event_id != event.event_id:
-            raise ValueError("BAR_CLOSE event identity does not match its source reference")
-
         query = DatasetQuery(
             payload.dataset_id,
             payload.dataset_revision_id,
@@ -73,8 +62,17 @@ class PinnedRevisionBarResolver:
             raise ValueError("feature engine requires a validated or frozen dataset revision")
         if payload.instrument_id not in manifest.instrument_ids:
             raise ValueError("BAR_CLOSE instrument is absent from the pinned dataset manifest")
-        if manifest.venue_id is None or manifest.interval is None:
-            raise ValueError("pinned dataset manifest lacks venue or interval identity")
+        if manifest.interval is not MarketDataInterval.ONE_DAY:
+            raise ValueError("Stage 5 feature engine accepts daily bars only")
+        expected_event_id = market_data_event_id(
+            source_id=payload.source_id,
+            instrument_id=payload.instrument_id,
+            interval=manifest.interval.value,
+            source_record_id=payload.source_record_id,
+            source_revision_id=payload.source_revision_id,
+        )
+        if expected_event_id != event.event_id:
+            raise ValueError("BAR_CLOSE event identity does not match its source reference")
 
         bars = self.query_service.snapshot(query)
         matches = tuple(
