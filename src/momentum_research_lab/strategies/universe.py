@@ -8,7 +8,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from momentum_research_lab.data.instruments.history import MetadataLookupResult, MetadataLookupStatus
+from momentum_research_lab.domain.enums import InstrumentStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, VenueId
+from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
 
 
@@ -104,4 +107,49 @@ def make_universe_snapshot(
         decision_ts_ns=decision_ts_ns,
         quote_currency=quote_currency,
         configured_instruments=tuple(sorted(normalized, key=lambda item: str(item.instrument_id))),
+    )
+
+
+def universe_instrument_from_pit(
+    identity: InstrumentIdentity,
+    lookup: MetadataLookupResult,
+    *,
+    decision_ts_ns: TimestampNs,
+    expected_quote_currency: Currency,
+) -> UniverseInstrument:
+    """Translate a Stage 3 PIT metadata result into an explicit universe state.
+
+    No current exchange status is consulted. Missing/unknown PIT evidence stays
+    UNKNOWN_STATUS rather than being assumed active or not-yet-listed.
+    """
+    if identity.quote_currency != expected_quote_currency:
+        status = UniverseStatus.INCOMPATIBLE_QUOTE_CURRENCY
+        metadata = lookup.record
+    elif lookup.status is not MetadataLookupStatus.FOUND or lookup.record is None:
+        status = UniverseStatus.UNKNOWN_STATUS
+        metadata = None
+    else:
+        metadata = lookup.record
+        if metadata.listing_at_ns is not None and metadata.listing_at_ns.value > decision_ts_ns.value:
+            status = UniverseStatus.NOT_YET_LISTED
+        elif metadata.delisted_at_ns is not None and metadata.delisted_at_ns.value <= decision_ts_ns.value:
+            status = UniverseStatus.DELISTED
+        elif metadata.status is InstrumentStatus.ACTIVE:
+            status = UniverseStatus.ACTIVE
+        elif metadata.status in (InstrumentStatus.INACTIVE, InstrumentStatus.HALTED):
+            status = UniverseStatus.SUSPENDED
+        else:
+            status = UniverseStatus.UNKNOWN_STATUS
+    return UniverseInstrument(
+        instrument_id=identity.instrument_id,
+        venue_id=identity.venue_id,
+        quote_currency=identity.quote_currency,
+        instrument_type="SPOT",
+        status=status,
+        metadata_revision=None if metadata is None else metadata.revision_id,
+        listing_at_ns=None if metadata is None else metadata.listing_at_ns,
+        delisted_at_ns=None if metadata is None else metadata.delisted_at_ns,
+        evidence_reference=(
+            None if metadata is None else metadata.validity_evidence_reference
+        ),
     )
