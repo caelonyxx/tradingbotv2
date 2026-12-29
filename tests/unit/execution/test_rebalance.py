@@ -43,6 +43,7 @@ from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.snapshots import build_snapshot
 from momentum_research_lab.portfolio.valuation import ValuationMark
+from momentum_research_lab.portfolio.valuation import ValuationMark
 from momentum_research_lab.strategies.multi_instrument import (
     MultiInstrumentProposalEngine,
     TargetPortfolioProposal,
