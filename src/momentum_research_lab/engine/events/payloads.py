@@ -11,8 +11,11 @@ from momentum_research_lab.domain.identifiers import (
     InstrumentId,
     RunId,
     SourceId,
+    OrderId,
 )
 from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.domain.instruments import InstrumentIdentity
+from momentum_research_lab.domain.orders import OrderIntent
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,3 +97,36 @@ class SystemPayload:
     def __post_init__(self) -> None:
         if not self.action.strip():
             raise ValueError("system action must be nonempty")
+
+
+@dataclass(frozen=True, slots=True)
+class OmsEventPayload:
+    """Typed Stage 4 event payload; execution-specific records remain opaque here."""
+
+    action: str
+    timestamp_ns: TimestampNs
+    order_intent: OrderIntent | None = None
+    order_id: OrderId | None = None
+    reason: str | None = None
+    simulated_fill: object | None = None
+    instrument_identity: InstrumentIdentity | None = None
+    replace_request: object | None = None
+
+    def __post_init__(self) -> None:
+        if not self.action.strip():
+            raise ValueError("OMS event action must be nonempty")
+        if self.action == "NEW" and self.order_intent is None:
+            raise ValueError("NEW OMS event requires an order intent")
+        if self.action == "FILL":
+            if self.simulated_fill is None or self.instrument_identity is None:
+                raise ValueError("FILL OMS event requires fill and instrument identity")
+        if self.action not in ("NEW", "FILL") and self.order_id is None:
+            raise ValueError("OMS lifecycle event requires order ID")
+        if self.action in ("REJECT", "CANCEL_REJECT", "REPLACE_REJECT"):
+            if self.reason is None or not self.reason.strip():
+                raise ValueError("rejection event requires a reason")
+        if self.action == "REPLACE_REQUEST" and self.replace_request is None:
+            raise ValueError("replace request event requires replacement details")
+        if self.action in ("EXPIRE", "MARK_ORPHANED", "REQUIRE_RECONCILIATION"):
+            if self.reason is None or not self.reason.strip():
+                raise ValueError("recovery event requires a reason")
