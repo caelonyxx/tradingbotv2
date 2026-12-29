@@ -69,6 +69,12 @@ class OrderManager:
         self.scheduler = scheduler
         self.identity_resolver = identity_resolver
         self.fill_model = fill_model or NextOpenAssumedFullFill()
+        if not self.fill_model.deterministic:
+            raise ValueError("OMS requires a deterministic fill model")
+        if not self.fill_model.model_id.strip() or not self.fill_model.model_version.strip():
+            raise ValueError("OMS fill model identity and version must be nonempty")
+        if OrderType.MARKET not in self.fill_model.supported_order_types:
+            raise ValueError("OMS fill model must support the market-order baseline")
         self.cost_engine = cost_engine or ExecutionCostEngine.from_scenario(
             ExecutionCostScenario.named(ExecutionCostScenarioName.BASELINE)
         )
