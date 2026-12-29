@@ -38,7 +38,7 @@ The Stage 8.6 evidence/registry/certification combined coverage was 96.70%, abov
 
 ## 4. Mandatory blockers
 
-1. **HIGH — Stage 4 historical backtest and performance analytics are absent.** The repository does not contain the required backtest runner/equity curve, trade aggregation or performance-metrics subsystem. Return, equity-curve, position-state, cash/valuation, signal/entry/exit, trade-statistic and performance calculations therefore cannot all be independently verified. This is INDETERMINATE, not PASS.
+1. **HIGH — Stage 6.5 historical backtest and performance analytics were absent from the validated Stage 8 commit.** The repository does not contain the required backtest runner/equity curve, trade aggregation or performance-metrics subsystem. Return, equity-curve, position-state, cash/valuation, signal/entry/exit, trade-statistic and performance calculations therefore cannot all be independently verified. This is INDETERMINATE, not PASS.
 2. **INDETERMINATE — Multi-timeframe temporal behavior.** Only daily UTC market-data and feature contracts are available.
 3. **INDETERMINATE — Research-selection diagnostics.** Experiment registry, multiple-testing correction and walk-forward research-selection services are not present.
 4. **INDETERMINATE — Stage 7 optimizer to Stage 6 execution lineage.** The accepted Stage 6 RebalancePlanner consumes Stage 5 target proposals; no optimizer/risk decision is wired into that contract. Stage 8 records this gap rather than inferring lineage or modifying accepted execution behavior.
