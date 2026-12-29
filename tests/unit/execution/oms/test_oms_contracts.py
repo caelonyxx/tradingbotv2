@@ -41,6 +41,7 @@ from momentum_research_lab.execution.oms.rejection import OrderRejectionCode as 
 from momentum_research_lab.execution.oms.state_machine import OrderStateMachine, TERMINAL_STATES
 from momentum_research_lab.execution.oms.transitions import OrderTransition as PublicOrderTransition
 from momentum_research_lab.execution.prices import ExecutionPrice
+from momentum_research_lab.execution.rebalance import PlanningRejection, PlanningRejectionCode
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 
@@ -1822,4 +1823,45 @@ def test_reconciliation_uses_initial_portfolio_position_and_fill_baseline() -> N
     manager.process_next()
     assert manager._assert_reconciled().reconciled
     assert ledger.position(InstrumentId("BTC-USDT")).quantity == Decimal("3")
+
+
+
+def test_batch_reprocesses_provisional_cash_rejection_after_actual_sell_cash() -> None:
+    manager = _new_manager()
+    intent = replace(
+        _intent(), order_id=OrderId("cash-rejected-buy"),
+        idempotency_key="b" * 64,
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "cash-recheck-open"
+    )
+    provisional = _execution_batch(
+        (), (intent,), ((InstrumentId("BTC-USDT"), price),)
+    )
+    batch = replace(
+        provisional,
+        batch_id="provisional-cash-rejection",
+        scaled_buy_intents=(),
+        buy_rejections=(
+            PlanningRejection(
+                InstrumentId("BTC-USDT"),
+                PlanningRejectionCode.INSUFFICIENT_CASH,
+                "provisional planning cash could not fund one valid step",
+            ),
+        ),
+        post_sell_available_cash=Money(Decimal("1"), Currency("USDT")),
+        cash_scaling_factor=Decimal(0),
+        required_buy_cash=Decimal(0),
+        residual_cash=Decimal("1"),
+        attempted_scaled_buy_quantities=((InstrumentId("BTC-USDT"), Decimal(0)),),
+        discarded_buy_quantities=((InstrumentId("BTC-USDT"), Decimal("2")),),
+    )
+    result = manager.schedule_batch(batch)
+    record = manager.get_order(intent.order_id)
+    assert record.state is OrderState.FILLED
+    assert record.accepted_quantity == intent.requested_quantity
+    assert result.actual_post_sell_cash == Money(Decimal("10000"), Currency("USDT"))
+    assert result.accepted_buy_quantities == (
+        (str(intent.order_id), intent.requested_quantity),
+    )
 
