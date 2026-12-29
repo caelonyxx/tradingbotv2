@@ -1,6 +1,7 @@
 """Stage 5.4 universe isolation, completeness and deterministic allocation tests."""
 
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -24,12 +25,14 @@ from momentum_research_lab.features.validity import FeatureValidityStatus
 from momentum_research_lab.strategies.multi_instrument import (
     CompletenessPolicy,
     MultiInstrumentProposalEngine,
+    MultiInstrumentStrategyEngine,
     UniverseEligibility,
     UniverseInstrument,
     classify_universe_member,
     resolve_universe,
 )
 from momentum_research_lab.strategies.results import StrategyDecision
+from momentum_research_lab.strategies.validation import StrategyInputError
 
 DECISION = TimestampNs(1_000)
 CUTOFF = TimestampNs(1_500)
@@ -405,3 +408,45 @@ def test_universe_resolution_uses_stage3_point_in_time_lookup() -> None:
     )
     assert len(registry.calls) == 2
     assert all(call[1:] == (DECISION, DECISION, CUTOFF) for call in registry.calls)
+
+
+
+def test_strategy_evaluation_failure_isolated_per_instrument() -> None:
+    class Registry:
+        def __init__(self) -> None:
+            self.evaluated = []
+
+        def get(self, strategy_id, strategy_version):
+            return SimpleNamespace(parameter_hash="c" * 64)
+
+        def evaluate(self, context):
+            self.evaluated.append(context.instrument_id)
+            if context.instrument_id == InstrumentId("BTCUSDT"):
+                raise StrategyInputError("required feature is missing")
+            return decision("ETHUSDT")
+
+    def context(symbol: str):
+        return SimpleNamespace(
+            strategy_id=STRATEGY,
+            strategy_version="1.0.0",
+            instrument_id=InstrumentId(symbol),
+            venue_id=VENUE,
+            decision_ts_ns=DECISION,
+            eligible_execution_ts_ns=EXECUTION,
+            dataset_id=DATASET,
+            dataset_revision_id=REVISION,
+            configuration_hash=CONFIG_HASH,
+            instrument_metadata_revision=f"metadata-{symbol}",
+            universe_revision=UNIVERSE_REVISION,
+            causation_event_id=f"event-{symbol}",
+        )
+
+    registry = Registry()
+    results = MultiInstrumentStrategyEngine(registry).evaluate(
+        (context("ETHUSDT"), context("BTCUSDT"))
+    )
+    assert tuple(str(item.instrument_id) for item in results) == ("BTCUSDT", "ETHUSDT")
+    assert not results[0].is_valid
+    assert results[0].validity_reason_code == "STRATEGY_INPUT_INVALID"
+    assert results[1].is_valid
+    assert registry.evaluated == [InstrumentId("BTCUSDT"), InstrumentId("ETHUSDT")]
