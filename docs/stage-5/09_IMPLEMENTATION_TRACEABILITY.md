@@ -81,3 +81,19 @@ The test suite includes deterministic formula references, warm-up and gap-reset 
 | No proposal for no LONG/all invalid | `ProposalOutcome` rejection reason | No-valid-LONG and all-invalid tests |
 
 D-042 is accepted. Invalid strategy data is an instrument-level failure and cannot contaminate other instruments. Unknown historical universe eligibility remains a portfolio-level completeness failure under the strict policy. Successful proposals record quote currency, completeness policy/status, proposal validity, feature lineage digest, dataset revision manifest, and proposal reason. Decimal weights preserve D-041's 1e-12 ROUND_DOWN rule with no residual reassignment. Stage 6 accounting and execution simulation remain outside this scope.
+
+
+## 5.4 — Multi-instrument proposals (implementation present; release-gated)
+
+| Requirement | Implementation | Verification target |
+|---|---|---|
+| Historical universe classification and explicit completeness policy | `strategies/multi_instrument.py` — `resolve_universe`, `CompletenessPolicy` | Point-in-time eligibility and unknown-membership tests |
+| Independent per-instrument evaluation and failure isolation | `MultiInstrumentStrategyEngine`, `MultiInstrumentEvaluation` | Invalid feature isolation and valid-peer continuation tests |
+| Stage 1 allocation precedence (ADR D-042) | `MultiInstrumentProposalEngine`, `AllocationAudit`, `InstrumentExclusion` | Valid LONG equal allocation; FLAT/invalid zero weights; no proposal with no valid LONG |
+| Immutable, deterministic target proposal identity and feature lineage | `TargetPortfolioProposal` and canonical content digest | Digest, ordering, metadata, and lineage invariant tests |
+| Stage 4 barrier-gated production entry point | `evaluate_after_barrier` | Completed, failed, open, and mismatched barrier tests |
+| Explicit decision and rejection outcomes | `ProposalOutcome` | Empty universe, strict unknown membership, and no-valid-LONG tests |
+
+D-042 is accepted. Stage 1 invalid-instrument behavior takes precedence over Stage 5 §8.6 for per-instrument strategy-data validity. `STRICT_ALL_ELIGIBLE` remains fail-closed for unknown historical universe membership only. Invalid instruments are excluded with retained reasons and cannot enter the LONG allocation denominator. Stage 1 implementation and tests are unchanged.
+
+The current branch contains the Stage 5.4 implementation and regression/property tests. Release acceptance remains gated on the complete required CI matrix and the repository's dedicated Stage 5.4 coverage threshold. No Stage 6 implementation is included.
