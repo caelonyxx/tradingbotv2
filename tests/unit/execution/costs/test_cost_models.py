@@ -912,3 +912,16 @@ def test_engine_rejects_inactive_component_that_changes_price() -> None:
     )
     with pytest.raises(ValueError, match="inactive cost component"):
         engine.calculate_fill_terms(QTY, REFERENCE, OrderSide.BUY, USDT)
+
+
+def test_execution_cost_terms_reject_mismatched_component_rate_and_unmodeled_fee() -> None:
+    terms = ExecutionCostEngine.from_execution_config(ExecutionConfig()).calculate_fill_terms(
+        QTY, REFERENCE, OrderSide.BUY, USDT
+    )
+    with pytest.raises(ValueError, match="equal modeled component rates"):
+        replace(terms, total_adverse_rate_bps=Decimal("6"))
+    unavailable_fee = CostComponent(
+        CostStatus.UNAVAILABLE, None, USDT, None, "FEE", "1.0.0"
+    )
+    with pytest.raises(ValueError, match="commission must be modeled"):
+        replace(terms, commission=unavailable_fee)
