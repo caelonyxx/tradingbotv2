@@ -89,6 +89,9 @@ def replay_fills_independently(
             else:
                 if fill.quantity > old.quantity:
                     raise ValueError("reference replay sale exceeds inventory")
+                proceeds = gross - fill.fee
+                if proceeds < 0:
+                    raise ValueError("reference sale fee exceeds gross proceeds")
                 allocated_basis = (
                     old.cost_basis
                     if fill.quantity == old.quantity
@@ -100,13 +103,13 @@ def replay_fills_independently(
                     if remaining_quantity == 0
                     else old.cost_basis - allocated_basis
                 )
-                realized = gross - fill.fee - allocated_basis
+                realized = proceeds - allocated_basis
                 updated = ReferencePosition(
                     remaining_quantity,
                     remaining_basis,
                     old.realized_pnl + realized,
                 )
-                cash += gross - fill.fee
+                cash += proceeds
                 realized_total += realized
             fees += fill.fee
             positions[fill.instrument_id] = updated
@@ -126,7 +129,12 @@ def value_reference_ledger(
     mark_map = dict(marks)
     if len(mark_map) != len(marks):
         raise ValueError("duplicate instrument mark")
-    required = {key for key, position in ledger.positions if position.quantity > 0}
+    open_positions = tuple(
+        (key, position)
+        for key, position in ledger.positions
+        if position.quantity > 0
+    )
+    required = {key for key, _ in open_positions}
     if required != set(mark_map):
         raise ValueError("marks must cover exactly the nonzero reference positions")
     if any(not value.is_finite() or value <= 0 for value in mark_map.values()):
@@ -134,13 +142,13 @@ def value_reference_ledger(
     with localcontext() as ctx:
         ctx.prec = 34
         inventory_value = sum(
-            (position.quantity * mark_map[key] for key, position in ledger.positions),
+            (position.quantity * mark_map[key] for key, position in open_positions),
             Decimal(0),
         )
         unrealized = sum(
             (
                 position.quantity * mark_map[key] - position.cost_basis
-                for key, position in ledger.positions
+                for key, position in open_positions
             ),
             Decimal(0),
         )
