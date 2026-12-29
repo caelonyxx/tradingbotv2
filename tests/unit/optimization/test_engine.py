@@ -460,9 +460,7 @@ def make_optimization_result(problem: OptimizationProblem) -> OptimizationResult
         return_convention=covariance.return_convention,
         frequency=covariance.frequency,
     )
-    target_by_id = {
-        instrument_id: Decimal("0.3") for instrument_id in covariance.instrument_ids
-    }
+    target_by_id = {instrument_id: Decimal("0.3") for instrument_id in covariance.instrument_ids}
     target_weights = tuple(
         AllocationWeight(
             item.instrument_id,
@@ -477,9 +475,7 @@ def make_optimization_result(problem: OptimizationProblem) -> OptimizationResult
         problem.portfolio_state.nav,
         decision_timestamp=problem.decision_timestamp,
     )
-    constraint_report = PortfolioConstraintEvaluator(
-        problem.constraint_configuration
-    ).evaluate(
+    constraint_report = PortfolioConstraintEvaluator(problem.constraint_configuration).evaluate(
         ConstraintEvaluationInput(
             problem.decision_timestamp,
             problem.input_snapshot_id,
@@ -503,14 +499,8 @@ def make_optimization_result(problem: OptimizationProblem) -> OptimizationResult
         for item in alpha
         if item.expected_return_per_period is not None
     )
-    cost_ratio = float(
-        transition_cost.amount.amount / problem.portfolio_state.nav.amount
-    )
-    objective = (
-        expected_return
-        - (problem.risk_aversion / 2.0) * risk_metrics.variance
-        - cost_ratio
-    )
+    cost_ratio = float(transition_cost.amount.amount / problem.portfolio_state.nav.amount)
+    objective = expected_return - (problem.risk_aversion / 2.0) * risk_metrics.variance - cost_ratio
     solver_result = SolverResult(
         SolverStatus.OPTIMAL,
         tuple(float(weight) for weight in weights),
@@ -837,9 +827,7 @@ def test_risk_validation_report_enforces_all_immutable_field_invariants() -> Non
             report,
             risk_metrics=replace(
                 report.risk_metrics,
-                component_contribution_sum=(
-                    report.risk_metrics.component_contribution_sum + 1.0
-                ),
+                component_contribution_sum=(report.risk_metrics.component_contribution_sum + 1.0),
             ),
         )
     with pytest.raises(ValueError, match="contributions must be finite"):
@@ -862,8 +850,9 @@ def test_risk_validation_report_enforces_all_immutable_field_invariants() -> Non
         RiskValidationConfiguration(numerical_policy_version=" ")
 
 
-def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_state_mismatch(
-) -> None:
+def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_state_mismatch() -> (
+    None
+):
     problem = make_problem()
     result = make_optimization_result(problem)
     validator = IndependentRiskValidationEngine()
@@ -890,16 +879,15 @@ def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_sta
     )
 
 
-def test_independent_risk_validation_rejects_target_universe_covariance_and_alpha_mismatch(
-) -> None:
+def test_independent_risk_validation_rejects_target_universe_covariance_and_alpha_mismatch() -> (
+    None
+):
     problem = make_problem()
     result = make_optimization_result(problem)
     validator = IndependentRiskValidationEngine()
     missing_instrument = _recreate_result(
         result,
-        target_weights=tuple(
-            item for item in result.target_weights if item.instrument_id != D
-        ),
+        target_weights=tuple(item for item in result.target_weights if item.instrument_id != D),
     )
     assert (
         RiskValidationCode.TARGET_UNIVERSE_MISMATCH
@@ -932,9 +920,10 @@ def test_independent_risk_validation_rejects_turnover_and_solver_objective_misma
         result,
         turnover=result.turnover + Decimal("0.01"),
     )
-    assert RiskValidationCode.TURNOVER_MISMATCH in validator.validate(
-        problem, turnover_result
-    ).failure_codes
+    assert (
+        RiskValidationCode.TURNOVER_MISMATCH
+        in validator.validate(problem, turnover_result).failure_codes
+    )
     solver_result = replace(
         result.solver_result,
         objective_value=result.solver_result.objective_value + 0.01,
@@ -1067,8 +1056,6 @@ def test_independent_risk_validation_returns_indeterminate_when_covariance_is_ab
         result,
         input_snapshot_id=problem_without_covariance.input_snapshot_id,
     )
-    report = IndependentRiskValidationEngine().validate(
-        problem_without_covariance, matching_result
-    )
+    report = IndependentRiskValidationEngine().validate(problem_without_covariance, matching_result)
     assert report.decision is RiskDecision.INDETERMINATE
     assert report.failure_codes == (RiskValidationCode.MISSING_COVARIANCE,)
