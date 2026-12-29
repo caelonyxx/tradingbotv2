@@ -726,15 +726,16 @@ def test_target_proposal_rejects_exclusion_and_audit_mismatches() -> None:
         replace(base, exclusions=(base.exclusions[0], base.exclusions[0]))
     invalid_audit = replace(
         base.audit,
-        valid_count=0,
-        invalid_count=0,
-        long_count=0,
+        valid_count=1,
+        invalid_count=1,
+        long_count=1,
         flat_count=0,
+        excluded_count=2,
     )
     with pytest.raises(ValueError, match="every eligible instrument"):
         replace(base, audit=invalid_audit)
-    with pytest.raises(ValueError, match="excluded count"):
-        replace(base, audit=replace(base.audit, excluded_count=1))
+    with pytest.raises(ValueError, match="excluded count must match"):
+        replace(base, exclusions=base.exclusions[:1])
 
 
 def test_target_proposal_rejects_lineage_digest_mismatch() -> None:
