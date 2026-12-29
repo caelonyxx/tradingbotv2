@@ -227,9 +227,9 @@ class VolatilityRegimeFeature:
                 dependency_result_ids=prior_ids,
             )
         median = state.quantile.current()
-        if median.value is None:
+        if median.value is None or isinstance(median.value, tuple):
             raise ValueError("full 252-observation volatility median unexpectedly unavailable")
-        regime = "HIGH" if current_value > float(median.value) else "NORMAL"
+        regime = "HIGH" if current_value > median.value else "NORMAL"
         prior_availability = tuple(state.available_at_ns)
         prior_ids = tuple(state.prior_result_ids)
         state.quantile.update(current_value, observation.context.observation_ts_ns.value)
@@ -250,8 +250,12 @@ class VolatilityRegimeFeature:
         if len(snapshot.operator_snapshots) != 1:
             raise ValueError("volatility regime snapshot requires one quantile operator")
         values = dict(snapshot.scalar_state)
-        availability = json.loads(values["available_at_ns_json"])
-        result_ids = json.loads(values["prior_result_ids_json"])
+        availability_json = values.get("available_at_ns_json")
+        result_ids_json = values.get("prior_result_ids_json")
+        if not isinstance(availability_json, str) or not isinstance(result_ids_json, str):
+            raise ValueError("volatility regime snapshot is missing lineage")
+        availability = json.loads(availability_json)
+        result_ids = json.loads(result_ids_json)
         return VolatilityRegimeState(
             RollingQuantile.from_snapshot(snapshot.operator_snapshots[0]),
             deque((int(value) for value in availability), maxlen=252),
