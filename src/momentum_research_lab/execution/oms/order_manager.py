@@ -1000,10 +1000,28 @@ class OrderManager:
         if any(key is None for key in order_keys) or len(order_keys) != len(set(order_keys)):
             raise ValueError("execution batch requires unique nonempty order idempotency keys")
 
-        eligible_intents = tuple(batch.eligible_sell_intents) + tuple(batch.scaled_buy_intents)
+        hard_buy_rejection_codes = {
+            "INVALID_INSTRUMENT",
+            "INACTIVE_INSTRUMENT",
+            "UNKNOWN_HISTORICAL_CONSTRAINTS",
+            "MISSING_DECISION_PRICE",
+        }
+        buy_rejections_by_instrument = {
+            str(item.instrument_id): item for item in batch.buy_rejections
+        }
+        reprocessable_buys = tuple(
+            item for item in batch.original_buy_intents
+            if (
+                str(item.instrument_id) not in buy_rejections_by_instrument
+                or getattr(buy_rejections_by_instrument[str(item.instrument_id)].code, "value", "") not in hard_buy_rejection_codes
+            )
+        )
+        eligible_intents = tuple(batch.eligible_sell_intents) + reprocessable_buys
         for intent in eligible_intents:
             price = references.get(intent.instrument_id)
             if price is None:
+                if intent.side is OrderSide.BUY:
+                    continue
                 raise ValueError("execution batch is missing a required open-price reference")
             if price.timestamp_ns.value != timestamp.value:
                 raise ValueError("execution price reference is not at the exact batch boundary")
@@ -1042,6 +1060,8 @@ class OrderManager:
                     )
             rejected_buy_ids: set[str] = set()
             for rejection in batch.buy_rejections:
+                if getattr(rejection.code, "value", "") not in hard_buy_rejection_codes:
+                    continue
                 intent = buy_intents_by_instrument.get(str(rejection.instrument_id))
                 if intent is None:
                     raise ValueError("buy planning rejection has no matching original intent")
@@ -1077,7 +1097,6 @@ class OrderManager:
                     )
                 )
 
-            original_buys = {str(item.order_id): item for item in batch.original_buy_intents}
             buy_order_ids: list[str] = []
             initial_accepted: dict[str, Quantity] = {
                 order_id: Quantity(Decimal(0)) for order_id in rejected_buy_ids
@@ -1087,15 +1106,24 @@ class OrderManager:
                 for order_id in rejected_buy_ids
             }
             buys = tuple(sorted(
-                batch.scaled_buy_intents,
+                reprocessable_buys,
                 key=lambda item: (str(item.instrument_id), str(item.order_id)),
             ))
-            for candidate in buys:
-                original = original_buys.get(str(candidate.order_id))
-                if original is None:
-                    raise ValueError("scaled buy intent has no matching original target intent")
+            for original in buys:
                 record = self.submit(original, decision_timestamp)
                 if record.state is not OrderState.NEW_PENDING:
+                    initial_accepted[str(record.intent.order_id)] = Quantity(Decimal(0))
+                    initial_deviations[str(record.intent.order_id)] = record.intent.requested_quantity
+                    continue
+                price = references.get(record.intent.instrument_id)
+                if price is None:
+                    self.reject(
+                        record.intent.order_id,
+                        OrderRejectionCode.INVALID_REFERENCE_PRICE,
+                        "no eligible execution open exists for the buy intent",
+                        decision_timestamp,
+                        event_id=f"{batch.batch_id}:buy-missing-open:{record.intent.order_id}",
+                    )
                     initial_accepted[str(record.intent.order_id)] = Quantity(Decimal(0))
                     initial_deviations[str(record.intent.order_id)] = record.intent.requested_quantity
                     continue
