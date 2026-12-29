@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+
 from momentum_research_lab.domain.enums import SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import Money, TimestampNs
@@ -93,6 +95,7 @@ class ConstraintRule:
             ConstraintCategory.TURNOVER,
             ConstraintCategory.TRANSACTION_COST,
             ConstraintCategory.CASH_BALANCE,
+            ConstraintCategory.CASH_FEASIBILITY,
             ConstraintCategory.MIN_POSITIONS,
             ConstraintCategory.FULLY_INVESTED,
         ):
@@ -547,10 +550,16 @@ class PortfolioConstraintEvaluator:
                 ),
                 Decimal(0),
             ) * inputs.nav.amount
-            measured = inputs.available_cash.amount + sell_notional - inputs.estimated_transition_cost.amount - buy_notional
-            if measured < 0:
-                return self._violation(rule, inputs, measured, Decimal(0), -measured)
-            threshold = Decimal(0)
+            measured = (
+                inputs.available_cash.amount
+                + sell_notional
+                - inputs.estimated_transition_cost.amount
+                - buy_notional
+            )
+            if threshold is None:
+                return self._missing(rule, inputs, "cash feasibility reserve threshold is missing")
+            if measured < threshold:
+                return self._violation(rule, inputs, measured, threshold, threshold - measured)
         elif category is ConstraintCategory.MIN_POSITIONS:
             if threshold is None:
                 return self._missing(rule, inputs, "minimum positions threshold is missing")
@@ -658,3 +667,4 @@ class PortfolioConstraintEvaluator:
             inputs.decision_timestamp,
             "measured value exceeds or fails the configured constraint",
         )
+\n\ndef serialize_constraint_report(report: ConstraintEvaluationReport) -> bytes:\n    """Serialize an immutable evaluation report using the Stage 2 canonical format."""\n    return canonical_json_bytes(report)\n
