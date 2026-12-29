@@ -183,6 +183,8 @@ class OrderManager:
         client_id = client_order_id or digest[:32]
         if not client_id.strip():
             raise ValueError("client order ID must be nonempty")
+        if any(item.client_order_id == client_id for item in self._orders.values()):
+            raise ValueError("client order ID is already in use")
         rejection = self._validate_intent(intent)
         if created_at_ns.value < intent.decision_ts_ns.value:
             rejection = (
@@ -318,11 +320,12 @@ class OrderManager:
         self, order_id: OrderId | str, timestamp_ns: TimestampNs
     ) -> OrderRecord:
         record = self.get_order(order_id)
-        if record.state is OrderState.FILLED:
+        if record.state in (OrderState.FILLED, OrderState.CANCELED):
             self._append_transition(
                 record, record.state, LifecycleEvent.CANCEL_ACK, record.state, timestamp_ns,
                 record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                Decimal(0), Decimal(0), "late cancel acknowledgment after full fill",
+                Decimal(0), Decimal(0),
+                "late cancel acknowledgment after full fill" if record.state is OrderState.FILLED else "duplicate cancel acknowledgment",
             )
             return record
         if not record.pending_cancel:
@@ -455,6 +458,14 @@ class OrderManager:
                 Decimal(0), Decimal(0), "late replacement rejection after full fill",
             )
             return record
+        if pending is None and replacement_sequence <= record.replacement_sequence:
+            self._append_transition(
+                record, record.state, LifecycleEvent.REPLACE_REJECT, record.state, timestamp_ns,
+                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount, record.leaves_quantity.amount,
+                "duplicate or stale replacement rejection",
+            )
+            return record
         if pending is None or pending.replacement_sequence != replacement_sequence:
             raise ValueError("replacement rejection does not match pending sequence")
         next_state = (
@@ -463,7 +474,8 @@ class OrderManager:
             else OrderState.PARTIALLY_FILLED
         )
         updated = replace(
-            record, state=next_state, pending_replacement=None, updated_at_ns=timestamp_ns
+            record, state=next_state, pending_replacement=None,
+            replacement_sequence=replacement_sequence, updated_at_ns=timestamp_ns
         )
         self._commit_order_transition(
             updated, record, LifecycleEvent.REPLACE_REJECT, timestamp_ns,
@@ -495,8 +507,8 @@ class OrderManager:
         self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
     ) -> OrderRecord:
         record = self.get_order(order_id)
-        if record.state in TERMINAL_STATES:
-            raise ValueError("terminal orders cannot become orphaned")
+        if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
+            raise ValueError("only accepted nonterminal orders can become orphaned")
         updated = replace(
             record, state=OrderState.ORPHANED, updated_at_ns=timestamp_ns,
             pending_cancel=False, pending_replacement=None,
@@ -510,8 +522,8 @@ class OrderManager:
         self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
     ) -> OrderRecord:
         record = self.get_order(order_id)
-        if record.state in TERMINAL_STATES:
-            raise ValueError("terminal orders cannot become unknown")
+        if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
+            raise ValueError("only accepted nonterminal orders can become unknown")
         updated = replace(
             record, state=OrderState.UNKNOWN_RECONCILE, updated_at_ns=timestamp_ns,
             pending_cancel=False, pending_replacement=None,
