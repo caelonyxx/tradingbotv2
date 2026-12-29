@@ -26,6 +26,9 @@ class OperatorWindowState:
     def __post_init__(self) -> None:
         if self.window_size <= 0:
             raise ValueError("window_size must be positive")
+        operator_window = getattr(self.operator, "window_size", None)
+        if operator_window is not None and operator_window != self.window_size:
+            raise ValueError("operator window size must match feature window size")
         if self.available_at_ns.maxlen != self.window_size:
             raise ValueError("availability history capacity must match window size")
         if self.source_record_ids.maxlen != self.window_size:
