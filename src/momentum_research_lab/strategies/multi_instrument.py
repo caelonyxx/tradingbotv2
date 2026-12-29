@@ -645,7 +645,6 @@ class MultiInstrumentStrategyEngine:
             failures=tuple(failures),
         )
 
-
     def evaluate_after_barrier(
         self,
         barrier: SimulationBarrier,
