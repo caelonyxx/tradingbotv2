@@ -48,6 +48,7 @@ from momentum_research_lab.execution.oms.reconciliation import OmsReconciliation
 from momentum_research_lab.execution.oms.rejection import OrderRejection, RejectionCode
 from momentum_research_lab.execution.oms.state_machine import transition_order
 from momentum_research_lab.execution.prices import ExecutionPrice
+from momentum_research_lab.execution.precision import MarketOrderConstraints, validate_market_order
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.journal import LedgerJournal
@@ -451,6 +452,8 @@ class OrderManager:
             if intent.order_id in self._orders:
                 raise ValueError("order ID already exists in OMS")
             client_id = f"client-{intent.order_id}"
+            unsupported = intent.order_type is not OrderType.MARKET
+            reason = "initial simulated execution supports market orders only" if unsupported else None
             order = OrderRecord(
                 intent.order_id,
                 client_id,
@@ -462,17 +465,38 @@ class OrderManager:
                 intent.proposal_id or str(intent.order_id),
                 intent.idempotency_key or str(intent.order_id),
                 payload.timestamp_ns,
-                intent.eligible_execution_timestamp_ns or intent.decision_ts_ns,
+                intent.eligible_execution_timestamp_ns,
                 intent.execution_model_id or "NEXT_OPEN_ASSUMED_FULL_FILL",
                 intent,
-                OrderState.NEW_PENDING,
+                OrderState.REJECTED if unsupported else OrderState.NEW_PENDING,
                 intent.requested_quantity,
                 type(intent.requested_quantity)(Decimal(0)),
                 intent.requested_quantity,
+                rejection_reason=reason,
             )
+            rejection = (
+                self._rejection(
+                    order,
+                    RejectionCode.UNSUPPORTED_ORDER_TYPE,
+                    reason,
+                    payload.timestamp_ns,
+                )
+                if unsupported
+                else None
+            )
+            transition_action = OmsAction.REJECT if unsupported else action
+            transition_reason = reason or "order created"
             return OmsCommitProposal(
                 order,
-                self._transition(None, order, action, event_id, payload.timestamp_ns, "order created"),
+                self._transition(
+                    None,
+                    order,
+                    transition_action,
+                    event_id,
+                    payload.timestamp_ns,
+                    transition_reason,
+                ),
+                rejection=rejection,
             )
 
         assert payload.order_id is not None
@@ -501,7 +525,57 @@ class OrderManager:
             if simulated.dataset_revision_id != current.intent.dataset_revision_id:
                 raise ValueError("fill dataset revision differs from accepted order")
             if payload.instrument_identity.instrument_id != current.intent.instrument_id:
-                raise ValueError("fill instrument metadata identity mismatch")
+                return self._reject_fill(
+                    current, event_id, payload.timestamp_ns, RejectionCode.INVALID_INSTRUMENT,
+                    "fill instrument metadata identity mismatch",
+                )
+            if payload.instrument_identity.quote_currency != self.ledger.account.account_currency:
+                return self._reject_fill(
+                    current, event_id, payload.timestamp_ns, RejectionCode.INVALID_ACCOUNT_CURRENCY,
+                    "fill quote currency differs from account currency",
+                )
+            intent = current.intent
+            if intent.quantity_step is None:
+                return self._reject_fill(
+                    current, event_id, payload.timestamp_ns, RejectionCode.INVALID_QUANTITY_STEP,
+                    "accepted order lacks validated market quantity step",
+                )
+            constraints = MarketOrderConstraints(
+                intent.quantity_step.amount,
+                None if intent.minimum_quantity is None else intent.minimum_quantity.amount,
+                None if intent.maximum_quantity is None else intent.maximum_quantity.amount,
+                intent.minimum_notional,
+                intent.maximum_notional,
+            )
+            constraint_reason = validate_market_order(
+                fill.fill_quantity.amount, fill.fill_price, constraints
+            )
+            if constraint_reason is not None:
+                lowered = constraint_reason.lower()
+                code = (
+                    RejectionCode.BELOW_MINIMUM_QUANTITY
+                    if "minimum quantity" in lowered
+                    else RejectionCode.BELOW_MINIMUM_NOTIONAL
+                    if "minimum notional" in lowered
+                    else RejectionCode.INVALID_QUANTITY_STEP
+                )
+                return self._reject_fill(
+                    current, event_id, payload.timestamp_ns, code, constraint_reason
+                )
+            if fill.side is OrderSide.BUY:
+                required_cash = fill.fill_quantity.amount * fill.fill_price.amount + fill.fee
+                if required_cash > self.ledger.available_cash.amount:
+                    return self._reject_fill(
+                        current, event_id, payload.timestamp_ns, RejectionCode.INSUFFICIENT_CASH,
+                        "simulated fill exceeds available account cash",
+                    )
+            else:
+                position = self.ledger.position(fill.instrument_id)
+                if position is None or fill.fill_quantity.amount > position.quantity:
+                    return self._reject_fill(
+                        current, event_id, payload.timestamp_ns, RejectionCode.INSUFFICIENT_INVENTORY,
+                        "simulated sale exceeds available inventory",
+                    )
             new_cum = current.cumulative_filled_quantity.amount + fill.fill_quantity.amount
             new_leaves = current.leaves_quantity.amount - fill.fill_quantity.amount
             new_state = OrderState.FILLED if new_leaves == 0 else OrderState.PARTIALLY_FILLED
@@ -517,14 +591,37 @@ class OrderManager:
             )
             return OmsCommitProposal(updated, transition, simulated, payload.instrument_identity)
 
+        if action is OmsAction.REJECT:
+            updated = transition_order(current, action, reason=payload.reason)
+            code = RejectionCode(payload.rejection_code or RejectionCode.INVALID_PROPOSAL.value)
+            rejection = self._rejection(
+                current, code, payload.reason or "order rejected", payload.timestamp_ns
+            )
+            transition = self._transition(
+                current, updated, action, event_id, payload.timestamp_ns, payload.reason or code.value
+            )
+            return OmsCommitProposal(updated, transition, rejection=rejection)
+
         if action is OmsAction.CANCEL_ACK and current.state is OrderState.FILLED:
-            return OmsCommitProposal(current, None)
+            transition = self._transition(
+                current, current, action, event_id, payload.timestamp_ns,
+                "late cancel acknowledgment after full fill",
+            )
+            return OmsCommitProposal(current, transition)
         if action is OmsAction.REPLACE_ACK:
             request = cast(ReplaceRequest | None, payload.replace_request)
             if request is None or current.pending_replace != request:
-                return OmsCommitProposal(current, None)
+                transition = self._transition(
+                    current, current, action, event_id, payload.timestamp_ns,
+                    "stale or mismatched replacement acknowledgment ignored",
+                )
+                return OmsCommitProposal(current, transition)
             if request.replacement_sequence <= current.replacement_sequence:
-                return OmsCommitProposal(current, None)
+                transition = self._transition(
+                    current, current, action, event_id, payload.timestamp_ns,
+                    "non-monotonic replacement acknowledgment ignored",
+                )
+                return OmsCommitProposal(current, transition)
             if request.requested_leaves_quantity.amount > current.leaves_quantity.amount:
                 raise ValueError("replacement cannot increase accepted leaves quantity")
             new_requested = current.cumulative_filled_quantity.amount + request.requested_leaves_quantity.amount
@@ -582,6 +679,42 @@ class OrderManager:
         )
         return OmsCommitProposal(updated, transition)
 
+    @staticmethod
+    def _rejection(
+        order: OrderRecord,
+        code: RejectionCode,
+        reason: str,
+        timestamp_ns: TimestampNs,
+    ) -> OrderRejection:
+        return OrderRejection(
+            order.order_id,
+            code,
+            reason,
+            timestamp_ns.value,
+            sha256(canonical_json_bytes(order.intent)).hexdigest(),
+        )
+
+    def _reject_fill(
+        self,
+        current: OrderRecord,
+        event_id: str,
+        timestamp_ns: TimestampNs,
+        code: RejectionCode,
+        reason: str,
+    ) -> OmsCommitProposal:
+        updated = replace(
+            current,
+            state=OrderState.REJECTED,
+            rejection_reason=reason,
+            cancel_requested=False,
+            pending_replace=None,
+        )
+        transition = self._transition(
+            current, updated, OmsAction.REJECT, event_id, timestamp_ns, reason
+        )
+        rejection = self._rejection(current, code, reason, timestamp_ns)
+        return OmsCommitProposal(updated, transition, rejection=rejection)
+
     def _commit(self, dispatch: DispatchResult) -> None:
         for handler_result in dispatch.handler_results:
             for item in handler_result.transitions:
@@ -598,6 +731,8 @@ class OrderManager:
                     self._fills[str(proposal.fill.fill.fill_id)] = proposal.fill
                 if proposal.transition is not None:
                     self._history = self._history.append(proposal.transition)
+                if proposal.rejection is not None:
+                    self._rejections.append(proposal.rejection)
                 self._orders[proposal.order.order_id] = proposal.order
 
     @staticmethod
