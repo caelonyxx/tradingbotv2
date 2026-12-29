@@ -448,19 +448,6 @@ class OrderManager:
             return record
         if replacement_sequence > pending.replacement_sequence:
             raise ValueError("replacement acknowledgment sequence is ahead of pending request")
-        if record.state is OrderState.FILLED:
-            updated = replace(
-                record, pending_replacement=None, replacement_sequence=replacement_sequence,
-                updated_at_ns=timestamp_ns,
-            )
-            self._orders[str(record.intent.order_id)] = updated
-            self._append_transition(
-                updated, record.state, LifecycleEvent.REPLACE_ACK, updated.state, timestamp_ns,
-                record.cumulative_filled_quantity.amount, updated.cumulative_filled_quantity.amount,
-                record.leaves_quantity.amount, updated.leaves_quantity.amount,
-                "replacement acknowledgment arrived after full fill",
-            )
-            return updated
         new_leaves = min(
             pending.requested_leaves_quantity.amount, record.leaves_quantity.amount
         )
@@ -776,6 +763,15 @@ class OrderManager:
         reference_price = Price(Decimal(payload.reference_price))
         fee = Decimal(payload.commission)
         timestamp = TimestampNs(payload.execution_timestamp_ns)
+        if timestamp.value < record.updated_at_ns.value:
+            raise ValueError("fill event is older than current order state; process lifecycle events chronologically")
+        if record.state not in (
+            OrderState.ACKED,
+            OrderState.PARTIALLY_FILLED,
+            OrderState.CANCEL_PENDING,
+            OrderState.REPLACE_PENDING,
+        ):
+            raise ValueError("terminal or recovery-state order cannot receive a fill")
         if payload.instrument_id != str(record.intent.instrument_id):
             raise ValueError("fill instrument differs from accepted order")
         if payload.side != record.intent.side.value:
