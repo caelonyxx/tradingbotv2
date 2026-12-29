@@ -219,8 +219,7 @@ def test_state_snapshot_round_trip_and_tamper_detection() -> None:
     engine.process(observation, computed_at_ns=observation.context.available_at_ns)
     key = engine.state_keys[0]
     snapshot = engine.snapshot(
-        key, last_event_id=str(observation.context.event_id),
-        validity_status=FeatureValidityStatus.VALID,
+        key, validity_status=FeatureValidityStatus.VALID,
     )
     restored = FeatureOrchestrator(registry)
     restored.restore(snapshot)
