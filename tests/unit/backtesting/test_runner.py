@@ -322,7 +322,7 @@ def test_backtest_runner_rejects_empty_days_and_nonfresh_account() -> None:
         idempotency_key="reserve-1",
     )
     with pytest.raises(ValueError, match="fresh, empty"):
-        BacktestRunner(account, ledger, manager)._validate_initial_state(manifest, (day,))
+        runner._validate_initial_state(manifest, (day,))
 
 
 def test_backtest_runner_is_single_use() -> None:
