@@ -10,7 +10,7 @@ from momentum_research_lab.domain.orders import Fill
 from momentum_research_lab.domain.primitives import Currency, Money, Price, Quantity, TimestampNs
 from momentum_research_lab.portfolio.account import AccountStatus, PortfolioAccount
 from momentum_research_lab.portfolio.cash import CashState
-from momentum_research_lab.portfolio.errors import InsufficientCashError
+from momentum_research_lab.portfolio.errors import InsufficientCashError, ReconciliationError
 from momentum_research_lab.portfolio.journal import LedgerJournal, LedgerJournalSnapshot
 from momentum_research_lab.portfolio.ledger import LedgerCheckpoint, LedgerState, PortfolioLedger
 from momentum_research_lab.portfolio.positions import PositionState
@@ -230,3 +230,57 @@ def test_position_correction_updates_inventory_and_cost_basis() -> None:
         {IID: ValuationMark(Price(Decimal("10")), TimestampNs(3), "fixture:correction")},
     )
     assert snapshot.nav.amount == Decimal("10000")
+
+
+def test_internal_journal_verifier_rejects_every_conservation_mismatch() -> None:
+    ledger = PortfolioLedger(make_account())
+    initial = ledger.journal.transactions[0]
+    base_state = ledger.state
+
+    with pytest.raises(ReconciliationError, match="sequence"):
+        ledger._verify_state_against_journal(base_state, ())
+
+    wrong_cash = replace(
+        base_state,
+        cash=CashState(USDT, Decimal("9999")),
+    )
+    with pytest.raises(ReconciliationError, match="cash balance"):
+        ledger._verify_state_against_journal(wrong_cash, (initial,))
+
+    position = PositionState(IID, IDENTITY.venue_id, BTC, USDT, Decimal("1"))
+    wrong_inventory = replace(base_state, positions=(position,))
+    with pytest.raises(ReconciliationError, match="inventory"):
+        ledger._verify_state_against_journal(wrong_inventory, (initial,))
+
+    inventory_record = replace(
+        initial,
+        instrument_id=str(IID),
+        quantity_delta=Decimal("1"),
+        cost_basis_delta=Decimal(0),
+    )
+    wrong_basis = replace(
+        base_state,
+        positions=(replace(position, cost_basis=Decimal("10")),),
+    )
+    with pytest.raises(ReconciliationError, match="cost basis"):
+        ledger._verify_state_against_journal(wrong_basis, (inventory_record,))
+
+    with pytest.raises(ReconciliationError, match="orphan inventory"):
+        ledger._verify_state_against_journal(base_state, (inventory_record,))
+
+    basis_only_record = replace(
+        initial,
+        instrument_id=str(IID),
+        quantity_delta=Decimal(0),
+        cost_basis_delta=Decimal("1"),
+    )
+    with pytest.raises(ReconciliationError, match="orphan cost-basis"):
+        ledger._verify_state_against_journal(base_state, (basis_only_record,))
+
+    wrong_fees = replace(base_state, total_fees=Decimal("1"))
+    with pytest.raises(ReconciliationError, match="fees"):
+        ledger._verify_state_against_journal(wrong_fees, (initial,))
+
+    wrong_realized = replace(base_state, realized_pnl=Decimal("1"))
+    with pytest.raises(ReconciliationError, match="realized PnL"):
+        ledger._verify_state_against_journal(wrong_realized, (initial,))
