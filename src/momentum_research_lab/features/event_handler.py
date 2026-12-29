@@ -11,7 +11,6 @@ from momentum_research_lab.domain.enums import DatasetStatus, EventType, MarketD
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import RunId
 from momentum_research_lab.domain.market_data import DailyBar
-from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.identifiers import market_data_event_id
 from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload
