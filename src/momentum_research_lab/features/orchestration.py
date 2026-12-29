@@ -32,6 +32,13 @@ class FeatureStateKey:
 
 
 @dataclass(frozen=True, slots=True)
+class FeatureStateCompatibility:
+    implementation_version: str
+    configuration_hash: str
+    numerical_policy_version: str
+
+
+@dataclass(frozen=True, slots=True)
 class FeatureBatch:
     event_id: EventId
     results: tuple[FeatureResult, ...]
@@ -48,6 +55,7 @@ class FeatureOrchestrator:
         self._last_observation: dict[FeatureStateKey, int] = {}
         self._last_event_ids: dict[FeatureStateKey, str] = {}
         self._last_validity: dict[FeatureStateKey, FeatureValidityStatus] = {}
+        self._state_compatibility: dict[FeatureStateKey, FeatureStateCompatibility] = {}
         self._graph = FeatureDependencyGraph(self.registry.all())
 
     def process(
@@ -95,6 +103,11 @@ class FeatureOrchestrator:
             for key in scoped_registrations
             if key in self._last_validity
         }
+        compatibility_backup = {
+            key: self._state_compatibility[key]
+            for key in scoped_registrations
+            if key in self._state_compatibility
+        }
         results_by_key: dict[tuple[str, str], FeatureResult] = {}
         output: list[FeatureResult] = []
         try:
@@ -110,6 +123,7 @@ class FeatureOrchestrator:
                 self._last_observation.pop(key, None)
                 self._last_event_ids.pop(key, None)
                 self._last_validity.pop(key, None)
+                self._state_compatibility.pop(key, None)
             self._states.update({
                 key: feature.restore_state(snapshot)
                 for key, (feature, snapshot) in state_backup.items()
@@ -117,6 +131,7 @@ class FeatureOrchestrator:
             self._last_observation.update(last_observation_backup)
             self._last_event_ids.update(last_event_backup)
             self._last_validity.update(last_validity_backup)
+            self._state_compatibility.update(compatibility_backup)
             raise
         batch = FeatureBatch(event_id, tuple(output))
         self._processed[event_id] = (event_digest, batch)
@@ -172,6 +187,7 @@ class FeatureOrchestrator:
             self._states.pop(state_key, None)
             self._last_event_ids.pop(state_key, None)
             self._last_validity.pop(state_key, None)
+            self._state_compatibility.pop(state_key, None)
             self._last_observation[state_key] = context.observation_ts_ns.value
             computation = FeatureComputation(
                 value=None,
@@ -214,6 +230,8 @@ class FeatureOrchestrator:
             self._states.pop(state_key, None)
             self._last_observation.pop(state_key, None)
             self._last_event_ids.pop(state_key, None)
+            self._last_validity.pop(state_key, None)
+            self._state_compatibility.pop(state_key, None)
             computation = FeatureComputation(
                 value=None,
                 validity=FeatureValidity(
@@ -265,6 +283,7 @@ class FeatureOrchestrator:
             if metadata.stateful and computation.state is not None:
                 self._states[state_key] = computation.state
                 self._last_event_ids[state_key] = str(context.event_id)
+                self._state_compatibility[state_key] = compatibility
             self._last_observation[state_key] = context.observation_ts_ns.value
 
         if computation.validity.is_valid and computation.value is None:
@@ -304,6 +323,7 @@ class FeatureOrchestrator:
         if metadata.stateful:
             if computation.state is None:
                 self._last_validity.pop(state_key, None)
+                self._state_compatibility.pop(state_key, None)
             else:
                 self._last_validity[state_key] = computation.validity.status
         if not metadata.stateful and computation.validity.is_valid:
@@ -334,6 +354,9 @@ class FeatureOrchestrator:
             instrument_id=key.instrument_id,
             dataset_revision_id=key.dataset_revision_id,
             parameter_hash=key.parameter_hash,
+            implementation_version=self._state_compatibility[key].implementation_version,
+            configuration_hash=self._state_compatibility[key].configuration_hash,
+            numerical_policy_version=self._state_compatibility[key].numerical_policy_version,
             last_processed_event_id=self._last_event_ids[key],
             last_observation_ts_ns=self._last_observation[key],
             validity_status=self._last_validity[key],
@@ -346,6 +369,8 @@ class FeatureOrchestrator:
         registration = self.registry.get(snapshot.feature_id, snapshot.feature_version)
         if registration.parameter_hash != snapshot.parameter_hash:
             raise ValueError("feature snapshot parameter hash mismatch")
+        if registration.feature.implementation_version != snapshot.implementation_version:
+            raise ValueError("feature snapshot implementation version mismatch")
         if not registration.metadata.stateful:
             raise ValueError("cannot restore state for a stateless feature")
         restored = registration.feature.restore_state(
@@ -359,6 +384,11 @@ class FeatureOrchestrator:
         self._last_observation[key] = snapshot.last_observation_ts_ns
         self._last_event_ids[key] = snapshot.last_processed_event_id
         self._last_validity[key] = snapshot.validity_status
+        self._state_compatibility[key] = FeatureStateCompatibility(
+            snapshot.implementation_version,
+            snapshot.configuration_hash,
+            snapshot.numerical_policy_version,
+        )
 
     @property
     def state_keys(self) -> tuple[FeatureStateKey, ...]:
