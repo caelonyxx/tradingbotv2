@@ -81,8 +81,14 @@ class StrategyDecision:
             if self.validity_reason_code is not None or self.validity_reason is not None:
                 raise ValueError("valid decision cannot carry an invalidity reason")
         else:
-            if self.signal is not None or self.momentum_value is not None or self.exact_sign is not None:
-                raise ValueError("invalid decision cannot be represented as FLAT or a numeric signal")
+            if (
+                self.signal is not None
+                or self.momentum_value is not None
+                or self.exact_sign is not None
+            ):
+                raise ValueError(
+                    "invalid decision cannot be represented as FLAT or a numeric signal"
+                )
             if not self.validity_reason_code or not self.validity_reason:
                 raise ValueError("invalid decision requires a structured reason")
         payload = {
