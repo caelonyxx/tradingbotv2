@@ -63,6 +63,7 @@ class OmsCommitProposal:
     identity: InstrumentIdentity | None = None
     duplicate_fill: bool = False
     rejection: OrderRejection | None = None
+    ledger_already_applied: bool = False
 
 
 def build_oms_scheduler() -> EventScheduler:
@@ -532,6 +533,12 @@ class OrderManager:
             duplicate = self._fill_idempotency.check(fill)
             if duplicate:
                 return OmsCommitProposal(current, None, simulated, payload.instrument_identity, True)
+            ledger_fill_digests = dict(self.ledger.state.applied_fills)
+            ledger_digest = ledger_fill_digests.get(str(fill.fill_id))
+            fill_digest = FillIdempotency.digest(fill)
+            ledger_already_applied = ledger_digest is not None
+            if ledger_already_applied and ledger_digest != fill_digest:
+                raise ValueError("ledger fill ID exists with conflicting content")
             if current.state not in {
                 OrderState.ACKED,
                 OrderState.PARTIALLY_FILLED,
@@ -552,13 +559,15 @@ class OrderManager:
                     current, event_id, payload.timestamp_ns, RejectionCode.INVALID_INSTRUMENT,
                     "fill instrument metadata identity mismatch",
                 )
-            if payload.instrument_identity.quote_currency != self.ledger.account.account_currency:
+            if not ledger_already_applied and (
+                payload.instrument_identity.quote_currency != self.ledger.account.account_currency
+            ):
                 return self._reject_fill(
                     current, event_id, payload.timestamp_ns, RejectionCode.INVALID_ACCOUNT_CURRENCY,
                     "fill quote currency differs from account currency",
                 )
             intent = current.intent
-            if intent.quantity_step is None:
+            if not ledger_already_applied and intent.quantity_step is None:
                 return self._reject_fill(
                     current, event_id, payload.timestamp_ns, RejectionCode.INVALID_QUANTITY_STEP,
                     "accepted order lacks validated market quantity step",
@@ -570,8 +579,10 @@ class OrderManager:
                 intent.minimum_notional,
                 intent.maximum_notional,
             )
-            constraint_reason = validate_market_order(
-                fill.fill_quantity.amount, fill.fill_price, constraints
+            constraint_reason = (
+                None
+                if ledger_already_applied
+                else validate_market_order(fill.fill_quantity.amount, fill.fill_price, constraints)
             )
             if constraint_reason is not None:
                 lowered = constraint_reason.lower()
@@ -585,14 +596,14 @@ class OrderManager:
                 return self._reject_fill(
                     current, event_id, payload.timestamp_ns, code, constraint_reason
                 )
-            if fill.side is OrderSide.BUY:
+            if not ledger_already_applied and fill.side is OrderSide.BUY:
                 required_cash = fill.fill_quantity.amount * fill.fill_price.amount + fill.fee
                 if required_cash > self.ledger.available_cash.amount:
                     return self._reject_fill(
                         current, event_id, payload.timestamp_ns, RejectionCode.INSUFFICIENT_CASH,
                         "simulated fill exceeds available account cash",
                     )
-            else:
+            elif not ledger_already_applied:
                 position = self.ledger.position(fill.instrument_id)
                 if position is None or fill.fill_quantity.amount > position.quantity:
                     return self._reject_fill(
@@ -612,7 +623,13 @@ class OrderManager:
             transition = self._transition(
                 current, updated, action, event_id, payload.timestamp_ns, "unique simulated fill"
             )
-            return OmsCommitProposal(updated, transition, simulated, payload.instrument_identity)
+            return OmsCommitProposal(
+                updated,
+                transition,
+                simulated,
+                payload.instrument_identity,
+                ledger_already_applied=ledger_already_applied,
+            )
 
         if action is OmsAction.REJECT:
             updated = transition_order(current, action, reason=payload.reason)
@@ -744,12 +761,13 @@ class OrderManager:
                 proposal = cast(OmsCommitProposal, item.payload)
                 if proposal.fill is not None and not proposal.duplicate_fill:
                     assert proposal.identity is not None
-                    self.ledger.apply_fill(
-                        proposal.fill.fill,
-                        proposal.identity,
-                        source_reference=f"oms:{proposal.fill.execution_model_id}",
-                        event_id=str(dispatch.event_id),
-                    )
+                    if not proposal.ledger_already_applied:
+                        self.ledger.apply_fill(
+                            proposal.fill.fill,
+                            proposal.identity,
+                            source_reference=f"oms:{proposal.fill.execution_model_id}",
+                            event_id=str(dispatch.event_id),
+                        )
                     self._fill_idempotency.commit(proposal.fill.fill)
                     self._fills[str(proposal.fill.fill.fill_id)] = proposal.fill
                 if proposal.transition is not None:
