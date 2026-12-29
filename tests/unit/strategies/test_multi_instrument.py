@@ -268,7 +268,7 @@ def test_missing_strategy_decision_is_an_instrument_level_failure() -> None:
 def test_unknown_historical_universe_evidence_fails_closed_in_strict_mode() -> None:
     outcome = propose(
         [member("BTCUSDT"), member("ETHUSDT", historical=False)],
-        [decision("BTCUSDT"), decision("ETHUSDT")],
+        [decision("BTCUSDT")],
     )
     assert outcome.proposal is None
     assert outcome.rejection_reason_code == "UNIVERSE_COMPLETENESS_UNPROVEN"
@@ -360,7 +360,7 @@ def test_metadata_outside_point_in_time_cutoffs_is_unknown() -> None:
 def test_quote_currency_mismatch_is_excluded() -> None:
     outcome = propose(
         [member("BTCUSDT"), member("ETHBTC", quote="BTC")],
-        [decision("BTCUSDT"), decision("ETHBTC")],
+        [decision("BTCUSDT")],
         policy=CompletenessPolicy.VALID_SUBSET,
     )
     assert outcome.proposal is not None
@@ -871,3 +871,13 @@ def test_empty_universe_and_empty_strategy_batch_are_handled_explicitly() -> Non
     result = MultiInstrumentStrategyEngine(SimpleNamespace()).evaluate(())
     assert result.decisions == ()
     assert result.failures == ()
+
+
+
+def test_strategy_decision_for_unknown_universe_member_is_rejected() -> None:
+    with pytest.raises(ValueError, match="universe-ineligible"):
+        propose(
+            [member("BTCUSDT"), member("ETHUSDT", historical=False)],
+            [decision("BTCUSDT"), decision("ETHUSDT")],
+            policy=CompletenessPolicy.VALID_SUBSET,
+        )
