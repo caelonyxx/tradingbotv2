@@ -3,10 +3,11 @@
 from dataclasses import replace
 from decimal import Decimal
 from hashlib import sha256
+from types import SimpleNamespace
 
 import pytest
 
-from momentum_research_lab.domain.enums import OrderSide, OrderType
+from momentum_research_lab.domain.enums import EventType, OrderSide, OrderType
 from momentum_research_lab.domain.identifiers import (
     DatasetRevisionId, FillId, InstrumentId, OrderId, RunId, StrategyId, VenueId
 )
@@ -359,3 +360,392 @@ def test_fill_processing_fails_if_scheduled_event_disappears() -> None:
     processor = FillProcessor(MissingSchedulerManager())
     with pytest.raises(RuntimeError, match="disappeared"):
         processor.process_open("order", object())
+
+
+def _new_manager(*, fill_model=None, identity_resolver=None) -> OrderManager:
+    account = PortfolioAccount(
+        "account", Currency("USDT"), Money(Decimal("10000"), Currency("USDT")),
+        TimestampNs(1), sha256(b"cfg").hexdigest()
+    )
+    ledger = PortfolioLedger(account)
+    registry = build_default_event_registry()
+    scheduler = EventScheduler(EventBus(registry), EventQueue(registry))
+    identity = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    )
+    return OrderManager(
+        ledger, scheduler, identity_resolver or (lambda _: identity),
+        fill_model=fill_model,
+        cost_engine=ExecutionCostEngine.from_scenario(
+            ExecutionCostScenario.named(ExecutionCostScenarioName.BASELINE)
+        )
+    )
+
+
+def _active_manager(*, fill_model=None, identity_resolver=None):
+    manager = _new_manager(fill_model=fill_model, identity_resolver=identity_resolver)
+    model_id = (fill_model or NextOpenAssumedFullFill()).model_id
+    intent = _intent(model_id=model_id)
+    record = manager.submit(intent, TimestampNs(11))
+    if record.state is OrderState.NEW_PENDING:
+        record = manager.acknowledge(record.intent.order_id, TimestampNs(12))
+    return manager, record
+
+
+@pytest.mark.parametrize(
+    "intent, created_at, expected",
+    [
+        (replace(_intent(), account_id="other"), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
+        (replace(_intent(), execution_model_id="OTHER"), TimestampNs(11), OrderRejectionCode.UNSUPPORTED_ORDER_TYPE),
+        (replace(_intent(), dataset_revision_id=None), TimestampNs(11), OrderRejectionCode.FUTURE_DATA_VIOLATION),
+        (replace(_intent(), metadata_revision_id=None), TimestampNs(11), OrderRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS),
+        (replace(_intent(), quantity_step=None), TimestampNs(11), OrderRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS),
+        (replace(_intent(), decision_reference_price=None), TimestampNs(11), OrderRejectionCode.INVALID_REFERENCE_PRICE),
+        (replace(_intent(), proposal_id=None), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
+        (replace(_intent(), idempotency_key=None), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
+        (replace(_intent(), requested_quantity=Quantity(Decimal("2.05"))), TimestampNs(11), OrderRejectionCode.INVALID_QUANTITY_STEP),
+        (replace(_intent(), minimum_quantity=Quantity(Decimal("3"))), TimestampNs(11), OrderRejectionCode.BELOW_MINIMUM_QUANTITY),
+        (replace(_intent(), minimum_notional=Decimal("300")), TimestampNs(11), OrderRejectionCode.BELOW_MINIMUM_NOTIONAL),
+        (replace(_intent(), maximum_quantity=Quantity(Decimal("1"))), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
+        (replace(_intent(), maximum_notional=Decimal("100")), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
+        (_intent(), TimestampNs(9), OrderRejectionCode.INVALID_PROPOSAL),
+        (_intent(), TimestampNs(20), OrderRejectionCode.EXPIRED_ORDER),
+    ],
+)
+def test_order_submission_rejects_invalid_contracts(intent, created_at, expected) -> None:
+    manager = _new_manager()
+    record = manager.submit(intent, created_at)
+    assert record.state is OrderState.REJECTED
+    assert record.rejection_code is expected
+    assert record.intent == intent
+
+
+def test_order_submission_rejects_unresolvable_or_mismatched_instrument() -> None:
+    wrong_identity = InstrumentIdentity(
+        InstrumentId("ETH-USDT"), VenueId("SPOT"), "ETH/USDT",
+        Currency("ETH"), Currency("USDT"), "ETHUSDT"
+    )
+    manager = _new_manager(identity_resolver=lambda _: wrong_identity)
+    record = manager.submit(_intent(), TimestampNs(11))
+    assert record.rejection_code is OrderRejectionCode.INVALID_INSTRUMENT
+    manager = _new_manager(identity_resolver=lambda _: (_ for _ in ()).throw(KeyError("missing")))
+    record = manager.submit(_intent(), TimestampNs(11))
+    assert record.rejection_code is OrderRejectionCode.INVALID_INSTRUMENT
+
+
+def test_order_submission_rejects_account_currency_mismatch() -> None:
+    wrong_identity = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/EUR",
+        Currency("BTC"), Currency("EUR"), "BTCEUR"
+    )
+    manager = _new_manager(identity_resolver=lambda _: wrong_identity)
+    record = manager.submit(_intent(), TimestampNs(11))
+    assert record.rejection_code is OrderRejectionCode.INVALID_ACCOUNT_CURRENCY
+
+
+def test_duplicate_internal_and_client_order_id_rules() -> None:
+    manager = _new_manager()
+    intent = _intent()
+    first = manager.submit(intent, TimestampNs(11))
+    assert manager.submit(intent, TimestampNs(12)) == first
+    with pytest.raises(ValueError, match="reused"):
+        manager.submit(replace(intent, proposal_id="d" * 64), TimestampNs(12))
+    second_intent = replace(intent, order_id=OrderId("other-order"))
+    with pytest.raises(ValueError, match="already in use"):
+        manager.submit(second_intent, TimestampNs(11), client_order_id=first.client_order_id)
+    with pytest.raises(ValueError, match="nonempty"):
+        manager.submit(replace(intent, order_id=OrderId("empty-client")), TimestampNs(11), client_order_id="")
+
+
+def test_duplicate_handler_registration_and_unknown_order_fail_closed() -> None:
+    manager = _new_manager()
+    with pytest.raises(ValueError, match="already registered"):
+        OrderManager(
+            manager.ledger, manager.scheduler, lambda _: InstrumentIdentity(
+                InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+                Currency("BTC"), Currency("USDT"), "BTCUSDT"
+            )
+        )
+    with pytest.raises(KeyError, match="unknown order"):
+        manager.get_order("missing")
+
+
+def test_acknowledgment_is_idempotent_and_invalid_state_is_rejected() -> None:
+    manager, record = _active_manager()
+    count = len(manager.transitions)
+    first = manager.acknowledge(record.intent.order_id, TimestampNs(13))
+    second = manager.acknowledge(record.intent.order_id, TimestampNs(13))
+    assert first == second
+    assert len(manager.transitions) == count + 1
+    rejected_manager = _new_manager()
+    rejected = rejected_manager.submit(_intent(order_type=OrderType.LIMIT), TimestampNs(11))
+    with pytest.raises(ValueError, match="only NEW_PENDING"):
+        rejected_manager.acknowledge(rejected.intent.order_id, TimestampNs(12))
+
+
+def test_rejection_is_idempotent_but_conflicting_reason_fails() -> None:
+    manager = _new_manager()
+    rejected = manager.submit(_intent(order_type=OrderType.LIMIT), TimestampNs(11))
+    duplicate = manager.reject(
+        rejected.intent.order_id, OrderRejectionCode.UNSUPPORTED_ORDER_TYPE,
+        rejected.rejection_reason, TimestampNs(12)
+    )
+    assert duplicate == rejected
+    with pytest.raises(ValueError, match="conflicting rejection"):
+        manager.reject(
+            rejected.intent.order_id, OrderRejectionCode.INVALID_PROPOSAL,
+            "different", TimestampNs(13)
+        )
+
+
+def test_cancel_request_and_acknowledgment_validate_lifecycle() -> None:
+    manager = _new_manager()
+    pending = manager.submit(_intent(), TimestampNs(11))
+    with pytest.raises(ValueError, match="invalid order transition"):
+        manager.request_cancel(pending.intent.order_id, TimestampNs(12))
+    accepted = manager.acknowledge(pending.intent.order_id, TimestampNs(12))
+    first = manager.request_cancel(accepted.intent.order_id, TimestampNs(13))
+    duplicate = manager.request_cancel(accepted.intent.order_id, TimestampNs(13))
+    assert first == duplicate
+    with pytest.raises(ValueError, match="no pending cancel"):
+        manager.acknowledge_cancel(accepted.intent.order_id, TimestampNs(14))
+
+
+def test_replacement_validation_and_duplicate_request_rules() -> None:
+    manager, record = _active_manager()
+    pending = manager.request_replace(
+        record.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(13)
+    )
+    assert manager.request_replace(
+        record.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(13)
+    ) == pending
+    with pytest.raises(ValueError, match="different replacement"):
+        manager.request_replace(
+            record.intent.order_id, "client-other", Quantity(Decimal("1")), TimestampNs(14)
+        )
+    with pytest.raises(ValueError, match="pending request"):
+        manager.acknowledge_replace(record.intent.order_id, 2, TimestampNs(15))
+    with pytest.raises(ValueError, match="already in use"):
+        manager.request_replace(
+            record.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(15)
+        )
+
+
+def test_replacement_rejects_same_client_id_quantity_increase_and_bad_step() -> None:
+    manager, record = _active_manager()
+    with pytest.raises(ValueError, match="new client"):
+        manager.request_replace(
+            record.intent.order_id, record.client_order_id, Quantity(Decimal("1")), TimestampNs(13)
+        )
+    with pytest.raises(ValueError, match="quantity step"):
+        manager.request_replace(
+            record.intent.order_id, "new-step", Quantity(Decimal("1.05")), TimestampNs(13)
+        )
+    with pytest.raises(ValueError, match="reductions only"):
+        manager.request_replace(
+            record.intent.order_id, "new-large", Quantity(Decimal("3")), TimestampNs(13)
+        )
+
+
+def test_replace_stale_and_duplicate_acknowledgments_do_not_regress() -> None:
+    manager, record = _active_manager()
+    manager.request_replace(
+        record.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(13)
+    )
+    before = manager.get_order(record.intent.order_id)
+    stale = manager.acknowledge_replace(record.intent.order_id, 0, TimestampNs(14))
+    assert stale == before
+    replaced = manager.acknowledge_replace(record.intent.order_id, 1, TimestampNs(15))
+    duplicate = manager.acknowledge_replace(record.intent.order_id, 1, TimestampNs(16))
+    assert duplicate == replaced
+
+
+def test_replacement_rejects_invalid_state_and_duplicate_rejection_is_safe() -> None:
+    manager, record = _active_manager()
+    manager.request_replace(
+        record.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(13)
+    )
+    rejected = manager.reject_replace(record.intent.order_id, 1, TimestampNs(14))
+    duplicate = manager.reject_replace(record.intent.order_id, 1, TimestampNs(15))
+    assert duplicate == rejected
+    with pytest.raises(ValueError, match="does not match"):
+        manager.reject_replace(record.intent.order_id, 2, TimestampNs(16))
+
+
+def test_expiration_is_idempotent_and_respects_pending_operations() -> None:
+    manager, record = _active_manager()
+    with pytest.raises(ValueError, match="cannot expire"):
+        manager.expire(record.intent.order_id, TimestampNs(19), "missing open")
+    expired = manager.expire(record.intent.order_id, TimestampNs(20), "missing open")
+    assert manager.expire(record.intent.order_id, TimestampNs(20), "missing open") == expired
+    manager2, record2 = _active_manager()
+    manager2.request_cancel(record2.intent.order_id, TimestampNs(13))
+    with pytest.raises(ValueError, match="pending cancel"):
+        manager2.expire(record2.intent.order_id, TimestampNs(20), "missing open")
+
+
+def test_orphan_and_unknown_recovery_paths_are_explicit() -> None:
+    manager, record = _active_manager()
+    orphaned = manager.mark_orphaned(record.intent.order_id, TimestampNs(13), "restart gap")
+    assert manager.mark_orphaned(record.intent.order_id, TimestampNs(14), "restart gap") == orphaned
+    with pytest.raises(ValueError, match="cannot silently accept"):
+        manager.reconcile_recovery_state(record.intent.order_id, TimestampNs(15), accepted=False)
+    recovered = manager.reconcile_recovery_state(record.intent.order_id, TimestampNs(15), accepted=True)
+    assert recovered.state is OrderState.ACKED
+    manager2 = _new_manager()
+    pending = manager2.submit(_intent(), TimestampNs(11))
+    with pytest.raises(ValueError, match="only accepted"):
+        manager2.mark_unknown(pending.intent.order_id, TimestampNs(12), "unknown")
+    with pytest.raises(ValueError, match="not in a recovery"):
+        manager2.reconcile_recovery_state(pending.intent.order_id, TimestampNs(12), accepted=True)
+
+
+def test_fill_scheduler_rejects_invalid_order_model_and_event_payloads() -> None:
+    manager = _new_manager()
+    pending = manager.submit(_intent(), TimestampNs(11))
+    with pytest.raises(ValueError, match="only accepted"):
+        manager.schedule_fills(pending.intent.order_id, ExecutionPrice(
+            Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open"
+        ))
+    manager.acknowledge(pending.intent.order_id, TimestampNs(12))
+    manager._orders[str(pending.intent.order_id)] = replace(
+        manager.get_order(pending.intent.order_id),
+        intent=replace(manager.get_order(pending.intent.order_id).intent, execution_model_id="OTHER")
+    )
+    with pytest.raises(ValueError, match="identity differs"):
+        manager.schedule_fills(pending.intent.order_id, ExecutionPrice(
+            Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open"
+        ))
+    with pytest.raises(ValueError, match="unsupported"):
+        manager._handle_fill_event(SimpleNamespace(event_type=EventType.ORDER_CREATED, payload=object()))
+    with pytest.raises(TypeError, match="invalid payload"):
+        manager._handle_fill_event(SimpleNamespace(
+            event_type=EventType.SIMULATED_FILL_RECORDED, payload=object()
+        ))
+
+
+def test_fill_scheduler_returns_empty_when_no_leaves_remain() -> None:
+    manager, record = _active_manager()
+    updated = replace(
+        record,
+        accepted_quantity=Quantity(Decimal("2")),
+        cumulative_filled_quantity=Quantity(Decimal("2")),
+        leaves_quantity=Quantity(Decimal(0))
+    )
+    manager._orders[str(record.intent.order_id)] = updated
+    events = manager.schedule_fills(record.intent.order_id, ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open"
+    ))
+    assert events == ()
+
+
+def test_schedule_batch_orders_sells_before_buys() -> None:
+    btc = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    )
+    eth = InstrumentIdentity(
+        InstrumentId("ETH-USDT"), VenueId("SPOT"), "ETH/USDT",
+        Currency("ETH"), Currency("USDT"), "ETHUSDT"
+    )
+    manager = _new_manager(identity_resolver=lambda instrument: btc if instrument == btc.instrument_id else eth)
+    sell = replace(
+        _intent(), order_id=OrderId("sell-eth"), instrument_id=InstrumentId("ETH-USDT"),
+        side=OrderSide.SELL
+    )
+    buy = replace(_intent(), order_id=OrderId("buy-btc"), side=OrderSide.BUY)
+    price_btc = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "btc-open"
+    )
+    price_eth = ExecutionPrice(
+        Price(Decimal("50")), TimestampNs(20), DatasetRevisionId("revision-1"), "eth-open"
+    )
+    batch = SimpleNamespace(
+        execution_timestamp_ns=20,
+        execution_price_references=((InstrumentId("BTC-USDT"), price_btc), (InstrumentId("ETH-USDT"), price_eth)),
+        eligible_sell_intents=(sell,),
+        scaled_buy_intents=(buy,),
+    )
+    events = manager.schedule_batch(batch)
+    assert [event.source_priority for event in events] == [0, 1]
+    assert [event.payload.side for event in events] == ["SELL", "BUY"]
+
+
+def test_schedule_batch_rejects_missing_and_wrong_boundary_price_references() -> None:
+    manager = _new_manager()
+    intent = _intent()
+    batch = SimpleNamespace(
+        execution_timestamp_ns=20,
+        execution_price_references=(),
+        eligible_sell_intents=(),
+        scaled_buy_intents=(intent,),
+    )
+    with pytest.raises(ValueError, match="missing an exact"):
+        manager.schedule_batch(batch)
+    wrong = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(21), DatasetRevisionId("revision-1"), "wrong-open"
+    )
+    batch = SimpleNamespace(
+        execution_timestamp_ns=20,
+        execution_price_references=((InstrumentId("BTC-USDT"), wrong),),
+        eligible_sell_intents=(),
+        scaled_buy_intents=(intent,),
+    )
+    with pytest.raises(ValueError, match="another boundary"):
+        manager.schedule_batch(batch)
+
+
+def test_commit_dispatch_rejects_malformed_oms_transition_payload() -> None:
+    manager = _new_manager()
+    proposal = SimpleNamespace(transition_type="APPLY_SIMULATED_FILL", payload=object())
+    result = SimpleNamespace(handler_results=(SimpleNamespace(transitions=(proposal,)),))
+    with pytest.raises(TypeError, match="source event"):
+        manager.commit_dispatch(result)
+    ignored = SimpleNamespace(handler_results=(SimpleNamespace(
+        transitions=(SimpleNamespace(transition_type="OTHER", payload=object()),)
+    ),))
+    manager.commit_dispatch(ignored)
+    assert manager.process_next() is None
+
+
+def test_restore_rejects_checkpoint_fill_not_present_in_ledger() -> None:
+    manager, _ = _manager_with_fill()
+    checkpoint = manager.checkpoint()
+    empty_manager = _new_manager()
+    with pytest.raises(ValueError, match="does not reconcile"):
+        OrderManager.restore(
+            empty_manager.ledger, make_scheduler_for_test(),
+            lambda _: InstrumentIdentity(
+                InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+                Currency("BTC"), Currency("USDT"), "BTCUSDT"
+            ),
+            checkpoint,
+        )
+
+
+def make_scheduler_for_test():
+    registry = build_default_event_registry()
+    return EventScheduler(EventBus(registry), EventQueue(registry))
+
+
+def test_reconciliation_reports_missing_ledger_fill_and_inventory_difference() -> None:
+    manager, _ = _manager_with_fill()
+    empty_ledger = PortfolioLedger(PortfolioAccount(
+        "account", Currency("USDT"), Money(Decimal("10000"), Currency("USDT")),
+        TimestampNs(1), sha256(b"cfg").hexdigest()
+    ))
+    manager.ledger = empty_ledger
+    report = __import__(
+        "momentum_research_lab.execution.oms.reconciliation",
+        fromlist=["reconcile_oms"]
+    ).reconcile_oms(manager, empty_ledger)
+    assert not report.reconciled
+    assert report.missing_ledger_fill_ids
+    assert report.inventory_differences
+
+
+def test_order_transition_timestamp_cannot_move_backwards() -> None:
+    manager, record = _active_manager()
+    with pytest.raises(ValueError, match="cannot move backwards"):
+        manager.request_cancel(record.intent.order_id, TimestampNs(11))
