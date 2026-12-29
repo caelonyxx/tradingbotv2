@@ -270,7 +270,7 @@ def test_oms_duplicate_missing_and_mismatched_fill_evidence_fails_closed() -> No
     missing = engine.reconcile(replace(evidence, oms_fills=()))
     missing_results = {item.invariant_id: item for item in missing.results}
     assert missing_results[AccountingInvariantId.OMS_FILL_LEDGER].status is InvariantStatus.FAIL
-    assert missing_results[AccountingInvariantId.FILL_CASH_FLOW].status is InvariantStatus.PASS
+    assert missing_results[AccountingInvariantId.FILL_CASH_FLOW].status is InvariantStatus.FAIL
 
     mismatched_order = replace(
         evidence.oms_orders[0],
