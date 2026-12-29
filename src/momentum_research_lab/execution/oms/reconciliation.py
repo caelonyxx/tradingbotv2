@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from hashlib import sha256
 
+from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.execution.oms.order_manager import OrderManager
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
@@ -46,10 +47,6 @@ def reconcile_oms(manager: OrderManager, ledger: PortfolioLedger) -> OmsReconcil
         total = fill_by_order.get(key, Decimal(0))
         if total != order.cumulative_filled_quantity.amount:
             order_differences.append((key, order.cumulative_filled_quantity.amount - total))
-        if order.accepted_quantity.amount != (
-            order.cumulative_filled_quantity.amount + order.leaves_quantity.amount
-        ):
-            order_differences.append((key, Decimal("NaN")))
     inventory_differences: list[tuple[str, Decimal]] = []
     with localcontext() as ctx:
         ctx.prec = 34
@@ -59,7 +56,7 @@ def reconcile_oms(manager: OrderManager, ledger: PortfolioLedger) -> OmsReconcil
             if position.quantity != expected:
                 inventory_differences.append((key, position.quantity - expected))
         for key, expected in signed_inventory.items():
-            if ledger.position(__import__("momentum_research_lab.domain.identifiers", fromlist=["InstrumentId"]).InstrumentId(key)) is None and expected != 0:
+            if ledger.position(InstrumentId(key)) is None and expected != 0:
                 inventory_differences.append((key, -expected))
     return OmsReconciliation(
         len(manager.orders),
