@@ -284,7 +284,6 @@ def build_default_event_registry() -> EventRegistry:
         EventType.ORDER_REPLACED,
         EventType.ORDER_REPLACE_REJECTED,
         EventType.ORDER_EXPIRED,
-        EventType.OMS_ORDER_SUBMITTED,
         EventType.OMS_ORDER_ACKNOWLEDGED,
         EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED,
         EventType.OMS_ORDER_REJECTED,
