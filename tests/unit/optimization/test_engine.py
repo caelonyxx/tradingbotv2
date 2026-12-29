@@ -100,9 +100,7 @@ def cost_model(*, unavailable_spread: bool = False) -> Stage6TransitionCostModel
         commission_model=BpsCommissionModel(Decimal("1")),
         slippage_model=FixedAdverseSlippageModel(Decimal("1")),
         spread_model=(
-            UnavailableSpreadModel()
-            if unavailable_spread
-            else ZeroPriceAdjustment("ZERO_SPREAD")
+            UnavailableSpreadModel() if unavailable_spread else ZeroPriceAdjustment("ZERO_SPREAD")
         ),
         market_impact_model=ZeroPriceAdjustment("ZERO_IMPACT"),
         model_id="STAGE6_COSTS",
@@ -113,12 +111,20 @@ def cost_model(*, unavailable_spread: bool = False) -> Stage6TransitionCostModel
     if unavailable_spread:
         references = (
             InstrumentReferencePrice(
-                A, Price(Decimal("100")), USDT,
-                TimestampNs(DECISION.value - 2), TimestampNs(DECISION.value - 1), HASH_B
+                A,
+                Price(Decimal("100")),
+                USDT,
+                TimestampNs(DECISION.value - 2),
+                TimestampNs(DECISION.value - 1),
+                HASH_B,
             ),
             InstrumentReferencePrice(
-                B, Price(Decimal("100")), USDT,
-                TimestampNs(DECISION.value - 2), TimestampNs(DECISION.value - 1), HASH_C
+                B,
+                Price(Decimal("100")),
+                USDT,
+                TimestampNs(DECISION.value - 2),
+                TimestampNs(DECISION.value - 1),
+                HASH_C,
             ),
         )
     else:
@@ -160,17 +166,26 @@ def portfolio_state() -> PortfolioState:
 def eligibility() -> tuple[InstrumentEligibility, ...]:
     return (
         InstrumentEligibility(
-            A, True, SignalDirection.LONG,
-            source_decision_id=HASH_A, source_feature_result_id=HASH_B
+            A,
+            True,
+            SignalDirection.LONG,
+            source_decision_id=HASH_A,
+            source_feature_result_id=HASH_B,
         ),
         InstrumentEligibility(
-            B, True, SignalDirection.LONG,
-            source_decision_id=HASH_C, source_feature_result_id=HASH_D
+            B,
+            True,
+            SignalDirection.LONG,
+            source_decision_id=HASH_C,
+            source_feature_result_id=HASH_D,
         ),
         InstrumentEligibility(C, False, None, "INVALID_FEATURE", "invalid feature data"),
         InstrumentEligibility(
-            D, True, SignalDirection.FLAT,
-            source_decision_id=HASH_E, source_feature_result_id=HASH_F
+            D,
+            True,
+            SignalDirection.FLAT,
+            source_decision_id=HASH_E,
+            source_feature_result_id=HASH_F,
         ),
     )
 
@@ -323,9 +338,7 @@ def make_problem(
         portfolio_state=portfolio_state(),
         eligibility=eligibility(),
         alpha_estimates=(
-            (alpha_estimate(A, 0.002), alpha_estimate(B, 0.001))
-            if alpha is None
-            else alpha
+            (alpha_estimate(A, 0.002), alpha_estimate(B, 0.001)) if alpha is None else alpha
         ),
         covariance_estimate=covariance_estimate(),
         constraint_configuration=rules or constraint_configuration(),
@@ -401,6 +414,7 @@ def test_no_valid_long_instruments_produces_explicit_no_allocation() -> None:
     assert isinstance(result, OptimizationNoAllocation)
     assert all(item.weight == 0 for item in result.target_weights)
     assert result.outcome.value == "NO_ALLOCATION"
+
 
 def test_fractional_minimum_positions_are_rejected_at_policy_boundary() -> None:
     with pytest.raises(ValueError, match="minimum positions threshold must be an integer"):
