@@ -65,11 +65,7 @@ def _feature_result(
     value: float | None,
 ) -> FeatureResult:
     valid = sign is not None
-    status = (
-        FeatureValidityStatus.VALID
-        if valid
-        else FeatureValidityStatus.WARMING_UP
-    )
+    status = FeatureValidityStatus.VALID if valid else FeatureValidityStatus.WARMING_UP
     return FeatureResult.create(
         feature_id=MOMENTUM_FEATURE_ID,
         feature_version=MOMENTUM_FEATURE_VERSION,
@@ -213,6 +209,4 @@ def test_real_momentum_strategy_flows_through_barrier_and_multi_instrument_propo
     }
     assert outcome.exclusions[0].instrument_id == InstrumentId("ETHUSDT")
     assert outcome.exclusions[0].reason_code == "WARMUP_INCOMPLETE"
-    assert outcome.exclusions[0].feature_result_refs == (
-        by_id["ETHUSDT"].feature_result_id,
-    )
+    assert outcome.exclusions[0].feature_result_refs == (by_id["ETHUSDT"].feature_result_id,)
