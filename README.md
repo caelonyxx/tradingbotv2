@@ -5,10 +5,10 @@ Momentum Research Lab (MRL) is an offline historical quantitative research and m
 ## Current project status
 
 - Stages 1–3: accepted with documented limitations.
-- Stage 4: implementation chunks 4.1–4.5 integrated into `main`; pre-merge Python 3.11/3.12/3.13 validation passed. The integrated `main` CI matrix is the remaining Stage 4 closure gate.
-- Stage 5: not started; requires an approved specification before implementation.
+- Stage 4: accepted with documented limitations; chunks 4.1–4.5 merged and post-merge Python 3.11/3.12/3.13 CI passed.
+- Stage 5: in progress. Chunk 5.1 (feature registry and execution framework) is merged and accepted; Chunk 5.2 (28-day momentum migration) is next.
 
-See [Master Plan](MASTER_PLAN.md) and [Stage 4 completion report](docs/stage-4/STAGE_4_COMPLETION_REPORT.md).
+See [Master Plan](MASTER_PLAN.md), [Stage 4 completion report](docs/stage-4/STAGE_4_COMPLETION_REPORT.md), and the [Stage 5 readiness audit](docs/stage-5/00_STAGE_READINESS_AUDIT.md).
 
 ## Development setup
 
