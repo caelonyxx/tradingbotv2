@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 from momentum_research_lab.infrastructure.hashing import sha256_bytes
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
@@ -22,7 +22,7 @@ _BLOCKING_SEVERITIES = frozenset(
 )
 
 
-class ReleaseStatus(str, Enum):
+class ReleaseStatus(StrEnum):
     """Final deterministic release decision."""
 
     CERTIFIED = "CERTIFIED"
