@@ -324,6 +324,7 @@ class MomentumWindowFeature:
     """Generic N-day close momentum for registered windows other than the 28D baseline."""
 
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:momentum-window-v1"
 
     def __init__(self, window: int) -> None:
         if isinstance(window, bool) or not isinstance(window, int) or window <= 0:
