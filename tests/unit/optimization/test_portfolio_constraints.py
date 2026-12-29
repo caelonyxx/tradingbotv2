@@ -449,7 +449,7 @@ def test_liquidity_capacity_requires_content_addressed_source_revision() -> None
         )
 
 
-def test_constraint_rules_reject_missing_or_incompatible_dimensions() -> None:
+def test_constraint_rules_reject_wrong_dimensions() -> None:
     with pytest.raises(ValueError, match="requires unit PORTFOLIO_WEIGHT"):
         ConstraintRule(
             "wrong-unit-weight",
@@ -457,11 +457,18 @@ def test_constraint_rules_reject_missing_or_incompatible_dimensions() -> None:
             threshold=Decimal("1"),
             unit=ConstraintUnit.COUNT,
         )
+
+
+def test_constraint_rules_reject_missing_dimensions() -> None:
+    with pytest.raises(ValueError, match="requires unit PORTFOLIO_WEIGHT"):
         ConstraintRule(
             "untyped-weight",
             ConstraintCategory.GROSS_EXPOSURE,
             threshold=Decimal("1"),
         )
+
+
+def test_constraint_rules_reject_missing_currency() -> None:
     with pytest.raises(ValueError, match="requires an explicit currency"):
         ConstraintRule(
             "untyped-cash",
