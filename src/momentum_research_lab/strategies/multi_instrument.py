@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_DOWN
 from enum import StrEnum
 from hashlib import sha256
+from typing import Protocol
 
 from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
@@ -40,6 +41,19 @@ class CompletenessPolicy(StrEnum):
     VALID_SUBSET = "VALID_SUBSET"
 
 
+class InstrumentMetadataLookup(Protocol):
+    """Stage 3 point-in-time metadata lookup interface."""
+
+    def lookup(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        valid_at_ns: TimestampNs,
+        decision_ts_ns: TimestampNs,
+        snapshot_cutoff_ns: TimestampNs,
+    ) -> InstrumentMetadataRecord | None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class UniverseInstrument:
     """One configured universe member and its point-in-time metadata evidence."""
@@ -50,6 +64,32 @@ class UniverseInstrument:
     def __post_init__(self) -> None:
         if self.metadata is not None and self.metadata.instrument_id != self.identity.instrument_id:
             raise ValueError("universe identity and metadata instrument IDs differ")
+
+
+def resolve_universe(
+    identities: tuple[InstrumentIdentity, ...],
+    registry: InstrumentMetadataLookup,
+    *,
+    decision_ts_ns: TimestampNs,
+    snapshot_cutoff_ns: TimestampNs,
+) -> tuple[UniverseInstrument, ...]:
+    """Resolve configured identities through the canonical Stage 3 PIT registry."""
+    ordered = tuple(sorted(identities, key=lambda item: str(item.instrument_id)))
+    ids = tuple(item.instrument_id for item in ordered)
+    if len(ids) != len(set(ids)):
+        raise ValueError("configured universe contains duplicate instrument IDs")
+    return tuple(
+        UniverseInstrument(
+            identity,
+            registry.lookup(
+                identity.instrument_id,
+                valid_at_ns=decision_ts_ns,
+                decision_ts_ns=decision_ts_ns,
+                snapshot_cutoff_ns=snapshot_cutoff_ns,
+            ),
+        )
+        for identity in ordered
+    )
 
 
 @dataclass(frozen=True, slots=True)
