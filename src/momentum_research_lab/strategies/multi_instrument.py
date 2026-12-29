@@ -316,6 +316,8 @@ def classify_universe_member(
         or metadata.as_of_ingest_ns.value > snapshot_cutoff_ns.value
     ):
         return UniverseEligibility.UNKNOWN_STATUS, "METADATA_NOT_VISIBLE_AT_PIT_CUTOFF"
+    if metadata.retracted:
+        return UniverseEligibility.UNKNOWN_STATUS, "METADATA_REVISION_RETRACTED"
     if (
         metadata.delisted_at_ns is not None
         and metadata.delisted_at_ns.value <= decision_ts_ns.value
