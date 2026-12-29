@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Protocol
 
 from momentum_research_lab.data.storage.manifests import DatasetManifest
-from momentum_research_lab.data.storage.query import DatasetQuery, MarketDataQueryService
 from momentum_research_lab.data.storage.pit import PITCandidate
+from momentum_research_lab.data.storage.query import DatasetQuery, MarketDataQueryService
 from momentum_research_lab.domain.enums import DatasetStatus, EventType, MarketDataInterval
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import RunId
