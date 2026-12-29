@@ -91,6 +91,7 @@ class SimulatedFillPayload:
 
     order_id: str
     fill_id: str
+    idempotency_key: str
     instrument_id: str
     side: str
     fill_quantity: str
@@ -109,6 +110,7 @@ class SimulatedFillPayload:
         for name in (
             "order_id",
             "fill_id",
+            "idempotency_key",
             "instrument_id",
             "side",
             "commission_currency",
