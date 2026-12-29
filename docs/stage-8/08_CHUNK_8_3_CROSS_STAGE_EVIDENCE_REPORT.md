@@ -28,7 +28,7 @@ The original cross-stage branch was not part of the downstream 8.4–8.6 branch 
 ## Preserved limitations
 
 - The Stage 7 optimizer is not wired into the Stage 6 RebalancePlanner. The verifier records the missing optimizer-to-execution relationship as INDETERMINATE rather than changing accepted production contracts.
-- Stage 6.5 historical backtest/equity-curve/trade-aggregation/performance metrics were absent from the validated Stage 8 commit and remain HIGH severity / INDETERMINATE until independently implemented and integrated. Stage 4 itself is accepted.
+- Stage 6.5 historical backtest/equity-curve/trade-aggregation/performance metrics are independently implemented and validated in draft PR #38 (commit `88ac01a29ae53fb4bfa4a8934a088a20db583341`; 1,319 full-suite tests and 105 dedicated tests per Python version, 98.62% coverage) but are not yet integrated into the validated Stage 8 branch. The release-candidate finding remains HIGH severity / INDETERMINATE until integration and a fresh Stage 8 run. Stage 4 itself is accepted.
 - Daily-only temporal contracts do not establish multi-timeframe parity.
 
 This module is read-only. It does not mutate ledgers, OMS state, fills, strategy decisions, historical data or execution behavior.
