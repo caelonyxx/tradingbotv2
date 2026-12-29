@@ -54,6 +54,7 @@ def member(
     historical: bool = True,
     listing: TimestampNs | None = ZERO_TS,
     delisted: TimestampNs | None = None,
+    valid_to: TimestampNs | None = None,
 ) -> UniverseInstrument:
     instrument_id = InstrumentId(symbol)
     identity = InstrumentIdentity(
@@ -67,7 +68,7 @@ def member(
     metadata = InstrumentMetadataRecord(
         instrument_id=instrument_id,
         valid_from_ns=TimestampNs(0),
-        valid_to_ns=None,
+        valid_to_ns=valid_to,
         as_of_ingest_ns=TimestampNs(100),
         revision_id=f"metadata-{symbol}",
         status=status,
@@ -296,7 +297,9 @@ def test_historical_status_is_classified_without_inference(status, expected) -> 
 
 def test_not_yet_listed_and_delisted_are_point_in_time_classifications() -> None:
     not_listed = member("BTCUSDT", listing=TimestampNs(2_000))
-    delisted = member("ETHUSDT", delisted=TimestampNs(999))
+    delisted = member(
+        "ETHUSDT", delisted=TimestampNs(999), valid_to=TimestampNs(999)
+    )
     assert (
         classify_universe_member(
             not_listed,
