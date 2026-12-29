@@ -46,6 +46,7 @@ from momentum_research_lab.optimization.covariance import (
     SampleCovarianceEstimator,
 )
 from momentum_research_lab.optimization.engine import OptimizationEngine
+from momentum_research_lab.optimization.portfolio_state import PortfolioState
 from momentum_research_lab.optimization.problem import OptimizationProblem
 from momentum_research_lab.optimization.results import (
     OptimizationFailure,
@@ -54,7 +55,6 @@ from momentum_research_lab.optimization.results import (
     OptimizationResult,
 )
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
-from momentum_research_lab.optimization.portfolio_state import PortfolioState
 from momentum_research_lab.portfolio.cash import CashState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
 
