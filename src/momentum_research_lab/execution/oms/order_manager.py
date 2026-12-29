@@ -7,7 +7,7 @@ from decimal import Decimal, localcontext
 from hashlib import sha256
 from typing import cast
 
-from momentum_research_lab.domain.enums import EventType, OrderType
+from momentum_research_lab.domain.enums import EventType, OrderSide, OrderType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
 from momentum_research_lab.domain.identifiers import EventId, OrderId, SourceId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
@@ -62,6 +62,7 @@ class OmsCommitProposal:
     fill: SimulatedFill | None = None
     identity: InstrumentIdentity | None = None
     duplicate_fill: bool = False
+    rejection: OrderRejection | None = None
     rejection: OrderRejection | None = None
 
 
