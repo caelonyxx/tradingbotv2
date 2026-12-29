@@ -41,7 +41,7 @@ def _decision(symbol: str, direction: SignalDirection, *, valid: bool = True):
         strategy_id=StrategyId("momentum_28d"), strategy_version="1.0.0",
         instrument_id=InstrumentId(symbol), venue_id=VenueId("binance_spot"),
         decision_ts_ns=TimestampNs(100), eligible_execution_ts_ns=TimestampNs(86_400_000_000_000),
-        signal=signal, momentum_value=0.1 if valid else None, exact_sign=1 if direction is SignalDirection.LONG else 0 if valid else None,
+        signal=signal, momentum_value=0.1 if valid else None, exact_sign=(1 if direction is SignalDirection.LONG else 0) if valid else None,
         validity_status=status, validity_reason_code=None if valid else "MISSING_OBSERVATION",
         validity_reason=None if valid else "required daily bar missing",
         decision_reason="test", feature_result_id="a"*64,
