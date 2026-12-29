@@ -45,11 +45,7 @@ class OrderIntent:
     maximum_quantity: Quantity | None = None
     minimum_notional: Decimal | None = None
     maximum_notional: Decimal | None = None
-    same_timestamp_phase_ordered: bool = False
-
     def __post_init__(self) -> None:
-        if not isinstance(self.same_timestamp_phase_ordered, bool):
-            raise TypeError("same_timestamp_phase_ordered must be boolean")
         if self.requested_quantity.amount <= 0:
             raise ValueError("requested order quantity must be positive")
         if self.order_type is OrderType.LIMIT and self.price_limit is None:
@@ -59,12 +55,6 @@ class OrderIntent:
         if self.eligible_execution_timestamp_ns is not None:
             if self.eligible_execution_timestamp_ns.value < self.decision_ts_ns.value:
                 raise ValueError("execution eligibility cannot precede decision time")
-            if (
-                self.eligible_execution_timestamp_ns == self.decision_ts_ns
-            ) != self.same_timestamp_phase_ordered:
-                raise ValueError(
-                    "same-timestamp execution requires explicit phase-order authorization"
-                )
         if self.target_quantity is not None and self.target_quantity.amount < 0:
             raise ValueError("target quantity must be nonnegative")
         if self.current_quantity is not None and not isinstance(self.current_quantity, Decimal):
