@@ -18,7 +18,7 @@ Live exchange trading, private account access and live order submission are excl
 
 The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. The owner has now supplied the authoritative Stage 5 specification; its readiness audit is recorded in `docs/stage-5/00_STAGE_READINESS_AUDIT.md`. Stage 5 extends the existing Stage 2–4 contracts and does not authorize Stage 6 behavior.
 
-Stage 5.1 (feature registry/orchestration), 5.2 (28-day momentum migration) and 5.3 (quantitative feature library) have passed the complete Python 3.11, 3.12 and 3.13 quality matrix on 2026-12-29, including the full test suite, the Stage 5 feature coverage gate (96%), Stage 4 coverage gates, Ruff, formatting and strict mypy. Stage 5.4 has not started: D-042 records a precedence conflict between the Stage 1 invalid-instrument allocation rule and the Stage 5 STRICT_ALL_ELIGIBLE default. The owner must resolve that conflict before implementation. Stage 5 as a whole is therefore not complete.
+Stage 5.1 (feature registry/orchestration), 5.2 (28-day momentum migration) and 5.3 (quantitative feature library) have passed the complete Python 3.11, 3.12 and 3.13 quality matrix on 2026-12-29, including the full test suite, the Stage 5 feature coverage gate (96%), Stage 4 coverage gates, Ruff, formatting and strict mypy. Stage 5.4 is authorized and in progress following the owner's 2026-12-29 approval of D-042. Stage 1 invalid-instrument semantics govern allocation; STRICT_ALL_ELIGIBLE applies only to historical universe-membership evidence. Stage 5 as a whole remains gated on the complete 5.4 test and CI matrix.
 
 ## Stage 1 baseline
 
