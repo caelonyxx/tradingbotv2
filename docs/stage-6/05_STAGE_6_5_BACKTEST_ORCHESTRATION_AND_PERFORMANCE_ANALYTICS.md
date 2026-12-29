@@ -85,7 +85,7 @@ Metric assumptions are explicit in `PerformanceMetricConfig`: periods per year, 
 - Annualized return: ((V_T/V_0)^{365 cdot 1	ext{ day}/Delta t}-1), using actual elapsed nanoseconds and the configured annualization count.
 - Annualized volatility: sample standard deviation of periodic returns multiplied by (sqrt{N}).
 - Sharpe: mean daily risk-free-adjusted return divided by sample daily volatility, multiplied by (sqrt{N}).
-- Sortino: mean daily risk-free-adjusted return divided by downside deviation relative to the configured compounded daily target, multiplied by (sqrt{N}).
+- Sortino: mean daily return in excess of the configured compounded daily target divided by downside deviation relative to that target, multiplied by (sqrt{N}).
 - Maximum drawdown: minimum (negative) equity-curve drawdown.
 - Calmar: annualized return divided by absolute maximum drawdown; undefined when no drawdown exists.
 - Win rate: winning CLOSED trade episodes / all CLOSED episodes.
