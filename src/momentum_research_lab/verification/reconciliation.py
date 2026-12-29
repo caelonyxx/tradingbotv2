@@ -453,6 +453,8 @@ class CrossStageReconciliationEngine:
             result.input_snapshot_id == problem.input_snapshot_id
             and result.decision_timestamp == problem.decision_timestamp
             and result.portfolio_id == problem.portfolio_state.portfolio_id
+            and tuple(item.instrument_id for item in result.target_weights)
+            == tuple(item.instrument_id for item in problem.eligibility)
         )
         return self._logical(definition, problem.input_snapshot_id, result.input_snapshot_id, passed, "optimization result identity, decision timestamp and portfolio match its immutable problem snapshot")
 
@@ -534,6 +536,8 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(definition, "ledger journal snapshot is missing")
         previous_hash = "0" * 64
         mismatches: list[str] = []
+        if evidence.ledger_state is not None and len(evidence.journal.transactions) != evidence.ledger_state.ledger_sequence:
+            mismatches.append("journal/ledger sequence mismatch")
         for index, transaction in enumerate(evidence.journal.transactions, start=1):
             if transaction.ledger_sequence != index:
                 mismatches.append(f"sequence:{index}")
@@ -585,7 +589,7 @@ class CrossStageReconciliationEngine:
                     transactions_by_fill.get(transaction.fill_id, Decimal(0))
                     + transaction.cash_delta
                 )
-        mismatches: list[str] = []
+        mismatches: list[str] = sorted(set(transactions_by_fill) - {str(item.fill_id) for item in fills})
         for fill in fills:
             gross = fill.fill_quantity.amount * fill.fill_price.amount
             expected = (
