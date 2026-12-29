@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
-from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.execution.costs.attribution import ExecutionCostReport
