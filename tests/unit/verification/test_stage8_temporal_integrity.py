@@ -249,7 +249,7 @@ def test_daily_bar_audit_distinguishes_source_modeled_and_unknown_availability()
         make_bar(basis=AvailabilityBasis.SOURCE), decision_ts_ns=TimestampNs(DAY_NS + 20)
     ).status is TemporalAuditStatus.PASS
     assert auditor.audit_daily_bar(
-        make_bar(basis=AvailabilityBasis.MODELED), decision_ts_ns=TimestampNs(120)
+        make_bar(basis=AvailabilityBasis.MODELED), decision_ts_ns=TimestampNs(DAY_NS + 20)
     ).status is TemporalAuditStatus.PASS
 
     unknown = auditor.audit_daily_bar(
@@ -318,7 +318,7 @@ def test_event_audit_checks_logical_availability_and_scheduler_barrier() -> None
     ).status is TemporalAuditStatus.PASS
 
     future = auditor.audit_event(
-        make_event(available=130, barrier=135), decision_ts_ns=TimestampNs(120)
+        make_event(available=DAY_NS + 30, barrier=DAY_NS + 35), decision_ts_ns=TimestampNs(120)
     )
     assert future.status is TemporalAuditStatus.FAIL
     assert {item.code for item in future.findings} == {
