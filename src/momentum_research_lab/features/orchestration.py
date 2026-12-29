@@ -3,6 +3,7 @@
 from dataclasses import dataclass, replace
 from hashlib import sha256
 
+from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import EventId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.features.base import FeatureComputation, FeatureState
@@ -12,10 +13,13 @@ from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.lineage import FeatureLineage
 from momentum_research_lab.features.registry import FeatureRegistration, FeatureRegistry
+from momentum_research_lab.features.metadata import WindowSemantics
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.snapshots import FeatureSnapshot
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+
+_DAY_NS = 86_400_000_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +99,36 @@ class FeatureOrchestrator:
             str(metadata.feature_id), metadata.feature_version, registration.parameter_hash,
             str(context.instrument_id), str(context.dataset_revision_id),
         )
-        if any(
+        previous_ts = self._last_observation.get(state_key)
+        if previous_ts is not None and context.observation_ts_ns.value <= previous_ts:
+            raise ValueError("feature observations must be strictly increasing per state key")
+        if (
+            metadata.window_semantics is WindowSemantics.CONSECUTIVE_DAILY_OBSERVATIONS
+            and context.interval is not MarketDataInterval.ONE_DAY
+        ):
+            raise ValueError("contiguous-observation features require daily bars")
+        gap_detected = (
+            previous_ts is not None
+            and metadata.window_semantics is WindowSemantics.CONSECUTIVE_DAILY_OBSERVATIONS
+            and context.observation_ts_ns.value - previous_ts != _DAY_NS
+        )
+        if gap_detected:
+            self._states.pop(state_key, None)
+            self._last_event_ids.pop(state_key, None)
+            self._last_observation[state_key] = context.observation_ts_ns.value
+            computation = FeatureComputation(
+                value=None,
+                validity=FeatureValidity(
+                    FeatureValidityStatus.MISSING_OBSERVATION,
+                    "DAILY_GAP",
+                    "required consecutive UTC daily observation is missing",
+                ),
+                input_count=0,
+                warmup_required=metadata.warmup_count,
+                warmup_observed=0,
+                state=None,
+            )
+        elif any(
             not item.validity.is_valid
             or item.instrument_id != context.instrument_id
             or item.observation_ts_ns != context.observation_ts_ns
@@ -143,9 +176,6 @@ class FeatureOrchestrator:
             cached = None if metadata.stateful else self.cache.get(cache_key)
             if cached is not None:
                 return cached
-            previous_ts = self._last_observation.get(state_key)
-            if previous_ts is not None and context.observation_ts_ns.value <= previous_ts:
-                raise ValueError("feature observations must be strictly increasing per state key")
             state = self._states.get(state_key)
             computation = registration.feature.compute(feature_observation, dependencies, state)
             if metadata.stateful and computation.state is None:
