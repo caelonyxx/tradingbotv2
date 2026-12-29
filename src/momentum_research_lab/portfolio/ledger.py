@@ -7,7 +7,8 @@ from hashlib import sha256
 from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import Fill
-from momentum_research_lab.domain.primitives import Money
+from momentum_research_lab.domain.identifiers import InstrumentId
+from momentum_research_lab.domain.primitives import Money, TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.cash import CashState
@@ -45,6 +46,7 @@ class PortfolioLedger:
         self._fill_digests: dict[str, str] = {}
         if self.journal.transactions:
             raise ValueError("restoring a nonempty journal requires an explicit state snapshot")
+        initial_state = replace(self._state, ledger_sequence=1)
         self._append_transaction(
             transaction_type=TransactionType.INITIAL_CAPITAL,
             timestamp_ns=account.creation_timestamp_ns,
@@ -56,8 +58,9 @@ class PortfolioLedger:
             source_reference="account-initialization",
             idempotency_key=f"initial:{account.account_id}",
             instrument_id=None, order_id=None, fill_id=None, event_id=None,
-            next_state=self._state,
+            next_state=initial_state,
         )
+        self._state = initial_state
 
     @property
     def state(self) -> LedgerState:
@@ -71,7 +74,7 @@ class PortfolioLedger:
     def total_cash(self) -> Money:
         return Money(self._state.cash.total, self.account.account_currency)
 
-    def position(self, instrument_id: object) -> PositionState | None:
+    def position(self, instrument_id: InstrumentId) -> PositionState | None:
         return next((p for p in self._state.positions if p.instrument_id == instrument_id), None)
 
     def apply_fill(
@@ -165,7 +168,7 @@ class PortfolioLedger:
             return tx
 
     def _append_transaction(
-        self, *, transaction_type: TransactionType, timestamp_ns, quantity_delta: Decimal,
+        self, *, transaction_type: TransactionType, timestamp_ns: TimestampNs, quantity_delta: Decimal,
         cash_delta: Decimal, fee_amount: Decimal, cost_basis_delta: Decimal,
         realized_pnl_delta: Decimal, source_reference: str, idempotency_key: str,
         instrument_id: str | None, order_id: str | None, fill_id: str | None,
