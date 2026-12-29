@@ -5,7 +5,6 @@ from hypothesis import strategies as st
 
 from momentum_research_lab.portfolio.cost_basis import purchase_cost_basis, sale_cost_basis
 
-
 positive_amounts = st.decimals(
     min_value=Decimal("0.0001"),
     max_value=Decimal("1000000"),
