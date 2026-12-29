@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from momentum_research_lab.domain.enums import SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
+from momentum_research_lab.optimization.constraints import InstrumentEligibility
 from momentum_research_lab.strategies.multi_instrument import InstrumentExclusion
 from momentum_research_lab.strategies.results import StrategyDecision
-
-from momentum_research_lab.optimization.constraints import InstrumentEligibility
 
 
 def build_instrument_eligibility(
