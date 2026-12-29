@@ -112,7 +112,27 @@ class FeatureOrchestrator:
             and metadata.window_semantics is WindowSemantics.CONSECUTIVE_DAILY_OBSERVATIONS
             and context.observation_ts_ns.value - previous_ts != _DAY_NS
         )
-        if gap_detected:
+        missing_market_fields = tuple(
+            field for field in metadata.required_market_fields
+            if getattr(feature_observation.bar, field) is None
+        )
+        if missing_market_fields:
+            self._states.pop(state_key, None)
+            self._last_event_ids.pop(state_key, None)
+            self._last_observation[state_key] = context.observation_ts_ns.value
+            computation = FeatureComputation(
+                value=None,
+                validity=FeatureValidity(
+                    FeatureValidityStatus.INVALID_INPUT,
+                    "REQUIRED_MARKET_FIELD_MISSING",
+                    f"required canonical market fields are missing: {missing_market_fields}",
+                ),
+                input_count=0,
+                warmup_required=metadata.warmup_count,
+                warmup_observed=0,
+                state=None,
+            )
+        elif gap_detected:
             self._states.pop(state_key, None)
             self._last_event_ids.pop(state_key, None)
             self._last_observation[state_key] = context.observation_ts_ns.value
