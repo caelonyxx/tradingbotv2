@@ -481,6 +481,8 @@ def test_daily_bar_rejects_invalid_provenance_and_taker_volume() -> None:
             "r1",
             taker_buy_base_volume=Decimal("101"),
         )
+
+
 def test_experiment_manifest_records_exact_execution_cost_scenario_parameters() -> None:
     scenario = ExecutionCostScenario.named(ExecutionCostScenarioName.STRESS)
     manifest = ExperimentManifest(
