@@ -20,8 +20,11 @@ IDENTITY = InstrumentIdentity(
 
 def make_account() -> PortfolioAccount:
     return PortfolioAccount(
-        "persistent-paper", USDT, Money(Decimal("10000"), USDT),
-        TimestampNs(1), "b" * 64,
+        "persistent-paper",
+        USDT,
+        Money(Decimal("10000"), USDT),
+        TimestampNs(1),
+        "b" * 64,
     )
 
 
@@ -30,9 +33,15 @@ def test_file_journal_reopens_with_exact_hash_chain(tmp_path) -> None:
     journal = LedgerJournal(path)
     ledger = PortfolioLedger(make_account(), journal=journal)
     fill = Fill(
-        FillId("persisted-fill"), OrderId("persisted-order"), IID, OrderSide.BUY,
-        Quantity(Decimal("2")), Price(Decimal("10")), Decimal("0.2"),
-        USDT, TimestampNs(10),
+        FillId("persisted-fill"),
+        OrderId("persisted-order"),
+        IID,
+        OrderSide.BUY,
+        Quantity(Decimal("2")),
+        Price(Decimal("10")),
+        Decimal("0.2"),
+        USDT,
+        TimestampNs(10),
     )
     ledger.apply_fill(fill, IDENTITY, source_reference="fixture:persistence")
 
@@ -56,9 +65,15 @@ def test_file_journal_detects_external_writer_change(tmp_path) -> None:
     second = LedgerJournal(path)
     assert second.transactions == first.transactions
     fill = Fill(
-        FillId("shared-fill"), OrderId("shared-order"), IID, OrderSide.BUY,
-        Quantity(Decimal("1")), Price(Decimal("10")), Decimal("0"),
-        USDT, TimestampNs(10),
+        FillId("shared-fill"),
+        OrderId("shared-order"),
+        IID,
+        OrderSide.BUY,
+        Quantity(Decimal("1")),
+        Price(Decimal("10")),
+        Decimal("0"),
+        USDT,
+        TimestampNs(10),
     )
     ledger.apply_fill(fill, IDENTITY, source_reference="fixture:shared")
     with pytest.raises(ValueError, match="changed outside this writer"):
