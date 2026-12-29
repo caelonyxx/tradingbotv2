@@ -236,3 +236,12 @@ Stage 4.5's independent test references did not expose a general reusable public
 Stage 5's quantitative specification names NumPy and SciPy. Stage 5.1's typed registry, orchestration and comparator require only the existing NumPy/runtime and Python standard library. The SciPy dependency was briefly added, but the automated lock-refresh workflow resolved it and could not push the generated uv.lock commit. To keep every Stage 5 commit reproducible, SciPy is deferred until the first 5.3 reference that materially uses it; at that point it must be added with a regenerated committed lock and a passing Python 3.11–3.13 matrix. Do not merge an unlocked dependency.
 
 **Consequences:** 5.1 can proceed without an unused dependency. Stage 5.3 cannot claim full completion if SciPy is required by an implemented reference but is absent from the locked environment.
+
+
+## D-034 — Exact zero covariance for a constant rolling coordinate
+
+A rolling covariance window must return exactly zero when every value in either coordinate is identical. Reversible Welford updates can accumulate a tiny nonzero co-moment through floating-point subtraction even though the mathematical covariance is exactly zero. The Stage 4 operator now detects this exact degeneracy and recomputes the bounded window with the existing compensated two-pass routine. This is a mathematical invariant check, not tolerance clipping: no epsilon threshold or relaxed parity tolerance is introduced.
+
+**Alternatives considered:** widen the reference test's absolute tolerance; clamp all small covariance values to zero; leave the negative residual. Widening/clipping could conceal real small covariance, and leaving it violates the exact constant-coordinate invariant.
+
+**Consequences:** the common incremental path remains O(1); only windows with an exactly constant coordinate trigger a bounded O(window) recomputation. A deterministic regression fixture preserves the discovered edge case.
