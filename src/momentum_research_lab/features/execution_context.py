@@ -42,8 +42,11 @@ class FeatureContext:
 class FeatureObservation:
     bar: DailyBar
     context: FeatureContext
+    source_record_id: str
 
     def __post_init__(self) -> None:
+        if not self.source_record_id.strip():
+            raise ValueError("source_record_id must be nonempty")
         if self.bar.instrument_id != self.context.instrument_id:
             raise ValueError("bar instrument does not match feature context")
         if self.bar.venue_id != self.context.venue_id:
