@@ -154,7 +154,7 @@ def test_duplicate_fill_event_does_not_apply_ledger_twice() -> None:
     oms.schedule_fill(fill, identity())
     oms.process_all()
     sequence = ledger.state.ledger_sequence
-    oms.schedule_fill(fill, identity())
+    oms.schedule_fill(fill, identity(), delivery_id="redelivery-2")
     oms.process_all()
     assert ledger.state.ledger_sequence == sequence
     assert len(oms.fills) == 1
@@ -323,7 +323,7 @@ def test_missing_execution_provenance_is_rejected_before_order_creation() -> Non
     oms, _ = manager()
     invalid = replace(intent(), eligible_execution_timestamp_ns=None)
     oms.submit(invalid, DECISION)
-    with pytest.raises(Exception, match="eligible execution timestamp"):
+    with pytest.raises(ValueError):
         oms.process_all()
 
 
