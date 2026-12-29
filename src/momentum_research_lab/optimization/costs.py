@@ -124,11 +124,17 @@ class Stage6TransitionCostModel:
         if len(target) != len(target_weights) or len(current) != len(current_weights):
             raise ValueError("transition weight vectors must have unique instruments")
         terms_by_instrument: list[tuple[InstrumentId, ExecutionCostTerms]] = []
+        zero_costs: list[InstrumentTransitionCost] = []
         for instrument_id in sorted(set(target) | set(current), key=str):
-            delta = target.get(instrument_id, Decimal(0)) - current.get(
-                instrument_id, Decimal(0)
-            )
+            with localcontext() as context:
+                context.prec = 34
+                delta = target.get(instrument_id, Decimal(0)) - current.get(
+                    instrument_id, Decimal(0)
+                )
             if delta == 0:
+                zero_costs.append(
+                    InstrumentTransitionCost(instrument_id, Money(Decimal(0), nav.currency))
+                )
                 continue
             reference = self._reference_prices.get(instrument_id)
             if reference is None:
@@ -163,5 +169,14 @@ class Stage6TransitionCostModel:
                 self._engine.model_version,
                 self._engine.scenario_id,
                 self._engine.scenario_configuration_hash,
+                tuple(zero_costs),
             )
-        return transition_cost_estimate_from_stage6_terms(tuple(terms_by_instrument))
+        estimate = transition_cost_estimate_from_stage6_terms(tuple(terms_by_instrument))
+        return TransitionCostEstimate(
+            estimate.amount,
+            estimate.model_id,
+            estimate.model_version,
+            estimate.scenario_id,
+            estimate.configuration_hash,
+            estimate.instrument_costs + tuple(zero_costs),
+        )
