@@ -263,3 +263,12 @@ A stateful feature snapshot records the feature implementation version, canonica
 **Alternatives considered:** trusting feature version alone; restoring state and silently continuing under a different numerical policy or run configuration.
 
 **Consequences:** a research run cannot reuse state across incompatible implementation or numerical settings. A new run with a different configuration must start from a compatible checkpoint or rebuild warm-up state.
+
+
+## D-037 — Preserve rolling covariance parity without widening tolerances
+
+The Stage 5 readiness/integration matrix exposed an adversarial Stage 4 rolling-covariance window whose reversible online updates exceeded the existing independent two-pass reference tolerance by a very small amount. Keep the mathematical contract unchanged (sample/population covariance according to the configured `ddof`). For small windows, recompute from the bounded ring-buffer contents after each update; for larger windows, retain periodic rebasing and recompute on exact constant-coordinate boundaries so covariance remains exactly zero where mathematically required.
+
+**Alternatives considered:** widening the global tolerance, clipping small nonzero values to zero, or duplicating covariance calculations in Stage 5.
+
+**Consequences:** Stage 4's public numerical semantics remain unchanged; only the stability of the implementation improves. Adversarial reference tests cover the previously failing eviction and constant-coordinate cases.
