@@ -9,6 +9,7 @@ from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import Money, Price, Quantity
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.errors import MissingExecutionPriceError
+from momentum_research_lab.execution.costs.cost_models import ExecutionCostEngine
 from momentum_research_lab.execution.precision import (
     MarketOrderConstraints,
     round_down_to_step,
@@ -33,21 +34,6 @@ class CashScalingResult:
     residual_cash: Decimal
     attempted_scaled_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     discarded_quantities: tuple[tuple[InstrumentId, Decimal], ...]
-
-
-def _fill_price(reference: Price, config: ExecutionConfig) -> Decimal:
-    with localcontext() as ctx:
-        ctx.prec = 34
-        rate = config.slippage_bps / Decimal("10000")
-        return reference.amount * (Decimal(1) + rate)
-
-
-def _required_cash(intent: OrderIntent, price: Decimal, config: ExecutionConfig) -> Decimal:
-    with localcontext() as ctx:
-        ctx.prec = 34
-        notional = intent.requested_quantity.amount * price
-        fee = notional * config.commission_bps / Decimal("10000")
-        return notional + fee
 
 
 def _rejection_code(reason: str) -> PlanningRejectionCode:
@@ -77,7 +63,8 @@ def scale_buy_intents(
     if any(intent.side is not OrderSide.BUY for intent in buy_intents):
         raise ValueError("cash scaling accepts buy intents only")
     ordered = tuple(sorted(buy_intents, key=lambda item: str(item.instrument_id)))
-    priced: list[tuple[OrderIntent, Decimal]] = []
+    cost_engine = ExecutionCostEngine.from_execution_config(config)
+    priced = []
     for intent in ordered:
         execution_price = execution_prices.get(intent.instrument_id)
         if execution_price is None:
@@ -86,11 +73,21 @@ def scale_buy_intents(
             )
         if intent.quantity_step is None:
             raise ValueError("buy intent lacks validated quantity step")
-        priced.append((intent, _fill_price(execution_price.price, config)))
+        terms = cost_engine.calculate_fill_terms(
+            intent.requested_quantity,
+            execution_price.price,
+            OrderSide.BUY,
+            post_sell_available_cash.currency,
+        )
+        priced.append((intent, terms))
     with localcontext() as ctx:
         ctx.prec = 34
         total_required = sum(
-            (_required_cash(intent, price, config) for intent, price in priced),
+            (
+                intent.requested_quantity.amount * terms.fill_price.amount
+                + (terms.commission.amount or Decimal(0))
+                for intent, terms in priced
+            ),
             Decimal(0),
         )
         alpha = (
@@ -103,7 +100,7 @@ def scale_buy_intents(
         attempted: list[tuple[InstrumentId, Decimal]] = []
         discarded: list[tuple[InstrumentId, Decimal]] = []
         scaled_required = Decimal(0)
-        for intent, fill_price in priced:
+        for intent, original_terms in priced:
             if intent.quantity_step is None:
                 raise ValueError("buy intent lacks validated quantity step")
             step = intent.quantity_step.amount
@@ -120,7 +117,11 @@ def scale_buy_intents(
             reason = (
                 "insufficient cash to support one valid quantity step"
                 if scaled_quantity == 0
-                else validate_market_order(scaled_quantity, Price(fill_price), constraints)
+                else validate_market_order(
+                    scaled_quantity,
+                    original_terms.fill_price,
+                    constraints,
+                )
             )
             if reason is not None:
                 discarded.append((intent.instrument_id, original_quantity))
@@ -135,8 +136,17 @@ def scale_buy_intents(
                 continue
             discarded.append((intent.instrument_id, original_quantity - scaled_quantity))
             updated = replace(intent, requested_quantity=Quantity(scaled_quantity))
+            scaled_terms = cost_engine.calculate_fill_terms(
+                updated.requested_quantity,
+                original_terms.reference_price,
+                OrderSide.BUY,
+                post_sell_available_cash.currency,
+            )
             scaled.append(updated)
-            scaled_required += _required_cash(updated, fill_price, config)
+            scaled_required += (
+                scaled_quantity * scaled_terms.fill_price.amount
+                + (scaled_terms.commission.amount or Decimal(0))
+            )
         if scaled_required > post_sell_available_cash.amount:
             raise ValueError("proportional buy scaling exceeded available cash")
         return CashScalingResult(
