@@ -12,7 +12,9 @@ class CommissionModel(Protocol):
     model_id: str
     model_version: str
 
-    def calculate(self, quantity: Quantity, fill_price: Price, currency: Currency) -> CostComponent: ...
+    def calculate(
+        self, quantity: Quantity, fill_price: Price, currency: Currency
+    ) -> CostComponent: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,4 +35,6 @@ class BpsCommissionModel:
             notional = abs(quantity.amount * fill_price.amount)
             fee = notional * self.rate_bps / Decimal("10000")
         status = CostStatus.ZERO if self.rate_bps == 0 else CostStatus.ESTIMATED
-        return CostComponent(status, fee, currency, self.rate_bps, self.model_id, self.model_version)
+        return CostComponent(
+            status, fee, currency, self.rate_bps, self.model_id, self.model_version
+        )
