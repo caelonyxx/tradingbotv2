@@ -113,11 +113,13 @@ class StrategyRegistry:
         decision = registration.strategy.evaluate(
             context, registration.parameters, registration.parameter_hash
         )
-        required_result_ids = {
-            context.feature_result(item.feature_id, item.feature_version).feature_result_id
-            for item in metadata.required_features
-            if context.feature_result(item.feature_id, item.feature_version) is not None
-        }
+        required_result_ids: set[str] = set()
+        for dependency in metadata.required_features:
+            result = context.feature_result(
+                dependency.feature_id, dependency.feature_version
+            )
+            if result is not None:
+                required_result_ids.add(result.feature_result_id)
         if (
             decision.parameter_hash != registration.parameter_hash
             or decision.feature_result_id not in required_result_ids
