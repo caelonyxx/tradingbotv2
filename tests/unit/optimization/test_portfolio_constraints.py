@@ -20,6 +20,7 @@ from momentum_research_lab.optimization.constraints import (
     LiquidityCapacity,
     PortfolioConstraintEvaluator,
     TurnoverConvention,
+    TransitionCostEstimate,
     serialize_constraint_report,
 )
 
@@ -57,10 +58,10 @@ def inputs(
     cash: str = "1000",
     nav: str = "1000",
     capacities: tuple[LiquidityCapacity, ...] = (),
-    cost: Money | None = None,
+    cost: TransitionCostEstimate | None = None,
 ) -> ConstraintEvaluationInput:
     return ConstraintEvaluationInput(
-        NOW, target, current, eligibility, money(nav), money(cash), capacities, cost
+        NOW, "snapshot-1", target, current, eligibility, money(nav), money(cash), capacities, cost
     )
 
 
@@ -273,6 +274,7 @@ def test_rule_and_input_validation_reject_conflicting_or_invalid_data() -> None:
     with pytest.raises(ValueError, match="currencies must match"):
         ConstraintEvaluationInput(
             NOW,
+            "snapshot-1",
             (weight(A, "0.2"),),
             (),
             (long(A),),
