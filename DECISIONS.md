@@ -310,3 +310,48 @@ A stateful feature must report the maximum logical `available_at_ns` of every so
 ## D-045 — First valid observation after a daily gap begins the new warm-up
 
 When a daily gap is detected, invalidate the prior feature state, emit the `MISSING_OBSERVATION` invalidation result, reset the operator, and process the current valid bar as observation one of the new contiguous sequence. The current result remains invalid with status `MISSING_OBSERVATION`, but its warm-up count reflects that accepted current bar. This preserves the Stage 1 recovery boundary: after a missing interval, the first valid 28-day momentum output occurs after 29 subsequent consecutive valid closes, not 30.
+
+
+## ADR D-042 — Stage 5.4 invalid-instrument allocation precedence (owner-approved 2026-12-29)
+
+**Status:** ACCEPTED  
+**Decision:** Option 1 — preserve the accepted Stage 1 invalid-instrument behavior.  
+**Scope:** Stage 5.4 multi-instrument evaluation and target portfolio proposal construction.
+
+### Conflict
+
+Stage 5 §8.6 introduced STRICT_ALL_ELIGIBLE as its default completeness policy, under which one eligible instrument with missing/invalid data invalidates the entire target proposal. The accepted Stage 1 contract instead excludes an invalid instrument with zero target weight while allowing otherwise valid instruments to continue. These behaviors conflict.
+
+### Precedence
+
+The Stage 5 specification explicitly gives accepted Stage 1 specifications, contracts and invariants precedence over later-stage additions. Stage 1 is not amended. Stage 5.4 must preserve the earlier contract. The later STRICT_ALL_ELIGIBLE default is not adopted for the baseline implementation.
+
+### Governing behavior
+
+The explicit policy identifier is STAGE1_EXCLUDE_INVALID_INSTRUMENT. Each configured instrument is evaluated independently:
+- Valid LONG: participates in equal-weight allocation.
+- Valid FLAT: receives zero weight.
+- Invalid data, missing feature or invalid decision: receives zero weight, is excluded from the allocation denominator, and retains its structured failure reason.
+- Ineligible or unknown PIT membership: receives zero weight and is separately classified; unknown is never assumed active.
+- A single invalid instrument does not invalidate otherwise valid instruments.
+- If all eligible instruments are invalid, or there are no valid LONG signals, no target portfolio proposal is emitted.
+- If no instruments are eligible, return NO_ELIGIBLE_INSTRUMENTS rather than a fabricated zero portfolio.
+
+For valid LONG set L, N=|L| and w_i=1/N for i in L; all other configured instruments receive w_i=0. The denominator contains only valid LONG instruments.
+
+### Instrument-level versus portfolio-level failure
+
+Data and feature validity failures are instrument-level outcomes and do not abort other instruments. Structural proposal failures—duplicate or missing evaluation identities, universe revision mismatch, decision-context mismatch, negative weights, exposure violations, non-deterministic serialization or digest mismatch—fail the proposal build closed.
+
+### Required invariants and evidence
+
+- Isolation: an instrument failure cannot mutate another instrument's feature or strategy state.
+- Determinism: canonical ordering and identical inputs yield identical weights and proposal digest.
+- Traceability: every invalid or ineligible exclusion carries a reason code and explanation.
+- Fail-closed: invalid/ineligible instruments never receive nonzero weight.
+- No silent recovery: missing or invalid features are never imputed or mapped to FLAT.
+- Auditability: proposal metadata reports eligible, valid, invalid, LONG and FLAT counts.
+- Regression tests prove a single invalid instrument does not invalidate valid LONG instruments.
+- Existing Stage 1 implementation and tests remain unchanged.
+
+The owner explicitly approved this decision and authorized Stage 5.4 implementation. This ADR does not authorize Stage 6 accounting or execution behavior.
