@@ -130,7 +130,10 @@ def component_contributions_to_risk(
     )
     if marginal is None:
         return None
-    return tuple(weight * contribution for weight, contribution in zip(weights, marginal, strict=True))
+    return tuple(
+        weight * contribution
+        for weight, contribution in zip(weights, marginal, strict=True)
+    )
 
 
 def portfolio_risk_metrics(
