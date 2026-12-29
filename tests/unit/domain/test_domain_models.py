@@ -58,14 +58,14 @@ from momentum_research_lab.domain.serialization import (
     canonical_json_text,
     versioned_domain_record,
 )
-from momentum_research_lab.execution.costs import (
-    ExecutionCostScenario,
-    ExecutionCostScenarioName,
-)
 from momentum_research_lab.domain.signals import (
     StrategySignal,
     TargetPortfolio,
     TargetWeight,
+)
+from momentum_research_lab.execution.costs import (
+    ExecutionCostScenario,
+    ExecutionCostScenarioName,
 )
 
 USD = Currency("USD")
