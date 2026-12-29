@@ -602,6 +602,39 @@ def test_replacement_validation_and_duplicate_request_rules() -> None:
         manager.acknowledge_replace(record.intent.order_id, 2, TimestampNs(15))
 
 
+
+def test_replacement_respects_minimum_quantity_and_notional_constraints() -> None:
+    manager, record = _active_manager()
+    manager._orders[str(record.intent.order_id)] = replace(
+        record, intent=replace(record.intent, minimum_quantity=Quantity(Decimal("0.5")))
+    )
+    with pytest.raises(ValueError, match="minimum quantity"):
+        manager.request_replace(
+            record.intent.order_id, "client-min-quantity",
+            Quantity(Decimal("0.1")), TimestampNs(13)
+        )
+    manager2, record2 = _active_manager()
+    manager2._orders[str(record2.intent.order_id)] = replace(
+        record2, intent=replace(record2.intent, minimum_notional=Decimal("300"))
+    )
+    with pytest.raises(ValueError, match="minimum notional"):
+        manager2.request_replace(
+            record2.intent.order_id, "client-min-notional",
+            Quantity(Decimal("1")), TimestampNs(13)
+        )
+
+
+def test_replacement_requires_pinned_decision_reference_price() -> None:
+    manager, record = _active_manager()
+    manager._orders[str(record.intent.order_id)] = replace(
+        record, intent=replace(record.intent, decision_reference_price=None)
+    )
+    with pytest.raises(ValueError, match="pinned decision reference"):
+        manager.request_replace(
+            record.intent.order_id, "client-no-reference",
+            Quantity(Decimal("1")), TimestampNs(13)
+        )
+
 def test_replacement_rejects_same_client_id_quantity_increase_and_bad_step() -> None:
     manager, record = _active_manager()
     with pytest.raises(ValueError, match="new client"):
