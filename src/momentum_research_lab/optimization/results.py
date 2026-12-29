@@ -191,6 +191,22 @@ class OptimizationResult:
             not math.isfinite(self.annualized_volatility) or self.annualized_volatility < 0
         ):
             raise ValueError("annualized volatility must be finite and nonnegative")
+        if not math.isclose(
+            self.estimated_portfolio_variance,
+            self.risk_metrics.variance,
+            rel_tol=1e-12,
+            abs_tol=1e-15,
+        ):
+            raise ValueError("optimization variance does not reconcile with risk metrics")
+        if not math.isclose(
+            self.estimated_portfolio_volatility,
+            self.risk_metrics.volatility,
+            rel_tol=1e-12,
+            abs_tol=1e-15,
+        ):
+            raise ValueError("optimization volatility does not reconcile with risk metrics")
+        if self.annualized_volatility != self.risk_metrics.annualized_volatility:
+            raise ValueError("annualized volatility does not reconcile with risk metrics")
         if not self.turnover.is_finite() or self.turnover < 0:
             raise ValueError("portfolio turnover must be finite and nonnegative")
         if self.alpha_estimate_ids != tuple(sorted(set(self.alpha_estimate_ids))):
