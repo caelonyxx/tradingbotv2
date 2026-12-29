@@ -206,3 +206,26 @@ def test_rolling_covariance_is_exactly_zero_when_one_coordinate_is_constant() ->
     for pair in pairs:
         result = operator.update(*pair)
     assert result.value == 0.0
+
+
+def test_rolling_covariance_small_window_rebases_after_eviction() -> None:
+    operator = RollingCovariance(2, ddof=1)
+    pairs = (
+        (0.0, -55210.0),
+        (1330.0, 20612.0),
+        (0.0, 40.28207594294178),
+        (1.0, 0.0),
+    )
+    for index, pair in enumerate(pairs):
+        result = operator.update(*pair)
+        if index < 1:
+            continue
+        current = pairs[index - 1 : index + 1]
+        xs = [item[0] for item in current]
+        ys = [item[1] for item in current]
+        mean_x = math.fsum(xs) / 2
+        mean_y = math.fsum(ys) / 2
+        expected = math.fsum(
+            (x - mean_x) * (y - mean_y) for x, y in current
+        )
+        assert result.value == pytest.approx(expected, rel=1e-12, abs=1e-12)
