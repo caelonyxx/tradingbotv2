@@ -25,7 +25,7 @@ from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload
 from momentum_research_lab.engine.events.results import HandlerResult
 from momentum_research_lab.execution.config import ExecutionConfig
-from momentum_research_lab.execution.execution_batches import ExecutionBatch, build_execution_batch
+from momentum_research_lab.execution.execution_batches import build_execution_batch
 from momentum_research_lab.execution.oms.batch import BatchExecutionResult
 from momentum_research_lab.execution.oms.models import OrderRecord, SimulatedFillRecord
 from momentum_research_lab.execution.oms.order_manager import OrderManager
