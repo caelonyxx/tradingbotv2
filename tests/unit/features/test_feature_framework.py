@@ -1584,8 +1584,15 @@ def test_pinned_resolver_rejects_bar_venue_and_barrier_mismatch() -> None:
     observation = make_observation(event="resolver-bar-contract")
     event = make_bar_close_event(observation)
     wrong_venue_bar = replace(observation.bar, venue_id=VenueId("other_venue"))
+
+    class WrongVenueBarQuery(FakeMarketDataQuery):
+        def manifest(self, query):
+            manifest = FakeDatasetManifest(self.bar)
+            manifest.venue_id = VenueId("binance_spot")
+            return manifest
+
     with pytest.raises(ValueError, match="venue or interval"):
-        PinnedRevisionBarResolver(FakeMarketDataQuery(wrong_venue_bar)).resolve(event)
+        PinnedRevisionBarResolver(WrongVenueBarQuery(wrong_venue_bar)).resolve(event)
     with pytest.raises(ValueError, match="barrier precedes"):
         PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar)).resolve(
             replace(event, barrier_ts_ns=TimestampNs(observation.bar.available_at_ns.value - 1))
