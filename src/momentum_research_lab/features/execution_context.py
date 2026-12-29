@@ -4,7 +4,12 @@ from dataclasses import dataclass
 
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import (
-    DatasetId, DatasetRevisionId, EventId, InstrumentId, RunId, VenueId,
+    DatasetId,
+    DatasetRevisionId,
+    EventId,
+    InstrumentId,
+    RunId,
+    VenueId,
 )
 from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import TimestampNs
