@@ -1,0 +1,337 @@
+"""Deterministic multi-instrument universe evaluation and target proposals.
+
+Instrument-level invalidity is isolated from portfolio-level validity. Historical
+universe uncertainty is governed separately by the explicit completeness policy.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal, ROUND_DOWN
+from enum import StrEnum
+from hashlib import sha256
+
+from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
+from momentum_research_lab.domain.identifiers import InstrumentId
+from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
+from momentum_research_lab.domain.primitives import PortfolioWeight, TimestampNs
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.strategies.results import StrategyDecision
+
+_WEIGHT_QUANTUM = Decimal("0.000000000001")
+
+
+class UniverseEligibility(StrEnum):
+    ELIGIBLE = "ELIGIBLE"
+    NOT_YET_LISTED = "NOT_YET_LISTED"
+    DELISTED = "DELISTED"
+    SUSPENDED = "SUSPENDED"
+    INACTIVE = "INACTIVE"
+    UNKNOWN_STATUS = "UNKNOWN_STATUS"
+    QUOTE_INCOMPATIBLE = "QUOTE_INCOMPATIBLE"
+
+
+class CompletenessPolicy(StrEnum):
+    STRICT_ALL_ELIGIBLE = "STRICT_ALL_ELIGIBLE"
+    VALID_SUBSET = "VALID_SUBSET"
+
+
+@dataclass(frozen=True, slots=True)
+class UniverseInstrument:
+    """One configured universe member and its point-in-time metadata evidence."""
+
+    identity: InstrumentIdentity
+    metadata: InstrumentMetadataRecord | None
+
+    def __post_init__(self) -> None:
+        if self.metadata is not None and self.metadata.instrument_id != self.identity.instrument_id:
+            raise ValueError("universe identity and metadata instrument IDs differ")
+
+
+@dataclass(frozen=True, slots=True)
+class InstrumentExclusion:
+    instrument_id: InstrumentId
+    reason_code: str
+    reason: str
+
+    def __post_init__(self) -> None:
+        if not self.reason_code.strip() or not self.reason.strip():
+            raise ValueError("instrument exclusion requires a reason code and description")
+
+
+@dataclass(frozen=True, slots=True)
+class AllocationAudit:
+    configured_count: int
+    eligible_count: int
+    valid_count: int
+    invalid_count: int
+    long_count: int
+    flat_count: int
+    excluded_count: int
+
+    def __post_init__(self) -> None:
+        values = (
+            self.configured_count, self.eligible_count, self.valid_count,
+            self.invalid_count, self.long_count, self.flat_count, self.excluded_count,
+        )
+        if any(value < 0 for value in values):
+            raise ValueError("allocation counts must be nonnegative")
+        if self.valid_count + self.invalid_count > self.eligible_count:
+            raise ValueError("valid and invalid counts cannot exceed eligible count")
+        if self.long_count + self.flat_count != self.valid_count:
+            raise ValueError("valid decisions must partition into LONG and FLAT")
+
+
+@dataclass(frozen=True, slots=True)
+class TargetPortfolioProposal:
+    """Immutable target proposal; it is not a portfolio/accounting state."""
+
+    proposal_id: str
+    strategy_id: str
+    strategy_version: str
+    decision_ts_ns: TimestampNs
+    eligible_execution_ts_ns: TimestampNs
+    dataset_id: str
+    dataset_revision_id: str
+    configuration_hash: str
+    universe_revision: str
+    weights: tuple[tuple[InstrumentId, PortfolioWeight], ...]
+    audit: AllocationAudit
+    exclusions: tuple[InstrumentExclusion, ...]
+
+    def __post_init__(self) -> None:
+        if self.eligible_execution_ts_ns.value < self.decision_ts_ns.value:
+            raise ValueError("proposal execution eligibility cannot precede decision time")
+        if not self.weights:
+            raise ValueError("a proposal must contain at least one positive target")
+        ids = tuple(item[0] for item in self.weights)
+        if ids != tuple(sorted(ids, key=str)) or len(ids) != len(set(ids)):
+            raise ValueError("proposal weights must be unique and canonically ordered")
+        if any(weight.value <= 0 for _, weight in self.weights):
+            raise ValueError("proposal weights must be strictly positive")
+        if sum((weight.value for _, weight in self.weights), Decimal(0)) > Decimal(1):
+            raise ValueError("proposal gross target exposure cannot exceed one")
+        if len(self.proposal_id) != 64 or any(
+            char not in "0123456789abcdef" for char in self.proposal_id
+        ):
+            raise ValueError("proposal_id must be lowercase SHA-256")
+        expected = sha256(canonical_json_bytes({
+            "strategy_id": self.strategy_id,
+            "strategy_version": self.strategy_version,
+            "decision_ts_ns": self.decision_ts_ns,
+            "eligible_execution_ts_ns": self.eligible_execution_ts_ns,
+            "dataset_id": self.dataset_id,
+            "dataset_revision_id": self.dataset_revision_id,
+            "configuration_hash": self.configuration_hash,
+            "universe_revision": self.universe_revision,
+            "weights": self.weights,
+            "audit": self.audit,
+            "exclusions": self.exclusions,
+        })).hexdigest()
+        if self.proposal_id != expected:
+            raise ValueError("proposal content digest mismatch")
+
+
+@dataclass(frozen=True, slots=True)
+class ProposalOutcome:
+    proposal: TargetPortfolioProposal | None
+    audit: AllocationAudit
+    exclusions: tuple[InstrumentExclusion, ...]
+    rejection_reason_code: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.proposal is None and not self.rejection_reason_code:
+            raise ValueError("proposal-free outcome requires an explicit rejection reason")
+        if self.proposal is not None and self.rejection_reason_code is not None:
+            raise ValueError("successful proposal cannot carry a rejection reason")
+
+
+class UniverseCompletenessError(ValueError):
+    """Strict universe completeness could not be established at decision time."""
+
+
+def classify_universe_member(
+    member: UniverseInstrument,
+    *,
+    decision_ts_ns: TimestampNs,
+    quote_currency: str,
+) -> tuple[UniverseEligibility, str]:
+    """Classify a configured member using only explicit point-in-time metadata."""
+    if member.identity.quote_currency.code != quote_currency:
+        return UniverseEligibility.QUOTE_INCOMPATIBLE, "QUOTE_CURRENCY_MISMATCH"
+    metadata = member.metadata
+    if metadata is None or not metadata.historical_evidence:
+        return UniverseEligibility.UNKNOWN_STATUS, "HISTORICAL_ELIGIBILITY_EVIDENCE_UNAVAILABLE"
+    if metadata.valid_from_ns.value > decision_ts_ns.value or (
+        metadata.listing_at_ns is not None
+        and metadata.listing_at_ns.value > decision_ts_ns.value
+    ):
+        return UniverseEligibility.NOT_YET_LISTED, "NOT_YET_LISTED_AT_DECISION"
+    if metadata.delisted_at_ns is not None and metadata.delisted_at_ns.value <= decision_ts_ns.value:
+        return UniverseEligibility.DELISTED, "DELISTED_AT_DECISION"
+    if metadata.status is InstrumentStatus.DELISTED:
+        return UniverseEligibility.DELISTED, "METADATA_STATUS_DELISTED"
+    if metadata.status is InstrumentStatus.HALTED:
+        return UniverseEligibility.SUSPENDED, "METADATA_STATUS_HALTED"
+    if metadata.status is InstrumentStatus.INACTIVE:
+        return UniverseEligibility.INACTIVE, "METADATA_STATUS_INACTIVE"
+    if metadata.status is not InstrumentStatus.ACTIVE:
+        return UniverseEligibility.UNKNOWN_STATUS, "METADATA_STATUS_UNKNOWN"
+    return UniverseEligibility.ELIGIBLE, "ELIGIBLE"
+
+
+class MultiInstrumentProposalEngine:
+    """Pure equal-weight allocator with instrument-isolated validation failures."""
+
+    def __init__(
+        self,
+        *,
+        quote_currency: str = "USDT",
+        completeness_policy: CompletenessPolicy = CompletenessPolicy.STRICT_ALL_ELIGIBLE,
+    ) -> None:
+        if not quote_currency.strip():
+            raise ValueError("quote currency must be nonempty")
+        self.quote_currency = quote_currency.upper()
+        self.completeness_policy = completeness_policy
+
+    def propose(
+        self,
+        universe: tuple[UniverseInstrument, ...],
+        decisions: tuple[StrategyDecision, ...],
+        *,
+        strategy_id: str,
+        strategy_version: str,
+        decision_ts_ns: TimestampNs,
+        eligible_execution_ts_ns: TimestampNs,
+        dataset_id: str,
+        dataset_revision_id: str,
+        configuration_hash: str,
+        universe_revision: str,
+    ) -> ProposalOutcome:
+        ordered_universe = tuple(sorted(universe, key=lambda item: str(item.identity.instrument_id)))
+        if not ordered_universe:
+            return self._rejected(0, 0, 0, 0, 0, 0, (), "EMPTY_UNIVERSE")
+        ids = tuple(item.identity.instrument_id for item in ordered_universe)
+        if len(ids) != len(set(ids)):
+            raise ValueError("configured universe contains duplicate instrument IDs")
+        ordered_decisions = tuple(sorted(decisions, key=lambda item: str(item.instrument_id)))
+        decision_ids = tuple(item.instrument_id for item in ordered_decisions)
+        if len(decision_ids) != len(set(decision_ids)):
+            raise ValueError("multiple strategy decisions supplied for one instrument")
+        if any(item not in set(ids) for item in decision_ids):
+            raise ValueError("strategy decision is outside the configured universe")
+
+        eligible: list[UniverseInstrument] = []
+        exclusions: list[InstrumentExclusion] = []
+        unknown: list[InstrumentExclusion] = []
+        for member in ordered_universe:
+            status, reason = classify_universe_member(
+                member, decision_ts_ns=decision_ts_ns, quote_currency=self.quote_currency
+            )
+            if status is UniverseEligibility.ELIGIBLE:
+                eligible.append(member)
+            else:
+                exclusion = InstrumentExclusion(member.identity.instrument_id, reason, reason)
+                exclusions.append(exclusion)
+                if status is UniverseEligibility.UNKNOWN_STATUS:
+                    unknown.append(exclusion)
+
+        if unknown and self.completeness_policy is CompletenessPolicy.STRICT_ALL_ELIGIBLE:
+            return self._rejected(
+                len(ordered_universe), len(eligible), 0, 0, 0, 0,
+                tuple(sorted(exclusions, key=lambda item: str(item.instrument_id))),
+                "UNIVERSE_COMPLETENESS_UNPROVEN",
+            )
+
+        by_id = {item.instrument_id: item for item in ordered_decisions}
+        valid_count = invalid_count = long_count = flat_count = 0
+        long_ids: list[InstrumentId] = []
+        for member in eligible:
+            instrument_id = member.identity.instrument_id
+            decision = by_id.get(instrument_id)
+            if decision is None:
+                invalid_count += 1
+                exclusions.append(InstrumentExclusion(
+                    instrument_id, "MISSING_STRATEGY_DECISION",
+                    "No strategy decision was supplied for this eligible instrument.",
+                ))
+                continue
+            if (
+                decision.decision_ts_ns != decision_ts_ns
+                or decision.eligible_execution_ts_ns != eligible_execution_ts_ns
+                or str(decision.strategy_id) != strategy_id
+                or decision.strategy_version != strategy_version
+                or str(decision.dataset_id) != dataset_id
+                or str(decision.dataset_revision_id) != dataset_revision_id
+                or decision.configuration_hash != configuration_hash
+                or decision.universe_revision != universe_revision
+            ):
+                invalid_count += 1
+                exclusions.append(InstrumentExclusion(
+                    instrument_id, "DECISION_CONTEXT_MISMATCH",
+                    "Strategy decision identity or point-in-time context does not match proposal.",
+                ))
+                continue
+            if not decision.is_valid:
+                invalid_count += 1
+                exclusions.append(InstrumentExclusion(
+                    instrument_id,
+                    decision.validity_reason_code or "INVALID_STRATEGY_DECISION",
+                    decision.validity_reason or "Strategy decision is invalid.",
+                ))
+                continue
+            valid_count += 1
+            if decision.signal_direction is SignalDirection.LONG:
+                long_count += 1
+                long_ids.append(instrument_id)
+            else:
+                flat_count += 1
+
+        audit = AllocationAudit(
+            configured_count=len(ordered_universe),
+            eligible_count=len(eligible),
+            valid_count=valid_count,
+            invalid_count=invalid_count,
+            long_count=long_count,
+            flat_count=flat_count,
+            excluded_count=len(exclusions),
+        )
+        canonical_exclusions = tuple(sorted(exclusions, key=lambda item: str(item.instrument_id)))
+        if not long_ids:
+            return ProposalOutcome(None, audit, canonical_exclusions, "NO_VALID_LONG_INSTRUMENTS")
+
+        raw_weight = Decimal(1) / Decimal(len(long_ids))
+        weight = raw_weight.quantize(_WEIGHT_QUANTUM, rounding=ROUND_DOWN)
+        if weight <= 0:
+            raise ArithmeticError("quantized equal weight is not positive")
+        weights = tuple(
+            (instrument_id, PortfolioWeight(weight))
+            for instrument_id in sorted(long_ids, key=str)
+        )
+        payload = {
+            "strategy_id": strategy_id,
+            "strategy_version": strategy_version,
+            "decision_ts_ns": decision_ts_ns,
+            "eligible_execution_ts_ns": eligible_execution_ts_ns,
+            "dataset_id": dataset_id,
+            "dataset_revision_id": dataset_revision_id,
+            "configuration_hash": configuration_hash,
+            "universe_revision": universe_revision,
+            "weights": weights,
+            "audit": audit,
+            "exclusions": canonical_exclusions,
+        }
+        proposal = TargetPortfolioProposal(
+            proposal_id=sha256(canonical_json_bytes(payload)).hexdigest(),
+            **payload,
+        )
+        return ProposalOutcome(proposal, audit, canonical_exclusions)
+
+    @staticmethod
+    def _rejected(
+        configured: int, eligible: int, valid: int, invalid: int,
+        long: int, flat: int, exclusions: tuple[InstrumentExclusion, ...],
+        reason: str,
+    ) -> ProposalOutcome:
+        audit = AllocationAudit(configured, eligible, valid, invalid, long, flat, len(exclusions))
+        return ProposalOutcome(None, audit, exclusions, reason)
