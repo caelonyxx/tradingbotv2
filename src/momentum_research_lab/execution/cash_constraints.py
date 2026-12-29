@@ -99,7 +99,9 @@ def scale_buy_intents(
         discarded: list[tuple[InstrumentId, Decimal]] = []
         scaled_required = Decimal(0)
         for intent, fill_price in priced:
-            step = intent.quantity_step.amount  # type: ignore[union-attr]
+            if intent.quantity_step is None:
+                raise ValueError("buy intent lacks validated quantity step")
+            step = intent.quantity_step.amount
             original_quantity = intent.requested_quantity.amount
             scaled_quantity = round_down_to_step(original_quantity * alpha, step)
             discarded.append((intent.instrument_id, original_quantity - scaled_quantity))
