@@ -655,8 +655,13 @@ class OrderManager:
         if record.state not in (OrderState.ACKED, OrderState.PARTIALLY_FILLED):
             raise ValueError("only active accepted orders can expire")
         updated = replace(
-            record, state=OrderState.EXPIRED, updated_at_ns=timestamp_ns,
-            pending_cancel=False, pending_replacement=None,
+            record,
+            state=OrderState.EXPIRED,
+            accepted_quantity=record.cumulative_filled_quantity,
+            leaves_quantity=Quantity(Decimal(0)),
+            updated_at_ns=timestamp_ns,
+            pending_cancel=False,
+            pending_replacement=None,
         )
         self._commit_order_transition(
             updated, record, LifecycleEvent.EXPIRE, timestamp_ns, reason, event_id
