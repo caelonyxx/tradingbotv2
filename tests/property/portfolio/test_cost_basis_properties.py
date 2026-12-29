@@ -36,9 +36,7 @@ def test_purchase_cost_basis_is_quantity_and_fee_conserving(
 
 @given(
     old_quantity=positive_amounts,
-    sold_fraction=st.decimals(
-        min_value=Decimal("0.0001"), max_value=Decimal("0.9999"), places=4
-    ),
+    sold_fraction=st.decimals(min_value=Decimal("0.0001"), max_value=Decimal("0.9999"), places=4),
     old_cost_basis=nonnegative_amounts,
     price=positive_amounts,
     fee=nonnegative_amounts,
