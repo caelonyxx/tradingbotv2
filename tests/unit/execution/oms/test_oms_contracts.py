@@ -15,6 +15,7 @@ from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import Currency, Money, Price, Quantity, TimestampNs
 from momentum_research_lab.engine.events.dispatcher import EventBus
+from momentum_research_lab.engine.replay.journal_records import event_from_primitive, event_to_primitive
 from momentum_research_lab.engine.events.payloads import OrderLifecyclePayload
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.scheduler.event_queue import EventQueue
@@ -495,6 +496,19 @@ def test_order_submission_rejects_invalid_contracts(intent, created_at, expected
     assert record.intent == intent
 
 
+
+
+def test_oms_lifecycle_and_batch_events_round_trip_through_journal_decoder() -> None:
+    manager = _new_manager()
+    lifecycle = manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_ACKNOWLEDGED,
+        OrderLifecyclePayload("journal-order", "journal-ack"),
+        TimestampNs(12),
+    )
+    batch_ready = manager._build_buy_batch_ready_event("journal-batch", TimestampNs(12))
+    registry = manager.scheduler.event_bus.registry
+    assert event_from_primitive(event_to_primitive(lifecycle), registry) == lifecycle
+    assert event_from_primitive(event_to_primitive(batch_ready), registry) == batch_ready
 
 def test_lifecycle_acknowledgment_is_applied_through_stage4_scheduler() -> None:
     manager = _new_manager()
