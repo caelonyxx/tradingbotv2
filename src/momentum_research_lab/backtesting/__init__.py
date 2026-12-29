@@ -21,3 +21,17 @@ __all__ = [
     "build_equity_curve",
     "calculate_performance_metrics",
 ]
+
+from momentum_research_lab.backtesting.runner import (
+    BacktestDay,
+    BacktestDayResult,
+    BacktestRunResult,
+    BacktestRunner,
+)
+
+__all__ += [
+    "BacktestDay",
+    "BacktestDayResult",
+    "BacktestRunResult",
+    "BacktestRunner",
+]
