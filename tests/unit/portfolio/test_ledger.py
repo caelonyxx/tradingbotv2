@@ -50,6 +50,7 @@ def fill(fill_id: str, side: OrderSide, quantity: str, price: str, fee: str, ts:
 def test_initial_capital_and_initial_nav() -> None:
     ledger = PortfolioLedger(account())
     assert ledger.available_cash.amount == Decimal("10000")
+    assert ledger.total_cash.amount == Decimal("10000")
     assert ledger.state.cash.reserved == 0
     assert ledger.state.ledger_sequence == 1
     assert len(ledger.journal.transactions) == 1
