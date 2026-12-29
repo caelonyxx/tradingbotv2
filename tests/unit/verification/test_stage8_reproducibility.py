@@ -1,5 +1,5 @@
-from dataclasses import replace
 import hashlib
+from dataclasses import replace
 from typing import cast
 
 import pytest
@@ -231,7 +231,10 @@ def test_reproducibility_requires_complete_verified_replay_and_matching_provenan
         ({"operator_versions": ()}, "operator versions"),
         ({"dataset_revision_ids": ()}, "dataset revision identities"),
         ({"numerical_versions": ()}, "NumPy and SciPy"),
-        ({"package_versions": (("numpy", "2.3.0"), ("pytest", "8.4.0"), ("scipy", "1.18.1"))}, "does not match"),
+        (
+            {"package_versions": (("numpy", "2.3.0"), ("pytest", "8.4.0"), ("scipy", "1.18.1"))},
+            "does not match",
+        ),
         ({"artifacts": ()}, "at least one run artifact"),
     ],
 )
