@@ -26,7 +26,10 @@ Mapping:
 
 Unknown is not active. Not-yet-listed and delisted instruments are not treated as listed instruments with missing bars. Every universe snapshot has an explicit revision and decision boundary.
 
-## 3. Per-instrument evaluation
+## 3. Scheduler boundary and per-instrument evaluation
+
+The production entry point requires a Stage 4 SimulationBarrier in COMPLETED state whose boundary equals the universe decision timestamp. This is the explicit cross-sectional synchronization point: all events through the daily boundary must be processed and the source watermark must have completed the barrier before the strategy evaluator runs. The evaluator is synchronous and deterministic; it does not create a second scheduler or wall-clock trigger.
+
 
 Only ACTIVE universe members are evaluated. Each instrument receives its own immutable Stage 5 StrategyContext and feature results. A missing context, rejected strategy input, invalid feature result or absent required decision becomes an instrument-level INVALID result with a stable reason code. It cannot mutate another instrument's feature state.
 
