@@ -754,14 +754,14 @@ class PortfolioConstraintEvaluator:
             buy_notional = sum(
                 (
                     max(target.get(item, Decimal(0)) - current.get(item, Decimal(0)), Decimal(0))
-                    for item in set(target) | set(current)
+                    for item in sorted(set(target) | set(current), key=str)
                 ),
                 Decimal(0),
             ) * inputs.nav.amount
             sell_notional = sum(
                 (
                     max(current.get(item, Decimal(0)) - target.get(item, Decimal(0)), Decimal(0))
-                    for item in set(target) | set(current)
+                    for item in sorted(set(target) | set(current), key=str)
                 ),
                 Decimal(0),
             ) * inputs.nav.amount
