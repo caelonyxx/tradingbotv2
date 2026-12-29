@@ -260,11 +260,17 @@ class FeatureOrchestrator:
         if not metadata.stateful and computation.validity.is_valid:
             self.cache.put(
                 FeatureCacheKey(
-                    metadata.feature_id, metadata.feature_version, registration.parameter_hash,
-                    str(context.instrument_id), context.observation_ts_ns.value,
-                    str(context.dataset_id), str(context.dataset_revision_id),
-                    result.lineage_digest, context.numerical_policy_version,
-                    registration.feature.implementation_version,
+                    feature_id=metadata.feature_id,
+                    feature_version=metadata.feature_version,
+                    parameter_hash=registration.parameter_hash,
+                    configuration_hash=context.configuration_hash,
+                    instrument_id=str(context.instrument_id),
+                    observation_ts_ns=context.observation_ts_ns.value,
+                    dataset_id=str(context.dataset_id),
+                    dataset_revision_id=str(context.dataset_revision_id),
+                    lineage_digest=result.lineage_digest,
+                    numerical_policy_version=context.numerical_policy_version,
+                    implementation_version=registration.feature.implementation_version,
                 ),
                 result,
             )
