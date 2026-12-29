@@ -850,11 +850,36 @@ def test_schedule_batch_orders_sells_before_buys() -> None:
         Currency("ETH"), Currency("USDT"), "ETHUSDT"
     )
     manager = _new_manager(identity_resolver=lambda instrument: btc if instrument == btc.instrument_id else eth)
-    sell = replace(
-        _intent(), order_id=OrderId("sell-eth"), instrument_id=InstrumentId("ETH-USDT"),
-        side=OrderSide.SELL
+    seed = replace(
+        _intent(),
+        order_id=OrderId("seed-eth"),
+        instrument_id=InstrumentId("ETH-USDT"),
+        decision_timestamp_ns=TimestampNs(2),
+        eligible_execution_timestamp_ns=TimestampNs(5),
+        decision_reference_price=Price(Decimal("50")),
+        idempotency_key="d" * 64,
     )
-    buy = replace(_intent(), order_id=OrderId("buy-btc"), side=OrderSide.BUY)
+    manager.submit(seed, TimestampNs(2))
+    manager.acknowledge(seed.order_id, TimestampNs(3))
+    manager.schedule_fills(
+        seed.order_id,
+        ExecutionPrice(
+            Price(Decimal("50")), TimestampNs(5), DatasetRevisionId("revision-1"), "eth-seed-open"
+        ),
+    )
+    manager.process_next()
+
+    sell = replace(
+        _intent(),
+        order_id=OrderId("sell-eth"),
+        instrument_id=InstrumentId("ETH-USDT"),
+        side=OrderSide.SELL,
+        decision_reference_price=Price(Decimal("50")),
+        idempotency_key="e" * 64,
+    )
+    buy = replace(
+        _intent(), order_id=OrderId("buy-btc"), idempotency_key="f" * 64
+    )
     price_btc = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "btc-open"
     )
@@ -867,13 +892,18 @@ def test_schedule_batch_orders_sells_before_buys() -> None:
     )
     result = manager.schedule_batch(batch)
     assert [event.event_type for event in result.events] == [
-        EventType.SIMULATED_FILL_RECORDED, EventType.OMS_BUY_BATCH_READY
+        EventType.SIMULATED_FILL_RECORDED,
+        EventType.OMS_BUY_BATCH_READY,
+        EventType.SIMULATED_FILL_RECORDED,
     ]
-    assert result.events[0].source_priority == 0
-    assert result.events[1].source_priority == 1
-    assert manager.get_order(buy.order_id).state in (OrderState.FILLED, OrderState.REJECTED)
+    assert [event.source_priority for event in result.events] == [0, 1, 2]
+    assert manager.get_order(sell.order_id).state is OrderState.FILLED
+    assert manager.get_order(buy.order_id).state is OrderState.FILLED
+    assert result.actual_post_sell_cash > result.planned_post_sell_cash - Money(
+        Decimal("1"), Currency("USDT")
+    )
     assert result.reconciliation.reconciled
-
+    assert result.post_execution_snapshot.ledger_state.ledger_sequence == manager.ledger.state.ledger_sequence
 
 
 def test_batch_buy_affordability_is_proportional_and_cash_safe() -> None:
@@ -1220,21 +1250,18 @@ def test_schedule_fills_rejects_identity_and_account_currency_drift() -> None:
         manager.schedule_fills(record.intent.order_id, price)
 
 
-def test_schedule_batch_rejects_order_that_is_not_accepted() -> None:
+def test_schedule_batch_records_orders_rejected_by_oms_validation() -> None:
     manager = _new_manager()
     intent = _intent(order_type=OrderType.LIMIT)
-    rejected = manager.submit(intent, TimestampNs(11))
     price = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open"
     )
-    batch = SimpleNamespace(
-        execution_timestamp_ns=20,
-        execution_price_references=((InstrumentId("BTC-USDT"), price),),
-        eligible_sell_intents=(),
-        scaled_buy_intents=(intent,),
-    )
-    with pytest.raises(ValueError, match="not accepted"):
-        manager.schedule_batch(batch)
+    batch = _execution_batch((), (intent,), ((InstrumentId("BTC-USDT"), price),))
+    result = manager.schedule_batch(batch)
+    rejected = manager.get_order(intent.order_id)
+    assert rejected.state is OrderState.REJECTED
+    assert rejected.rejection_code is OrderRejectionCode.UNSUPPORTED_ORDER_TYPE
+    assert result.order_reports[0].target_deviation_quantity == intent.requested_quantity
 
 def test_schedule_batch_rejects_dataset_revision_mismatch() -> None:
     manager = _new_manager()
@@ -1242,11 +1269,8 @@ def test_schedule_batch_rejects_dataset_revision_mismatch() -> None:
     wrong_revision = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("other-revision"), "open"
     )
-    batch = SimpleNamespace(
-        execution_timestamp_ns=20,
-        execution_price_references=((InstrumentId("BTC-USDT"), wrong_revision),),
-        eligible_sell_intents=(),
-        scaled_buy_intents=(intent,),
+    batch = _execution_batch(
+        (), (intent,), ((InstrumentId("BTC-USDT"), wrong_revision),)
     )
     with pytest.raises(ValueError, match="revision differs"):
         manager.schedule_batch(batch)
