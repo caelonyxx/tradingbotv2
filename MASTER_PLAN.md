@@ -16,6 +16,9 @@ Live exchange trading, private account access and live order submission are excl
 | 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **PASS_WITH_DOCUMENTED_LIMITATIONS — 4.1–4.5 merged; post-merge main Python 3.11/3.12/3.13 CI passed on 2026-12-29** |
 | 5 | Quantitative research and alpha engine: feature registry/library, 28-day momentum strategy and multi-instrument target proposals | **COMPLETE WITH DOCUMENTED LIMITATIONS — 5.1–5.4 accepted; final release audit passed** |
 | 6 | Portfolio accounting and deterministic historical execution simulation | **COMPLETE WITH DOCUMENTED OFFLINE-SIMULATION LIMITATIONS — 6.1–6.4 accepted; PR #27 merged; post-merge Python 3.11/3.12/3.13 CI passed on 2026-12-29** |
+| 7 | Portfolio optimization and risk management | **IN PROGRESS — 7.1 accepted; 7.2 and 7.3 pending** |
+
+The owner supplied the authoritative Stage 7 specification on 2026-12-29. Its repository and interface readiness audit is recorded in docs/stage-7/00_STAGE_READINESS_AUDIT.md. Stage 7.1 passed its acceptance gate in PR #28: CI run 52475915932 passed on Python 3.11, 3.12 and 3.13, with 1,274 full-suite tests passing on each version, all existing Stage 4–6 coverage gates passing, and Ruff lint/format plus strict mypy passing. The formal Stage 7.1 acceptance report is docs/stage-7/02_CHUNK_7_1_ACCEPTANCE_REPORT.md. Stage 7.2 and 7.3 remain pending; Stage 8 remains deferred until all Stage 7 chunks and combined acceptance pass.
 
 The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. The owner has now supplied the authoritative Stage 5 specification; its readiness audit is recorded in `docs/stage-5/00_STAGE_READINESS_AUDIT.md`. Stage 5 extends the existing Stage 2–4 contracts and does not authorize Stage 6 behavior.
 
