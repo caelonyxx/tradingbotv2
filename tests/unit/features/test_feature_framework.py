@@ -438,7 +438,8 @@ def test_registry_snapshot_is_stable_and_feature_events_are_causal() -> None:
     register(registry, DummyFeature("f.snapshot"))
     snapshot = registry.snapshot()
     assert snapshot.schema_version == 1
-    assert snapshot.registrations == (("f.snapshot", "1.0.0", registry.all()[0].parameter_hash),)
+    assert snapshot.registrations[0][:3] == ("f.snapshot", "1.0.0", registry.all()[0].parameter_hash)
+    assert snapshot.registrations[0][3:5] == ("test-implementation-1", "test-independent-reference-1")
 
     observation = make_observation()
     feature_registry = FeatureRegistry()
