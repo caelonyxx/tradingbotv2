@@ -636,7 +636,7 @@ def test_oms_payload_and_checkpoint_reject_invalid_contracts() -> None:
     with pytest.raises(ValueError, match="unique and sorted"):
         replace(checkpoint, dataset_revision_ids=("z", "a"))
     snapshot = oms.snapshot()
-    with pytest.raises(ValueError, match="schema"):
+    with pytest.raises(ValueError, match="snapshot version"):
         replace(snapshot, schema_version=2)
 
 
