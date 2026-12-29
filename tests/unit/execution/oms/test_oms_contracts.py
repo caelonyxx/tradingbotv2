@@ -893,7 +893,7 @@ def test_schedule_batch_rejects_missing_and_wrong_boundary_price_references() ->
     batch = _execution_batch(
         (), (intent,), ((InstrumentId("BTC-USDT"), wrong),)
     )
-    with pytest.raises(ValueError, match="missing a required open-price reference"):
+    with pytest.raises(ValueError, match="not at the exact batch boundary"):
         manager.schedule_batch(batch)
 
 
