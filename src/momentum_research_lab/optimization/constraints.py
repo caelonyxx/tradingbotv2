@@ -265,16 +265,19 @@ class PortfolioConstraintEvaluator:
             if item.valid and item.signal_direction is SignalDirection.LONG
         }
         issues: list[InfeasibilityIssue] = []
-        minimum_total = sum(
-            (
-                rule.minimum or Decimal(0)
-                for rule in self.configuration.rules
-                if rule.enabled
+        minimum_by_instrument: dict[InstrumentId, Decimal] = {}
+        for rule in self.configuration.rules:
+            if (
+                rule.enabled
                 and rule.category is ConstraintCategory.INSTRUMENT_WEIGHT
+                and rule.minimum is not None
                 and rule.scope[0] in eligible_long
-            ),
-            Decimal(0),
-        )
+            ):
+                instrument_id = rule.scope[0]
+                minimum_by_instrument[instrument_id] = max(
+                    minimum_by_instrument.get(instrument_id, Decimal(0)), rule.minimum
+                )
+        minimum_total = sum(minimum_by_instrument.values(), Decimal(0))
         gross_caps = [
             rule.threshold
             for rule in self.configuration.rules
@@ -312,6 +315,13 @@ class PortfolioConstraintEvaluator:
             and rule.category is ConstraintCategory.FULLY_INVESTED
             and rule.threshold is not None
         ]
+        if not eligible_long and fully_invested and max(fully_invested) > 0:
+            issues.append(
+                InfeasibilityIssue(
+                    "NO_ELIGIBLE_LONG_FOR_FULLY_INVESTED_POLICY",
+                    "fully-invested exposure is required but no valid LONG instrument remains",
+                )
+            )
         if fully_invested and minimum_total > min(fully_invested):
             issues.append(
                 InfeasibilityIssue(
@@ -563,6 +573,21 @@ class PortfolioConstraintEvaluator:
         elif category is ConstraintCategory.MIN_POSITIONS:
             if threshold is None:
                 return self._missing(rule, inputs, "minimum positions threshold is missing")
+            if not any(
+                item.valid and item.signal_direction is SignalDirection.LONG
+                for item in inputs.eligibility
+            ):
+                return self._result(
+                    rule.constraint_id,
+                    category,
+                    ConstraintStatus.NOT_APPLICABLE,
+                    rule.severity,
+                    Decimal(0),
+                    threshold,
+                    None,
+                    inputs.decision_timestamp,
+                    "no valid LONG instrument remains; explicit no-allocation outcome applies",
+                )
             eligible_allocated = sum(
                 1
                 for item in inputs.eligibility
