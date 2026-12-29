@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
+
 from momentum_research_lab.data.storage.pit import PITCandidate
 from momentum_research_lab.domain.enums import (
     AvailabilityBasis,
@@ -52,8 +54,8 @@ USDT = Currency("USDT")
 def make_bar(
     *,
     basis: AvailabilityBasis = AvailabilityBasis.SOURCE,
-    bar_end: int = 100,
-    available: int = 110,
+    bar_end: int = DAY_NS,
+    available: int = DAY_NS + 10,
 ) -> DailyBar:
     published = TimestampNs(available) if basis is AvailabilityBasis.SOURCE else None
     model_id = "source-delay-v1" if basis is AvailabilityBasis.MODELED else None
@@ -82,9 +84,9 @@ def make_bar(
 
 def make_feature_result(
     *,
-    observation: int = 100,
-    available: int = 110,
-    computed: int = 115,
+    observation: int = DAY_NS,
+    available: int = DAY_NS + 10,
+    computed: int = DAY_NS + 15,
 ) -> FeatureResult:
     return FeatureResult.create(
         feature_id=FeatureId("price.simple_return.1d"),
@@ -115,8 +117,8 @@ def make_feature_result(
 
 def make_pit_candidate(
     *,
-    knowledge: int | None = 105,
-    as_of_ingest: int = 110,
+    knowledge: int | None = DAY_NS + 5,
+    as_of_ingest: int = DAY_NS + 10,
     valid_from: int = 0,
     valid_to: int | None = None,
 ) -> PITCandidate[DailyBar]:
@@ -133,7 +135,7 @@ def make_pit_candidate(
     )
 
 
-def make_event(*, available: int | None = 110, barrier: int | None = 115) -> EventEnvelope:
+def make_event(*, available: int | None = DAY_NS + 10, barrier: int | None = DAY_NS + 15) -> EventEnvelope:
     return EventEnvelope(
         EventId("stage8-event-1"),
         EventType.BAR_AVAILABLE,
@@ -183,7 +185,7 @@ def make_strategy_decision(decision: int, eligible: int) -> StrategyDecision:
 
 
 def make_order_intent(
-    *, decision: int = 100, eligible: int | None = DAY_NS
+    *, decision: int = DAY_NS + 100, eligible: int | None = 2 * DAY_NS
 ) -> OrderIntent:
     return OrderIntent(
         OrderId("stage8-order-1"),
@@ -217,13 +219,15 @@ def make_fill(*, execution: int, order_id: OrderId | None = None) -> Fill:
 def test_feature_result_audit_checks_observation_availability_and_computation() -> None:
     auditor = TemporalIntegrityAuditor()
     valid = auditor.audit_feature_result(
-        make_feature_result(), decision_ts_ns=TimestampNs(120)
+        make_feature_result(), decision_ts_ns=TimestampNs(DAY_NS + 20)
     )
     assert valid.status is TemporalAuditStatus.PASS
 
     future_observation = auditor.audit_feature_result(
-        make_feature_result(observation=130, available=135, computed=140),
-        decision_ts_ns=TimestampNs(120),
+        make_feature_result(
+            observation=DAY_NS + 30, available=DAY_NS + 35, computed=DAY_NS + 40
+        ),
+        decision_ts_ns=TimestampNs(DAY_NS + 20),
     )
     assert future_observation.status is TemporalAuditStatus.FAIL
     assert {item.code for item in future_observation.findings} == {
@@ -233,7 +237,7 @@ def test_feature_result_audit_checks_observation_availability_and_computation() 
     }
 
     future_computation = auditor.audit_feature_result(
-        make_feature_result(computed=130), decision_ts_ns=TimestampNs(120)
+        make_feature_result(computed=DAY_NS + 30), decision_ts_ns=TimestampNs(DAY_NS + 20)
     )
     assert future_computation.status is TemporalAuditStatus.FAIL
     assert future_computation.findings[0].code is TemporalFindingCode.COMPUTATION_AFTER_DECISION
@@ -242,7 +246,7 @@ def test_feature_result_audit_checks_observation_availability_and_computation() 
 def test_daily_bar_audit_distinguishes_source_modeled_and_unknown_availability() -> None:
     auditor = TemporalIntegrityAuditor()
     assert auditor.audit_daily_bar(
-        make_bar(basis=AvailabilityBasis.SOURCE), decision_ts_ns=TimestampNs(120)
+        make_bar(basis=AvailabilityBasis.SOURCE), decision_ts_ns=TimestampNs(DAY_NS + 20)
     ).status is TemporalAuditStatus.PASS
     assert auditor.audit_daily_bar(
         make_bar(basis=AvailabilityBasis.MODELED), decision_ts_ns=TimestampNs(120)
@@ -255,7 +259,7 @@ def test_daily_bar_audit_distinguishes_source_modeled_and_unknown_availability()
     assert unknown.findings[0].code is TemporalFindingCode.UNKNOWN_AVAILABILITY_BASIS
 
     future = auditor.audit_daily_bar(
-        make_bar(basis=AvailabilityBasis.SOURCE, bar_end=130, available=140),
+        make_bar(basis=AvailabilityBasis.SOURCE, bar_end=DAY_NS + 30, available=DAY_NS + 40),
         decision_ts_ns=TimestampNs(120),
     )
     assert future.status is TemporalAuditStatus.FAIL
@@ -275,7 +279,7 @@ def test_pit_candidate_audit_checks_validity_knowledge_and_snapshot_cutoff() -> 
     ).status is TemporalAuditStatus.PASS
 
     future_knowledge = auditor.audit_pit_candidate(
-        make_pit_candidate(knowledge=130),
+        make_pit_candidate(knowledge=DAY_NS + 30),
         decision_ts_ns=TimestampNs(120),
         snapshot_cutoff_ns=TimestampNs(120),
     )
@@ -283,7 +287,7 @@ def test_pit_candidate_audit_checks_validity_knowledge_and_snapshot_cutoff() -> 
     assert future_knowledge.findings[0].code is TemporalFindingCode.KNOWLEDGE_AFTER_DECISION
 
     late_ingestion = auditor.audit_pit_candidate(
-        make_pit_candidate(as_of_ingest=130),
+        make_pit_candidate(as_of_ingest=DAY_NS + 30),
         decision_ts_ns=TimestampNs(120),
         snapshot_cutoff_ns=TimestampNs(120),
     )
@@ -299,7 +303,7 @@ def test_pit_candidate_audit_checks_validity_knowledge_and_snapshot_cutoff() -> 
     assert unknown.findings[0].code is TemporalFindingCode.UNKNOWN_KNOWLEDGE_TIME
 
     invalid_interval = auditor.audit_pit_candidate(
-        make_pit_candidate(valid_from=130),
+        make_pit_candidate(valid_from=DAY_NS + 30),
         decision_ts_ns=TimestampNs(120),
         snapshot_cutoff_ns=TimestampNs(120),
     )
@@ -334,7 +338,7 @@ def test_event_audit_checks_logical_availability_and_scheduler_barrier() -> None
 
 def test_strategy_decision_and_order_intent_match_independent_next_open_boundary() -> None:
     auditor = TemporalIntegrityAuditor()
-    decision = make_strategy_decision(100, DAY_NS)
+    decision = make_strategy_decision(DAY_NS + 100, 2 * DAY_NS)
     assert auditor.audit_strategy_decision(decision).status is TemporalAuditStatus.PASS
     exact_boundary = make_strategy_decision(DAY_NS, DAY_NS)
     assert auditor.audit_strategy_decision(exact_boundary).status is TemporalAuditStatus.PASS
@@ -356,9 +360,9 @@ def test_strategy_decision_and_order_intent_match_independent_next_open_boundary
 def test_fill_audit_rejects_execution_before_eligibility_or_decision() -> None:
     auditor = TemporalIntegrityAuditor()
     intent = make_order_intent()
-    assert auditor.audit_fill(make_fill(execution=DAY_NS), intent).status is TemporalAuditStatus.PASS
+    assert auditor.audit_fill(make_fill(execution=2 * DAY_NS), intent).status is TemporalAuditStatus.PASS
 
-    early = auditor.audit_fill(make_fill(execution=DAY_NS - 1), intent)
+    early = auditor.audit_fill(make_fill(execution=2 * DAY_NS - 1), intent)
     assert early.status is TemporalAuditStatus.FAIL
     assert early.findings[0].code is TemporalFindingCode.FILL_BEFORE_EXECUTION
 
