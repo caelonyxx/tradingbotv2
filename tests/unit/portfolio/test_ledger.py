@@ -253,3 +253,14 @@ def test_cash_reservation_conserves_total_cash_and_adapts_snapshot() -> None:
     domain_snapshot = to_domain_snapshot(snapshot)
     assert domain_snapshot.net_asset_value.amount == Decimal("10000")
     assert domain_snapshot.cash_balances[0].reserved_amount.amount == Decimal("150")
+
+
+def test_zero_nav_does_not_report_exposure_percentages() -> None:
+    from momentum_research_lab.portfolio.cash import CashState
+
+    empty_state = LedgerState(CashState(USDT, Decimal(0)), (), Decimal(0), Decimal(0), 0, ())
+    snapshot = build_snapshot(account(), empty_state, TimestampNs(5), {})
+    assert snapshot.nav.amount == 0
+    assert snapshot.gross_exposure is None
+    assert snapshot.net_exposure is None
+    assert snapshot.cash_exposure is None
