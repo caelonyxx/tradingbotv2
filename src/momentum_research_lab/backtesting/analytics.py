@@ -38,8 +38,13 @@ class EquityCurvePoint:
 
     def __post_init__(self) -> None:
         for name in (
-            "nav", "cash", "inventory_value", "realized_pnl", "unrealized_pnl",
-            "total_fees", "drawdown",
+            "nav",
+            "cash",
+            "inventory_value",
+            "realized_pnl",
+            "unrealized_pnl",
+            "total_fees",
+            "drawdown",
         ):
             value = getattr(self, name)
             if not value.is_finite():
@@ -137,9 +142,16 @@ class PerformanceMetrics:
         if self.closed_trade_count < 0 or self.open_trade_count < 0 or self.observation_count < 1:
             raise ValueError("performance counts must be nonnegative and observations nonempty")
         for name in (
-            "total_return", "annualized_return", "maximum_drawdown", "gross_profit",
-            "gross_loss", "realized_pnl", "unrealized_pnl", "total_fees",
-            "gross_traded_notional", "turnover_ratio",
+            "total_return",
+            "annualized_return",
+            "maximum_drawdown",
+            "gross_profit",
+            "gross_loss",
+            "realized_pnl",
+            "unrealized_pnl",
+            "total_fees",
+            "gross_traded_notional",
+            "turnover_ratio",
         ):
             if not getattr(self, name).is_finite():
                 raise ValueError(f"{name} must be finite")
@@ -245,8 +257,13 @@ def aggregate_trades(
                 raise ValueError("purchase transaction quantity must be positive")
             if state is None:
                 state = _OpenTrade(
-                    instrument, transaction.timestamp_ns.value, Decimal(0), Decimal(0),
-                    Decimal(0), Decimal(0), [],
+                    instrument,
+                    transaction.timestamp_ns.value,
+                    Decimal(0),
+                    Decimal(0),
+                    Decimal(0),
+                    Decimal(0),
+                    [],
                 )
                 active[instrument] = state
             state.quantity_bought += quantity
@@ -365,7 +382,9 @@ def calculate_performance_metrics(
                 ) - Decimal(1)
                 excess = tuple(value - daily_risk_free for value in returns)
                 sharpe = (
-                    sum(excess, Decimal(0)) / Decimal(len(excess)) / daily_std
+                    sum(excess, Decimal(0))
+                    / Decimal(len(excess))
+                    / daily_std
                     * Decimal(config.periods_per_year).sqrt()
                 )
             daily_target = (Decimal(1) + config.target_return_annual) ** (
@@ -386,10 +405,7 @@ def calculate_performance_metrics(
                 )
 
         maximum_drawdown = min((point.drawdown for point in curve), default=Decimal(0))
-        calmar = (
-            annualized_return / abs(maximum_drawdown)
-            if maximum_drawdown < 0 else None
-        )
+        calmar = annualized_return / abs(maximum_drawdown) if maximum_drawdown < 0 else None
         closed = tuple(item for item in trades if item.status is TradeStatus.CLOSED)
         open_count = sum(item.status is TradeStatus.OPEN for item in trades)
         wins = tuple(item.realized_pnl for item in closed if item.realized_pnl > 0)
@@ -401,10 +417,7 @@ def calculate_performance_metrics(
         average_win = gross_profit / Decimal(len(wins)) if wins else None
         average_loss = -gross_loss / Decimal(len(losses)) if losses else None
         gross_notional = sum(
-            (
-                abs(item.fill.fill_quantity.amount * item.fill.fill_price.amount)
-                for item in fills
-            ),
+            (abs(item.fill.fill_quantity.amount * item.fill.fill_price.amount) for item in fills),
             Decimal(0),
         )
         average_nav = sum((point.nav for point in curve), Decimal(0)) / Decimal(len(curve))
