@@ -440,7 +440,6 @@ def test_closed_metadata_validity_interval_is_not_treated_as_active() -> None:
     assert reason == "METADATA_VALIDITY_INTERVAL_CLOSED"
 
 
-
 def test_universe_resolution_uses_stage3_point_in_time_lookup() -> None:
     class Registry:
         def __init__(self) -> None:
