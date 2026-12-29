@@ -6,6 +6,7 @@ import math
 from collections import deque
 from decimal import Decimal
 from typing import cast
+from typing import cast
 
 from momentum_research_lab.computation.operators.rolling_mean import RollingMean
 from momentum_research_lab.computation.operators.rolling_minmax import RollingMinMax
