@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Immutable simulated OMS order, transition, and checkpoint records."""
 
 from dataclasses import dataclass
