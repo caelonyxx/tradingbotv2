@@ -15,7 +15,7 @@ Every record retains:
 - Chunk (8.1–8.6), owning subsystem, evidence category and stable test/audit ID.
 - UTC epoch-nanosecond execution time.
 - Full lowercase 40-character repository commit and immutable input snapshot identity.
-- Explicit result, severity, nonempty diagnostic and stable artifact location.
+- Explicit result, severity, nonempty severity justification, diagnostic and stable artifact location.
 
 The canonical evidence identity deliberately excludes only `executed_at_ns`, which is retained as execution metadata. A record with altered substantive content cannot retain its prior identity. The registry is append-only: appending an identical identity is idempotent; conflicting duplicate identity is rejected.
 
@@ -55,7 +55,7 @@ A passing Stage 8.6 test suite validates the certification implementation only. 
 
 ## 7. Acceptance evidence
 
-1. Evidence records validate canonical identity, schema, timestamp, commit, and explicit result/severity.
+1. Evidence records validate canonical identity, schema, timestamp, commit, explicit result/severity and a nonempty severity justification.
 2. Registry append is immutable, deterministic, idempotent for identical records and rejects conflicts.
 3. Snapshot order and digest are stable and verifiable.
 4. Certification deterministically evaluates category completeness, severity and freshness.
