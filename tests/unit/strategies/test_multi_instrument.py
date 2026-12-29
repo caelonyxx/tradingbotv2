@@ -596,3 +596,17 @@ def test_strategy_evaluation_rejects_mixed_strategy_boundaries() -> None:
     )
     with pytest.raises(ValueError, match="share strategy and decision boundary"):
         MultiInstrumentStrategyEngine(Registry()).evaluate((base, changed))
+
+
+
+def test_initial_universe_rejects_non_binance_spot_identity() -> None:
+    identity = InstrumentIdentity(
+        instrument_id=InstrumentId("BTCUSDT"),
+        venue_id=VenueId("other_venue"),
+        canonical_symbol="BTC/USDT",
+        base_currency=Currency("BTC"),
+        quote_currency=Currency("USDT"),
+        venue_symbol="BTCUSDT",
+    )
+    with pytest.raises(ValueError, match="Binance Spot"):
+        UniverseInstrument(identity, None)
