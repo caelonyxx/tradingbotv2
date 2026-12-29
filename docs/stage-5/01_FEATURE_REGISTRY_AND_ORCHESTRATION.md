@@ -107,9 +107,11 @@ Stage 4's count-window operators are reused. Stage 5 orchestration, not the gene
 - Feature implementations for the 18-item catalog are intentionally deferred to 5.3.
 - Strategy implementations are deferred to 5.2.
 - The complete orchestration, cache, snapshot and event contracts require the full unit/integration/property test matrix before Gate 5.1 can pass.
-- Stage 5.1 itself does not require SciPy. The Stage 5 numerical reference chunk must add SciPy only together with a regenerated and committed lockfile; the first lock-refresh attempt demonstrated that the Actions token could resolve but not push the generated lock. Do not merge a dependency change without a current `uv.lock`.
+- Stage 5.1 itself does not require SciPy. The Stage 5 numerical-reference chunk must add SciPy together with a regenerated and committed `uv.lock`. Lock refreshes must be serialized with other branch updates; do not merge a dependency change without a current lockfile.
 - Historical metadata and quote-volume limitations remain those recorded in `00_STAGE_READINESS_AUDIT.md`.
 
 ## 10. Release gate
 
-This document is a contract and implementation record, not a PASS claim. Gate 5.1 remains open until registry, dependency graph, parameters, state isolation, invalid propagation, cache equivalence/invalidation, duplicate-event idempotency, snapshot restore, typed event validation, PIT causality, full Python 3.11–3.13 CI, strict mypy, Ruff and the specified coverage target pass.
+**Pre-merge evidence:** 667 tests passed on Python 3.11, 3.12 and 3.13. The Stage 5 feature-framework suite passed 103 tests with 98.74% coverage. Stage 4 event, scheduler, replay and computation coverage gates also passed. Ruff lint, Ruff formatting and strict mypy passed.
+
+**Release status:** All 5.1 pre-merge validation gates passed on commit `b6001276d61cec0c7f306b1060939e5cdfff8227` (Actions run `52422006259`). Gate 5.1 remains open only for pull-request merge and post-merge `main` validation.
