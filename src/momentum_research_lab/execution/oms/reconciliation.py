@@ -56,8 +56,7 @@ def reconcile_orders(
         instrument = str(fill.instrument_id)
         direction = Decimal(1) if fill.side is OrderSide.BUY else Decimal(-1)
         expected_inventory[instrument] = (
-            expected_inventory.get(instrument, Decimal(0))
-            + direction * fill.fill_quantity.amount
+            expected_inventory.get(instrument, Decimal(0)) + direction * fill.fill_quantity.amount
         )
         gross = fill.fill_quantity.amount * fill.fill_price.amount
         cash_delta = -(gross + fill.fee) if fill.side is OrderSide.BUY else gross - fill.fee
