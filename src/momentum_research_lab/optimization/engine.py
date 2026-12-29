@@ -621,9 +621,11 @@ class OptimizationEngine:
                         "type": "ineq",
                         "fun": lambda values, threshold=threshold, scope=scope: (
                             threshold
-                            - sum(
-                                abs(maps(values)[0].get(instrument_id, Decimal(0)))
-                                for instrument_id in scope
+                            - float(
+                                sum(
+                                    abs(maps(values)[0].get(instrument_id, Decimal(0)))
+                                    for instrument_id in scope
+                                )
                             )
                         ),
                     }
@@ -658,7 +660,10 @@ class OptimizationEngine:
                     instrument_id: InstrumentId = instrument_id,
                 ) -> float:
                     _, cost = maps(values)
-                    costs = {item.instrument_id: item.amount.amount for item in cost.instrument_costs}
+                    costs = {
+                        item.instrument_id: item.amount.amount
+                        for item in cost.instrument_costs
+                    }
                     if instrument_id not in costs:
                         raise ValueError(
                             f"instrument transition cost is missing for {instrument_id}"
@@ -698,7 +703,7 @@ class OptimizationEngine:
                     }
                 )
             elif category is ConstraintCategory.CASH_FEASIBILITY:
-                threshold = float(rule.threshold)
+                threshold = OptimizationEngine._threshold(rule)
 
                 def cash_residual(
                     values: NDArray[np.float64],
