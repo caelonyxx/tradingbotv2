@@ -11,6 +11,7 @@ from momentum_research_lab.engine.events.payloads import (
     DataQualityPayload,
     EntityReferencePayload,
     MarketDataReferencePayload,
+    SimulatedFillPayload,
     SystemPayload,
     TimerPayload,
 )
@@ -247,6 +248,31 @@ def build_default_event_registry() -> EventRegistry:
         EventType.ORDER_CANCELED,
         EventType.ORDER_REJECTED,
         EventType.CANCEL_REJECTED,
+    )
+    definitions.append(
+        EventDefinition(
+            EventType.SIMULATED_FILL_RECORDED,
+            SimulatedFillPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "oms",
+            (
+                "order_id",
+                "fill_id",
+                "instrument_id",
+                "side",
+                "fill_quantity",
+                "fill_price",
+                "reference_price",
+                "commission",
+                "commission_currency",
+                "execution_timestamp_ns",
+                "market_data_event_id",
+                "execution_model_id",
+                "execution_model_version",
+                "dataset_revision_id",
+                "liquidity_flag",
+            ),
+        )
     )
     definitions.extend(
         EventDefinition(
