@@ -76,6 +76,8 @@ The test suite includes deterministic formula references, warm-up and gap-reset 
 | Stage 1 invalid-instrument precedence | `MultiInstrumentProposalEngine` | One invalid instrument does not invalidate valid LONG instruments |
 | Equal-weight allocation | Decimal equal weight over valid LONG count; ROUND_DOWN at 1e-12 | Denominator, no-residual and gross-exposure tests |
 | Immutable proposal and audit | `TargetPortfolioProposal`, `AllocationAudit`, `InstrumentExclusion` | Digest, deterministic-order and exclusion-reason tests |
+| Completed daily scheduler barrier | `MultiInstrumentStrategyEngine.evaluate_after_barrier` | Open-barrier rejection and completed-barrier acceptance tests |
+| Feature lineage for invalid evaluations | `InstrumentExclusion.feature_result_refs`, proposal feature-lineage digest | Invalid-feature reference retention tests |
 | No proposal for no LONG/all invalid | `ProposalOutcome` rejection reason | No-valid-LONG and all-invalid tests |
 
-D-042 is accepted. Invalid strategy data is an instrument-level failure and cannot contaminate other instruments. Unknown historical universe eligibility remains a portfolio-level completeness failure under the strict policy. Stage 6 accounting and execution simulation remain outside this scope.
+D-042 is accepted. Invalid strategy data is an instrument-level failure and cannot contaminate other instruments. Unknown historical universe eligibility remains a portfolio-level completeness failure under the strict policy. Successful proposals record quote currency, completeness policy/status, proposal validity, feature lineage digest, dataset revision manifest, and proposal reason. Decimal weights preserve D-041's 1e-12 ROUND_DOWN rule with no residual reassignment. Stage 6 accounting and execution simulation remain outside this scope.
