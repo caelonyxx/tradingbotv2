@@ -12,6 +12,7 @@ from momentum_research_lab.computation.buffers.ring_buffer import (
     RingBufferSnapshot,
 )
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
+from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.base import (
     FeatureComputation,
@@ -54,6 +55,13 @@ class Momentum28State:
             self.available_at_ns
         ):
             raise ValueError("numeric, Decimal and availability histories must align")
+        if any(value < 0 for value in self.available_at_ns):
+            raise ValueError("momentum input availability timestamps must be nonnegative")
+        if any(
+            not Decimal(value).is_finite() or Decimal(value) <= 0
+            for value in self.decimal_closes
+        ):
+            raise ValueError("momentum Decimal history must contain positive finite closes")
 
     def snapshot(self) -> FeatureStateSnapshot:
         buffer_snapshot = self.ring_buffer.snapshot()
@@ -250,14 +258,15 @@ class Momentum28Feature:
             maxlen=REQUIRED_CLOSES,
         )
         availability = deque(
-            (int(value) for value in encoded_availability.split("|") if value),
+            (int(value) for value in encoded_availability.split("|"))
+            if encoded_availability else [],
             maxlen=REQUIRED_CLOSES,
         )
         ring_buffer = RingBuffer.from_snapshot(ring_snapshot)
         return Momentum28State(ring_buffer, decimal_closes, availability)
 
-    @staticmethod
     def _invalid(
+        self,
         status: FeatureValidityStatus,
         reason_code: str,
         reason: str,
@@ -269,7 +278,15 @@ class Momentum28Feature:
             validity=FeatureValidity(status, reason_code, reason),
             input_count=observed,
             warmup_required=REQUIRED_CLOSES,
-            warmup_observed=observed,
-            state=None,
+            warmup_observed=0,
+            state=self.initialize_empty_state(),
             available_at_ns=available_at_ns,
+        )
+
+    @staticmethod
+    def initialize_empty_state() -> Momentum28State:
+        return Momentum28State(
+            ring_buffer=RingBuffer(REQUIRED_CLOSES),
+            decimal_closes=deque(maxlen=REQUIRED_CLOSES),
+            available_at_ns=deque(maxlen=REQUIRED_CLOSES),
         )
