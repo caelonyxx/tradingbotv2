@@ -1,6 +1,6 @@
 # Stage 6.3 — Transaction Cost and Execution Price Framework
 
-**Status:** ACCEPTED — implementation and release gates passed; PR merge pending  
+**Status:** ACCEPTED AND MERGED — PR #26; post-merge main CI passed  
 **Stage:** 06  
 **Chunk:** 6.3  
 **Authority:** Stage 6 Portfolio Accounting & Execution Simulation specification
@@ -116,4 +116,6 @@ Acceptance requires the dedicated **95% cost-model coverage gate**, full Python 
 - Exact scenario identity and per-side parameters are persisted through the optional additive `ExperimentManifest.configuration_parameters` field and repeated in cost terms/reports with a SHA-256 scenario configuration hash.
 - The cost report is per-fill, immutable and validated against the price-shortfall decomposition and commission uniqueness identity.
 - CI run: `52457329869` (Python 3.11/3.12/3.13 matrix).
-- PR merge remains pending. Chunk 6.4 will connect these models to simulated fill generation and the Stage 6.1 ledger; this chunk itself does not generate fills or mutate account state.
+- PR #26 merged with commit `ab65be19a6014e627ce778205e951cb93ae502ba`.
+- Post-merge main CI run `52458057229` passed on Python 3.11, 3.12 and 3.13.
+- Chunk 6.4 will connect these models to simulated fill generation and the Stage 6.1 ledger; this chunk itself does not generate fills or mutate account state.
