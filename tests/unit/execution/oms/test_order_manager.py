@@ -210,7 +210,7 @@ def test_replace_reduces_leaves_without_changing_order_chain_identity() -> None:
     assert replaced.client_order_id == "client-order-2"
     assert replaced.original_client_order_id == record.client_order_id
     assert replaced.accepted_quantity.amount == Decimal("1.2")
-    assert replaced.leaves_quantity.amount == Decimal("1.25")
+    assert replaced.leaves_quantity.amount == Decimal("1.2")
 
 
 def test_replace_ack_after_fill_does_not_restore_old_leaves() -> None:
