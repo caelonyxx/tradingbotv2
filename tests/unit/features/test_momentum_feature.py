@@ -473,6 +473,7 @@ def test_causal_quote_volume_zscore_excludes_current_volume_from_reference() -> 
 
 
 def test_volatility_regime_uses_previous_252_rv20_values_only() -> None:
+    from momentum_research_lab.features.identifiers import FeatureId
     from momentum_research_lab.features.metadata import FeatureValueType
     from momentum_research_lab.features.results import FeatureResult
     from momentum_research_lab.features.regime.combined import VolatilityRegimeFeature
