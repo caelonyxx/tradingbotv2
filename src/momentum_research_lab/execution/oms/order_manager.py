@@ -180,7 +180,7 @@ class OrderManager:
                 raise ValueError("internal order ID was reused with different intent content")
             return existing
         digest = sha256(canonical_json_bytes(intent)).hexdigest()
-        client_id = client_order_id or digest[:32]
+        client_id = digest[:32] if client_order_id is None else client_order_id
         if not client_id.strip():
             raise ValueError("client order ID must be nonempty")
         if any(item.client_order_id == client_id for item in self._orders.values()):
