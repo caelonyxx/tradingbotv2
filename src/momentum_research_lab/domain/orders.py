@@ -58,9 +58,7 @@ class OrderIntent:
                 raise ValueError("execution eligibility must follow decision time")
         if self.target_quantity is not None and self.target_quantity.amount < 0:
             raise ValueError("target quantity must be nonnegative")
-        if self.current_quantity is not None and not isinstance(
-            self.current_quantity, Decimal
-        ):
+        if self.current_quantity is not None and not isinstance(self.current_quantity, Decimal):
             raise TypeError("current quantity must use Decimal")
         if self.current_quantity is not None and (
             not self.current_quantity.is_finite() or self.current_quantity < 0
