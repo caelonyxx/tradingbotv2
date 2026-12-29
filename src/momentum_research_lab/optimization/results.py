@@ -112,9 +112,7 @@ class CovarianceMetadata:
             raise ValueError("finite covariance condition number must be nonnegative")
         if self.condition_number_is_infinite and self.condition_number is not None:
             raise ValueError("infinite covariance condition number cannot also be finite")
-        if not math.isfinite(self.minimum_eigenvalue) or not math.isfinite(
-            self.maximum_eigenvalue
-        ):
+        if not math.isfinite(self.minimum_eigenvalue) or not math.isfinite(self.maximum_eigenvalue):
             raise ValueError("covariance eigenvalue metadata must be finite")
 
     @classmethod
