@@ -6,16 +6,16 @@ import math
 import platform
 from decimal import Decimal
 from hashlib import sha256
+from collections.abc import Callable
 from itertools import combinations
 from math import comb
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import scipy
 from numpy.typing import NDArray
 
 from momentum_research_lab.domain.identifiers import InstrumentId
-from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.optimization.alpha import (
     AlphaEstimate,
@@ -144,7 +144,9 @@ class OptimizationEngine:
             )
 
         current_weights = problem.portfolio_state.current_weights
-        current_by_id = {item.instrument_id: item.weight for item in current_weights}
+        current_by_id = {
+            item.instrument_id: item.weight for item in current_weights
+        }
         full_target_ids = full_ids
         instrument_index = {
             instrument_id: index for index, instrument_id in enumerate(eligible_ids)
