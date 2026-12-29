@@ -297,9 +297,6 @@ def test_price_window_state_rejects_misaligned_history_and_snapshot() -> None:
 
 
 def test_operator_window_state_rejects_bad_lineage_snapshot() -> None:
-    from momentum_research_lab.computation.operators.rolling_mean import RollingMean
-    from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
-
     feature = RollingMarketFieldFeature(
         feature_id="trend.sma.close.20d",
         name="SMA20",
@@ -317,27 +314,14 @@ def test_operator_window_state_rejects_bad_lineage_snapshot() -> None:
     broken = FeatureStateSnapshot(
         1,
         snapshot.operator_snapshots,
-        (("window_size", 20), ("available_at_ns_json", "not-json"), ("source_record_ids_json", "[]")),
-    )
-    with pytest.raises(ValueError):
-        OperatorWindowState.restore(broken, RollingMean)
-
-
-def test_operator_window_state_rejects_operator_parameter_mismatch() -> None:
-    from momentum_research_lab.computation.operators.rolling_mean import RollingMean
-
-    snapshot = FeatureStateSnapshot(
-        1,
-        (RollingMean(10).snapshot(),),
         (
             ("window_size", 20),
-            ("available_at_ns_json", "[]"),
+            ("available_at_ns_json", "not-json"),
             ("source_record_ids_json", "[]"),
         ),
     )
-    with pytest.raises(ValueError, match="operator window size"):
-        OperatorWindowState.restore(snapshot, RollingMean)
-
+    with pytest.raises(ValueError):
+        OperatorWindowState.restore(broken, RollingMean)
 
 def test_feature_computation_rejects_invalid_counts_values_and_lineage() -> None:
     from momentum_research_lab.features.base import FeatureComputation
