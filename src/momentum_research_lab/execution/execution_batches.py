@@ -92,9 +92,7 @@ def _validate_sell_intents(
             else:
                 code = PlanningRejectionCode.INVALID_QUANTITY_STEP
             rejected.append(
-                PlanningRejection(
-                    intent.instrument_id, code, reason, intent.metadata_revision_id
-                )
+                PlanningRejection(intent.instrument_id, code, reason, intent.metadata_revision_id)
             )
     return tuple(eligible), tuple(sorted(rejected, key=lambda item: str(item.instrument_id)))
 
@@ -127,9 +125,7 @@ def build_execution_batch(
             raise MissingExecutionPriceError(
                 f"execution price dataset revision mismatch for {instrument_id}"
             )
-    eligible_sells, sell_rejections = _validate_sell_intents(
-        plan, execution_prices, config
-    )
+    eligible_sells, sell_rejections = _validate_sell_intents(plan, execution_prices, config)
     scaling = scale_buy_intents(
         plan.buy_intents, post_sell_available_cash, execution_prices, config
     )
