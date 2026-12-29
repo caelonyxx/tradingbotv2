@@ -308,3 +308,33 @@ def test_stage7_turnover_and_stage5_allocation_reference_invariants() -> None:
 def test_independent_reference_models_fail_closed_on_invalid_inputs(call) -> None:
     with pytest.raises(ValueError):
         call()
+
+
+def test_independent_reference_models_cover_degenerate_and_nonfinite_boundaries() -> None:
+    with pytest.raises(ValueError, match="sample deviation is zero"):
+        ref.quote_volume_zscore((1.0,) * 30, 2.0)
+    with pytest.raises(ValueError, match="current volatility"):
+        ref.volatility_regime((1.0,) * 252, -0.1)
+    with pytest.raises(ValueError, match="unsupported volatility"):
+        ref.combined_market_state("UP", "UNKNOWN", "POSITIVE")
+    with pytest.raises(ValueError, match="unsupported momentum"):
+        ref.combined_market_state("UP", "HIGH", "UNKNOWN")
+    with pytest.raises(ValueError, match="rectangular"):
+        ref.sample_covariance(((1.0, 2.0), (3.0,)))
+    with pytest.raises(ValueError, match="risk inputs"):
+        ref.portfolio_risk((math.nan,), ((1.0,),))
+    with pytest.raises(ValueError, match="variance cannot be negative"):
+        ref.portfolio_risk((1.0,), ((-1.0,),))
+    assert ref.portfolio_risk((1.0,), ((0.0,),)) == (0.0, 0.0, None, None)
+    with pytest.raises(ValueError, match="accounting inputs"):
+        ref.purchase_cost_basis(
+            Decimal("NaN"), Decimal("0"), Decimal("1"), Decimal("1"), Decimal("0")
+        )
+    with pytest.raises(ValueError, match="accounting inputs"):
+        ref.sale_cost_basis(
+            Decimal("NaN"), Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0")
+        )
+    with pytest.raises(ValueError, match="sale price"):
+        ref.sale_cost_basis(
+            Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0"), Decimal("0")
+        )
