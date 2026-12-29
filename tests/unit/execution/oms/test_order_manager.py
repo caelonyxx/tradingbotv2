@@ -994,3 +994,14 @@ def test_interrupted_commit_recovers_ledger_applied_fill_without_double_booking(
     assert oms.order(accepted.order_id).state is OrderState.FILLED
     assert oms.fills == (simulated,)
     assert oms.reconcile().passed
+
+
+def test_terminal_order_cannot_be_regressed_by_recovery_marker() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    oms.process_open(accepted.order_id, price(), identity())
+    oms.process_all()
+    oms.mark_orphaned(accepted.order_id, TimestampNs(210), "late recovery marker")
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.FILLED
+    assert "ignored for terminal" in oms.history[-1].reason
