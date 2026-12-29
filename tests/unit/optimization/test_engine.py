@@ -130,12 +130,20 @@ def cost_model(*, unavailable_spread: bool = False) -> Stage6TransitionCostModel
     else:
         references = (
             InstrumentReferencePrice(
-                A, Price(Decimal("100")), USDT,
-                TimestampNs(DECISION.value - 2), TimestampNs(DECISION.value - 1), HASH_B
+                A,
+                Price(Decimal("100")),
+                USDT,
+                TimestampNs(DECISION.value - 2),
+                TimestampNs(DECISION.value - 1),
+                HASH_B,
             ),
             InstrumentReferencePrice(
-                B, Price(Decimal("100")), USDT,
-                TimestampNs(DECISION.value - 2), TimestampNs(DECISION.value - 1), HASH_C
+                B,
+                Price(Decimal("100")),
+                USDT,
+                TimestampNs(DECISION.value - 2),
+                TimestampNs(DECISION.value - 1),
+                HASH_C,
             ),
         )
     return Stage6TransitionCostModel(engine, references)
