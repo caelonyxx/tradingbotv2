@@ -100,7 +100,12 @@ class PortfolioLedger:
         self._state = initial_state
 
     @classmethod
-    def restore(cls, account: PortfolioAccount, checkpoint: LedgerCheckpoint) -> PortfolioLedger:
+    def restore(
+        cls,
+        account: PortfolioAccount,
+        checkpoint: LedgerCheckpoint,
+        journal: LedgerJournal | None = None,
+    ) -> PortfolioLedger:
         if checkpoint.schema_version != 1:
             raise ValueError("unsupported portfolio ledger checkpoint version")
         account_mismatch = (
@@ -109,7 +114,10 @@ class PortfolioLedger:
         )
         if account_mismatch:
             raise ValueError("portfolio ledger checkpoint account/configuration mismatch")
-        journal = LedgerJournal.restore(checkpoint.journal)
+        restored_journal = journal or LedgerJournal.restore(checkpoint.journal)
+        if restored_journal.transactions != checkpoint.journal.transactions:
+            raise ValueError("ledger journal does not match checkpoint journal")
+        journal = restored_journal
         if not journal.transactions:
             raise ValueError("ledger checkpoint journal cannot be empty")
         if checkpoint.state.ledger_sequence != len(journal.transactions):
