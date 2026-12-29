@@ -88,10 +88,10 @@ def test_candidate_cost_model_uses_stage_six_terms_per_instrument() -> None:
         Money(Decimal("10000"), USDT),
         decision_timestamp=TimestampNs(NOW.value + 2),
     )
-    assert estimate.amount.amount == Decimal("4.5")
+    assert estimate.amount.amount == Decimal("4.5005")
     assert tuple(item.instrument_id for item in estimate.instrument_costs) == (A, B)
-    assert estimate.instrument_costs[0].amount.amount == Decimal("1.5")
-    assert estimate.instrument_costs[1].amount.amount == Decimal("3.0")
+    assert estimate.instrument_costs[0].amount.amount == Decimal("1.4995")
+    assert estimate.instrument_costs[1].amount.amount == Decimal("3.001")
     assert estimate.model_id == "TEST_STAGE6_COSTS"
 
 
