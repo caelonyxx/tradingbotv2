@@ -12,8 +12,9 @@ from momentum_research_lab.computation.operators.rolling_mean import RollingMean
 from momentum_research_lab.computation.operators.rolling_variance import RollingVariance
 from momentum_research_lab.computation.states import OperatorStatus
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
+from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
 from momentum_research_lab.features.execution_context import FeatureObservation
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
@@ -60,7 +61,12 @@ class QuoteLogVolumeFeature:
     def initialize(self, observation: FeatureObservation) -> None:
         return None
 
-    def update(self, observation, dependencies, state) -> FeatureComputation:
+    def update(
+        self,
+        observation: FeatureObservation,
+        dependencies: tuple[FeatureResult, ...],
+        state: FeatureState | None,
+    ) -> FeatureComputation:
         if dependencies or state is not None:
             raise ValueError("log quote volume is a stateless source feature")
         volume = observation.bar.quote_volume
