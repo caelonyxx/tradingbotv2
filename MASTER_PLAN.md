@@ -15,7 +15,7 @@ Live exchange trading, private account access and live order submission are excl
 | 3 | Market-data ingestion, quality validation, Binance Spot historical adapter, immutable Parquet/PIT storage and instrument metadata registry | PASS_WITH_DOCUMENTED_LIMITATIONS — 3.1–3.5 integrated; full CI matrix passed |
 | 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **PASS_WITH_DOCUMENTED_LIMITATIONS — 4.1–4.5 merged; post-merge main Python 3.11/3.12/3.13 CI passed on 2026-12-29** |
 | 5 | Quantitative research and alpha engine: feature registry/library, 28-day momentum strategy and multi-instrument target proposals | **COMPLETE WITH DOCUMENTED LIMITATIONS — 5.1–5.4 accepted; final release audit passed** |
-| 6 | Portfolio accounting and deterministic historical execution simulation | **IN PROGRESS — 6.1 and 6.2 accepted; 6.3–6.4 pending** |
+| 6 | Portfolio accounting and deterministic historical execution simulation | **IN PROGRESS — 6.1 and 6.2 accepted; 6.3 implementation in progress; 6.4 pending** |
 
 The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. The owner has now supplied the authoritative Stage 5 specification; its readiness audit is recorded in `docs/stage-5/00_STAGE_READINESS_AUDIT.md`. Stage 5 extends the existing Stage 2–4 contracts and does not authorize Stage 6 behavior.
 
