@@ -17,10 +17,14 @@ def transition_order(
     if action is OmsAction.CANCEL_ACK and order.cancel_requested:
         return replace(order, state=OrderState.CANCELED, leaves_quantity=order.leaves_quantity)
     if action is OmsAction.CANCEL_REJECT:
-        target = OrderState.FILLED if order.leaves_quantity.amount == 0 else (
-            OrderState.PARTIALLY_FILLED
-            if order.cumulative_filled_quantity.amount > 0
-            else OrderState.ACKED
+        target = (
+            OrderState.FILLED
+            if order.leaves_quantity.amount == 0
+            else (
+                OrderState.PARTIALLY_FILLED
+                if order.cumulative_filled_quantity.amount > 0
+                else OrderState.ACKED
+            )
         )
         return replace(order, state=target, cancel_requested=False)
     if action is OmsAction.REPLACE_REJECT:
