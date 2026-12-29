@@ -46,8 +46,6 @@ All accounting reconciliation is exact Decimal equality; no unexplained residual
 
 Unit and property tests cover initial capital/NAV, multiple purchases and weighted-average cost, entry fees, partial sale, full liquidation, exit fees, realized/unrealized PnL, duplicate and conflicting fill IDs, insufficient cash, insufficient inventory, strict missing-mark rejection, indicative stale marks, reservation/release cash conservation, Stage 2 snapshot adaptation, exact ledger checkpoint restoration, durable journal reopen/corruption detection, append-only cash and inventory corrections, and ledger/journal conservation failures. CI enforces 98% coverage of the authoritative ledger module.
 
-## Remaining 6.1 release work
+## Deferred integration boundaries
 
-- CI must pass across Python 3.11, 3.12 and 3.13 with Ruff, formatting and strict mypy.
-- Expand property/adversarial coverage and connect the ledger to the full historical execution/replay pipeline.
-- Complete end-to-end dataset/revision-pinned valuation and replay integration.
+Chunk 6.1 is accepted and merged. No 6.1 release gate remains open. Integration with simulated order lifecycle, fills and end-to-end replay is intentionally deferred to Chunk 6.4, which must use this ledger as the sole authoritative owner of cash and inventory.
