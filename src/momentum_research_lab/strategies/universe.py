@@ -77,6 +77,24 @@ class UniverseSnapshot:
             raise ValueError("universe contains duplicate instrument identifiers")
         if ids != tuple(sorted(ids, key=str)):
             raise ValueError("universe instruments must be sorted by canonical InstrumentId")
+        for item in self.configured_instruments:
+            if (
+                item.quote_currency != self.quote_currency
+                and item.status is not UniverseStatus.INCOMPATIBLE_QUOTE_CURRENCY
+            ):
+                raise ValueError("non-USDT member must be explicitly marked incompatible")
+            if (
+                item.listing_at_ns is not None
+                and item.listing_at_ns.value > self.decision_ts_ns.value
+                and item.status is not UniverseStatus.NOT_YET_LISTED
+            ):
+                raise ValueError("future-listed member must be marked NOT_YET_LISTED")
+            if (
+                item.delisted_at_ns is not None
+                and item.delisted_at_ns.value <= self.decision_ts_ns.value
+                and item.status is not UniverseStatus.DELISTED
+            ):
+                raise ValueError("delisted member must be marked DELISTED")
 
     @property
     def active(self) -> tuple[UniverseInstrument, ...]:
