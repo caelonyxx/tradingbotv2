@@ -202,14 +202,14 @@ def test_replace_reduces_leaves_without_changing_order_chain_identity() -> None:
     manager = make_manager()
     record = accepted_order(manager)
     pending = manager.request_replace(
-        record.intent.order_id, "client-order-2", Quantity(Decimal("1.25")), TimestampNs(15)
+        record.intent.order_id, "client-order-2", Quantity(Decimal("1.2")), TimestampNs(15)
     )
     assert pending.state is OrderState.REPLACE_PENDING
     replaced = manager.acknowledge_replace(record.intent.order_id, 1, TimestampNs(16))
     assert replaced.state is OrderState.ACKED
     assert replaced.client_order_id == "client-order-2"
     assert replaced.original_client_order_id == record.client_order_id
-    assert replaced.accepted_quantity.amount == Decimal("1.25")
+    assert replaced.accepted_quantity.amount == Decimal("1.2")
     assert replaced.leaves_quantity.amount == Decimal("1.25")
 
 
