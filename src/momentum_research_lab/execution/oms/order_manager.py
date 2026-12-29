@@ -1355,7 +1355,7 @@ class OrderManager:
                     self.schedule_fills(
                         record.intent.order_id,
                         references[record.intent.instrument_id],
-                        source_priority=(2 if batch.same_timestamp_phase_ordered else 1),
+                        source_priority=(1 if batch.same_timestamp_phase_ordered else 0),
                         source_sequence=index,
                     )
                 )
