@@ -3,7 +3,7 @@
 **Project:** Momentum Research Lab / TradingBotV2  
 **Chunk:** 7.2 — Covariance & Optimization Engine  
 **Branch:** `stage-7/chunk-7.2-covariance-optimization`  
-**Status:** Design and interface reconciliation; implementation not yet accepted.
+**Status:** IMPLEMENTED AND ACCEPTED — see [04_CHUNK_7_2_ACCEPTANCE_REPORT.md](04_CHUNK_7_2_ACCEPTANCE_REPORT.md).
 
 ## 1. Existing contracts and reuse
 
