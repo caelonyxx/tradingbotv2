@@ -1266,3 +1266,40 @@ def test_future_observation_perturbation_cannot_change_prior_feature_result() ->
         future, computed_at_ns=future.context.available_at_ns
     )
     assert prior == baseline
+
+
+def test_feature_event_failure_rolls_back_all_state_before_retry() -> None:
+    class FailOnceFeature(DummyFeature):
+        def __init__(self, feature_id: str) -> None:
+            super().__init__(feature_id)
+            self.fail_next = True
+
+        def update(self, observation, dependencies, state):
+            if self.fail_next:
+                self.fail_next = False
+                raise RuntimeError("transient feature failure")
+            return super().update(observation, dependencies, state)
+
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.a-counter", stateful=True))
+    register(registry, FailOnceFeature("f.z-fail-once"))
+    engine = FeatureOrchestrator(registry)
+    observation = make_observation(event="atomic-feature-event")
+    with pytest.raises(RuntimeError, match="transient"):
+        engine.process(observation, computed_at_ns=observation.context.available_at_ns)
+    assert engine.state_keys == ()
+    assert engine._last_observation == {}
+    assert engine._last_event_ids == {}
+    assert engine._last_validity == {}
+
+    batch = engine.process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    )
+    assert len(batch.results) == 2
+    key = engine.state_keys[0]
+    snapshot = engine.snapshot(key)
+    assert dict(snapshot.operator_state.scalar_state)["count"] == 1
+    assert engine.process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ) == batch
+    assert dict(engine.snapshot(key).operator_state.scalar_state)["count"] == 1
