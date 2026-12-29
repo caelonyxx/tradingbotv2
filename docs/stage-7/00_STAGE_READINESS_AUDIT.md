@@ -3,7 +3,7 @@
 **Project:** Momentum Research Lab / TradingBotV2  
 **Repository:** caelonyxx/tradingbotv2  
 **Baseline commit:** 859e9f75ea3f593f45098dd11a56ff6d1184f35f  
-**Status:** Reconnaissance complete; Stage 7.1 implementation is in review.
+**Status:** Reconnaissance complete; Stage 7.1 is accepted; Stage 7.2 is the next authorized chunk.
 
 ## 1. Repository state
 
@@ -53,8 +53,8 @@ The main-branch Stage 6 completion report records the accepted 6.1–6.4 gates a
 
 Implementation remains strictly sequential:
 
-1. Finish 7.1 constraints, adversarial/property tests, documentation and full CI acceptance.
-2. Only after 7.1 passes, implement and independently verify 7.2.
+1. Stage 7.1 passed its acceptance gate and is recorded in 02_CHUNK_7_1_ACCEPTANCE_REPORT.md.
+2. Implement and independently verify 7.2.
 3. Only after 7.2 passes, implement and independently verify 7.3.
 4. Integrate, run full regression and produce the formal Stage 7 acceptance report.
 5. Leave Stage 8 untouched until the Stage 7 acceptance gate is formally satisfied.
