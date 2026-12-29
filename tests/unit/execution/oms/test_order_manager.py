@@ -361,6 +361,69 @@ def test_stale_replace_ack_does_not_change_current_leaves() -> None:
     assert stale.leaves_quantity == before.leaves_quantity
     assert stale.pending_replacement == before.pending_replacement
 
+
+def test_insufficient_inventory_rejects_sale_without_ledger_mutation() -> None:
+    manager = make_manager()
+    record = accepted_order(manager, make_intent(side=OrderSide.SELL, quantity="1"))
+    before = manager.ledger.state
+    FillProcessor(manager).process_open(str(record.intent.order_id), make_open())
+    updated = manager.get_order(record.intent.order_id)
+    assert updated.state is OrderState.REJECTED
+    assert updated.rejection_code is OrderRejectionCode.INSUFFICIENT_INVENTORY
+    assert manager.ledger.state == before
+
+
+def test_duplicate_cancel_ack_is_audited_without_state_regression() -> None:
+    manager = make_manager()
+    record = accepted_order(manager)
+    manager.request_cancel(record.intent.order_id, TimestampNs(15))
+    canceled = manager.acknowledge_cancel(record.intent.order_id, TimestampNs(16))
+    duplicate = manager.acknowledge_cancel(record.intent.order_id, TimestampNs(17))
+    assert canceled.state is OrderState.CANCELED
+    assert duplicate.state is OrderState.CANCELED
+    assert manager.transitions[-1].reason == "duplicate cancel acknowledgment"
+
+
+def test_duplicate_replace_rejection_is_idempotent() -> None:
+    manager = make_manager()
+    record = accepted_order(manager)
+    manager.request_replace(
+        record.intent.order_id, "client-order-2", Quantity(Decimal("1")), TimestampNs(15)
+    )
+    first = manager.reject_replace(record.intent.order_id, 1, TimestampNs(16))
+    second = manager.reject_replace(record.intent.order_id, 1, TimestampNs(17))
+    assert first.state is OrderState.ACKED
+    assert second.state is OrderState.ACKED
+    assert second.leaves_quantity.amount == Decimal("2")
+
+
+def test_execution_report_and_history_are_read_only_projections() -> None:
+    manager = make_manager()
+    record = accepted_order(manager)
+    report = manager.execution_report(record.intent.order_id)
+    assert report.state is OrderState.ACKED
+    assert report.accepted_quantity.amount == Decimal("2")
+    assert len(manager.history.for_order(str(record.intent.order_id))) == 2
+
+
+def test_fill_idempotency_snapshot_restores_entries() -> None:
+    ledger = FillIdempotencyLedger()
+    fill = Fill(
+        FillId("fill-restore"),
+        OrderId("order-restore"),
+        InstrumentId("BTC-USDT"),
+        OrderSide.BUY,
+        Quantity(Decimal("1")),
+        Price(Decimal("100")),
+        Decimal("0.1"),
+        Currency("USDT"),
+        TimestampNs(20),
+    )
+    ledger.register(fill)
+    restored = FillIdempotencyLedger.restore(ledger.entries)
+    assert restored.entries == ledger.entries
+    assert not restored.register(fill)
+
 def test_terminal_state_machine_rejects_regression() -> None:
     assert OrderStateMachine.transition(OrderState.ACKED, LifecycleEvent.FULL_FILL) is OrderState.FILLED
     with pytest.raises(ValueError, match="terminal"):
