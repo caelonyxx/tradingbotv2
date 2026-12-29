@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from enum import StrEnum
 from hashlib import sha256
-from collections.abc import Sequence
 
 from momentum_research_lab.execution.oms.models import SimulatedFillRecord
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
