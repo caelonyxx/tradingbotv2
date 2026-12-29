@@ -41,7 +41,9 @@ def validate_constraint_dimensions(
     expected_unit = _EXPECTED_UNITS.get(category)
     if expected_unit is None:
         if category != "LONG_ONLY":
-            raise ValueError(f"unsupported constraint category for dimensional validation: {category}")
+            raise ValueError(
+                f"unsupported constraint category for dimensional validation: {category}"
+            )
         if unit is not None or currency is not None:
             raise ValueError("long-only rule does not accept a threshold unit or currency")
         return
