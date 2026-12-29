@@ -84,7 +84,10 @@ class PortfolioLedger:
             realized_pnl_delta=Decimal(0),
             source_reference="account-initialization",
             idempotency_key=f"initial:{account.account_id}",
-            instrument_id=None, order_id=None, fill_id=None, event_id=None,
+            instrument_id=None,
+            order_id=None,
+            fill_id=None,
+            event_id=None,
             next_state=initial_state,
         )
         self._state = initial_state
@@ -93,12 +96,19 @@ class PortfolioLedger:
     def restore(cls, account: PortfolioAccount, checkpoint: LedgerCheckpoint) -> PortfolioLedger:
         if checkpoint.schema_version != 1:
             raise ValueError("unsupported portfolio ledger checkpoint version")
-        if checkpoint.account_id != account.account_id or checkpoint.configuration_hash != account.configuration_hash:
+        account_mismatch = (
+            checkpoint.account_id != account.account_id
+            or checkpoint.configuration_hash != account.configuration_hash
+        )
+        if account_mismatch:
             raise ValueError("portfolio ledger checkpoint account/configuration mismatch")
         journal = LedgerJournal.restore(checkpoint.journal)
         if checkpoint.state.ledger_sequence != len(journal.transactions):
             raise ValueError("ledger checkpoint sequence does not match journal")
-        if not journal.transactions or journal.transactions[-1].resulting_state_digest != cls.state_digest(checkpoint.state):
+        if not journal.transactions:
+            raise ValueError("ledger checkpoint journal cannot be empty")
+        final_digest = journal.transactions[-1].resulting_state_digest
+        if final_digest != cls.state_digest(checkpoint.state):
             raise ValueError("ledger checkpoint state digest does not match journal")
         if any(item.account_id != account.account_id for item in journal.transactions):
             raise ValueError("ledger journal contains another account")
@@ -111,8 +121,11 @@ class PortfolioLedger:
 
     def checkpoint(self) -> LedgerCheckpoint:
         return LedgerCheckpoint(
-            1, self.account.account_id, self.account.configuration_hash,
-            self._state, self.journal.snapshot(),
+            1,
+            self.account.account_id,
+            self.account.configuration_hash,
+            self._state,
+            self.journal.snapshot(),
         )
 
     @property
@@ -131,8 +144,12 @@ class PortfolioLedger:
         return next((p for p in self._state.positions if p.instrument_id == instrument_id), None)
 
     def reserve_cash(
-        self, amount: Decimal, timestamp_ns: TimestampNs, *,
-        source_reference: str, idempotency_key: str,
+        self,
+        amount: Decimal,
+        timestamp_ns: TimestampNs,
+        *,
+        source_reference: str,
+        idempotency_key: str,
     ) -> LedgerTransaction:
         if not amount.is_finite() or amount <= 0:
             raise ValueError("cash reservation must be finite and positive")
@@ -149,18 +166,30 @@ class PortfolioLedger:
         )
         tx = self._append_transaction(
             transaction_type=TransactionType.CASH_RESERVATION,
-            timestamp_ns=timestamp_ns, quantity_delta=Decimal(0), cash_delta=Decimal(0),
-            fee_amount=Decimal(0), cost_basis_delta=Decimal(0),
-            realized_pnl_delta=Decimal(0), source_reference=source_reference,
-            idempotency_key=idempotency_key, instrument_id=None, order_id=None,
-            fill_id=None, event_id=None, next_state=next_state,
+            timestamp_ns=timestamp_ns,
+            quantity_delta=Decimal(0),
+            cash_delta=Decimal(0),
+            fee_amount=Decimal(0),
+            cost_basis_delta=Decimal(0),
+            realized_pnl_delta=Decimal(0),
+            source_reference=source_reference,
+            idempotency_key=idempotency_key,
+            instrument_id=None,
+            order_id=None,
+            fill_id=None,
+            event_id=None,
+            next_state=next_state,
         )
         self._state = next_state
         return tx
 
     def release_reserved_cash(
-        self, amount: Decimal, timestamp_ns: TimestampNs, *,
-        source_reference: str, idempotency_key: str,
+        self,
+        amount: Decimal,
+        timestamp_ns: TimestampNs,
+        *,
+        source_reference: str,
+        idempotency_key: str,
     ) -> LedgerTransaction:
         if not amount.is_finite() or amount <= 0:
             raise ValueError("cash release must be finite and positive")
@@ -177,17 +206,29 @@ class PortfolioLedger:
         )
         tx = self._append_transaction(
             transaction_type=TransactionType.CASH_RELEASE,
-            timestamp_ns=timestamp_ns, quantity_delta=Decimal(0), cash_delta=Decimal(0),
-            fee_amount=Decimal(0), cost_basis_delta=Decimal(0),
-            realized_pnl_delta=Decimal(0), source_reference=source_reference,
-            idempotency_key=idempotency_key, instrument_id=None, order_id=None,
-            fill_id=None, event_id=None, next_state=next_state,
+            timestamp_ns=timestamp_ns,
+            quantity_delta=Decimal(0),
+            cash_delta=Decimal(0),
+            fee_amount=Decimal(0),
+            cost_basis_delta=Decimal(0),
+            realized_pnl_delta=Decimal(0),
+            source_reference=source_reference,
+            idempotency_key=idempotency_key,
+            instrument_id=None,
+            order_id=None,
+            fill_id=None,
+            event_id=None,
+            next_state=next_state,
         )
         self._state = next_state
         return tx
 
     def apply_fill(
-        self, fill: Fill, identity: InstrumentIdentity, *, source_reference: str,
+        self,
+        fill: Fill,
+        identity: InstrumentIdentity,
+        *,
+        source_reference: str,
         event_id: str | None = None,
     ) -> LedgerTransaction:
         """Book one unique simulated fill; conflicting duplicate IDs fail closed."""
@@ -208,9 +249,19 @@ class PortfolioLedger:
             raise DuplicateTransactionError("fill has already been applied")
 
         old = self.position(identity.instrument_id) or PositionState(
-            identity.instrument_id, identity.venue_id, identity.base_currency,
+            identity.instrument_id,
+            identity.venue_id,
+            identity.base_currency,
             identity.quote_currency,
         )
+        identity_mismatch = (
+            old.venue_id != identity.venue_id
+            or old.base_currency != identity.base_currency
+            or old.quote_currency != identity.quote_currency
+        )
+        if identity_mismatch:
+            raise ValueError("instrument identity changed for an existing position")
+
         with localcontext() as ctx:
             ctx.prec = 34
             gross = fill.fill_quantity.amount * fill.fill_price.amount
@@ -220,10 +271,16 @@ class PortfolioLedger:
                 if debit > self._state.cash.available:
                     raise InsufficientCashError("purchase exceeds available cash")
                 result = purchase_cost_basis(
-                    old.quantity, old.cost_basis, fill.fill_quantity.amount,
-                    fill.fill_price.amount, fee,
+                    old.quantity,
+                    old.cost_basis,
+                    fill.fill_quantity.amount,
+                    fill.fill_price.amount,
+                    fee,
                 )
-                new_cash = replace(self._state.cash, available=self._state.cash.available - debit)
+                new_cash = replace(
+                    self._state.cash,
+                    available=self._state.cash.available - debit,
+                )
                 cash_delta = -debit
                 quantity_delta = fill.fill_quantity.amount
                 basis_delta = gross + fee
@@ -233,13 +290,19 @@ class PortfolioLedger:
                 if fill.fill_quantity.amount > old.quantity:
                     raise InsufficientInventoryError("sale exceeds available inventory")
                 result = sale_cost_basis(
-                    old.quantity, old.cost_basis, fill.fill_quantity.amount,
-                    fill.fill_price.amount, fee,
+                    old.quantity,
+                    old.cost_basis,
+                    fill.fill_quantity.amount,
+                    fill.fill_price.amount,
+                    fee,
                 )
                 proceeds = gross - fee
                 if proceeds < 0:
                     raise ValueError("sale commission exceeds gross proceeds")
-                new_cash = replace(self._state.cash, available=self._state.cash.available + proceeds)
+                new_cash = replace(
+                    self._state.cash,
+                    available=self._state.cash.available + proceeds,
+                )
                 cash_delta = proceeds
                 quantity_delta = -fill.fill_quantity.amount
                 basis_delta = result.cost_basis - old.cost_basis
@@ -249,13 +312,16 @@ class PortfolioLedger:
                 raise ValueError("unsupported order side")
 
             new_position = replace(
-                old, quantity=result.quantity, cost_basis=result.cost_basis,
+                old,
+                quantity=result.quantity,
+                cost_basis=result.cost_basis,
                 realized_pnl=old.realized_pnl + result.realized_pnl_delta,
             )
             positions = {p.instrument_id: p for p in self._state.positions}
             positions[identity.instrument_id] = new_position
             next_state = LedgerState(
-                new_cash, tuple(positions[key] for key in sorted(positions, key=str)),
+                new_cash,
+                tuple(positions[key] for key in sorted(positions, key=str)),
                 self._state.realized_pnl + realized_delta,
                 self._state.total_fees + fee,
                 self._state.ledger_sequence + 1,
@@ -271,44 +337,82 @@ class PortfolioLedger:
                 realized_pnl_delta=realized_delta,
                 source_reference=source_reference,
                 idempotency_key=f"fill:{fill_key}",
-                instrument_id=str(fill.instrument_id), order_id=str(fill.order_id),
-                fill_id=fill_key, event_id=event_id, next_state=next_state,
+                instrument_id=str(fill.instrument_id),
+                order_id=str(fill.order_id),
+                fill_id=fill_key,
+                event_id=event_id,
+                next_state=next_state,
             )
             self._state = next_state
             self._fill_digests[fill_key] = fill_digest
             return tx
 
     def _append_transaction(
-        self, *, transaction_type: TransactionType, timestamp_ns: TimestampNs, quantity_delta: Decimal,
-        cash_delta: Decimal, fee_amount: Decimal, cost_basis_delta: Decimal,
-        realized_pnl_delta: Decimal, source_reference: str, idempotency_key: str,
-        instrument_id: str | None, order_id: str | None, fill_id: str | None,
-        event_id: str | None, next_state: LedgerState,
+        self,
+        *,
+        transaction_type: TransactionType,
+        timestamp_ns: TimestampNs,
+        quantity_delta: Decimal,
+        cash_delta: Decimal,
+        fee_amount: Decimal,
+        cost_basis_delta: Decimal,
+        realized_pnl_delta: Decimal,
+        source_reference: str,
+        idempotency_key: str,
+        instrument_id: str | None,
+        order_id: str | None,
+        fill_id: str | None,
+        event_id: str | None,
+        next_state: LedgerState,
     ) -> LedgerTransaction:
         previous_state_digest = self.state_digest(self._state)
         resulting_state_digest = self.state_digest(next_state)
         sequence = len(self.journal.transactions) + 1
         previous_record_hash = self.journal.last_hash
         payload = {
-            "transaction_type": transaction_type, "account_id": self.account.account_id,
-            "event_id": event_id, "order_id": order_id, "fill_id": fill_id,
-            "instrument_id": instrument_id, "timestamp_ns": timestamp_ns,
-            "quantity_delta": quantity_delta, "cash_delta": cash_delta,
-            "fee_amount": fee_amount, "cost_basis_delta": cost_basis_delta,
-            "realized_pnl_delta": realized_pnl_delta, "source_reference": source_reference,
-            "idempotency_key": idempotency_key, "ledger_sequence": sequence,
+            "transaction_type": transaction_type,
+            "account_id": self.account.account_id,
+            "event_id": event_id,
+            "order_id": order_id,
+            "fill_id": fill_id,
+            "instrument_id": instrument_id,
+            "timestamp_ns": timestamp_ns,
+            "quantity_delta": quantity_delta,
+            "cash_delta": cash_delta,
+            "fee_amount": fee_amount,
+            "cost_basis_delta": cost_basis_delta,
+            "realized_pnl_delta": realized_pnl_delta,
+            "source_reference": source_reference,
+            "idempotency_key": idempotency_key,
+            "ledger_sequence": sequence,
             "previous_state_digest": previous_state_digest,
             "resulting_state_digest": resulting_state_digest,
             "previous_record_hash": previous_record_hash,
         }
         transaction_id = sha256(canonical_json_bytes(payload)).hexdigest()
-        record_hash = sha256(canonical_json_bytes({**payload, "transaction_id": transaction_id})).hexdigest()
+        record_payload = {**payload, "transaction_id": transaction_id}
+        record_hash = sha256(canonical_json_bytes(record_payload)).hexdigest()
         tx = LedgerTransaction(
-            transaction_id, transaction_type, self.account.account_id, event_id,
-            order_id, fill_id, instrument_id, timestamp_ns, quantity_delta, cash_delta,
-            fee_amount, cost_basis_delta, realized_pnl_delta, source_reference,
-            idempotency_key, sequence, previous_state_digest, resulting_state_digest,
-            previous_record_hash, record_hash,
+            transaction_id,
+            transaction_type,
+            self.account.account_id,
+            event_id,
+            order_id,
+            fill_id,
+            instrument_id,
+            timestamp_ns,
+            quantity_delta,
+            cash_delta,
+            fee_amount,
+            cost_basis_delta,
+            realized_pnl_delta,
+            source_reference,
+            idempotency_key,
+            sequence,
+            previous_state_digest,
+            resulting_state_digest,
+            previous_record_hash,
+            record_hash,
         )
         self.journal.append(tx)
         return tx
