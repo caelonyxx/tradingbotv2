@@ -45,7 +45,7 @@ class LedgerJournal:
             lock_path = self.path.with_suffix(self.path.suffix + ".lock")
             with SingleWriterLock(lock_path):
                 if self.path.exists():
-                    disk_transactions = self._read_file()
+                    disk_transactions = LedgerJournal(self.path).transactions
                     disk_last = disk_transactions[-1].record_hash if disk_transactions else "0" * 64
                     if len(disk_transactions) != len(self._transactions) or disk_last != self.last_hash:
                         raise ValueError("financial journal changed outside this writer")
