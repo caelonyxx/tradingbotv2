@@ -28,7 +28,7 @@ from momentum_research_lab.features.price.momentum import (
     Momentum28Feature,
     Momentum28State,
 )
-from momentum_research_lab.features.validity import FeatureValidityStatus
+from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
 DAY_NS = 86_400_000_000_000
 
