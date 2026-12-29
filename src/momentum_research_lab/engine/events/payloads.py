@@ -111,6 +111,7 @@ class OmsEventPayload:
     simulated_fill: object | None = None
     instrument_identity: InstrumentIdentity | None = None
     replace_request: object | None = None
+    rejection_code: str | None = None
 
     def __post_init__(self) -> None:
         if not self.action.strip():
