@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass
 
-from momentum_research_lab.execution.oms.order_manager import OrderManager
-from momentum_research_lab.execution.oms.models import SimulatedFillRecord
-from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.engine.scheduler.scheduler import SchedulerStep
+from momentum_research_lab.execution.oms.models import SimulatedFillRecord
+from momentum_research_lab.execution.oms.order_manager import OrderManager
+from momentum_research_lab.execution.prices import ExecutionPrice
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,9 +21,7 @@ class FillProcessor:
     def __init__(self, manager: OrderManager) -> None:
         self.manager = manager
 
-    def process_open(
-        self, order_id: str, execution_price: ExecutionPrice
-    ) -> FillProcessingResult:
+    def process_open(self, order_id: str, execution_price: ExecutionPrice) -> FillProcessingResult:
         before = {str(item.fill.fill_id) for item in self.manager.fills}
         events = self.manager.schedule_fills(order_id, execution_price)
         steps: list[SchedulerStep] = []
@@ -32,9 +30,7 @@ class FillProcessor:
             if step is None:
                 raise RuntimeError("scheduled fill event disappeared from the scheduler")
             steps.append(step)
-        after = tuple(
-            item for item in self.manager.fills if str(item.fill.fill_id) not in before
-        )
+        after = tuple(item for item in self.manager.fills if str(item.fill.fill_id) not in before)
         return FillProcessingResult(
             tuple(str(item.event_id) for item in events),
             tuple(steps),

@@ -1,6 +1,9 @@
 """Deterministic simulated order management and fill processing."""
 
-from momentum_research_lab.execution.oms.batch import BatchExecutionResult, PostExecutionAccountSnapshot
+from momentum_research_lab.execution.oms.batch import (
+    BatchExecutionResult,
+    PostExecutionAccountSnapshot,
+)
 from momentum_research_lab.execution.oms.execution_reports import OrderExecutionReport
 from momentum_research_lab.execution.oms.fill_models import (
     DeterministicPartialFillModel,
@@ -24,7 +27,7 @@ from momentum_research_lab.execution.oms.models import (
 )
 from momentum_research_lab.execution.oms.order_manager import OrderManager
 from momentum_research_lab.execution.oms.reconciliation import OmsReconciliation, reconcile_oms
-from momentum_research_lab.execution.oms.state_machine import OrderStateMachine, TERMINAL_STATES
+from momentum_research_lab.execution.oms.state_machine import TERMINAL_STATES, OrderStateMachine
 
 __all__ = [
     "BatchExecutionResult",

@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.engine.events.idempotency import IdempotencySnapshot
-from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.execution.costs.attribution import ExecutionCostReport
+from momentum_research_lab.portfolio.positions import PositionState
 
 if TYPE_CHECKING:
     from momentum_research_lab.execution.oms.batch import BatchExecutionResult, PendingBatchPlan
@@ -138,7 +138,8 @@ class OrderRecord:
         if len(self.fill_ids) != len(set(self.fill_ids)):
             raise ValueError("order fill IDs must be unique")
         if self.pending_cancel and self.state not in (
-            OrderState.CANCEL_PENDING, OrderState.PARTIALLY_FILLED
+            OrderState.CANCEL_PENDING,
+            OrderState.PARTIALLY_FILLED,
         ):
             raise ValueError("pending cancel flag requires an active cancel lifecycle state")
         if self.pending_replacement is not None and self.pending_cancel:
@@ -150,10 +151,19 @@ class OrderRecord:
         if self.state in (OrderState.NEW_PENDING, OrderState.REJECTED):
             if self.accepted_quantity.amount != 0 or self.leaves_quantity.amount != 0:
                 raise ValueError("unaccepted order cannot carry accepted or leaves quantity")
-        if self.state in (OrderState.FILLED, OrderState.CANCELED, OrderState.EXPIRED) and self.leaves_quantity.amount != 0:
-            raise ValueError("filled order, canceled order, or expired order must have zero leaves quantity")
+        if (
+            self.state in (OrderState.FILLED, OrderState.CANCELED, OrderState.EXPIRED)
+            and self.leaves_quantity.amount != 0
+        ):
+            raise ValueError(
+                "filled order, canceled order, or expired order must have zero leaves quantity"
+            )
         if self.state is OrderState.REJECTED:
-            if self.rejection_code is None or not self.rejection_reason or not self.rejection_reason.strip():
+            if (
+                self.rejection_code is None
+                or not self.rejection_reason
+                or not self.rejection_reason.strip()
+            ):
                 raise ValueError("rejected order requires a structured reason")
         if self.pending_replacement is not None and self.state is not OrderState.REPLACE_PENDING:
             raise ValueError("pending replacement requires REPLACE_PENDING state")
@@ -177,7 +187,11 @@ class OrderTransition:
     def __post_init__(self) -> None:
         if not self.order_id.strip() or not self.event_id.strip() or not self.reason.strip():
             raise ValueError("order transition identities and reason must be nonempty")
-        if isinstance(self.transition_version, bool) or not isinstance(self.transition_version, int) or self.transition_version != 1:
+        if (
+            isinstance(self.transition_version, bool)
+            or not isinstance(self.transition_version, int)
+            or self.transition_version != 1
+        ):
             raise ValueError("unsupported order transition version")
         quantities = (
             self.filled_quantity_before,
@@ -238,7 +252,11 @@ class OmsCheckpoint:
     completed_batch_results: tuple[BatchExecutionResult, ...] = ()
 
     def __post_init__(self) -> None:
-        if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
+        if (
+            isinstance(self.schema_version, bool)
+            or not isinstance(self.schema_version, int)
+            or self.schema_version != 1
+        ):
             raise ValueError("unsupported OMS checkpoint schema version")
         order_ids = tuple(str(item.intent.order_id) for item in self.orders)
         if order_ids != tuple(sorted(set(order_ids))):
@@ -265,14 +283,23 @@ class OmsCheckpoint:
         IdempotencySnapshot(1, self.stage4_idempotency_entries)
         initial_ids = tuple(str(item.instrument_id) for item in self.initial_positions)
         if initial_ids != tuple(sorted(set(initial_ids))):
-            raise ValueError("OMS checkpoint initial positions must be unique and canonically ordered")
+            raise ValueError(
+                "OMS checkpoint initial positions must be unique and canonically ordered"
+            )
         if self.initial_applied_fill_ids != tuple(sorted(set(self.initial_applied_fill_ids))):
-            raise ValueError("OMS checkpoint baseline fill IDs must be unique and canonically ordered")
+            raise ValueError(
+                "OMS checkpoint baseline fill IDs must be unique and canonically ordered"
+            )
         completed_ids = tuple(item.batch_id for item in self.completed_batch_results)
         if completed_ids != tuple(sorted(set(completed_ids))):
-            raise ValueError("OMS checkpoint completed batch results must be unique and canonically ordered")
+            raise ValueError(
+                "OMS checkpoint completed batch results must be unique and canonically ordered"
+            )
         pending_batch_ids = tuple(
-            getattr(getattr(item, "batch", None), "batch_id", "") for item in self.pending_batch_plans
+            getattr(getattr(item, "batch", None), "batch_id", "")
+            for item in self.pending_batch_plans
         )
-        if any(not item for item in pending_batch_ids) or len(pending_batch_ids) != len(set(pending_batch_ids)):
+        if any(not item for item in pending_batch_ids) or len(pending_batch_ids) != len(
+            set(pending_batch_ids)
+        ):
             raise ValueError("OMS checkpoint pending batch plans must have unique batch IDs")

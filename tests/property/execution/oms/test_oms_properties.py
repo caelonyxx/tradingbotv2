@@ -3,14 +3,23 @@
 from decimal import Decimal
 from hashlib import sha256
 
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from momentum_research_lab.domain.enums import OrderSide, OrderType
-from momentum_research_lab.domain.identifiers import DatasetRevisionId, FillId, InstrumentId, OrderId, RunId, StrategyId
+from momentum_research_lab.domain.identifiers import (
+    DatasetRevisionId,
+    FillId,
+    InstrumentId,
+    OrderId,
+    RunId,
+    StrategyId,
+)
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Currency, Price, Quantity, TimestampNs
 from momentum_research_lab.execution.oms.fill_models import (
-    DeterministicPartialFillModel, FillModelContext
+    DeterministicPartialFillModel,
+    FillModelContext,
 )
 from momentum_research_lab.execution.oms.idempotency import FillIdempotencyLedger
 from momentum_research_lab.execution.oms.models import OrderRecord, OrderState
@@ -115,7 +124,9 @@ def test_partial_fill_model_never_exceeds_explicit_capacity(
     )
     slices = model.generate(context)
     assert sum((item.quantity.amount for item in slices), Decimal(0)) == Decimal(total)
-    assert sum((item.quantity.amount for item in slices), Decimal(0)) <= record.leaves_quantity.amount
+    assert (
+        sum((item.quantity.amount for item in slices), Decimal(0)) <= record.leaves_quantity.amount
+    )
 
 
 @given(quantity=st.integers(min_value=1, max_value=100000))

@@ -107,7 +107,11 @@ class BatchExecutionResult:
     reconciliation: OmsReconciliation
 
     def __post_init__(self) -> None:
-        if not self.batch_id.strip() or not self.dataset_revision_id.strip() or not self.execution_config_hash.strip():
+        if (
+            not self.batch_id.strip()
+            or not self.dataset_revision_id.strip()
+            or not self.execution_config_hash.strip()
+        ):
             raise ValueError("batch execution result requires batch and execution provenance")
         if self.planned_post_sell_cash.currency != self.actual_post_sell_cash.currency:
             raise ValueError("planned and actual post-sell cash currencies must match")

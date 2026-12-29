@@ -2,7 +2,6 @@
 
 from momentum_research_lab.execution.oms.models import LifecycleEvent, OrderState
 
-
 TERMINAL_STATES = frozenset(
     {OrderState.FILLED, OrderState.CANCELED, OrderState.REJECTED, OrderState.EXPIRED}
 )
@@ -27,7 +26,10 @@ _TRANSITIONS: dict[tuple[OrderState, LifecycleEvent], OrderState] = {
     (OrderState.REPLACE_PENDING, LifecycleEvent.REPLACE_ACK): OrderState.ACKED,
     (OrderState.REPLACE_PENDING, LifecycleEvent.REPLACE_ACK_PARTIAL): OrderState.PARTIALLY_FILLED,
     (OrderState.REPLACE_PENDING, LifecycleEvent.REPLACE_REJECT): OrderState.ACKED,
-    (OrderState.REPLACE_PENDING, LifecycleEvent.REPLACE_REJECT_PARTIAL): OrderState.PARTIALLY_FILLED,
+    (
+        OrderState.REPLACE_PENDING,
+        LifecycleEvent.REPLACE_REJECT_PARTIAL,
+    ): OrderState.PARTIALLY_FILLED,
     (OrderState.ACKED, LifecycleEvent.EXECUTION_REJECT): OrderState.REJECTED,
     (OrderState.PARTIALLY_FILLED, LifecycleEvent.EXECUTION_REJECT): OrderState.CANCELED,
     (OrderState.CANCEL_PENDING, LifecycleEvent.EXECUTION_REJECT): OrderState.CANCELED,
@@ -57,9 +59,7 @@ class OrderStateMachine:
         try:
             return _TRANSITIONS[(current, event)]
         except KeyError as exc:
-            raise ValueError(
-                f"invalid order transition: {current.value} + {event.value}"
-            ) from exc
+            raise ValueError(f"invalid order transition: {current.value} + {event.value}") from exc
 
     @staticmethod
     def supports(current: OrderState, event: LifecycleEvent) -> bool:

@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 
 from momentum_research_lab.domain.enums import EventType, LiquidityFlag, OrderSide, OrderType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
-from momentum_research_lab.domain.identifiers import EventId, FillId, InstrumentId, OrderId, SourceId
+from momentum_research_lab.domain.identifiers import (
+    EventId,
+    FillId,
+    InstrumentId,
+    OrderId,
+    SourceId,
+)
 from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Currency, Price, Quantity, TimestampNs
@@ -34,11 +40,6 @@ from momentum_research_lab.execution.costs.cost_models import (
     ExecutionCostScenarioName,
 )
 from momentum_research_lab.execution.execution_batches import ExecutionBatch
-from momentum_research_lab.execution.oms.fill_models import (
-    FillModel,
-    FillModelContext,
-    NextOpenAssumedFullFill,
-)
 from momentum_research_lab.execution.oms.batch import (
     BatchCashSnapshot,
     BatchExecutionResult,
@@ -47,6 +48,11 @@ from momentum_research_lab.execution.oms.batch import (
     PostExecutionAccountSnapshot,
 )
 from momentum_research_lab.execution.oms.execution_reports import OrderExecutionReport
+from momentum_research_lab.execution.oms.fill_models import (
+    FillModel,
+    FillModelContext,
+    NextOpenAssumedFullFill,
+)
 from momentum_research_lab.execution.oms.history import OrderHistory
 from momentum_research_lab.execution.oms.idempotency import FillIdempotencyLedger
 from momentum_research_lab.execution.oms.models import (
@@ -59,7 +65,7 @@ from momentum_research_lab.execution.oms.models import (
     PendingReplacement,
     SimulatedFillRecord,
 )
-from momentum_research_lab.execution.oms.state_machine import OrderStateMachine, TERMINAL_STATES
+from momentum_research_lab.execution.oms.state_machine import TERMINAL_STATES, OrderStateMachine
 from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
@@ -102,7 +108,9 @@ class OrderManager:
         )
         self._orders: dict[str, OrderRecord] = {}
         self._initial_positions = tuple(self.ledger.state.positions)
-        self._initial_applied_fill_ids = tuple(sorted(fill_id for fill_id, _ in self.ledger.state.applied_fills))
+        self._initial_applied_fill_ids = tuple(
+            sorted(fill_id for fill_id, _ in self.ledger.state.applied_fills)
+        )
         self._fills: dict[str, SimulatedFillRecord] = {}
         self._transitions: list[OrderTransition] = []
         self._event_digests: dict[str, str] = {}
@@ -123,19 +131,21 @@ class OrderManager:
                 self._handle_fill_event,
             )
         )
-        lifecycle_types = frozenset({
-            EventType.ORDER_CANCEL_REQUESTED,
-            EventType.ORDER_REPLACE_REQUESTED,
-            EventType.ORDER_REPLACED,
-            EventType.ORDER_REPLACE_REJECTED,
-            EventType.ORDER_EXPIRED,
-            EventType.OMS_ORDER_ACKNOWLEDGED,
-            EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED,
-            EventType.OMS_ORDER_REJECTED,
-            EventType.OMS_ORDER_ORPHANED,
-            EventType.OMS_ORDER_UNKNOWN,
-            EventType.OMS_ORDER_RECONCILED,
-        })
+        lifecycle_types = frozenset(
+            {
+                EventType.ORDER_CANCEL_REQUESTED,
+                EventType.ORDER_REPLACE_REQUESTED,
+                EventType.ORDER_REPLACED,
+                EventType.ORDER_REPLACE_REJECTED,
+                EventType.ORDER_EXPIRED,
+                EventType.OMS_ORDER_ACKNOWLEDGED,
+                EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED,
+                EventType.OMS_ORDER_REJECTED,
+                EventType.OMS_ORDER_ORPHANED,
+                EventType.OMS_ORDER_UNKNOWN,
+                EventType.OMS_ORDER_RECONCILED,
+            }
+        )
         scheduler.event_bus.registry.definition(EventType.OMS_ORDER_ACKNOWLEDGED)
         if self.lifecycle_handler_id in scheduler.event_bus._handlers:
             raise ValueError("OMS lifecycle handler is already registered")
@@ -188,7 +198,9 @@ class OrderManager:
             None if record.rejection_code is None else record.rejection_code.value,
             record.rejection_reason,
             record.intent.requested_quantity,
-            Quantity(record.intent.requested_quantity.amount - record.cumulative_filled_quantity.amount),
+            Quantity(
+                record.intent.requested_quantity.amount - record.cumulative_filled_quantity.amount
+            ),
         )
 
     def get_order(self, order_id: OrderId | str) -> OrderRecord:
@@ -201,13 +213,25 @@ class OrderManager:
         if intent.account_id is not None and intent.account_id != self.ledger.account.account_id:
             return OrderRejectionCode.INVALID_PROPOSAL, "order account differs from active ledger"
         if intent.proposal_id is None or intent.idempotency_key is None:
-            return OrderRejectionCode.INVALID_PROPOSAL, "order lacks proposal or idempotency identity"
+            return (
+                OrderRejectionCode.INVALID_PROPOSAL,
+                "order lacks proposal or idempotency identity",
+            )
         if intent.order_type is not OrderType.MARKET:
-            return OrderRejectionCode.UNSUPPORTED_ORDER_TYPE, "only simulated market orders are supported"
+            return (
+                OrderRejectionCode.UNSUPPORTED_ORDER_TYPE,
+                "only simulated market orders are supported",
+            )
         if intent.execution_model_id != self.fill_model.model_id:
-            return OrderRejectionCode.UNSUPPORTED_ORDER_TYPE, "order execution model differs from fill model"
+            return (
+                OrderRejectionCode.UNSUPPORTED_ORDER_TYPE,
+                "order execution model differs from fill model",
+            )
         if intent.eligible_execution_timestamp_ns is None:
-            return OrderRejectionCode.MISSING_OPEN_PRICE, "order has no next-open eligibility timestamp"
+            return (
+                OrderRejectionCode.MISSING_OPEN_PRICE,
+                "order has no next-open eligibility timestamp",
+            )
         if intent.dataset_revision_id is None:
             return OrderRejectionCode.FUTURE_DATA_VIOLATION, "order lacks a pinned dataset revision"
         if intent.metadata_revision_id is None or intent.quantity_step is None:
@@ -216,31 +240,63 @@ class OrderManager:
                 "order lacks time-valid market quantity constraints",
             )
         if intent.decision_reference_price is None or intent.decision_reference_price.amount <= 0:
-            return OrderRejectionCode.INVALID_REFERENCE_PRICE, "order decision reference price is invalid"
+            return (
+                OrderRejectionCode.INVALID_REFERENCE_PRICE,
+                "order decision reference price is invalid",
+            )
         try:
             identity = self.identity_resolver(intent.instrument_id)
         except Exception:
-            return OrderRejectionCode.INVALID_INSTRUMENT, "canonical instrument identity is unavailable"
+            return (
+                OrderRejectionCode.INVALID_INSTRUMENT,
+                "canonical instrument identity is unavailable",
+            )
         if identity.instrument_id != intent.instrument_id:
-            return OrderRejectionCode.INVALID_INSTRUMENT, "resolved instrument identity does not match order"
+            return (
+                OrderRejectionCode.INVALID_INSTRUMENT,
+                "resolved instrument identity does not match order",
+            )
         if identity.quote_currency != self.ledger.account.account_currency:
-            return OrderRejectionCode.INVALID_ACCOUNT_CURRENCY, "instrument quote currency differs from account"
+            return (
+                OrderRejectionCode.INVALID_ACCOUNT_CURRENCY,
+                "instrument quote currency differs from account",
+            )
         if intent.requested_quantity.amount <= 0:
             return OrderRejectionCode.INVALID_PROPOSAL, "requested quantity must be positive"
         if intent.requested_quantity.amount % intent.quantity_step.amount != 0:
-            return OrderRejectionCode.INVALID_QUANTITY_STEP, "requested quantity is not a valid step multiple"
+            return (
+                OrderRejectionCode.INVALID_QUANTITY_STEP,
+                "requested quantity is not a valid step multiple",
+            )
         if (
             intent.minimum_quantity is not None
             and intent.requested_quantity.amount < intent.minimum_quantity.amount
         ):
-            return OrderRejectionCode.BELOW_MINIMUM_QUANTITY, "requested quantity is below the instrument minimum"
-        decision_notional = intent.requested_quantity.amount * intent.decision_reference_price.amount
+            return (
+                OrderRejectionCode.BELOW_MINIMUM_QUANTITY,
+                "requested quantity is below the instrument minimum",
+            )
+        decision_notional = (
+            intent.requested_quantity.amount * intent.decision_reference_price.amount
+        )
         if intent.minimum_notional is not None and decision_notional < intent.minimum_notional:
-            return OrderRejectionCode.BELOW_MINIMUM_NOTIONAL, "requested notional is below the instrument minimum"
-        if intent.maximum_quantity is not None and intent.requested_quantity.amount > intent.maximum_quantity.amount:
-            return OrderRejectionCode.INVALID_PROPOSAL, "requested quantity exceeds the instrument maximum"
+            return (
+                OrderRejectionCode.BELOW_MINIMUM_NOTIONAL,
+                "requested notional is below the instrument minimum",
+            )
+        if (
+            intent.maximum_quantity is not None
+            and intent.requested_quantity.amount > intent.maximum_quantity.amount
+        ):
+            return (
+                OrderRejectionCode.INVALID_PROPOSAL,
+                "requested quantity exceeds the instrument maximum",
+            )
         if intent.maximum_notional is not None and decision_notional > intent.maximum_notional:
-            return OrderRejectionCode.INVALID_PROPOSAL, "requested notional exceeds the instrument maximum"
+            return (
+                OrderRejectionCode.INVALID_PROPOSAL,
+                "requested notional exceeds the instrument maximum",
+            )
         return None
 
     def submit(
@@ -347,14 +403,26 @@ class OrderManager:
         record = self.get_order(order_id)
         if record.state is not OrderState.NEW_PENDING:
             if record.state in (
-                OrderState.ACKED, OrderState.PARTIALLY_FILLED, OrderState.CANCEL_PENDING,
-                OrderState.REPLACE_PENDING, OrderState.FILLED, OrderState.CANCELED, OrderState.EXPIRED,
+                OrderState.ACKED,
+                OrderState.PARTIALLY_FILLED,
+                OrderState.CANCEL_PENDING,
+                OrderState.REPLACE_PENDING,
+                OrderState.FILLED,
+                OrderState.CANCELED,
+                OrderState.EXPIRED,
             ):
                 self._append_transition(
-                    record, record.state, LifecycleEvent.VALIDATED, record.state, timestamp_ns,
-                    record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                    record.leaves_quantity.amount, record.leaves_quantity.amount,
-                    "duplicate or stale order acknowledgment", event_id,
+                    record,
+                    record.state,
+                    LifecycleEvent.VALIDATED,
+                    record.state,
+                    timestamp_ns,
+                    record.cumulative_filled_quantity.amount,
+                    record.cumulative_filled_quantity.amount,
+                    record.leaves_quantity.amount,
+                    record.leaves_quantity.amount,
+                    "duplicate or stale order acknowledgment",
+                    event_id,
                 )
                 return record
             raise ValueError("only NEW_PENDING orders can be acknowledged")
@@ -364,13 +432,19 @@ class OrderManager:
         step = record.intent.quantity_step
         if step is None or accepted.amount % step.amount != 0:
             raise ValueError("accepted quantity violates the instrument quantity step")
-        if record.intent.minimum_quantity is not None and accepted.amount < record.intent.minimum_quantity.amount:
+        if (
+            record.intent.minimum_quantity is not None
+            and accepted.amount < record.intent.minimum_quantity.amount
+        ):
             raise ValueError("accepted quantity is below the instrument minimum quantity")
         reference = record.intent.decision_reference_price
         if reference is None:
             raise ValueError("accepted quantity requires the pinned decision reference price")
         accepted_notional = accepted.amount * reference.amount
-        if record.intent.minimum_notional is not None and accepted_notional < record.intent.minimum_notional:
+        if (
+            record.intent.minimum_notional is not None
+            and accepted_notional < record.intent.minimum_notional
+        ):
             raise ValueError("accepted quantity is below the instrument minimum notional")
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.VALIDATED)
         updated = replace(
@@ -381,7 +455,12 @@ class OrderManager:
             updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.VALIDATED, timestamp_ns, "order validated and acknowledged", event_id
+            updated,
+            record,
+            LifecycleEvent.VALIDATED,
+            timestamp_ns,
+            "order validated and acknowledged",
+            event_id,
         )
         return updated
 
@@ -391,16 +470,24 @@ class OrderManager:
         code: OrderRejectionCode,
         reason: str,
         timestamp_ns: TimestampNs,
-        *, event_id: str | None = None,
+        *,
+        event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is OrderState.REJECTED:
             if record.rejection_code is code and record.rejection_reason == reason:
                 self._append_transition(
-                    record, record.state, LifecycleEvent.REJECT, record.state, timestamp_ns,
-                    record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                    record.leaves_quantity.amount, record.leaves_quantity.amount,
-                    "duplicate order rejection", event_id,
+                    record,
+                    record.state,
+                    LifecycleEvent.REJECT,
+                    record.state,
+                    timestamp_ns,
+                    record.cumulative_filled_quantity.amount,
+                    record.cumulative_filled_quantity.amount,
+                    record.leaves_quantity.amount,
+                    record.leaves_quantity.amount,
+                    "duplicate order rejection",
+                    event_id,
                 )
                 return record
             raise ValueError("rejected order cannot be assigned a conflicting rejection")
@@ -426,18 +513,28 @@ class OrderManager:
         record = self.get_order(order_id)
         if record.pending_cancel:
             self._append_transition(
-                record, record.state, LifecycleEvent.CANCEL_REQUEST, record.state, timestamp_ns,
-                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "duplicate cancel request", event_id,
+                record,
+                record.state,
+                LifecycleEvent.CANCEL_REQUEST,
+                record.state,
+                timestamp_ns,
+                record.cumulative_filled_quantity.amount,
+                record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount,
+                record.leaves_quantity.amount,
+                "duplicate cancel request",
+                event_id,
             )
             return record
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.CANCEL_REQUEST)
-        updated = replace(
-            record, state=next_state, pending_cancel=True, updated_at_ns=timestamp_ns
-        )
+        updated = replace(record, state=next_state, pending_cancel=True, updated_at_ns=timestamp_ns)
         self._commit_order_transition(
-            updated, record, LifecycleEvent.CANCEL_REQUEST, timestamp_ns, "cancel requested", event_id
+            updated,
+            record,
+            LifecycleEvent.CANCEL_REQUEST,
+            timestamp_ns,
+            "cancel requested",
+            event_id,
         )
         return updated
 
@@ -447,10 +544,19 @@ class OrderManager:
         record = self.get_order(order_id)
         if record.state in (OrderState.FILLED, OrderState.CANCELED):
             self._append_transition(
-                record, record.state, LifecycleEvent.CANCEL_ACK, record.state, timestamp_ns,
-                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "late cancel acknowledgment after full fill" if record.state is OrderState.FILLED else "duplicate cancel acknowledgment", event_id,
+                record,
+                record.state,
+                LifecycleEvent.CANCEL_ACK,
+                record.state,
+                timestamp_ns,
+                record.cumulative_filled_quantity.amount,
+                record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount,
+                record.leaves_quantity.amount,
+                "late cancel acknowledgment after full fill"
+                if record.state is OrderState.FILLED
+                else "duplicate cancel acknowledgment",
+                event_id,
             )
             return record
         if not record.pending_cancel:
@@ -466,7 +572,12 @@ class OrderManager:
             updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.CANCEL_ACK, timestamp_ns, "remaining leaves canceled", event_id
+            updated,
+            record,
+            LifecycleEvent.CANCEL_ACK,
+            timestamp_ns,
+            "remaining leaves canceled",
+            event_id,
         )
         return updated
 
@@ -487,10 +598,17 @@ class OrderManager:
                 and pending.requested_leaves_quantity == requested_leaves_quantity
             ):
                 self._append_transition(
-                    record, record.state, LifecycleEvent.REPLACE_REQUEST, record.state, timestamp_ns,
-                    record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                    record.leaves_quantity.amount, record.leaves_quantity.amount,
-                    "duplicate replacement request", event_id,
+                    record,
+                    record.state,
+                    LifecycleEvent.REPLACE_REQUEST,
+                    record.state,
+                    timestamp_ns,
+                    record.cumulative_filled_quantity.amount,
+                    record.cumulative_filled_quantity.amount,
+                    record.leaves_quantity.amount,
+                    record.leaves_quantity.amount,
+                    "duplicate replacement request",
+                    event_id,
                 )
                 return record
             raise ValueError("a different replacement request is already pending")
@@ -539,7 +657,12 @@ class OrderManager:
             updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.REPLACE_REQUEST, timestamp_ns, "quantity reduction requested", event_id
+            updated,
+            record,
+            LifecycleEvent.REPLACE_REQUEST,
+            timestamp_ns,
+            "quantity reduction requested",
+            event_id,
         )
         return updated
 
@@ -556,26 +679,38 @@ class OrderManager:
         if pending is None:
             if replacement_sequence <= record.replacement_sequence:
                 self._append_transition(
-                    record, record.state, LifecycleEvent.REPLACE_ACK, record.state, timestamp_ns,
-                    record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                    record.leaves_quantity.amount, record.leaves_quantity.amount,
-                    "duplicate or stale replacement acknowledgment", event_id,
+                    record,
+                    record.state,
+                    LifecycleEvent.REPLACE_ACK,
+                    record.state,
+                    timestamp_ns,
+                    record.cumulative_filled_quantity.amount,
+                    record.cumulative_filled_quantity.amount,
+                    record.leaves_quantity.amount,
+                    record.leaves_quantity.amount,
+                    "duplicate or stale replacement acknowledgment",
+                    event_id,
                 )
                 return record
             raise ValueError("replacement acknowledgment has no matching pending request")
         if replacement_sequence < pending.replacement_sequence:
             self._append_transition(
-                record, record.state, LifecycleEvent.REPLACE_ACK, record.state, timestamp_ns,
-                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "stale replacement acknowledgment ignored", event_id,
+                record,
+                record.state,
+                LifecycleEvent.REPLACE_ACK,
+                record.state,
+                timestamp_ns,
+                record.cumulative_filled_quantity.amount,
+                record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount,
+                record.leaves_quantity.amount,
+                "stale replacement acknowledgment ignored",
+                event_id,
             )
             return record
         if replacement_sequence > pending.replacement_sequence:
             raise ValueError("replacement acknowledgment sequence is ahead of pending request")
-        new_leaves = min(
-            pending.requested_leaves_quantity.amount, record.leaves_quantity.amount
-        )
+        new_leaves = min(pending.requested_leaves_quantity.amount, record.leaves_quantity.amount)
         accepted = record.cumulative_filled_quantity.amount + new_leaves
         replacement_event = (
             LifecycleEvent.REPLACE_ACK
@@ -595,30 +730,57 @@ class OrderManager:
             updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
-            updated, record, replacement_event, timestamp_ns,
-            "replacement acknowledged with cumulative fills preserved", event_id
+            updated,
+            record,
+            replacement_event,
+            timestamp_ns,
+            "replacement acknowledged with cumulative fills preserved",
+            event_id,
         )
         return updated
 
     def reject_replace(
-        self, order_id: OrderId | str, replacement_sequence: int, timestamp_ns: TimestampNs,
-        *, event_id: str | None = None
+        self,
+        order_id: OrderId | str,
+        replacement_sequence: int,
+        timestamp_ns: TimestampNs,
+        *,
+        event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         pending = record.pending_replacement
-        if pending is None and record.state is OrderState.FILLED and replacement_sequence <= record.replacement_sequence:
+        if (
+            pending is None
+            and record.state is OrderState.FILLED
+            and replacement_sequence <= record.replacement_sequence
+        ):
             self._append_transition(
-                record, record.state, LifecycleEvent.REPLACE_REJECT, record.state, timestamp_ns,
-                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                Decimal(0), Decimal(0), "late replacement rejection after full fill", event_id,
+                record,
+                record.state,
+                LifecycleEvent.REPLACE_REJECT,
+                record.state,
+                timestamp_ns,
+                record.cumulative_filled_quantity.amount,
+                record.cumulative_filled_quantity.amount,
+                Decimal(0),
+                Decimal(0),
+                "late replacement rejection after full fill",
+                event_id,
             )
             return record
         if pending is None and replacement_sequence <= record.replacement_sequence:
             self._append_transition(
-                record, record.state, LifecycleEvent.REPLACE_REJECT, record.state, timestamp_ns,
-                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "duplicate or stale replacement rejection", event_id,
+                record,
+                record.state,
+                LifecycleEvent.REPLACE_REJECT,
+                record.state,
+                timestamp_ns,
+                record.cumulative_filled_quantity.amount,
+                record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount,
+                record.leaves_quantity.amount,
+                "duplicate or stale replacement rejection",
+                event_id,
             )
             return record
         if pending is None or pending.replacement_sequence != replacement_sequence:
@@ -630,18 +792,29 @@ class OrderManager:
         )
         next_state = OrderStateMachine.transition(record.state, rejection_event)
         updated = replace(
-            record, state=next_state, pending_replacement=None,
-            replacement_sequence=replacement_sequence, updated_at_ns=timestamp_ns
+            record,
+            state=next_state,
+            pending_replacement=None,
+            replacement_sequence=replacement_sequence,
+            updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
-            updated, record, rejection_event, timestamp_ns,
-            "replacement rejected; prior leaves retained", event_id
+            updated,
+            record,
+            rejection_event,
+            timestamp_ns,
+            "replacement rejected; prior leaves retained",
+            event_id,
         )
         return updated
 
     def expire(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str,
-        *, event_id: str | None = None
+        self,
+        order_id: OrderId | str,
+        timestamp_ns: TimestampNs,
+        reason: str,
+        *,
+        event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         eligible = record.intent.eligible_execution_timestamp_ns
@@ -656,15 +829,26 @@ class OrderManager:
                     updated_at_ns=timestamp_ns,
                 )
                 self._commit_order_transition(
-                    repaired, record, LifecycleEvent.EXPIRE, timestamp_ns,
-                    "repaired stale expired leaves quantity", event_id,
+                    repaired,
+                    record,
+                    LifecycleEvent.EXPIRE,
+                    timestamp_ns,
+                    "repaired stale expired leaves quantity",
+                    event_id,
                 )
                 return repaired
             self._append_transition(
-                record, record.state, LifecycleEvent.EXPIRE, record.state, timestamp_ns,
-                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "duplicate expiry observation", event_id,
+                record,
+                record.state,
+                LifecycleEvent.EXPIRE,
+                record.state,
+                timestamp_ns,
+                record.cumulative_filled_quantity.amount,
+                record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount,
+                record.leaves_quantity.amount,
+                "duplicate expiry observation",
+                event_id,
             )
             return record
         if record.pending_cancel or record.pending_replacement is not None:
@@ -686,24 +870,38 @@ class OrderManager:
         return updated
 
     def mark_orphaned(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str,
-        *, event_id: str | None = None
+        self,
+        order_id: OrderId | str,
+        timestamp_ns: TimestampNs,
+        reason: str,
+        *,
+        event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is OrderState.ORPHANED:
             self._append_transition(
-                record, record.state, LifecycleEvent.MARK_ORPHANED, record.state, timestamp_ns,
-                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "duplicate orphan observation", event_id,
+                record,
+                record.state,
+                LifecycleEvent.MARK_ORPHANED,
+                record.state,
+                timestamp_ns,
+                record.cumulative_filled_quantity.amount,
+                record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount,
+                record.leaves_quantity.amount,
+                "duplicate orphan observation",
+                event_id,
             )
             return record
         if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
             raise ValueError("only accepted nonterminal orders can become orphaned")
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.MARK_ORPHANED)
         updated = replace(
-            record, state=next_state, updated_at_ns=timestamp_ns,
-            pending_cancel=False, pending_replacement=None,
+            record,
+            state=next_state,
+            updated_at_ns=timestamp_ns,
+            pending_cancel=False,
+            pending_replacement=None,
         )
         self._commit_order_transition(
             updated, record, LifecycleEvent.MARK_ORPHANED, timestamp_ns, reason, event_id
@@ -711,24 +909,38 @@ class OrderManager:
         return updated
 
     def mark_unknown(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str,
-        *, event_id: str | None = None
+        self,
+        order_id: OrderId | str,
+        timestamp_ns: TimestampNs,
+        reason: str,
+        *,
+        event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is OrderState.UNKNOWN_RECONCILE:
             self._append_transition(
-                record, record.state, LifecycleEvent.MARK_UNKNOWN, record.state, timestamp_ns,
-                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
-                record.leaves_quantity.amount, record.leaves_quantity.amount,
-                "duplicate unknown-state observation", event_id,
+                record,
+                record.state,
+                LifecycleEvent.MARK_UNKNOWN,
+                record.state,
+                timestamp_ns,
+                record.cumulative_filled_quantity.amount,
+                record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount,
+                record.leaves_quantity.amount,
+                "duplicate unknown-state observation",
+                event_id,
             )
             return record
         if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
             raise ValueError("only accepted nonterminal orders can become unknown")
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.MARK_UNKNOWN)
         updated = replace(
-            record, state=next_state, updated_at_ns=timestamp_ns,
-            pending_cancel=False, pending_replacement=None,
+            record,
+            state=next_state,
+            updated_at_ns=timestamp_ns,
+            pending_cancel=False,
+            pending_replacement=None,
         )
         self._commit_order_transition(
             updated, record, LifecycleEvent.MARK_UNKNOWN, timestamp_ns, reason, event_id
@@ -736,8 +948,12 @@ class OrderManager:
         return updated
 
     def reconcile_recovery_state(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs, *, accepted: bool,
-        event_id: str | None = None
+        self,
+        order_id: OrderId | str,
+        timestamp_ns: TimestampNs,
+        *,
+        accepted: bool,
+        event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state not in (OrderState.ORPHANED, OrderState.UNKNOWN_RECONCILE):
@@ -752,8 +968,12 @@ class OrderManager:
         next_state = OrderStateMachine.transition(record.state, recovery_event)
         updated = replace(record, state=next_state, updated_at_ns=timestamp_ns)
         self._commit_order_transition(
-            updated, record, recovery_event, timestamp_ns,
-            "external simulation state reconciled to accepted order", event_id
+            updated,
+            record,
+            recovery_event,
+            timestamp_ns,
+            "external simulation state reconciled to accepted order",
+            event_id,
         )
         return updated
 
@@ -936,10 +1156,7 @@ class OrderManager:
             valuation_snapshot,
             valuation_error,
         )
-        reports = tuple(
-            self.execution_report(order_id)
-            for order_id in sorted(plan.all_order_ids)
-        )
+        reports = tuple(self.execution_report(order_id) for order_id in sorted(plan.all_order_ids))
         target_deviations = tuple(
             (report.order_id, report.target_deviation_quantity)
             for report in reports
@@ -947,7 +1164,8 @@ class OrderManager:
         )
         batch_event_ids = {str(item.event_id) for item in plan.events}
         processed_events = tuple(
-            step.event for step in plan.scheduler_steps
+            step.event
+            for step in plan.scheduler_steps
             if str(step.event.event_id) in batch_event_ids
         )
         result = BatchExecutionResult(
@@ -987,9 +1205,15 @@ class OrderManager:
         if batch.execution_timestamp_ns <= batch.decision_timestamp_ns:
             raise ValueError("batch execution boundary must follow its decision boundary")
         current_clock_time = self.scheduler.clock.current_time_ns
-        if current_clock_time is not None and batch.decision_timestamp_ns < current_clock_time.value:
+        if (
+            current_clock_time is not None
+            and batch.decision_timestamp_ns < current_clock_time.value
+        ):
             raise ValueError("batch decision boundary precedes the scheduler clock")
-        if current_clock_time is not None and current_clock_time.value > batch.execution_timestamp_ns:
+        if (
+            current_clock_time is not None
+            and current_clock_time.value > batch.execution_timestamp_ns
+        ):
             raise ValueError("batch execution boundary precedes the scheduler clock")
         timestamp = TimestampNs(batch.execution_timestamp_ns)
         decision_timestamp = TimestampNs(batch.decision_timestamp_ns)
@@ -1012,10 +1236,12 @@ class OrderManager:
             str(item.instrument_id): item for item in batch.buy_rejections
         }
         reprocessable_buys = tuple(
-            item for item in batch.original_buy_intents
+            item
+            for item in batch.original_buy_intents
             if (
                 str(item.instrument_id) not in buy_rejections_by_instrument
-                or getattr(buy_rejections_by_instrument[str(item.instrument_id)].code, "value", "") not in hard_buy_rejection_codes
+                or getattr(buy_rejections_by_instrument[str(item.instrument_id)].code, "value", "")
+                not in hard_buy_rejection_codes
             )
         )
         eligible_intents = tuple(batch.eligible_sell_intents) + reprocessable_buys
@@ -1025,7 +1251,10 @@ class OrderManager:
                 raise ValueError("execution batch is missing a required open-price reference")
             if price.timestamp_ns.value != timestamp.value:
                 raise ValueError("execution price reference is not at the exact batch boundary")
-            if price.dataset_revision_id != intent.dataset_revision_id or str(price.dataset_revision_id) != batch.dataset_revision_id:
+            if (
+                price.dataset_revision_id != intent.dataset_revision_id
+                or str(price.dataset_revision_id) != batch.dataset_revision_id
+            ):
                 raise ValueError("execution batch price revision differs from order provenance")
             if intent.execution_model_id != self.fill_model.model_id:
                 raise ValueError("execution batch order references a different fill model")
@@ -1078,10 +1307,12 @@ class OrderManager:
 
             sell_order_ids: list[str] = []
             sell_events: list[EventEnvelope] = []
-            sells = tuple(sorted(
-                batch.eligible_sell_intents,
-                key=lambda item: (str(item.instrument_id), str(item.order_id)),
-            ))
+            sells = tuple(
+                sorted(
+                    batch.eligible_sell_intents,
+                    key=lambda item: (str(item.instrument_id), str(item.order_id)),
+                )
+            )
             for index, intent in enumerate(sells):
                 record = self.submit(intent, decision_timestamp)
                 if record.state is not OrderState.NEW_PENDING:
@@ -1105,15 +1336,19 @@ class OrderManager:
                 order_id: self.get_order(order_id).intent.requested_quantity
                 for order_id in rejected_buy_ids
             }
-            buys = tuple(sorted(
-                reprocessable_buys,
-                key=lambda item: (str(item.instrument_id), str(item.order_id)),
-            ))
+            buys = tuple(
+                sorted(
+                    reprocessable_buys,
+                    key=lambda item: (str(item.instrument_id), str(item.order_id)),
+                )
+            )
             for original in buys:
                 record = self.submit(original, decision_timestamp)
                 if record.state is not OrderState.NEW_PENDING:
                     initial_accepted[str(record.intent.order_id)] = Quantity(Decimal(0))
-                    initial_deviations[str(record.intent.order_id)] = record.intent.requested_quantity
+                    initial_deviations[str(record.intent.order_id)] = (
+                        record.intent.requested_quantity
+                    )
                     continue
                 price = references.get(record.intent.instrument_id)
                 if price is None:
@@ -1125,7 +1360,9 @@ class OrderManager:
                         event_id=f"{batch.batch_id}:buy-missing-open:{record.intent.order_id}",
                     )
                     initial_accepted[str(record.intent.order_id)] = Quantity(Decimal(0))
-                    initial_deviations[str(record.intent.order_id)] = record.intent.requested_quantity
+                    initial_deviations[str(record.intent.order_id)] = (
+                        record.intent.requested_quantity
+                    )
                     continue
                 buy_order_ids.append(str(record.intent.order_id))
 
@@ -1186,7 +1423,9 @@ class OrderManager:
             raise ValueError("unsupported OMS lifecycle event type")
         if not isinstance(payload, OrderLifecyclePayload):
             raise TypeError("OMS lifecycle event requires OrderLifecyclePayload")
-        digest = sha256(canonical_json_bytes((event_type.value, payload, timestamp_ns.value))).hexdigest()
+        digest = sha256(
+            canonical_json_bytes((event_type.value, payload, timestamp_ns.value))
+        ).hexdigest()
         event_id = EventId(f"evt-{digest}")
         correlation = EventId(f"order-{sha256(payload.order_id.encode()).hexdigest()}")
         event = EventEnvelope(
@@ -1209,7 +1448,6 @@ class OrderManager:
         self.scheduler.schedule(event)
         return event
 
-
     def _build_lifecycle_event(
         self,
         event_type: EventType,
@@ -1222,9 +1460,7 @@ class OrderManager:
         correlation_id: EventId | None = None,
     ) -> EventEnvelope:
         digest = sha256(
-            canonical_json_bytes(
-                (event_type.value, payload, timestamp_ns.value, str(causation_id))
-            )
+            canonical_json_bytes((event_type.value, payload, timestamp_ns.value, str(causation_id)))
         ).hexdigest()
         return EventEnvelope(
             event_id=EventId(f"evt-{digest}"),
@@ -1248,9 +1484,7 @@ class OrderManager:
     def _build_buy_batch_ready_event(
         self, batch_id: str, timestamp_ns: TimestampNs
     ) -> EventEnvelope:
-        payload = OrderBatchReadyPayload(
-            batch_id, f"oms-buy-batch:{batch_id}", timestamp_ns.value
-        )
+        payload = OrderBatchReadyPayload(batch_id, f"oms-buy-batch:{batch_id}", timestamp_ns.value)
         digest = sha256(canonical_json_bytes(payload)).hexdigest()
         return EventEnvelope(
             event_id=EventId(f"evt-{digest}"),
@@ -1298,7 +1532,10 @@ class OrderManager:
         # Sells are already committed because their fill events have source priority 0.
         for index, order_id in enumerate(plan.sell_order_ids):
             record = self.get_order(order_id)
-            if record.state in (OrderState.ACKED, OrderState.PARTIALLY_FILLED) and record.leaves_quantity.amount > 0:
+            if (
+                record.state in (OrderState.ACKED, OrderState.PARTIALLY_FILLED)
+                and record.leaves_quantity.amount > 0
+            ):
                 expiry_payload = OrderLifecyclePayload(
                     order_id,
                     f"batch-expire:{payload.batch_id}:sell:{order_id}",
@@ -1316,7 +1553,9 @@ class OrderManager:
                     )
                 )
 
-        buy_candidates: list[tuple[str, OrderRecord, Decimal, ExecutionPrice, InstrumentIdentity]] = []
+        buy_candidates: list[
+            tuple[str, OrderRecord, Decimal, ExecutionPrice, InstrumentIdentity]
+        ] = []
         total_required = Decimal(0)
         for order_id in plan.buy_order_ids:
             record = self.get_order(order_id)
@@ -1347,8 +1586,10 @@ class OrderManager:
             buy_candidates.append((order_id, record, candidate_quantity, price, identity))
 
         available_cash = self.ledger.available_cash.amount
-        scaling_factor = Decimal(1) if total_required <= available_cash else (
-            available_cash / total_required if total_required > 0 else Decimal(0)
+        scaling_factor = (
+            Decimal(1)
+            if total_required <= available_cash
+            else (available_cash / total_required if total_required > 0 else Decimal(0))
         )
         accepted: dict[str, Decimal] = {}
         rejection: dict[str, tuple[OrderRejectionCode, str]] = {}
@@ -1365,7 +1606,10 @@ class OrderManager:
                     "post-sell available cash cannot fund the minimum executable quantity",
                 )
                 continue
-            if record.intent.minimum_quantity is not None and quantity < record.intent.minimum_quantity.amount:
+            if (
+                record.intent.minimum_quantity is not None
+                and quantity < record.intent.minimum_quantity.amount
+            ):
                 rejection[order_id] = (
                     OrderRejectionCode.BELOW_MINIMUM_QUANTITY,
                     "post-sell affordability scaling falls below minimum quantity",
@@ -1425,16 +1669,13 @@ class OrderManager:
                         OrderRejectionCode.BELOW_MINIMUM_QUANTITY,
                         "affordable quantity falls below the instrument minimum",
                     )
-                elif (
-                    record.intent.minimum_notional is not None
-                    and (
-                        next_quantity * references[record.intent.instrument_id].price.amount
+                elif record.intent.minimum_notional is not None and (
+                    next_quantity * references[record.intent.instrument_id].price.amount
+                    < record.intent.minimum_notional
+                    or (
+                        record.intent.decision_reference_price is not None
+                        and next_quantity * record.intent.decision_reference_price.amount
                         < record.intent.minimum_notional
-                        or (
-                            record.intent.decision_reference_price is not None
-                            and next_quantity * record.intent.decision_reference_price.amount
-                            < record.intent.minimum_notional
-                        )
                     )
                 ):
                     del accepted[order_id]
@@ -1453,7 +1694,11 @@ class OrderManager:
             if order_id in rejection:
                 code, reason = rejection[order_id]
                 decision = BuyAffordabilityDecision(
-                    order_id, timestamp, None, code, reason,
+                    order_id,
+                    timestamp,
+                    None,
+                    code,
+                    reason,
                     f"{payload.batch_id}:buy-decision:{order_id}",
                 )
                 transitions.append(
@@ -1464,13 +1709,15 @@ class OrderManager:
                 continue
             quantity = accepted[order_id]
             decision = BuyAffordabilityDecision(
-                order_id, timestamp, Quantity(quantity), None, None,
+                order_id,
+                timestamp,
+                Quantity(quantity),
+                None,
+                None,
                 f"{payload.batch_id}:buy-decision:{order_id}",
             )
             transitions.append(
-                StateTransitionProposal(
-                    decision.transition_id, "APPLY_BUY_AFFORDABILITY", decision
-                )
+                StateTransitionProposal(decision.transition_id, "APPLY_BUY_AFFORDABILITY", decision)
             )
             simulated_record = replace(
                 record,
@@ -1581,26 +1828,38 @@ class OrderManager:
             )
             return
         if event.event_type is EventType.ORDER_EXPIRED:
-            self.expire(payload.order_id, timestamp, payload.reason or "eligible open unavailable", event_id=event_id)
+            self.expire(
+                payload.order_id,
+                timestamp,
+                payload.reason or "eligible open unavailable",
+                event_id=event_id,
+            )
             return
         if event.event_type is EventType.OMS_ORDER_REJECTED:
             if payload.rejection_code is None or payload.reason is None:
                 raise ValueError("order rejection requires structured code and reason")
             self.reject(
-                payload.order_id, OrderRejectionCode(payload.rejection_code),
-                payload.reason, timestamp, event_id=event_id
+                payload.order_id,
+                OrderRejectionCode(payload.rejection_code),
+                payload.reason,
+                timestamp,
+                event_id=event_id,
             )
             return
         if event.event_type is EventType.OMS_ORDER_ORPHANED:
             self.mark_orphaned(
-                payload.order_id, timestamp, payload.reason or "orphaned during recovery",
-                event_id=event_id
+                payload.order_id,
+                timestamp,
+                payload.reason or "orphaned during recovery",
+                event_id=event_id,
             )
             return
         if event.event_type is EventType.OMS_ORDER_UNKNOWN:
             self.mark_unknown(
-                payload.order_id, timestamp, payload.reason or "unknown during recovery",
-                event_id=event_id
+                payload.order_id,
+                timestamp,
+                payload.reason or "unknown during recovery",
+                event_id=event_id,
             )
             return
         if event.event_type is EventType.OMS_ORDER_RECONCILED:
@@ -1617,11 +1876,7 @@ class OrderManager:
             raise TypeError("OMS fill event has an invalid payload")
         return HandlerResult(
             self.handler_id,
-            (
-                StateTransitionProposal(
-                    str(event.event_id), "APPLY_SIMULATED_FILL", event
-                ),
-            ),
+            (StateTransitionProposal(str(event.event_id), "APPLY_SIMULATED_FILL", event),),
         )
 
     def commit_dispatch(self, dispatch: DispatchResult) -> None:
@@ -1635,7 +1890,9 @@ class OrderManager:
                     self._apply_fill_event(proposal.payload)
                 elif proposal.transition_type == "APPLY_ORDER_LIFECYCLE":
                     if not isinstance(proposal.payload, EventEnvelope):
-                        raise TypeError("OMS lifecycle transition does not contain its source event")
+                        raise TypeError(
+                            "OMS lifecycle transition does not contain its source event"
+                        )
                     self._apply_lifecycle_event(proposal.payload)
                 elif proposal.transition_type == "RECORD_POST_SELL_CASH":
                     if not isinstance(proposal.payload, BatchCashSnapshot):
@@ -1647,7 +1904,6 @@ class OrderManager:
                     self._apply_buy_affordability(proposal.payload)
             derived_events.extend(getattr(result, "derived_events", ()))
         self._commit_batch_dispatch(dispatch, tuple(derived_events))
-
 
     def _record_post_sell_cash(self, snapshot: BatchCashSnapshot) -> None:
         plan = self._pending_batch_plans.get(snapshot.batch_id)
@@ -1662,13 +1918,17 @@ class OrderManager:
             if decision.rejection_code is None or decision.reason is None:
                 raise ValueError("rejected buy decision is missing its structured reason")
             self.reject(
-                decision.order_id, decision.rejection_code, decision.reason,
-                decision.timestamp_ns, event_id=decision.transition_id
+                decision.order_id,
+                decision.rejection_code,
+                decision.reason,
+                decision.timestamp_ns,
+                event_id=decision.transition_id,
             )
             accepted = Quantity(Decimal(0))
         else:
             self.acknowledge(
-                decision.order_id, decision.timestamp_ns,
+                decision.order_id,
+                decision.timestamp_ns,
                 accepted_quantity=decision.accepted_quantity,
                 event_id=decision.transition_id,
             )
@@ -1807,7 +2067,9 @@ class OrderManager:
             self._assert_reconciled()
             return
         if timestamp.value < record.updated_at_ns.value:
-            raise ValueError("fill event is older than current order state; process lifecycle events chronologically")
+            raise ValueError(
+                "fill event is older than current order state; process lifecycle events chronologically"
+            )
         if record.state not in (
             OrderState.ACKED,
             OrderState.PARTIALLY_FILLED,
@@ -1854,8 +2116,10 @@ class OrderManager:
         step = record.intent.quantity_step
         if step is None or quantity.amount % step.amount != 0:
             self._reject_execution(
-                record, OrderRejectionCode.INVALID_QUANTITY_STEP,
-                "fill quantity violates the accepted instrument quantity step", timestamp,
+                record,
+                OrderRejectionCode.INVALID_QUANTITY_STEP,
+                "fill quantity violates the accepted instrument quantity step",
+                timestamp,
             )
             return
         if (
@@ -1863,33 +2127,38 @@ class OrderManager:
             and quantity.amount < record.intent.minimum_quantity.amount
         ):
             self._reject_execution(
-                record, OrderRejectionCode.BELOW_MINIMUM_QUANTITY,
-                "fill quantity is below the instrument minimum", timestamp,
+                record,
+                OrderRejectionCode.BELOW_MINIMUM_QUANTITY,
+                "fill quantity is below the instrument minimum",
+                timestamp,
             )
             return
         notional = quantity.amount * fill_price.amount
-        if (
-            record.intent.minimum_notional is not None
-            and notional < record.intent.minimum_notional
-        ):
+        if record.intent.minimum_notional is not None and notional < record.intent.minimum_notional:
             self._reject_execution(
-                record, OrderRejectionCode.BELOW_MINIMUM_NOTIONAL,
-                "fill notional is below the instrument minimum", timestamp,
+                record,
+                OrderRejectionCode.BELOW_MINIMUM_NOTIONAL,
+                "fill notional is below the instrument minimum",
+                timestamp,
             )
             return
         if record.intent.side is OrderSide.BUY:
             if notional + fee > self.ledger.available_cash.amount:
                 self._reject_execution(
-                    record, OrderRejectionCode.INSUFFICIENT_CASH,
-                    "purchase fill including commission exceeds available cash", timestamp,
+                    record,
+                    OrderRejectionCode.INSUFFICIENT_CASH,
+                    "purchase fill including commission exceeds available cash",
+                    timestamp,
                 )
                 return
         else:
             position = self.ledger.position(record.intent.instrument_id)
             if position is None or quantity.amount > position.quantity:
                 self._reject_execution(
-                    record, OrderRejectionCode.INSUFFICIENT_INVENTORY,
-                    "sale fill exceeds available ledger inventory", timestamp,
+                    record,
+                    OrderRejectionCode.INSUFFICIENT_INVENTORY,
+                    "sale fill exceeds available ledger inventory",
+                    timestamp,
                 )
                 return
         report = build_execution_cost_report(
@@ -1918,10 +2187,8 @@ class OrderManager:
             if leaves < 0:
                 raise ValueError("fill would create negative leaves quantity")
             total_value = (
-                (record.average_fill_price.amount if record.average_fill_price else Decimal(0))
-                * record.cumulative_filled_quantity.amount
-                + fill_price.amount * quantity.amount
-            )
+                record.average_fill_price.amount if record.average_fill_price else Decimal(0)
+            ) * record.cumulative_filled_quantity.amount + fill_price.amount * quantity.amount
             average = total_value / cumulative
         full = leaves == 0
         next_state = (
@@ -2126,22 +2393,25 @@ class OrderManager:
         reason: str,
         event_id: str | None = None,
     ) -> None:
-        transition_id = event_id or sha256(
-            canonical_json_bytes(
-                (
-                    str(record.intent.order_id),
-                    None if previous_state is None else previous_state.value,
-                    event_type.value,
-                    next_state.value,
-                    timestamp_ns.value,
-                    filled_before,
-                    filled_after,
-                    leaves_before,
-                    leaves_after,
-                    reason,
+        transition_id = (
+            event_id
+            or sha256(
+                canonical_json_bytes(
+                    (
+                        str(record.intent.order_id),
+                        None if previous_state is None else previous_state.value,
+                        event_type.value,
+                        next_state.value,
+                        timestamp_ns.value,
+                        filled_before,
+                        filled_after,
+                        leaves_before,
+                        leaves_after,
+                        reason,
+                    )
                 )
-            )
-        ).hexdigest()
+            ).hexdigest()
+        )
         transition = OrderTransition(
             str(record.intent.order_id),
             previous_state,

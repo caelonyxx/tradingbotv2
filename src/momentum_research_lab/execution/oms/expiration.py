@@ -1,12 +1,14 @@
 """Deterministic expiry at the eligible execution boundary."""
 
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.execution.oms.order_manager import OrderManager
 from momentum_research_lab.execution.oms.models import OrderRecord, OrderState
+from momentum_research_lab.execution.oms.order_manager import OrderManager
 
 
 def expire_unfilled_orders(
-    manager: OrderManager, boundary: TimestampNs, reason: str = "eligible next-open event unavailable"
+    manager: OrderManager,
+    boundary: TimestampNs,
+    reason: str = "eligible next-open event unavailable",
 ) -> tuple[OrderRecord, ...]:
     """Expire active orders whose exact eligible open has passed without a valid reference."""
     expired: list[OrderRecord] = []

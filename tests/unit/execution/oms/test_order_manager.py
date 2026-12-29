@@ -20,11 +20,14 @@ from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Currency, Money, Price, Quantity, TimestampNs
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.registry import build_default_event_registry
-from momentum_research_lab.engine.replay.journal_records import event_from_primitive, event_to_primitive
+from momentum_research_lab.engine.replay.journal_records import (
+    event_from_primitive,
+    event_to_primitive,
+)
 from momentum_research_lab.engine.scheduler.event_queue import EventQueue
 from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
-from momentum_research_lab.execution.costs.cost_models import ExecutionCostEngine
 from momentum_research_lab.execution.costs.cost_models import (
+    ExecutionCostEngine,
     ExecutionCostScenario,
     ExecutionCostScenarioName,
 )
@@ -255,9 +258,7 @@ def test_expiration_never_substitutes_another_price() -> None:
 def test_opposite_side_intents_at_same_boundary_are_rejected() -> None:
     manager = make_manager()
     accepted_order(manager, make_intent("buy-1"))
-    sell = manager.submit(
-        make_intent("sell-1", side=OrderSide.SELL), TimestampNs(11)
-    )
+    sell = manager.submit(make_intent("sell-1", side=OrderSide.SELL), TimestampNs(11))
     assert sell.state is OrderState.REJECTED
     assert sell.rejection_code is OrderRejectionCode.INVALID_PROPOSAL
 
@@ -324,7 +325,6 @@ def test_partial_fill_model_cannot_exceed_accepted_leaves() -> None:
     record = accepted_order(manager, make_intent(model_id=model.model_id, quantity="2"))
     with pytest.raises(ValueError, match="capacity exceeds accepted order leaves"):
         manager.schedule_fills(record.intent.order_id, make_open())
-
 
 
 def test_insufficient_cash_rejects_fill_without_mutating_ledger() -> None:
@@ -426,8 +426,12 @@ def test_fill_idempotency_snapshot_restores_entries() -> None:
     assert restored.entries == ledger.entries
     assert not restored.register(fill)
 
+
 def test_terminal_state_machine_rejects_regression() -> None:
-    assert OrderStateMachine.transition(OrderState.ACKED, LifecycleEvent.FULL_FILL) is OrderState.FILLED
+    assert (
+        OrderStateMachine.transition(OrderState.ACKED, LifecycleEvent.FULL_FILL)
+        is OrderState.FILLED
+    )
     with pytest.raises(ValueError, match="terminal"):
         OrderStateMachine.transition(OrderState.FILLED, LifecycleEvent.CANCEL_ACK)
 

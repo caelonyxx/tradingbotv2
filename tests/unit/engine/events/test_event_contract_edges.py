@@ -579,15 +579,36 @@ def test_event_definition_rejects_fields_not_present_in_registered_schemas() -> 
 
 def test_simulated_fill_payload_validates_identity_numeric_and_timestamp_fields() -> None:
     payload = SimulatedFillPayload(
-        "order-1", "fill-1", "a" * 64, "BTC-USDT", "BUY",
-        "1", "100", "100", "0.1", "USDT", 20,
-        "market-event-1", "NEXT_OPEN", "1.0.0", "revision-1", "MAKER",
+        "order-1",
+        "fill-1",
+        "a" * 64,
+        "BTC-USDT",
+        "BUY",
+        "1",
+        "100",
+        "100",
+        "0.1",
+        "USDT",
+        20,
+        "market-event-1",
+        "NEXT_OPEN",
+        "1.0.0",
+        "revision-1",
+        "MAKER",
     )
     assert payload.idempotency_key == "a" * 64
     for field in (
-        "order_id", "fill_id", "idempotency_key", "instrument_id", "side",
-        "commission_currency", "market_data_event_id", "execution_model_id",
-        "execution_model_version", "dataset_revision_id", "liquidity_flag",
+        "order_id",
+        "fill_id",
+        "idempotency_key",
+        "instrument_id",
+        "side",
+        "commission_currency",
+        "market_data_event_id",
+        "execution_model_id",
+        "execution_model_version",
+        "dataset_revision_id",
+        "liquidity_flag",
     ):
         with pytest.raises(ValueError, match=f"{field} must be nonempty"):
             replace(payload, **{field: ""})
@@ -643,5 +664,3 @@ def test_order_batch_ready_payload_validates_identity_and_timestamp() -> None:
     for timestamp in (True, -1, 1.5):
         with pytest.raises(ValueError, match="timestamp must be nonnegative"):
             OrderBatchReadyPayload("batch", "key", timestamp)
-
-
