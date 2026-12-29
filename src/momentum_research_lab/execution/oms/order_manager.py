@@ -465,11 +465,12 @@ class OrderManager:
             pending.requested_leaves_quantity.amount, record.leaves_quantity.amount
         )
         accepted = record.cumulative_filled_quantity.amount + new_leaves
-        next_state = (
-            OrderState.ACKED
+        replacement_event = (
+            LifecycleEvent.REPLACE_ACK
             if record.cumulative_filled_quantity.amount == 0
-            else OrderState.PARTIALLY_FILLED
+            else LifecycleEvent.REPLACE_ACK_PARTIAL
         )
+        next_state = OrderStateMachine.transition(record.state, replacement_event)
         updated = replace(
             record,
             client_order_id=pending.new_client_order_id,
@@ -482,7 +483,7 @@ class OrderManager:
             updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.REPLACE_ACK, timestamp_ns,
+            updated, record, replacement_event, timestamp_ns,
             "replacement acknowledged with cumulative fills preserved", None
         )
         return updated
@@ -509,17 +510,18 @@ class OrderManager:
             return record
         if pending is None or pending.replacement_sequence != replacement_sequence:
             raise ValueError("replacement rejection does not match pending sequence")
-        next_state = (
-            OrderState.ACKED
+        rejection_event = (
+            LifecycleEvent.REPLACE_REJECT
             if record.cumulative_filled_quantity.amount == 0
-            else OrderState.PARTIALLY_FILLED
+            else LifecycleEvent.REPLACE_REJECT_PARTIAL
         )
+        next_state = OrderStateMachine.transition(record.state, rejection_event)
         updated = replace(
             record, state=next_state, pending_replacement=None,
             replacement_sequence=replacement_sequence, updated_at_ns=timestamp_ns
         )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.REPLACE_REJECT, timestamp_ns,
+            updated, record, rejection_event, timestamp_ns,
             "replacement rejected; prior leaves retained", None
         )
         return updated
@@ -560,8 +562,9 @@ class OrderManager:
             return record
         if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
             raise ValueError("only accepted nonterminal orders can become orphaned")
+        next_state = OrderStateMachine.transition(record.state, LifecycleEvent.MARK_ORPHANED)
         updated = replace(
-            record, state=OrderState.ORPHANED, updated_at_ns=timestamp_ns,
+            record, state=next_state, updated_at_ns=timestamp_ns,
             pending_cancel=False, pending_replacement=None,
         )
         self._commit_order_transition(
@@ -577,8 +580,9 @@ class OrderManager:
             return record
         if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
             raise ValueError("only accepted nonterminal orders can become unknown")
+        next_state = OrderStateMachine.transition(record.state, LifecycleEvent.MARK_UNKNOWN)
         updated = replace(
-            record, state=OrderState.UNKNOWN_RECONCILE, updated_at_ns=timestamp_ns,
+            record, state=next_state, updated_at_ns=timestamp_ns,
             pending_cancel=False, pending_replacement=None,
         )
         self._commit_order_transition(
@@ -594,15 +598,15 @@ class OrderManager:
             raise ValueError("order is not in a recovery state")
         if not accepted:
             raise ValueError("recovery cannot silently accept an unresolved order")
-        next_state = (
-            OrderState.PARTIALLY_FILLED
+        recovery_event = (
+            LifecycleEvent.RECONCILED_PARTIAL
             if record.cumulative_filled_quantity.amount > 0
-            else OrderState.ACKED
+            else LifecycleEvent.RECONCILED
         )
-        OrderStateMachine.transition(record.state, LifecycleEvent.RECONCILED)
+        next_state = OrderStateMachine.transition(record.state, recovery_event)
         updated = replace(record, state=next_state, updated_at_ns=timestamp_ns)
         self._commit_order_transition(
-            updated, record, LifecycleEvent.RECONCILED, timestamp_ns,
+            updated, record, recovery_event, timestamp_ns,
             "external simulation state reconciled to accepted order", None
         )
         return updated
@@ -955,9 +959,10 @@ class OrderManager:
     ) -> None:
         """Reject an unfilled order or cancel only its remaining quantity after partial fills."""
         if record.cumulative_filled_quantity.amount == 0:
+            next_state = OrderStateMachine.transition(record.state, LifecycleEvent.EXECUTION_REJECT)
             updated = replace(
                 record,
-                state=OrderState.REJECTED,
+                state=next_state,
                 accepted_quantity=Quantity(Decimal(0)),
                 leaves_quantity=Quantity(Decimal(0)),
                 updated_at_ns=timestamp_ns,
@@ -967,9 +972,10 @@ class OrderManager:
                 rejection_reason=reason,
             )
         else:
+            next_state = OrderStateMachine.transition(record.state, LifecycleEvent.EXECUTION_REJECT)
             updated = replace(
                 record,
-                state=OrderState.CANCELED,
+                state=next_state,
                 accepted_quantity=record.cumulative_filled_quantity,
                 leaves_quantity=Quantity(Decimal(0)),
                 updated_at_ns=timestamp_ns,
@@ -979,7 +985,7 @@ class OrderManager:
                 rejection_reason=reason,
             )
         self._commit_order_transition(
-            updated, record, LifecycleEvent.REJECT, timestamp_ns, reason, None
+            updated, record, LifecycleEvent.EXECUTION_REJECT, timestamp_ns, reason, None
         )
 
     def checkpoint(self) -> OmsCheckpoint:
