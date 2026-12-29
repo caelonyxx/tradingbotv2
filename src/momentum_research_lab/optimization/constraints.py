@@ -60,7 +60,7 @@ class TurnoverConvention(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ConstraintRule:
-    """One declarative rule; threshold units are defined by its category."""
+    """One declarative rule with an explicit, serializable mathematical definition."""
 
     constraint_id: str
     category: ConstraintCategory
@@ -70,10 +70,27 @@ class ConstraintRule:
     maximum: Decimal | None = None
     severity: ConstraintSeverity = ConstraintSeverity.HARD
     enabled: bool = True
+    definition: str = ""
 
     def __post_init__(self) -> None:
         if not self.constraint_id.strip():
             raise ValueError("constraint_id must be nonempty")
+        if not self.definition.strip():
+            definitions = {
+                ConstraintCategory.INSTRUMENT_WEIGHT: "minimum_i <= abs(w_i) <= maximum_i",
+                ConstraintCategory.LONG_ONLY: "w_i >= 0 for every instrument i",
+                ConstraintCategory.GROSS_EXPOSURE: "sum_i(abs(w_i)) <= threshold",
+                ConstraintCategory.NET_EXPOSURE: "abs(sum_i(w_i)) <= threshold",
+                ConstraintCategory.GROUP_EXPOSURE: "sum_{i in scope}(abs(w_i)) <= threshold",
+                ConstraintCategory.TURNOVER: "configured_turnover_norm(w, w_current) <= threshold",
+                ConstraintCategory.TRANSACTION_COST: "estimated_transition_cost <= threshold",
+                ConstraintCategory.LIQUIDITY: "trade_notional_i <= min(rule_cap, supplied_capacity_i)",
+                ConstraintCategory.CASH_BALANCE: "available_cash >= threshold",
+                ConstraintCategory.CASH_FEASIBILITY: "post_transition_cash >= configured_reserve",
+                ConstraintCategory.MIN_POSITIONS: "count(valid_LONG_and_nonzero_weight) >= threshold",
+                ConstraintCategory.FULLY_INVESTED: "sum_i(w_i) == configured_target_within_tolerance",
+            }
+            object.__setattr__(self, "definition", definitions[self.category])
         if len(self.scope) != len(set(self.scope)):
             raise ValueError("constraint scope must not contain duplicate instruments")
         for name in ("threshold", "minimum", "maximum"):
