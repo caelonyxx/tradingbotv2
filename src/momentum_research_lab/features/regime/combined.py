@@ -30,7 +30,6 @@ class MomentumRegimeFeature:
     feature_id = FeatureId("regime.momentum.28")
     implementation_version = "1.0.0"
     reference_id = "stage-5-reference:momentum-regime-v1"
-    reference_id = "1.0.0"
     metadata = FeatureMetadata(
         feature_id=feature_id,
         feature_version="1.0.0",
