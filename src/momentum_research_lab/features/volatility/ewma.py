@@ -177,14 +177,19 @@ class ZeroMeanEWMAVolatilityFeature:
         else:
             updated = state.operator.update(log_return, observation.context.observation_ts_ns.value)
             variance = updated.value
-        if variance is None or not math.isfinite(float(variance)) or float(variance) < 0:
+        if (
+            variance is None
+            or isinstance(variance, tuple)
+            or not math.isfinite(variance)
+            or variance < 0
+        ):
             return self._invalid(
                 state,
                 "EWMA_VARIANCE_UNSTABLE",
                 "EWMA variance is not finite and nonnegative",
                 FeatureValidityStatus.NUMERICALLY_UNSTABLE,
             )
-        value = math.sqrt(float(variance))
+        value = math.sqrt(variance)
         return FeatureComputation(
             value,
             FeatureValidity(FeatureValidityStatus.VALID),
@@ -238,8 +243,12 @@ class ZeroMeanEWMAVolatilityFeature:
         if len(snapshot.operator_snapshots) != 2:
             raise ValueError("EWMA snapshot requires variance operator and close buffer")
         values = dict(snapshot.scalar_state)
-        seed_squares = json.loads(values["seed_squares_json"])
-        records = json.loads(values["source_record_ids_json"])
+        seed_json = values.get("seed_squares_json")
+        records_json = values.get("source_record_ids_json")
+        if not isinstance(seed_json, str) or not isinstance(records_json, str):
+            raise ValueError("EWMA snapshot is missing seed or source lineage")
+        seed_squares = json.loads(seed_json)
+        records = json.loads(records_json)
         if not isinstance(seed_squares, list) or not isinstance(records, list):
             raise ValueError("EWMA snapshot history must be JSON lists")
         ring_snapshot = snapshot.operator_snapshots[1]
