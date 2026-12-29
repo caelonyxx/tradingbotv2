@@ -1,5 +1,13 @@
 """Independent verification references and read-only audit contracts."""
 
+from momentum_research_lab.verification.accounting import (
+    ReferenceFill,
+    ReferenceLedger,
+    ReferencePosition,
+    ReferenceValuation,
+    replay_fills_independently,
+    value_reference_ledger,
+)
 from momentum_research_lab.verification.references import (
     annualized_volatility,
     close_drawdown,
@@ -37,6 +45,10 @@ from momentum_research_lab.verification.temporal import (
 )
 
 __all__ = [
+    "ReferenceFill",
+    "ReferenceLedger",
+    "ReferencePosition",
+    "ReferenceValuation",
     "TemporalAuditReport",
     "TemporalAuditStatus",
     "TemporalFinding",
@@ -57,6 +69,7 @@ __all__ = [
     "quote_volume_mean",
     "quote_volume_median",
     "quote_volume_zscore",
+    "replay_fills_independently",
     "rolling_high",
     "sale_cost_basis",
     "sample_covariance",
@@ -66,6 +79,7 @@ __all__ = [
     "sma_spread",
     "trend_regime",
     "turnover_l1",
+    "value_reference_ledger",
     "volatility_regime",
     "zero_mean_ewma_volatility",
 ]
