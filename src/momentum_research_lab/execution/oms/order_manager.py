@@ -817,7 +817,6 @@ class OrderManager:
                     source_priority=source_priority,
                     source_record_ordinal=item.ordinal,
                     ingest_sequence=None if derived else 0,
-                    derived_event_ordinal=item.ordinal if derived else None,
                     available_at_ns=execution_price.timestamp_ns,
                     barrier_ts_ns=execution_price.timestamp_ns,
                     idempotency_key=f"oms-fill:{fill_id}",
