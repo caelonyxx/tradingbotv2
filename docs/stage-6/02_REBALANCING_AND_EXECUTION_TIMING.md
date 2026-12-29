@@ -49,7 +49,7 @@ The planner performs a point-in-time metadata lookup at the eligible execution t
 - Knowledge available by decision time and ingestion available by the immutable cutoff.
 - Metadata valid at the eligible execution boundary.
 - ACTIVE status and listing/delisting validity.
-- A known market quantity step, preferring MARKET_LOT_SIZE and falling back to LOT_SIZE only when no relevant unknown source filter is recorded.
+- A known market quantity step, minimum quantity, maximum quantity and minimum notional; MARKET_LOT_SIZE values take precedence and LOT_SIZE values are used only when no relevant unknown source filter is recorded.
 
 Unknown mandatory LOT_SIZE, MARKET_LOT_SIZE, MIN_NOTIONAL or NOTIONAL filters fail closed. Quantity calculations use Decimal and round down to the applicable step. Known minimum/maximum quantity and notional filters are checked using the decision close and checked again at the execution boundary using the simulated fill reference.
 
