@@ -113,8 +113,15 @@ class StrategyRegistry:
         decision = registration.strategy.evaluate(
             context, registration.parameters, registration.parameter_hash
         )
+        required_result_ids = {
+            context.feature_result(item.feature_id, item.feature_version).feature_result_id
+            for item in metadata.required_features
+            if context.feature_result(item.feature_id, item.feature_version) is not None
+        }
         if (
-            decision.strategy_id != metadata.strategy_id
+            decision.parameter_hash != registration.parameter_hash
+            or decision.feature_result_id not in required_result_ids
+            or decision.strategy_id != metadata.strategy_id
             or decision.strategy_version != metadata.strategy_version
             or decision.instrument_id != context.instrument_id
             or decision.venue_id != context.venue_id
