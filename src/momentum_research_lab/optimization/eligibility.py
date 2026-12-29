@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from momentum_research_lab.domain.enums import SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
+from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.optimization.constraints import InstrumentEligibility
 from momentum_research_lab.strategies.multi_instrument import InstrumentExclusion
 from momentum_research_lab.strategies.results import StrategyDecision
@@ -13,10 +14,14 @@ def build_instrument_eligibility(
     configured_instrument_ids: tuple[InstrumentId, ...],
     decisions: tuple[StrategyDecision, ...],
     exclusions: tuple[InstrumentExclusion, ...] = (),
+    *,
+    decision_timestamp: TimestampNs,
 ) -> tuple[InstrumentEligibility, ...]:
     """Preserve Stage 5 decision validity and exclusion reasons without inventing signals."""
     if len(configured_instrument_ids) != len(set(configured_instrument_ids)):
         raise ValueError("configured instrument IDs must be unique")
+    if any(item.decision_ts_ns.value > decision_timestamp.value for item in decisions):
+        raise ValueError("future Stage 5 decision cannot enter portfolio eligibility")
     decision_ids = tuple(item.instrument_id for item in decisions)
     exclusion_ids = tuple(item.instrument_id for item in exclusions)
     if len(decision_ids) != len(set(decision_ids)):
