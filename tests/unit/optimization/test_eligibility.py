@@ -104,12 +104,14 @@ def test_stage_five_decisions_and_exclusions_map_without_changing_precedence() -
     states = build_instrument_eligibility(
         (D, C, B, A),
         (decision(A, SignalDirection.LONG), decision(B, SignalDirection.FLAT), invalid_decision(C)),
-        (InstrumentExclusion(
+        (
+            InstrumentExclusion(
                 D,
                 "UNKNOWN_STATUS",
                 "historical eligibility is unknown",
                 ("e" * 64,),
-            ),),
+            ),
+        ),
         decision_timestamp=NOW,
     )
     assert tuple(item.instrument_id for item in states) == (A, B, C, D)
