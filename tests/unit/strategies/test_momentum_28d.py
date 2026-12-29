@@ -66,7 +66,9 @@ def feature_result(
         value=value if valid else None,
         value_type=FeatureValueType.NUMERIC,
         unit="decimal_return",
-        validity=FeatureValidity(status) if valid else FeatureValidity(
+        validity=FeatureValidity(status)
+        if valid
+        else FeatureValidity(
             status, "WARMUP_INCOMPLETE", "29 consecutive closes are not available"
         ),
         parameter_hash="b" * 64,
@@ -136,14 +138,9 @@ def test_invalid_feature_is_not_converted_to_flat() -> None:
 
 
 def test_strategy_rejects_changed_formula_parameters() -> None:
-    altered = tuple(
-        (key, 27 if key == "lookback_period" else value)
-        for key, value in PARAMETERS
-    )
+    altered = tuple((key, 27 if key == "lookback_period" else value) for key, value in PARAMETERS)
     with pytest.raises(StrategyInputError):
-        Momentum28Strategy().evaluate(
-            context(feature_result(sign=1, value=0.1)), altered, HASH
-        )
+        Momentum28Strategy().evaluate(context(feature_result(sign=1, value=0.1)), altered, HASH)
 
 
 def test_strategy_context_rejects_future_or_unavailable_feature() -> None:
@@ -181,15 +178,11 @@ def test_independent_decimal_reference_golden_and_warmup() -> None:
     warming = calculate_momentum_28d_reference([Decimal("100")] * 28)
     assert warming.validity_status is FeatureValidityStatus.WARMING_UP
     assert warming.momentum is None
-    positive = calculate_momentum_28d_reference(
-        [Decimal("100")] * 28 + [Decimal("110")]
-    )
+    positive = calculate_momentum_28d_reference([Decimal("100")] * 28 + [Decimal("110")])
     assert positive.validity_status is FeatureValidityStatus.VALID
     assert positive.momentum == Decimal("0.1")
     assert positive.exact_sign == 1
-    zero = calculate_momentum_28d_reference(
-        [Decimal("100")] * 29
-    )
+    zero = calculate_momentum_28d_reference([Decimal("100")] * 29)
     assert zero.momentum == Decimal("0")
     assert zero.exact_sign == 0
 
