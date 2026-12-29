@@ -40,6 +40,8 @@ class LedgerTransaction:
     resulting_state_digest: str
     previous_record_hash: str
     record_hash: str
+    correction_of_transaction_id: str | None = None
+    correction_reason: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("transaction_id", "account_id", "source_reference", "idempotency_key"):
@@ -56,6 +58,11 @@ class LedgerTransaction:
                 raise ValueError(f"{name} must be finite")
         if self.fee_amount < 0:
             raise ValueError("fee_amount must be nonnegative")
+        if self.transaction_type is TransactionType.CORRECTION:
+            if not self.correction_of_transaction_id or not self.correction_reason:
+                raise ValueError("correction must identify its original transaction and reason")
+        elif self.correction_of_transaction_id is not None or self.correction_reason is not None:
+            raise ValueError("correction metadata is only valid for correction transactions")
         digest_fields = (
             "transaction_id", "previous_state_digest", "resulting_state_digest",
             "previous_record_hash", "record_hash",
