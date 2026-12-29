@@ -680,6 +680,7 @@ class OrderManager:
             payload = SimulatedFillPayload(
                 order_id=str(record.intent.order_id),
                 fill_id=str(fill_id),
+                idempotency_key=record.intent.idempotency_key or "",
                 instrument_id=str(record.intent.instrument_id),
                 side=record.intent.side.value,
                 fill_quantity=format(item.quantity.amount, "f"),
@@ -833,6 +834,8 @@ class OrderManager:
             OrderState.REPLACE_PENDING,
         ):
             raise ValueError("terminal or recovery-state order cannot receive a fill")
+        if payload.idempotency_key != record.intent.idempotency_key:
+            raise ValueError("fill idempotency key differs from accepted order")
         if payload.instrument_id != str(record.intent.instrument_id):
             raise ValueError("fill instrument differs from accepted order")
         if payload.side != record.intent.side.value:
