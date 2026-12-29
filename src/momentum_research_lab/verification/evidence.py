@@ -117,7 +117,8 @@ class EvidenceRecord:
             )
         ):
             raise ValueError(
-                "evidence identity, snapshot, severity justification, diagnostic and artifact must be nonempty"
+                "evidence identity, snapshot, severity justification, diagnostic and "
+                "artifact must be nonempty"
             )
         if isinstance(self.executed_at_ns, bool) or not isinstance(self.executed_at_ns, int):
             raise ValueError("evidence execution timestamp must be an integer")
