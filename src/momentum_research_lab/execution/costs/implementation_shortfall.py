@@ -56,14 +56,16 @@ def calculate_implementation_shortfall(
     direction = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
     with localcontext() as ctx:
         ctx.prec = 34
-        price_shortfall = quantity.amount * direction * (
-            fill_price.amount - decision_reference_price.amount
+        price_shortfall = (
+            quantity.amount * direction * (fill_price.amount - decision_reference_price.amount)
         )
-        market_movement = quantity.amount * direction * (
-            execution_reference_price.amount - decision_reference_price.amount
+        market_movement = (
+            quantity.amount
+            * direction
+            * (execution_reference_price.amount - decision_reference_price.amount)
         )
-        execution_friction = quantity.amount * direction * (
-            fill_price.amount - execution_reference_price.amount
+        execution_friction = (
+            quantity.amount * direction * (fill_price.amount - execution_reference_price.amount)
         )
         total = price_shortfall + commission_amount
     return ImplementationShortfall(
