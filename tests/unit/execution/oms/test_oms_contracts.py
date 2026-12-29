@@ -1055,8 +1055,12 @@ def test_partial_fill_then_invalid_remainder_cancels_only_leaves() -> None:
     manager._orders[str(record.intent.order_id)] = replace(
         partial, intent=replace(partial.intent, minimum_notional=Decimal("300"))
     )
-    with pytest.raises(ValueError, match="older than current order state"):
-        manager._apply_fill_event(events[1])
+    manager.process_next()
+    canceled = manager.get_order(record.intent.order_id)
+    assert canceled.state is OrderState.CANCELED
+    assert canceled.cumulative_filled_quantity.amount == Decimal("0.5")
+    assert canceled.leaves_quantity.amount == 0
+    assert canceled.rejection_code is OrderRejectionCode.BELOW_MINIMUM_NOTIONAL
 
 
 def test_order_manager_checkpoint_contains_deterministic_transition_digests() -> None:
