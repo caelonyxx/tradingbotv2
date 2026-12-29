@@ -1696,25 +1696,26 @@ def test_orchestrator_rejects_stateful_feature_losing_state_after_gap() -> None:
 
 def test_orchestrator_rejects_stateless_feature_returning_state_after_gap() -> None:
     class BadStatelessGapFeature(DummyFeature):
+        def __init__(self):
+            super().__init__("f.bad-stateless-gap")
+            self.initializations = 0
+
         def initialize(self, observation):
-            return None
+            self.initializations += 1
+            return None if self.initializations == 1 else CounterState(0)
 
         def update(self, observation, dependencies, state):
             return FeatureComputation(
-                None,
-                FeatureValidity(
-                    FeatureValidityStatus.WARMING_UP,
-                    "RESET",
-                    "gap warm-up",
-                ),
-                0,
+                1.0,
+                FeatureValidity(FeatureValidityStatus.VALID),
                 1,
-                0,
-                CounterState(1),
+                1,
+                1,
+                None,
             )
 
     registry = FeatureRegistry()
-    register(registry, BadStatelessGapFeature("f.bad-stateless-gap"))
+    register(registry, BadStatelessGapFeature())
     engine = FeatureOrchestrator(registry)
     first = make_observation(day=1, event="bad-stateless-gap-1")
     engine.process(first, computed_at_ns=first.context.available_at_ns)
