@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 from momentum_research_lab.infrastructure.hashing import sha256_bytes
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
@@ -14,7 +14,7 @@ _GIT_SHA = re.compile(r"^[0-9a-f]{40}$")
 _CHUNKS = frozenset({"8.1", "8.2", "8.3", "8.4", "8.5", "8.6"})
 
 
-class EvidenceCategory(str, Enum):
+class EvidenceCategory(StrEnum):
     """Evidence dimensions required by the Stage 8 release contract."""
 
     ARCHITECTURE = "architecture"
@@ -31,7 +31,7 @@ class EvidenceCategory(str, Enum):
     OPERATIONAL = "operational"
 
 
-class EvidenceResult(str, Enum):
+class EvidenceResult(StrEnum):
     """Outcome of one precisely identified verification activity."""
 
     PASS = "PASS"
@@ -40,7 +40,7 @@ class EvidenceResult(str, Enum):
     NOT_RUN = "NOT_RUN"
 
 
-class EvidenceSeverity(str, Enum):
+class EvidenceSeverity(StrEnum):
     """Impact classification independent of the evidence result."""
 
     CRITICAL = "CRITICAL"
