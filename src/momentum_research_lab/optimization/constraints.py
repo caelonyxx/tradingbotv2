@@ -83,11 +83,17 @@ class ConstraintRule:
                 ConstraintCategory.GROUP_EXPOSURE: "sum_{i in scope}(abs(w_i)) <= threshold",
                 ConstraintCategory.TURNOVER: "configured_turnover_norm(w, w_current) <= threshold",
                 ConstraintCategory.TRANSACTION_COST: "estimated_transition_cost <= threshold",
-                ConstraintCategory.LIQUIDITY: "trade_notional_i <= min(rule_cap, supplied_capacity_i)",
+                ConstraintCategory.LIQUIDITY: (
+                    "trade_notional_i <= min(rule_cap, supplied_capacity_i)"
+                ),
                 ConstraintCategory.CASH_BALANCE: "available_cash >= threshold",
                 ConstraintCategory.CASH_FEASIBILITY: "post_transition_cash >= configured_reserve",
-                ConstraintCategory.MIN_POSITIONS: "count(valid_LONG_and_nonzero_weight) >= threshold",
-                ConstraintCategory.FULLY_INVESTED: "sum_i(w_i) == configured_target_within_tolerance",
+                ConstraintCategory.MIN_POSITIONS: (
+                    "count(valid_LONG_and_nonzero_weight) >= threshold"
+                ),
+                ConstraintCategory.FULLY_INVESTED: (
+                    "sum_i(w_i) == configured_target_within_tolerance"
+                ),
             }
             object.__setattr__(self, "definition", definitions[self.category])
         if len(self.scope) != len(set(self.scope)):
@@ -200,7 +206,11 @@ class TransitionCostEstimate:
     def __post_init__(self) -> None:
         if self.amount.amount < 0:
             raise ValueError("estimated transition cost must be nonnegative")
-        if not self.model_id.strip() or not self.model_version.strip() or not self.scenario_id.strip():
+        if (
+            not self.model_id.strip()
+            or not self.model_version.strip()
+            or not self.scenario_id.strip()
+        ):
             raise ValueError("transition cost model and scenario identities must be nonempty")
         if len(self.configuration_hash) != 64 or any(
             char not in "0123456789abcdef" for char in self.configuration_hash
@@ -238,9 +248,15 @@ class ConstraintEvaluationInput:
             raise ValueError("available cash and NAV currencies must match")
         if self.available_cash.amount < 0:
             raise ValueError("available cash must be nonnegative")
-        if any(item.maximum_trade_notional.currency != self.nav.currency for item in self.liquidity_capacities):
+        if any(
+            item.maximum_trade_notional.currency != self.nav.currency
+            for item in self.liquidity_capacities
+        ):
             raise ValueError("liquidity capacities and NAV currencies must match")
-        if any(item.observed_at.value > self.decision_timestamp.value for item in self.liquidity_capacities):
+        if any(
+            item.observed_at.value > self.decision_timestamp.value
+            for item in self.liquidity_capacities
+        ):
             raise ValueError("liquidity capacity cannot be observed after the decision timestamp")
         if (
             self.estimated_transition_cost is not None
@@ -368,7 +384,11 @@ class PortfolioConstraintEvaluator:
             and rule.category is ConstraintCategory.MIN_POSITIONS
             and rule.threshold is not None
         ]
-        if eligible_long and minimum_positions and max(minimum_positions) > Decimal(len(eligible_long)):
+        if (
+            eligible_long
+            and minimum_positions
+            and max(minimum_positions) > Decimal(len(eligible_long))
+        ):
             issues.append(
                 InfeasibilityIssue(
                     "INSUFFICIENT_ELIGIBLE_INSTRUMENTS",
@@ -411,7 +431,10 @@ class PortfolioConstraintEvaluator:
         target = {item.instrument_id: item.weight for item in inputs.target_weights}
         current = {item.instrument_id: item.weight for item in inputs.current_weights}
         eligibility = {item.instrument_id: item for item in inputs.eligibility}
-        capacities = {item.instrument_id: item.maximum_trade_notional for item in inputs.liquidity_capacities}
+        capacities = {
+            item.instrument_id: item.maximum_trade_notional
+            for item in inputs.liquidity_capacities
+        }
         preflight = self.preflight(inputs.eligibility, inputs.decision_timestamp)
         gross = sum((abs(value) for value in target.values()), Decimal(0))
         net = sum(target.values(), Decimal(0))
@@ -456,7 +479,10 @@ class PortfolioConstraintEvaluator:
                         None,
                         None,
                         inputs.decision_timestamp,
-                        "explicit target weight is missing for an instrument with eligibility metadata",
+                        (
+                            "explicit target weight is missing for an instrument "
+                            "with eligibility metadata"
+                        ),
                     )
                 )
             elif (not item.valid or item.signal_direction is SignalDirection.FLAT) and weight != 0:
@@ -519,7 +545,11 @@ class PortfolioConstraintEvaluator:
                 )
                 continue
             try:
-                results.append(self._evaluate_rule(rule, inputs, target, current, capacities, gross, net, turnover))
+                results.append(
+                    self._evaluate_rule(
+                        rule, inputs, target, current, capacities, gross, net, turnover
+                    )
+                )
             except (ArithmeticError, ValueError) as exc:
                 results.append(
                     self._result(
@@ -538,11 +568,18 @@ class PortfolioConstraintEvaluator:
             outcome = ConstraintOutcome.INFEASIBLE
         elif any(item.status is ConstraintStatus.EVALUATION_FAILURE for item in results):
             outcome = ConstraintOutcome.EVALUATION_FAILURE
-        elif any(item.status is ConstraintStatus.VIOLATED and item.severity in (ConstraintSeverity.HARD, ConstraintSeverity.FATAL) for item in results):
+        elif any(
+            item.status is ConstraintStatus.VIOLATED
+            and item.severity in (ConstraintSeverity.HARD, ConstraintSeverity.FATAL)
+            for item in results
+        ):
             outcome = ConstraintOutcome.VIOLATED
         elif any(item.status is ConstraintStatus.MISSING_REQUIRED_INFORMATION for item in results):
             outcome = ConstraintOutcome.MISSING_REQUIRED_INFORMATION
-        elif not any(item.valid and item.signal_direction is SignalDirection.LONG for item in inputs.eligibility):
+        elif not any(
+            item.valid and item.signal_direction is SignalDirection.LONG
+            for item in inputs.eligibility
+        ):
             outcome = ConstraintOutcome.NO_ALLOCATION
         else:
             outcome = ConstraintOutcome.SATISFIED
@@ -577,7 +614,9 @@ class PortfolioConstraintEvaluator:
         if category is ConstraintCategory.INSTRUMENT_WEIGHT:
             instrument_id = rule.scope[0]
             if instrument_id not in target:
-                return self._missing(rule, inputs, "target weight is missing for constrained instrument")
+                return self._missing(
+                    rule, inputs, "target weight is missing for constrained instrument"
+                )
             eligibility = next(
                 (item for item in inputs.eligibility if item.instrument_id == instrument_id),
                 None,
@@ -595,12 +634,19 @@ class PortfolioConstraintEvaluator:
                     rule.maximum,
                     None,
                     inputs.decision_timestamp,
-                    "instrument-specific allocation bounds do not apply to invalid or FLAT instruments",
+                    (
+                        "instrument-specific allocation bounds do not apply to "
+                        "invalid or FLAT instruments"
+                    ),
                 )
             if rule.minimum is not None and measured < rule.minimum:
-                return self._violation(rule, inputs, measured, rule.minimum, rule.minimum - measured)
+                return self._violation(
+                    rule, inputs, measured, rule.minimum, rule.minimum - measured
+                )
             if rule.maximum is not None and measured > rule.maximum:
-                return self._violation(rule, inputs, measured, rule.maximum, measured - rule.maximum)
+                return self._violation(
+                    rule, inputs, measured, rule.maximum, measured - rule.maximum
+                )
             threshold = rule.maximum if rule.maximum is not None else rule.minimum
         elif category is ConstraintCategory.GROSS_EXPOSURE:
             measured = gross
@@ -609,26 +655,42 @@ class PortfolioConstraintEvaluator:
         elif category is ConstraintCategory.GROUP_EXPOSURE:
             missing = tuple(item for item in rule.scope if item not in target)
             if missing:
-                return self._missing(rule, inputs, "group exposure requires explicit target weights for all scoped instruments")
+                return self._missing(
+                    rule,
+                    inputs,
+                    "group exposure requires explicit target weights for all scoped instruments",
+                )
             measured = sum((abs(target[item]) for item in rule.scope), Decimal(0))
         elif category is ConstraintCategory.TURNOVER:
             measured = turnover
         elif category is ConstraintCategory.TRANSACTION_COST:
             if inputs.estimated_transition_cost is None:
-                return self._missing(rule, inputs, "Stage 6 transaction-cost estimate is unavailable")
+                return self._missing(
+                    rule, inputs, "Stage 6 transaction-cost estimate is unavailable"
+                )
             measured = inputs.estimated_transition_cost.amount.amount
         elif category is ConstraintCategory.LIQUIDITY:
             if inputs.nav.currency != inputs.available_cash.currency:
-                return self._missing(rule, inputs, "liquidity capacity currency does not match account currency")
-            missing = tuple(item for item in rule.scope if item not in capacities or item not in target)
+                return self._missing(
+                    rule, inputs, "liquidity capacity currency does not match account currency"
+                )
+            missing = tuple(
+                item
+                for item in rule.scope
+                if item not in capacities or item not in target
+            )
             if missing:
-                return self._missing(rule, inputs, "explicit liquidity capacity or target weight is missing")
+                return self._missing(
+                    rule, inputs, "explicit liquidity capacity or target weight is missing"
+                )
             trade_notionals = {
                 item: abs(target[item] - current.get(item, Decimal(0))) * inputs.nav.amount
                 for item in rule.scope
             }
             for instrument_id, trade_notional in trade_notionals.items():
-                effective_limit = min(rule.threshold or Decimal(0), capacities[instrument_id].amount)
+                effective_limit = min(
+                    rule.threshold or Decimal(0), capacities[instrument_id].amount
+                )
                 if trade_notional > effective_limit:
                     return self._violation(
                         rule,
@@ -640,7 +702,9 @@ class PortfolioConstraintEvaluator:
             measured = max(trade_notionals.values(), default=Decimal(0))
         elif category is ConstraintCategory.CASH_FEASIBILITY:
             if inputs.estimated_transition_cost is None:
-                return self._missing(rule, inputs, "cash feasibility requires an explicit Stage 6 cost estimate")
+                return self._missing(
+                    rule, inputs, "cash feasibility requires an explicit Stage 6 cost estimate"
+                )
             buy_notional = sum(
                 (
                     max(target.get(item, Decimal(0)) - current.get(item, Decimal(0)), Decimal(0))
@@ -750,7 +814,15 @@ class PortfolioConstraintEvaluator:
         diagnostic: str,
     ) -> ConstraintResult:
         return ConstraintResult(
-            constraint_id, category, status, severity, measured, threshold, violation, timestamp, diagnostic
+            constraint_id,
+            category,
+            status,
+            severity,
+            measured,
+            threshold,
+            violation,
+            timestamp,
+            diagnostic,
         )
 
     def _missing(
