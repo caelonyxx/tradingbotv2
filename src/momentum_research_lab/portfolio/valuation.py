@@ -48,7 +48,10 @@ def mark_positions(
             if mark.timestamp_ns.value > valuation_ts_ns.value:
                 raise ValuationError("valuation mark is from the future")
             if mark.timestamp_ns.value != valuation_ts_ns.value:
-                status = "STALE_INDICATIVE" if mode is ValuationMode.LAST_KNOWN_INDICATIVE else "STALE"
+                if mode is ValuationMode.LAST_KNOWN_INDICATIVE:
+                    status = "STALE_INDICATIVE"
+                else:
+                    status = "STALE"
             else:
                 status = "VALID"
             marked.append(
