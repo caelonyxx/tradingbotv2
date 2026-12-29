@@ -158,7 +158,12 @@ class TrendRegimeFeature:
     def initialize(self, observation: FeatureObservation) -> None:
         return None
 
-    def update(self, observation, dependencies, state) -> FeatureComputation:
+    def update(
+        self,
+        observation: FeatureObservation,
+        dependencies: tuple[FeatureResult, ...],
+        state: FeatureState | None,
+    ) -> FeatureComputation:
         if state is not None or len(dependencies) != 1:
             raise ValueError("trend regime requires exactly one stateless dependency")
         spread = dependencies[0]
@@ -188,5 +193,5 @@ class TrendRegimeFeature:
             None,
         )
 
-    def restore_state(self, snapshot):
+    def restore_state(self, snapshot: FeatureStateSnapshot) -> FeatureState:
         raise ValueError("stateless trend regime has no restorable state")
