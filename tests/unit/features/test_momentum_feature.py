@@ -168,3 +168,59 @@ def test_feature_uses_latest_input_availability_and_complete_lineage() -> None:
     assert last is not None
     assert last.available_at_ns.value == observation(12, "100").context.available_at_ns.value + 30 * DAY_NS
     assert len(last.input_record_ids) == 29
+
+
+def test_momentum_rejects_dependencies_and_uninitialized_state() -> None:
+    feature = Momentum28Feature()
+    item = observation(1, "100")
+    with pytest.raises(ValueError, match="no feature dependencies"):
+        feature.update(item, (object(),), feature.initialize(item))
+    with pytest.raises(ValueError, match="state must be initialized"):
+        feature.update(item, (), None)
+
+
+def test_momentum_rejects_extreme_ratio_that_overflows_float64() -> None:
+    feature = Momentum28Feature()
+    state = feature.initialize(observation(1, "1e-300"))
+    first = feature.update(observation(1, "1e-300"), (), state)
+    state = first.state
+    for day in range(2, 30):
+        item = observation(day, "1e300")
+        result = feature.update(item, (), state)
+        state = result.state
+    assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+    assert result.value is None
+    assert len(result.state.ring_buffer) == 0
+
+
+def test_momentum_snapshot_rejects_missing_scalar_history() -> None:
+    from dataclasses import replace
+
+    feature = Momentum28Feature()
+    _, state, _ = compute_series(["100"] * 29)
+    snapshot = state.snapshot()
+    broken = replace(
+        snapshot,
+        scalar_state=tuple(
+            item for item in snapshot.scalar_state if item[0] != "decimal_closes"
+        ),
+    )
+    with pytest.raises(ValueError, match="missing Decimal close history"):
+        feature.restore_state(broken)
+
+
+def test_momentum_snapshot_rejects_invalid_source_record_json() -> None:
+    from dataclasses import replace
+
+    feature = Momentum28Feature()
+    _, state, _ = compute_series(["100"] * 29)
+    snapshot = state.snapshot()
+    broken = replace(
+        snapshot,
+        scalar_state=tuple(
+            (key, "not-json" if key == "source_record_ids_json" else value)
+            for key, value in snapshot.scalar_state
+        ),
+    )
+    with pytest.raises(ValueError):
+        feature.restore_state(broken)
