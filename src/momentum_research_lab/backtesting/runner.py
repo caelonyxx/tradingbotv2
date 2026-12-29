@@ -78,7 +78,10 @@ class BacktestDay:
                 raise ValueError("decision evidence must be BAR_CLOSE at the proposal decision boundary")
             if not isinstance(event.payload, MarketDataReferencePayload):
                 raise TypeError("decision BAR_CLOSE event requires market-data reference payload")
-            if event.payload.valid_to_ns != self.proposal.decision_ts_ns:
+            if (
+                event.payload.event_kind != EventType.BAR_CLOSE.value
+                or event.payload.valid_to_ns != self.proposal.decision_ts_ns
+            ):
                 raise ValueError("decision BAR_CLOSE valid-time interval does not end at decision")
             if (
                 event.payload.dataset_id != self.proposal.dataset_id
@@ -290,7 +293,9 @@ class BacktestRunner:
             "trades": trades,
             "metrics": metrics,
             "order_ids": tuple(str(item.intent.order_id) for item in orders),
-            "fill_ids": tuple(str(item.fill.fill_id) for item in fills),
+            "orders": orders,
+            "fills": fills,
+            "ledger_transactions": transactions,
             "ledger_sequence": self.ledger.state.ledger_sequence,
         }
         digest = sha256(canonical_json_bytes(digest_payload)).hexdigest()
@@ -325,8 +330,8 @@ class BacktestRunner:
             or self.order_manager.fills
         ):
             raise ValueError("backtest must start from a fresh, empty simulated account")
-        if self.account.account_id != self.ledger.account.account_id:
-            raise ValueError("backtest account and ledger identities differ")
+        if self.account != self.ledger.account:
+            raise ValueError("backtest account and ledger state must be identical")
         if manifest.execution_model is not ExecutionModel.NEXT_BAR_OPEN:
             raise ValueError("historical backtest requires the canonical next-bar-open model")
         if any(day.run_id != manifest.run_id for day in days):
@@ -336,6 +341,10 @@ class BacktestRunner:
             or day.proposal.strategy_version != manifest.strategy_version
             or day.proposal.dataset_id != manifest.dataset_id
             or day.proposal.dataset_revision_id != manifest.dataset_revision_id
+            or day.proposal.quote_currency != self.account.currency
+            or not {item[0] for item in day.proposal.weights}.issubset(
+                set(manifest.instrument_universe)
+            )
             for day in days
         ):
             raise ValueError("daily proposal strategy or dataset provenance differs from manifest")
