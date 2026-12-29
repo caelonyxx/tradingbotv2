@@ -52,7 +52,10 @@ class FeatureSnapshot:
                 raise ValueError(f"{name} must be nonempty")
         if self.last_observation_ts_ns < 0:
             raise ValueError("last observation timestamp must be nonnegative")
-        if any(len(value) != 64 or any(char not in "0123456789abcdef" for char in value) for value in (self.parameter_hash, self.state_digest)):
+        if any(
+            len(value) != 64 or any(char not in "0123456789abcdef" for char in value)
+            for value in (self.parameter_hash, self.state_digest)
+        ):
             raise ValueError("snapshot digests must be lowercase SHA-256")
         payload = {
             "schema_version": self.schema_version, "feature_id": self.feature_id,
