@@ -94,6 +94,8 @@ class PostExecutionAccountSnapshot:
 class BatchExecutionResult:
     batch_id: str
     execution_timestamp_ns: TimestampNs
+    dataset_revision_id: str
+    execution_config_hash: str
     events: tuple[EventEnvelope, ...]
     scheduler_steps: tuple[SchedulerStep, ...]
     order_reports: tuple[OrderExecutionReport, ...]
@@ -105,9 +107,21 @@ class BatchExecutionResult:
     reconciliation: OmsReconciliation
 
     def __post_init__(self) -> None:
-        if not self.batch_id.strip():
-            raise ValueError("batch execution result requires a batch ID")
+        if not self.batch_id.strip() or not self.dataset_revision_id.strip() or not self.execution_config_hash.strip():
+            raise ValueError("batch execution result requires batch and execution provenance")
+        if self.planned_post_sell_cash.currency != self.actual_post_sell_cash.currency:
+            raise ValueError("planned and actual post-sell cash currencies must match")
         if self.post_execution_snapshot.timestamp_ns != self.execution_timestamp_ns:
             raise ValueError("post-execution snapshot timestamp differs from batch boundary")
+        if self.post_execution_snapshot.account_id != self.post_execution_snapshot.ledger_state.account_id:
+            raise ValueError("post-execution snapshot account identity is inconsistent")
+        if len({str(item.event_id) for item in self.events}) != len(self.events):
+            raise ValueError("batch execution result events must be unique")
+        if len({item.order_id for item in self.order_reports}) != len(self.order_reports):
+            raise ValueError("batch execution result order reports must be unique")
+        if self.accepted_buy_quantities != tuple(sorted(self.accepted_buy_quantities)):
+            raise ValueError("accepted buy quantities must be canonically ordered")
+        if self.target_deviations != tuple(sorted(self.target_deviations)):
+            raise ValueError("target deviations must be canonically ordered")
         if not self.reconciliation.reconciled:
             raise ValueError("batch execution result cannot contain failed reconciliation")
