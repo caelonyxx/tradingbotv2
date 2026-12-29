@@ -41,6 +41,10 @@ class OrderIntent:
     configuration_hash: str | None = None
     dataset_revision_id: DatasetRevisionId | None = None
     idempotency_key: str | None = None
+    minimum_quantity: Quantity | None = None
+    maximum_quantity: Quantity | None = None
+    minimum_notional: Decimal | None = None
+    maximum_notional: Decimal | None = None
 
     def __post_init__(self) -> None:
         if self.requested_quantity.amount <= 0:
@@ -60,6 +64,30 @@ class OrderIntent:
             raise ValueError("current quantity must be finite and nonnegative")
         if self.quantity_step is not None and self.quantity_step.amount <= 0:
             raise ValueError("quantity step must be positive")
+        if self.minimum_quantity is not None and self.minimum_quantity.amount <= 0:
+            raise ValueError("minimum quantity must be positive")
+        if self.maximum_quantity is not None and self.maximum_quantity.amount <= 0:
+            raise ValueError("maximum quantity must be positive")
+        if self.minimum_notional is not None and (
+            not self.minimum_notional.is_finite() or self.minimum_notional < 0
+        ):
+            raise ValueError("minimum notional must be finite and nonnegative")
+        if self.maximum_notional is not None and (
+            not self.maximum_notional.is_finite() or self.maximum_notional < 0
+        ):
+            raise ValueError("maximum notional must be finite and nonnegative")
+        if (
+            self.minimum_quantity is not None
+            and self.maximum_quantity is not None
+            and self.maximum_quantity.amount < self.minimum_quantity.amount
+        ):
+            raise ValueError("maximum quantity cannot be below minimum quantity")
+        if (
+            self.minimum_notional is not None
+            and self.maximum_notional is not None
+            and self.maximum_notional < self.minimum_notional
+        ):
+            raise ValueError("maximum notional cannot be below minimum notional")
         for name in ("account_id", "strategy_version", "execution_model_id", "metadata_revision_id"):
             value = getattr(self, name)
             if value is not None and not value.strip():
