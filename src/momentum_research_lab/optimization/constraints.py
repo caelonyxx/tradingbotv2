@@ -81,7 +81,7 @@ class ConstraintRule:
         if self.minimum is not None and self.maximum is not None:
             if self.minimum > self.maximum:
                 raise ValueError("minimum constraint weight exceeds maximum")
-        if self.category is ConstraintCategory.MIN_POSITIONS:
+        if self.category is ConstraintCategory.MIN_POSITIONS and self.threshold is not None:
             if self.threshold != self.threshold.to_integral_value():
                 raise ValueError("minimum positions threshold must be an integer")
         if self.category is ConstraintCategory.INSTRUMENT_WEIGHT:
@@ -95,7 +95,6 @@ class ConstraintRule:
             ConstraintCategory.CASH_BALANCE,
             ConstraintCategory.MIN_POSITIONS,
             ConstraintCategory.FULLY_INVESTED,
-            ConstraintCategory.LONG_ONLY,
         ):
             if self.threshold is None:
                 raise ValueError(f"{self.category.value} rule requires a threshold")
@@ -194,6 +193,8 @@ class ConstraintEvaluationInput:
             raise ValueError("available cash and NAV currencies must match")
         if self.available_cash.amount < 0:
             raise ValueError("available cash must be nonnegative")
+        if any(item.maximum_trade_notional.currency != self.nav.currency for item in self.liquidity_capacities):
+            raise ValueError("liquidity capacities and NAV currencies must match")
         if (
             self.estimated_transition_cost is not None
             and self.estimated_transition_cost.currency != self.nav.currency
@@ -274,7 +275,9 @@ class PortfolioConstraintEvaluator:
         gross_caps = [
             rule.threshold
             for rule in self.configuration.rules
-            if rule.enabled and rule.category is ConstraintCategory.GROSS_EXPOSURE
+            if rule.enabled
+            and rule.category is ConstraintCategory.GROSS_EXPOSURE
+            and rule.threshold is not None
         ]
         if gross_caps and minimum_total > min(gross_caps):
             issues.append(
@@ -287,9 +290,11 @@ class PortfolioConstraintEvaluator:
         minimum_positions = [
             rule.threshold
             for rule in self.configuration.rules
-            if rule.enabled and rule.category is ConstraintCategory.MIN_POSITIONS
+            if rule.enabled
+            and rule.category is ConstraintCategory.MIN_POSITIONS
+            and rule.threshold is not None
         ]
-        if minimum_positions and max(minimum_positions) > Decimal(len(eligible_long)):
+        if eligible_long and minimum_positions and max(minimum_positions) > Decimal(len(eligible_long)):
             issues.append(
                 InfeasibilityIssue(
                     "INSUFFICIENT_ELIGIBLE_INSTRUMENTS",
@@ -300,7 +305,9 @@ class PortfolioConstraintEvaluator:
         fully_invested = [
             rule.threshold
             for rule in self.configuration.rules
-            if rule.enabled and rule.category is ConstraintCategory.FULLY_INVESTED
+            if rule.enabled
+            and rule.category is ConstraintCategory.FULLY_INVESTED
+            and rule.threshold is not None
         ]
         if fully_invested and minimum_total > min(fully_invested):
             issues.append(
@@ -545,7 +552,8 @@ class PortfolioConstraintEvaluator:
                 return self._violation(rule, inputs, measured, Decimal(0), -measured)
             threshold = Decimal(0)
         elif category is ConstraintCategory.MIN_POSITIONS:
-            measured = Decimal(sum(1 for value in target.values() if value != 0))
+            if threshold is None:
+                return self._missing(rule, inputs, "minimum positions threshold is missing")
             eligible_allocated = sum(
                 1
                 for item in inputs.eligibility
@@ -569,10 +577,14 @@ class PortfolioConstraintEvaluator:
             measured = Decimal(0)
             threshold = Decimal(0)
         elif category is ConstraintCategory.CASH_BALANCE:
+            if threshold is None:
+                return self._missing(rule, inputs, "minimum cash threshold is missing")
             measured = inputs.available_cash.amount
             if measured < threshold:
                 return self._violation(rule, inputs, measured, threshold, threshold - measured)
         elif category is ConstraintCategory.FULLY_INVESTED:
+            if threshold is None:
+                return self._missing(rule, inputs, "fully-invested target is missing")
             measured = net
             if abs(measured - threshold) > self.configuration.numeric_tolerance:
                 return self._violation(rule, inputs, measured, threshold, abs(measured - threshold))
