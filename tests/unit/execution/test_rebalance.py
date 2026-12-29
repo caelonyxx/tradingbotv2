@@ -605,3 +605,274 @@ def test_partial_reduction_creates_sell_and_keeps_other_buy() -> None:
     assert plan.sell_intents[0].instrument_id == btc.instrument_id
     assert plan.sell_intents[0].requested_quantity.amount == Decimal("10")
     assert tuple(item.instrument_id for item in plan.buy_intents) == (InstrumentId("ETHUSDT"),)
+
+
+@pytest.mark.parametrize(
+    "kwargs,error",
+    [
+        ({"execution_model_id": ""}, ValueError),
+        ({"commission_bps": 1.0}, TypeError),
+        ({"commission_bps": Decimal("-1")}, ValueError),
+        ({"slippage_bps": Decimal("10000")}, ValueError),
+    ],
+)
+def test_execution_config_rejects_invalid_assumptions(kwargs, error) -> None:
+    with pytest.raises(error):
+        ExecutionConfig(**kwargs)
+
+
+def test_price_references_require_source_event_identity() -> None:
+    with pytest.raises(ValueError, match="source event"):
+        DecisionPrice(Price(Decimal("1")), DECISION, REVISION, "")
+    with pytest.raises(ValueError, match="market-data event"):
+        ExecutionPrice(Price(Decimal("1")), EXECUTION, REVISION, "")
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("minimum quantity", PlanningRejectionCode.BELOW_MINIMUM_QUANTITY),
+        ("minimum notional", PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL),
+        ("maximum quantity", PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY),
+        ("maximum notional", PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL),
+        ("step mismatch", PlanningRejectionCode.INVALID_QUANTITY_STEP),
+    ],
+)
+def test_constraint_rejection_maps_each_historical_filter(reason, expected) -> None:
+    from momentum_research_lab.execution.planner import _constraint_rejection
+
+    rejection = _constraint_rejection(InstrumentId("BTCUSDT"), reason, "metadata-r1")
+    assert rejection.code is expected
+    assert rejection.metadata_revision_id == "metadata-r1"
+
+
+def test_planning_rejection_requires_a_reason() -> None:
+    from momentum_research_lab.execution.rebalance import PlanningRejection
+
+    with pytest.raises(ValueError, match="requires a reason"):
+        PlanningRejection(InstrumentId("BTCUSDT"), PlanningRejectionCode.INVALID_INSTRUMENT, " ")
+
+
+def test_precision_helpers_reject_invalid_inputs_and_constraints() -> None:
+    from momentum_research_lab.execution.precision import (
+        MarketOrderConstraints,
+        resolve_market_constraints,
+        round_down_to_step,
+        validate_market_order,
+    )
+
+    with pytest.raises(ValueError):
+        round_down_to_step(Decimal("-1"), Decimal("0.1"))
+    with pytest.raises(ValueError):
+        round_down_to_step(Decimal("1"), Decimal("0"))
+    item = identity("BTCUSDT", "BTC")
+    with pytest.raises(Exception, match="historical validity"):
+        resolve_market_constraints(metadata(item, historical=False))
+    with pytest.raises(Exception, match="unknown mandatory"):
+        resolve_market_constraints(metadata(item, unknown_filters=("MARKET_LOT_SIZE",)))
+    with pytest.raises(Exception, match="quantity step"):
+        resolve_market_constraints(metadata(item, step=None))
+    constraints = MarketOrderConstraints(
+        Decimal("0.1"), Decimal("1"), Decimal("10"), Decimal("100"), Decimal("500")
+    )
+    price = Price(Decimal("10"))
+    assert validate_market_order(Decimal("0"), price, constraints) == "quantity must be positive"
+    assert "minimum quantity" in validate_market_order(Decimal("0.5"), price, constraints)
+    assert "maximum quantity" in validate_market_order(Decimal("11"), price, constraints)
+    assert "minimum notional" in validate_market_order(Decimal("1"), price, constraints)
+    assert "maximum notional" in validate_market_order(Decimal("10"), price, constraints)
+    assert validate_market_order(Decimal("5"), price, constraints) is None
+
+
+def test_planner_isolates_missing_identity_wrong_identity_and_missing_close() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    btc_id = InstrumentId("BTCUSDT")
+    missing_identity = dict(identities)
+    missing_identity.pop(btc_id)
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, missing_identity, RunId("run-1"),
+        ExecutionConfig(),
+    )
+    assert any(item.code is PlanningRejectionCode.INVALID_INSTRUMENT for item in plan.rejections)
+    wrong_identity = dict(identities)
+    wrong_identity[btc_id] = identity("OTHERUSDT", "OTH")
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, wrong_identity, RunId("run-1"),
+        ExecutionConfig(),
+    )
+    assert any(item.code is PlanningRejectionCode.INVALID_INSTRUMENT for item in plan.rejections)
+    missing_price = dict(prices)
+    missing_price.pop(btc_id)
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, missing_price, registry, identities, RunId("run-1"),
+        ExecutionConfig(),
+    )
+    assert any(item.code is PlanningRejectionCode.MISSING_DECISION_PRICE for item in plan.rejections)
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"retracted": True},
+        {"knowledge_ts_ns": None},
+        {"knowledge_ts_ns": TimestampNs(1_001)},
+        {"as_of_ingest_ns": TimestampNs(1_501)},
+        {"valid_from_ns": TimestampNs(86_400_000_000_001)},
+        {"valid_to_ns": EXECUTION},
+        {"listing_at_ns": TimestampNs(86_400_000_000_001)},
+        {"delisted_at_ns": EXECUTION},
+    ],
+)
+def test_planner_rejects_metadata_outside_pit_or_execution_validity(changed) -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    btc_id = InstrumentId("BTCUSDT")
+    registry.records[btc_id] = replace(registry.records[btc_id], **changed)
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"),
+        ExecutionConfig(),
+    )
+    assert any(
+        item.instrument_id == btc_id
+        and item.code in (
+            PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS,
+            PlanningRejectionCode.INACTIVE_INSTRUMENT,
+        )
+        for item in plan.rejections
+    )
+
+
+def test_planner_rejects_unknown_mandatory_filter_and_maximum_constraints() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    btc_id = InstrumentId("BTCUSDT")
+    registry.records[btc_id] = metadata(identities[btc_id], unknown_filters=("NOTIONAL",))
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"),
+        ExecutionConfig(),
+    )
+    assert any(item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS for item in plan.rejections)
+    registry.records[btc_id] = replace(
+        metadata(identities[btc_id]), constraints=InstrumentConstraints(
+            market_quantity_step=Quantity(Decimal("0.1")),
+            market_maximum_quantity=Quantity(Decimal("1")),
+            maximum_notional=Decimal("20"),
+        )
+    )
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"),
+        ExecutionConfig(),
+    )
+    assert any(
+        item.code in (PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY, PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL)
+        for item in plan.rejections
+    )
+
+
+@pytest.mark.parametrize("mutation,error", [
+    ("invalid_proposal", InvalidProposalError),
+    ("closed_account", InvalidProposalError),
+    ("quote_currency", InconsistentDecisionBoundaryError),
+    ("cash_currency", InconsistentDecisionBoundaryError),
+    ("nav_currency", InconsistentDecisionBoundaryError),
+    ("timestamp", InconsistentDecisionBoundaryError),
+    ("eligibility", InconsistentDecisionBoundaryError),
+    ("stale_valuation", InconsistentDecisionBoundaryError),
+    ("revision", InconsistentDecisionBoundaryError),
+    ("zero_nav", InconsistentDecisionBoundaryError),
+])
+def test_planner_rejects_inconsistent_global_inputs(mutation, error) -> None:
+    from momentum_research_lab.portfolio.account import AccountStatus
+    from momentum_research_lab.portfolio.cash import CashState
+
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    if mutation == "invalid_proposal":
+        object.__setattr__(proposal, "proposal_validity", "INVALID")
+    elif mutation == "closed_account":
+        account = replace(account, status=AccountStatus.CLOSED)
+    elif mutation == "quote_currency":
+        object.__setattr__(proposal, "quote_currency", Currency("USD"))
+    elif mutation == "cash_currency":
+        snapshot = replace(snapshot, cash=CashState(Currency("USD"), Decimal("10000")))
+    elif mutation == "nav_currency":
+        snapshot = replace(snapshot, nav=Money(Decimal("10000"), Currency("USD")))
+    elif mutation == "timestamp":
+        snapshot = replace(snapshot, timestamp_ns=TimestampNs(999))
+    elif mutation == "eligibility":
+        object.__setattr__(proposal, "eligible_execution_ts_ns", TimestampNs(2 * 86_400_000_000_000))
+    elif mutation == "stale_valuation":
+        snapshot = replace(snapshot, valuation_status="STALE_INDICATIVE")
+    elif mutation == "revision":
+        snapshot = replace(snapshot, dataset_revision_references=("daily-bars:revision-b",))
+    else:
+        snapshot = replace(snapshot, nav=Money(Decimal(0), USDT))
+    with pytest.raises(error):
+        RebalancePlanner().plan(
+            proposal, account, snapshot, prices, registry, identities, RunId("run-1"),
+            ExecutionConfig(),
+        )
+
+
+def test_cash_scaling_rejects_negative_cash_non_buy_and_missing_step() -> None:
+    from momentum_research_lab.execution.cash_constraints import scale_buy_intents
+
+    _, _, _, prices, _, _, plan = plan_default()
+    with pytest.raises(ValueError, match="nonnegative"):
+        scale_buy_intents(plan.buy_intents, Money(Decimal("-1"), USDT), {}, ExecutionConfig())
+    with pytest.raises(ValueError, match="buy intents only"):
+        scale_buy_intents(plan.sell_intents, Money(Decimal("1000"), USDT), {}, ExecutionConfig())
+    no_step = replace(plan.buy_intents[0], quantity_step=None)
+    with pytest.raises(ValueError, match="quantity step"):
+        scale_buy_intents((no_step,), Money(Decimal("1000"), USDT), prices, ExecutionConfig())
+
+
+def test_cash_scaling_classifies_all_rejection_reasons_and_empty_batch() -> None:
+    from momentum_research_lab.execution.cash_constraints import _rejection_code, scale_buy_intents
+
+    assert _rejection_code("maximum quantity") is PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY
+    assert _rejection_code("maximum notional") is PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL
+    assert _rejection_code("minimum notional") is PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL
+    assert _rejection_code("invalid step") is PlanningRejectionCode.INVALID_QUANTITY_STEP
+    empty = scale_buy_intents((), Money(Decimal("10"), USDT), {}, ExecutionConfig())
+    assert empty.scaling_factor == Decimal(1)
+    assert empty.required_cash == Decimal(0)
+    assert empty.residual_cash == Decimal("10")
+
+
+def test_execution_batch_rejects_currency_and_missing_price() -> None:
+    _, _, _, _, _, _, plan = plan_default()
+    with pytest.raises(ValueError, match="currency"):
+        build_execution_batch(
+            plan, Money(Decimal("10000"), Currency("USD")), {}, ExecutionConfig()
+        )
+    with pytest.raises(MissingExecutionPriceError, match="missing eligible"):
+        build_execution_batch(
+            plan, Money(Decimal("10000"), USDT), {}, ExecutionConfig()
+        )
+
+
+def test_rebalance_plan_validates_order_identity_and_decision_values() -> None:
+    from momentum_research_lab.execution.rebalance import RebalancePlan
+
+    _, _, _, _, _, _, plan = plan_default()
+    with pytest.raises(ValueError, match="follow"):
+        replace(plan, eligible_execution_ts_ns=plan.decision_ts_ns)
+    with pytest.raises(ValueError, match="account and dataset"):
+        replace(plan, account_id="")
+    with pytest.raises(ValueError, match="SHA-256"):
+        replace(plan, plan_id="bad")
+    with pytest.raises(ValueError, match="NAV"):
+        replace(plan, decision_nav=Decimal(0))
+    reversed_sells = tuple(
+        replace(item, side=OrderSide.SELL) for item in reversed(plan.buy_intents)
+    )
+    with pytest.raises(ValueError, match="canonically ordered"):
+        replace(plan, sell_intents=reversed_sells, buy_intents=())
+    duplicate = (reversed_sells[0], reversed_sells[0])
+    with pytest.raises(ValueError, match="unique"):
+        replace(plan, sell_intents=duplicate, buy_intents=())
+    opposing = replace(plan.buy_intents[0], side=OrderSide.SELL)
+    with pytest.raises(ValueError, match="opposing"):
+        replace(plan, sell_intents=(opposing,), buy_intents=(plan.buy_intents[0],))
+
+
+def test_dataset_revision_reference_is_canonical() -> None:
+    assert dataset_revision_reference(DATASET, REVISION) == "daily-bars:revision-a"
