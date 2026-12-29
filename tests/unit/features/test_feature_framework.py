@@ -900,3 +900,76 @@ def test_feature_registry_rejects_missing_implementation_or_reference_identity()
     registry = FeatureRegistry()
     with pytest.raises(ValueError, match="reference"):
         register(registry, NoReference("f.no-reference"))
+
+
+def test_feature_metadata_rejects_negative_counts_duplicate_fields_and_missing_contracts() -> None:
+    metadata = DummyFeature("f.metadata").metadata
+    for changes in (
+        {"lookback_count": -1},
+        {"warmup_count": -1},
+        {"required_market_fields": ("close", "close")},
+        {"required_market_fields": ("unrecognized",)},
+        {"description": ""},
+        {"output_unit": ""},
+        {"numerical_dtype": "float32"},
+        {"formula_reference": ""},
+    ):
+        with pytest.raises(ValueError):
+            replace(metadata, **changes)
+
+
+def test_lineage_rejects_each_missing_identity_component() -> None:
+    for changes in (
+        {"source_event_id": ""}, {"dataset_id": ""},
+        {"dataset_revision_id": ""}, {"source_record_id": ""},
+    ):
+        values = {
+            "source_event_id": "event", "dataset_id": "dataset",
+            "dataset_revision_id": "revision", "source_record_id": "record",
+            "dependency_result_ids": (),
+        }
+        values.update(changes)
+        with pytest.raises(ValueError):
+            FeatureLineage(**values)
+
+
+def test_empty_dependency_graph_and_non_daily_window_are_handled_explicitly() -> None:
+    assert FeatureDependencyGraph(()).ordered == ()
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.daily-only"))
+    observation = make_observation()
+    observation = replace(
+        observation,
+        bar=replace(observation.bar, interval="1h"),
+        context=replace(observation.context, interval="1h"),
+    )
+    with pytest.raises(ValueError, match="daily bars"):
+        FeatureOrchestrator(registry).process(
+            observation, computed_at_ns=observation.context.available_at_ns
+        )
+
+
+def test_feature_orchestrator_empty_registry_returns_empty_batch() -> None:
+    observation = make_observation()
+    batch = FeatureOrchestrator(FeatureRegistry()).process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    )
+    assert batch.results == ()
+
+
+def test_parameter_allowed_values_and_cross_parameter_failure_are_enforced() -> None:
+    schema = FeatureParameterSchema((
+        ParameterField("p", ParameterType.INTEGER, 2, minimum=1, maximum=3, allowed_values=(1, 2)),
+    ))
+    with pytest.raises(ValueError, match="allowed"):
+        schema.validate({"p": 3})
+    for relation in ParameterRelation:
+        schema = FeatureParameterSchema(
+            (ParameterField("p", ParameterType.INTEGER, 1),),
+            (ParameterConstraint("p", relation, 1),),
+        )
+        if relation is ParameterRelation.NOT_EQUAL or relation is ParameterRelation.LESS_THAN:
+            with pytest.raises(ValueError):
+                schema.validate()
+        else:
+            assert schema.validate()["p"] == 1
