@@ -8,7 +8,7 @@ from decimal import Decimal
 from enum import StrEnum
 from hashlib import sha256
 
-from momentum_research_lab.domain.primitives import Money, TimestampNs
+from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.optimization.constraints import (
     AllocationWeight,
