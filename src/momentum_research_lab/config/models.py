@@ -369,6 +369,116 @@ class SchedulerConfig(StrictModel):
         return FrozenDict(value)
 
 
+class FeatureEngineConfig(StrictModel):
+    """Feature computation policies that affect research outputs."""
+
+    enabled_features: tuple[StrictStr, ...] = ()
+    strict_pit: StrictBool = True
+    cache_enabled: StrictBool = True
+    cache_policy: Literal["CONTENT_ADDRESSED_V1"] = "CONTENT_ADDRESSED_V1"
+    invalidation_policy: Literal["REVISION_AND_LINEAGE"] = "REVISION_AND_LINEAGE"
+    warmup_policy: Literal["FULL_CONTIGUOUS_WINDOW"] = "FULL_CONTIGUOUS_WINDOW"
+    numerical_profile: StrictStr = "float64-stage5-v1"
+
+    @field_validator("enabled_features")
+    @classmethod
+    def unique_features(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not item.strip() for item in value) or len(value) != len(set(value)):
+            raise ValueError("enabled_features must contain unique nonempty identifiers")
+        return value
+
+
+class FeatureLibraryConfig(StrictModel):
+    """Versioned initial feature-library parameters."""
+
+    momentum_windows: tuple[StrictInt, ...] = (7, 14, 28, 56, 90)
+    realized_volatility_windows: tuple[StrictInt, ...] = (20, 30, 60)
+    ewma_decay: Decimal = Decimal("0.94")
+    ewma_initialization_count: StrictInt = 30
+    sma_windows: tuple[StrictInt, ...] = (20, 50, 100)
+    volume_windows: tuple[StrictInt, ...] = (20, 30, 60)
+    volume_zscore_window: StrictInt = 30
+    drawdown_window: StrictInt = 90
+    volatility_regime_window: StrictInt = 252
+
+    @field_validator("ewma_decay", mode="before")
+    @classmethod
+    def exact_ewma_decay(cls, value: Any) -> Decimal:
+        if isinstance(value, (bool, float)):
+            raise ValueError("ewma_decay must be Decimal, integer, or decimal text")
+        result = value if isinstance(value, Decimal) else Decimal(str(value))
+        if not result.is_finite() or not Decimal("0") <= result < Decimal("1"):
+            raise ValueError("ewma_decay must be finite and in [0, 1)")
+        return result
+
+    @field_validator(
+        "momentum_windows", "realized_volatility_windows", "sma_windows", "volume_windows"
+    )
+    @classmethod
+    def positive_unique_windows(cls, value: tuple[int, ...]) -> tuple[int, ...]:
+        if any(item <= 0 for item in value) or len(value) != len(set(value)):
+            raise ValueError("feature windows must be positive and unique")
+        return value
+
+    @field_validator(
+        "ewma_initialization_count", "volume_zscore_window", "drawdown_window",
+        "volatility_regime_window",
+    )
+    @classmethod
+    def positive_window(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("feature initialization and window counts must be positive")
+        return value
+
+
+class MomentumStrategyConfig(StrictModel):
+    """Exact LONG/FLAT 28-period momentum baseline configuration."""
+
+    strategy_id: StrictStr = "momentum_28d"
+    strategy_version: StrictStr = "1.0.0"
+    lookback_period: StrictInt = 28
+    long_threshold: Decimal = Decimal("0")
+    decision_interval: Literal["1d"] = "1d"
+    missing_data_policy: Literal["REQUIRE_CONTIGUOUS_DAILY_OBSERVATIONS"] = (
+        "REQUIRE_CONTIGUOUS_DAILY_OBSERVATIONS"
+    )
+
+    @field_validator("lookback_period")
+    @classmethod
+    def positive_lookback(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("momentum lookback must be positive")
+        return value
+
+    @field_validator("long_threshold", mode="before")
+    @classmethod
+    def exact_threshold(cls, value: Any) -> Decimal:
+        if isinstance(value, (bool, float)):
+            raise ValueError("long_threshold must be Decimal, integer, or decimal text")
+        result = value if isinstance(value, Decimal) else Decimal(str(value))
+        if not result.is_finite():
+            raise ValueError("long_threshold must be finite")
+        return result
+
+
+class StrategyEngineConfig(StrictModel):
+    """Explicit multi-instrument proposal policy."""
+
+    instrument_universe: tuple[StrictStr, ...] = ()
+    quote_currency: Literal["USDT"] = "USDT"
+    completeness_policy: Literal["STRICT_ALL_ELIGIBLE", "VALID_SUBSET"] = "STRICT_ALL_ELIGIBLE"
+    allocation_policy: Literal["EQUAL_WEIGHT_ACTIVE"] = "EQUAL_WEIGHT_ACTIVE"
+    decision_interval: Literal["1d"] = "1d"
+    execution_boundary: Literal["NEXT_DAILY_OPEN"] = "NEXT_DAILY_OPEN"
+
+    @field_validator("instrument_universe")
+    @classmethod
+    def unique_universe(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not item.strip() for item in value) or len(value) != len(set(value)):
+            raise ValueError("instrument universe must contain unique nonempty IDs")
+        return value
+
+
 class AppConfig(StrictModel):
     """Complete, immutable application configuration."""
 
@@ -382,6 +492,10 @@ class AppConfig(StrictModel):
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     validation: ValidationConfig = Field(default_factory=ValidationConfig)
     scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
+    feature_engine: FeatureEngineConfig = Field(default_factory=FeatureEngineConfig)
+    feature_library: FeatureLibraryConfig = Field(default_factory=FeatureLibraryConfig)
+    momentum_strategy: MomentumStrategyConfig = Field(default_factory=MomentumStrategyConfig)
+    strategy_engine: StrategyEngineConfig = Field(default_factory=StrategyEngineConfig)
 
     @model_validator(mode="after")
     def cross_section_consistency(self) -> AppConfig:
@@ -389,4 +503,8 @@ class AppConfig(StrictModel):
             raise ValueError("market_data.base_currency must match portfolio.account_currency")
         if self.strategy.decision_interval != self.market_data.default_interval:
             raise ValueError("strategy.decision_interval must match market_data.default_interval")
+        if self.momentum_strategy.decision_interval != self.market_data.default_interval:
+            raise ValueError("momentum_strategy.decision_interval must match market_data.default_interval")
+        if self.strategy_engine.decision_interval != self.market_data.default_interval:
+            raise ValueError("strategy_engine.decision_interval must match market_data.default_interval")
         return self
