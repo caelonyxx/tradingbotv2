@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import NDArray
 
 from momentum_research_lab.optimization.covariance import CovarianceEstimate
 
@@ -38,16 +39,18 @@ def _validated_arrays(
         for weight in weights
     ):
         raise RiskCalculationError("portfolio weights must be finite numeric values")
-    weight_vector = np.asarray(weights, dtype=np.float64)
-    matrix = np.asarray(covariance.covariance_matrix, dtype=np.float64)
+    weight_vector: NDArray[np.float64] = np.asarray(weights, dtype=np.float64)
+    matrix: NDArray[np.float64] = np.asarray(
+        covariance.covariance_matrix, dtype=np.float64
+    )
     if matrix.shape != (len(weights), len(weights)) or not np.isfinite(matrix).all():
         raise RiskCalculationError("covariance matrix dimensions or values are invalid")
     return weight_vector, matrix
 
 
 def _variance_tolerance(
-    weight_vector: np.ndarray,
-    matrix: np.ndarray,
+    weight_vector: NDArray[np.float64],
+    matrix: NDArray[np.float64],
     relative_tolerance: float,
 ) -> float:
     scale = float(np.linalg.norm(matrix, ord=2)) * float(np.linalg.norm(weight_vector)) ** 2
