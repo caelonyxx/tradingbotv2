@@ -56,20 +56,17 @@ A missing required feature never becomes a fabricated numerical value or a valid
 
 ## 4. Allocation
 
-Let (L) be the set of instruments with a valid decision and exact LONG direction.
-For each configured instrument (i):
+Let L be the set of instruments with a valid decision and exact LONG direction.
+For each configured instrument i:
 
-[
-w_i =
-egin{cases}
-operatorname{ROUND_DOWN}_{10^{-12}}(1 / |L|), & i in L, |L| > 0,\\
-0, & i \notin L.
-end{cases}
-]
+```text
+w_i = floor_to_1e-12(1 / |L|)  if i is in L and |L| > 0
+w_i = 0                       otherwise
+```
 
 The denominator is exactly the number of valid LONG decisions. Valid FLAT, invalid,
 missing-decision, and universe-excluded instruments are never included. Decimal arithmetic is
-used and each weight is quantized down to (10^{-12}) per D-041; no residual is reassigned.
+used and each weight is quantized down to 10^-12 per D-041; no residual is reassigned.
 Gross target exposure therefore cannot exceed one.
 
 A successful proposal carries one weight entry for every configured instrument, including
