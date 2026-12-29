@@ -122,6 +122,7 @@ class VolatilityRegimeFeature:
 
     feature_id = FeatureId("regime.volatility.rv20_vs_prior252_median")
     implementation_version = "1.0.0"
+    reference_id = "1.0.0"
     metadata = FeatureMetadata(
         feature_id=feature_id,
         feature_version="1.0.0",
