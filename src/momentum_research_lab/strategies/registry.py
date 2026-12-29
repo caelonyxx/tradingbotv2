@@ -115,9 +115,7 @@ class StrategyRegistry:
         )
         required_result_ids: set[str] = set()
         for dependency in metadata.required_features:
-            result = context.feature_result(
-                dependency.feature_id, dependency.feature_version
-            )
+            result = context.feature_result(dependency.feature_id, dependency.feature_version)
             if result is not None:
                 required_result_ids.add(result.feature_result_id)
         if (
