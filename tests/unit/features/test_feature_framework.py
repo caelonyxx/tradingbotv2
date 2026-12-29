@@ -1780,3 +1780,26 @@ def test_orchestrator_rejects_invalid_feature_value_substitution() -> None:
     item = make_observation()
     with pytest.raises(ValueError, match="substitute value"):
         engine.process(item, computed_at_ns=item.context.available_at_ns)
+
+
+def test_stateless_feature_cache_hit_reuses_identical_result_across_orchestrators() -> None:
+    class CountingFeature(DummyFeature):
+        def __init__(self):
+            super().__init__("f.cache-reuse")
+            self.calls = 0
+
+        def update(self, observation, dependencies, state):
+            self.calls += 1
+            return super().update(observation, dependencies, state)
+
+    registry = FeatureRegistry()
+    feature = CountingFeature()
+    register(registry, feature)
+    cache = FeatureCache()
+    item = make_observation(event="cache-reuse-event")
+    first = FeatureOrchestrator(registry, cache)
+    expected = first.process(item, computed_at_ns=item.context.available_at_ns)
+    second = FeatureOrchestrator(registry, cache)
+    actual = second.process(item, computed_at_ns=item.context.available_at_ns)
+    assert actual == expected
+    assert feature.calls == 1
