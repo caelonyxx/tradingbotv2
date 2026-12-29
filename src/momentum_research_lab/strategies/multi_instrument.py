@@ -15,8 +15,12 @@ from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
 from momentum_research_lab.domain.primitives import PortfolioWeight, TimestampNs
+from momentum_research_lab.features.validity import FeatureValidityStatus
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.strategies.context import StrategyContext
+from momentum_research_lab.strategies.registry import StrategyRegistry
 from momentum_research_lab.strategies.results import StrategyDecision
+from momentum_research_lab.strategies.validation import StrategyValidationError
 
 _WEIGHT_QUANTUM = Decimal("0.000000000001")
 
@@ -277,6 +281,8 @@ class MultiInstrumentProposalEngine:
                 or str(decision.dataset_id) != dataset_id
                 or str(decision.dataset_revision_id) != dataset_revision_id
                 or decision.configuration_hash != configuration_hash
+                or member.metadata is None
+                or decision.instrument_metadata_revision != member.metadata.revision_id
                 or decision.universe_revision != universe_revision
             ):
                 invalid_count += 1
@@ -364,3 +370,61 @@ class MultiInstrumentProposalEngine:
     ) -> ProposalOutcome:
         audit = AllocationAudit(configured, eligible, valid, invalid, long, flat, len(exclusions))
         return ProposalOutcome(None, audit, exclusions, reason)
+
+
+class MultiInstrumentStrategyEngine:
+    """Evaluate each instrument independently without sharing mutable strategy state."""
+
+    def __init__(self, registry: StrategyRegistry) -> None:
+        self._registry = registry
+
+    def evaluate(self, contexts: tuple[StrategyContext, ...]) -> tuple[StrategyDecision, ...]:
+        """Return one decision per context; expected input failures remain instrument-local."""
+        ordered = tuple(sorted(contexts, key=lambda item: str(item.instrument_id)))
+        instrument_ids = tuple(item.instrument_id for item in ordered)
+        if len(instrument_ids) != len(set(instrument_ids)):
+            raise ValueError("multiple strategy contexts supplied for one instrument")
+        decisions: list[StrategyDecision] = []
+        for context in ordered:
+            registration = self._registry.get(
+                str(context.strategy_id), context.strategy_version
+            )
+            try:
+                decision = self._registry.evaluate(context)
+            except StrategyValidationError as exc:
+                reason = str(exc)
+                missing_input_id = sha256(canonical_json_bytes({
+                    "strategy_id": str(context.strategy_id),
+                    "strategy_version": context.strategy_version,
+                    "instrument_id": str(context.instrument_id),
+                    "decision_ts_ns": context.decision_ts_ns,
+                    "dataset_id": context.dataset_id,
+                    "dataset_revision_id": context.dataset_revision_id,
+                    "configuration_hash": context.configuration_hash,
+                    "reason": reason,
+                })).hexdigest()
+                decision = StrategyDecision.create(
+                    strategy_id=context.strategy_id,
+                    strategy_version=context.strategy_version,
+                    instrument_id=context.instrument_id,
+                    venue_id=context.venue_id,
+                    decision_ts_ns=context.decision_ts_ns,
+                    eligible_execution_ts_ns=context.eligible_execution_ts_ns,
+                    signal=None,
+                    momentum_value=None,
+                    exact_sign=None,
+                    validity_status=FeatureValidityStatus.INVALID_INPUT,
+                    validity_reason_code="STRATEGY_INPUT_INVALID",
+                    validity_reason=reason,
+                    decision_reason="INVALID_INSTRUMENT_STRATEGY_INPUT",
+                    feature_result_id=missing_input_id,
+                    dataset_id=context.dataset_id,
+                    dataset_revision_id=context.dataset_revision_id,
+                    instrument_metadata_revision=context.instrument_metadata_revision,
+                    universe_revision=context.universe_revision,
+                    parameter_hash=registration.parameter_hash,
+                    configuration_hash=context.configuration_hash,
+                    causation_event_id=context.causation_event_id,
+                )
+            decisions.append(decision)
+        return tuple(decisions)
