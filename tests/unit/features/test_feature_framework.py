@@ -1803,3 +1803,67 @@ def test_stateless_feature_cache_hit_reuses_identical_result_across_orchestrator
     actual = second.process(item, computed_at_ns=item.context.available_at_ns)
     assert actual == expected
     assert feature.calls == 1
+
+
+def test_orchestrator_rejects_stateful_gap_initialization_without_state() -> None:
+    class MissingResetState(DummyFeature):
+        def __init__(self):
+            super().__init__("f.missing-reset-state", stateful=True)
+            self.initializations = 0
+
+        def initialize(self, observation):
+            self.initializations += 1
+            return CounterState(0) if self.initializations == 1 else None
+
+    registry = FeatureRegistry()
+    register(registry, MissingResetState())
+    engine = FeatureOrchestrator(registry)
+    first = make_observation(day=1, event="missing-reset-state-1")
+    engine.process(first, computed_at_ns=first.context.available_at_ns)
+    gap = make_observation(day=3, event="missing-reset-state-3")
+    with pytest.raises(ValueError, match="stateful feature initialization"):
+        engine.process(gap, computed_at_ns=gap.context.available_at_ns)
+
+
+@pytest.mark.parametrize("availability_offset", [-1, 1])
+def test_orchestrator_validates_gap_feature_availability(availability_offset) -> None:
+    class DelayedGapFeature(DummyFeature):
+        def __init__(self):
+            super().__init__("f.delayed-gap", stateful=True)
+            self.updates = 0
+
+        def update(self, observation, dependencies, state):
+            self.updates += 1
+            if self.updates == 1:
+                return super().update(observation, dependencies, state)
+            return FeatureComputation(
+                None,
+                FeatureValidity(
+                    FeatureValidityStatus.WARMING_UP,
+                    "RESET",
+                    "reset after daily gap",
+                ),
+                1,
+                2,
+                1,
+                CounterState(1),
+                available_at_ns=TimestampNs(
+                    observation.context.available_at_ns.value + availability_offset
+                ),
+            )
+
+    registry = FeatureRegistry()
+    register(registry, DelayedGapFeature())
+    engine = FeatureOrchestrator(registry)
+    first = make_observation(day=1, event=f"delayed-gap-{availability_offset}-1")
+    engine.process(first, computed_at_ns=first.context.available_at_ns)
+    gap = make_observation(day=3, event=f"delayed-gap-{availability_offset}-3")
+    if availability_offset < 0:
+        with pytest.raises(ValueError, match="precedes a declared input availability"):
+            engine.process(
+                gap,
+                computed_at_ns=TimestampNs(gap.context.available_at_ns.value + 10),
+            )
+    else:
+        with pytest.raises(ValueError, match="computation timestamp precedes"):
+            engine.process(gap, computed_at_ns=gap.context.available_at_ns)
