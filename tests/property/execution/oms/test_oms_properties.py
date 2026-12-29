@@ -1,12 +1,11 @@
 """Property tests for deterministic OMS quantity and idempotency invariants."""
 
-from dataclasses import replace
 from decimal import Decimal
 from hashlib import sha256
 
 from hypothesis import given, settings, strategies as st
 
-from momentum_research_lab.domain.enums import OrderSide
+from momentum_research_lab.domain.enums import OrderSide, OrderType
 from momentum_research_lab.domain.identifiers import DatasetRevisionId, FillId, InstrumentId, OrderId, RunId, StrategyId
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Currency, Price, Quantity, TimestampNs
@@ -24,7 +23,7 @@ def _intent(quantity: Decimal) -> OrderIntent:
         OrderId("property-order"),
         InstrumentId("BTC-USDT"),
         OrderSide.BUY,
-        "MARKET",
+        OrderType.MARKET,
         Quantity(quantity),
         TimestampNs(10),
         StrategyId("property-strategy"),
