@@ -1,5 +1,7 @@
 """Immutable, typed feature results with deterministic content identity."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from hashlib import sha256
 import math
