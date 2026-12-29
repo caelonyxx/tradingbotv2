@@ -422,6 +422,20 @@ class OrderManager:
             raise ValueError("replacement quantity violates the accepted quantity step")
         if requested_leaves_quantity.amount > record.leaves_quantity.amount:
             raise ValueError("initial replacement policy permits quantity reductions only")
+        if (
+            record.intent.minimum_quantity is not None
+            and requested_leaves_quantity.amount < record.intent.minimum_quantity.amount
+        ):
+            raise ValueError("replacement leaves are below the instrument minimum quantity")
+        reference_price = record.intent.decision_reference_price
+        if reference_price is None:
+            raise ValueError("replacement requires the pinned decision reference price")
+        replacement_notional = requested_leaves_quantity.amount * reference_price.amount
+        if (
+            record.intent.minimum_notional is not None
+            and replacement_notional < record.intent.minimum_notional
+        ):
+            raise ValueError("replacement leaves are below the instrument minimum notional")
         sequence = record.replacement_sequence + 1
         pending = PendingReplacement(
             new_client_order_id, sequence, requested_leaves_quantity, timestamp_ns
