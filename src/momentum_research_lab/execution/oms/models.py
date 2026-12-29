@@ -232,6 +232,19 @@ class OmsCheckpoint:
         fill_ids = tuple(str(item.fill.fill_id) for item in self.fills)
         if len(fill_ids) != len(set(fill_ids)):
             raise ValueError("OMS checkpoint fill IDs must be unique")
+        fill_ids_sorted = tuple(sorted(fill_ids))
+        if fill_ids != fill_ids_sorted:
+            raise ValueError("OMS checkpoint fills must be canonically ordered")
+        transition_ids = tuple(item.event_id for item in self.transitions)
+        if len(transition_ids) != len(set(transition_ids)):
+            raise ValueError("OMS checkpoint transition IDs must be unique")
         event_ids = tuple(item[0] for item in self.event_digests)
-        if len(event_ids) != len(set(event_ids)):
-            raise ValueError("OMS checkpoint event IDs must be unique")
+        if event_ids != tuple(sorted(set(event_ids))):
+            raise ValueError("OMS checkpoint event IDs must be unique and canonically ordered")
+        for event_id, digest in self.event_digests:
+            if (
+                not event_id
+                or len(digest) != 64
+                or any(character not in "0123456789abcdef" for character in digest)
+            ):
+                raise ValueError("OMS checkpoint event digest is invalid")
