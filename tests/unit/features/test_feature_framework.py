@@ -478,3 +478,21 @@ def test_state_isolated_by_dataset_revision() -> None:
     )
     engine.process(second, computed_at_ns=second.context.available_at_ns)
     assert len(engine.state_keys) == 2
+
+
+def test_contiguous_daily_gap_invalidates_and_restarts_warmup() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.gap", stateful=True))
+    engine = FeatureOrchestrator(registry)
+    first = make_observation(day=1, event="gap-day-1")
+    engine.process(first, computed_at_ns=first.context.available_at_ns)
+    gap = make_observation(day=3, event="gap-day-3")
+    gap_result = engine.process(gap, computed_at_ns=gap.context.available_at_ns).results[0]
+    assert gap_result.validity.status is FeatureValidityStatus.MISSING_OBSERVATION
+    assert gap_result.value is None
+    next_day = make_observation(day=4, event="gap-day-4")
+    restarted = engine.process(
+        next_day, computed_at_ns=next_day.context.available_at_ns
+    ).results[0]
+    assert restarted.validity.status is FeatureValidityStatus.VALID
+    assert engine.state_keys
