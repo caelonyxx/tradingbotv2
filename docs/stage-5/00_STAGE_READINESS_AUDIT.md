@@ -120,7 +120,7 @@ The Stage 5 initialization is (h_{30}=mean(r_1^2,ldots,r_{30}^2)), followed by t
 |---|---|---|
 | Python | `requires-python = >=3.11,<3.14` | Preserve 3.11, 3.12 and 3.13 matrix |
 | NumPy | Runtime dependency `numpy>=1.26,<2.4` | Reuse float64 policy |
-| SciPy | Not in pyproject runtime dependencies or current lock as an explicit project dependency | Add a bounded SciPy dependency and refresh `uv.lock` as part of Stage 5.1; use only where it materially supports independent references/statistical calculations |
+| SciPy | Not in pyproject runtime dependencies or current lock as an explicit project dependency | 5.1 does not need SciPy; add it in 5.3 only with a successfully regenerated lock. The refresh workflow resolved the dependency but could not push the lock commit, so Actions write-token permissions remain an operational blocker |
 | Pydantic / YAML | Present | Extend existing typed configuration and loader |
 | Hypothesis / pytest / Ruff / mypy / coverage | Present in dev extras and CI | Reuse; keep strict typing and CI matrix |
 | CI | `.github/workflows/ci.yml`; latest main workflow run for `0af0fdb` completed successfully | Main baseline is green; each Stage 5 branch/PR must pass all required jobs |
