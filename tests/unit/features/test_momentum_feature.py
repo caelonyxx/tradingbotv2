@@ -1,5 +1,6 @@
 """Golden, state and differential tests for the 28-day momentum feature."""
 
+from collections import deque
 from dataclasses import replace
 from decimal import Decimal
 
@@ -14,12 +15,14 @@ from momentum_research_lab.domain.identifiers import (
     SourceId,
     VenueId,
 )
+from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
 from momentum_research_lab.features.price.momentum import (
     Momentum28Feature,
+    Momentum28State,
     REQUIRED_CLOSES,
 )
 from momentum_research_lab.features.validity import FeatureValidityStatus
@@ -224,3 +227,67 @@ def test_momentum_snapshot_rejects_invalid_source_record_json() -> None:
     )
     with pytest.raises(ValueError):
         feature.restore_state(broken)
+
+
+@pytest.mark.parametrize(
+    ("ring_capacity", "decimal_capacity", "availability_capacity", "record_capacity"),
+    [
+        (28, 29, 29, 29),
+        (29, 28, 29, 29),
+        (29, 29, 28, 29),
+        (29, 29, 29, 28),
+    ],
+)
+def test_momentum_state_rejects_incompatible_buffer_capacities(
+    ring_capacity, decimal_capacity, availability_capacity, record_capacity
+) -> None:
+    with pytest.raises(ValueError):
+        Momentum28State(
+            RingBuffer(ring_capacity),
+            deque(maxlen=decimal_capacity),
+            deque(maxlen=availability_capacity),
+            deque(maxlen=record_capacity),
+        )
+
+
+def test_momentum_state_rejects_misaligned_or_invalid_history() -> None:
+    ring = RingBuffer(REQUIRED_CLOSES)
+    ring.append(100.0, DAY_NS)
+    with pytest.raises(ValueError, match="histories must align"):
+        Momentum28State(
+            ring,
+            deque(maxlen=REQUIRED_CLOSES),
+            deque(maxlen=REQUIRED_CLOSES),
+            deque(maxlen=REQUIRED_CLOSES),
+        )
+    with pytest.raises(ValueError, match="source record IDs must be nonempty"):
+        Momentum28State(
+            ring,
+            deque(["100"], maxlen=REQUIRED_CLOSES),
+            deque([DAY_NS], maxlen=REQUIRED_CLOSES),
+            deque([""], maxlen=REQUIRED_CLOSES),
+        )
+    with pytest.raises(ValueError, match="timestamps must be nonnegative"):
+        Momentum28State(
+            ring,
+            deque(["100"], maxlen=REQUIRED_CLOSES),
+            deque([-1], maxlen=REQUIRED_CLOSES),
+            deque(["record"], maxlen=REQUIRED_CLOSES),
+        )
+    with pytest.raises(ValueError, match="positive finite closes"):
+        Momentum28State(
+            ring,
+            deque(["0"], maxlen=REQUIRED_CLOSES),
+            deque([DAY_NS], maxlen=REQUIRED_CLOSES),
+            deque(["record"], maxlen=REQUIRED_CLOSES),
+        )
+
+
+def test_momentum_rejects_nonpositive_decimal_even_if_domain_object_is_tampered() -> None:
+    feature = Momentum28Feature()
+    state = feature.initialize(observation(1, "100"))
+    bad = observation(1, "100")
+    object.__setattr__(bad.bar.close, "amount", Decimal("0"))
+    result = feature.update(bad, (), state)
+    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    assert result.value is None
