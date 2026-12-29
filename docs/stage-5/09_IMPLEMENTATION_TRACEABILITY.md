@@ -1,8 +1,8 @@
 # Stage 5 — Implementation Traceability
 
 **Snapshot:** 2026-12-29  
-**Scope represented:** Chunks 5.1, 5.2 and 5.3  
-**Stage status:** IN_PROGRESS; Chunk 5.4 is blocked by D-042 and is not implemented.
+**Scope represented:** Chunks 5.1, 5.2, 5.3 and 5.4  
+**Stage status:** IN_PROGRESS; Chunk 5.4 implementation is present and remains acceptance-gated.
 
 ## 1. Authority and upstream contracts
 
