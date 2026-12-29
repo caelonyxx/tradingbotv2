@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from enum import StrEnum
 from hashlib import sha256
 
 from momentum_research_lab.domain.enums import MarketDataInterval
@@ -137,3 +138,94 @@ class AlphaEstimate:
             refs,
             validity,
         )
+
+
+
+class AlphaInputFailureCode(StrEnum):
+    MISSING_FORECAST = "MISSING_FORECAST"
+    INVALID_FORECAST = "INVALID_FORECAST"
+    DUPLICATE_FORECAST = "DUPLICATE_FORECAST"
+    UNEXPECTED_INSTRUMENT = "UNEXPECTED_INSTRUMENT"
+    FUTURE_FORECAST = "FUTURE_FORECAST"
+    INCOMPATIBLE_FORECAST = "INCOMPATIBLE_FORECAST"
+
+
+class AlphaInputError(ValueError):
+    """Structured alpha input validation failure."""
+
+    def __init__(self, code: AlphaInputFailureCode, diagnostic: str) -> None:
+        super().__init__(diagnostic)
+        self.code = code
+        self.diagnostic = diagnostic
+
+
+def validate_alpha_estimates(
+    instrument_ids: tuple[InstrumentId, ...],
+    estimates: tuple[AlphaEstimate, ...],
+    *,
+    decision_timestamp: TimestampNs,
+    return_convention: ReturnConvention,
+    frequency: MarketDataInterval,
+) -> tuple[AlphaEstimate, ...]:
+    """Require one causal, valid, unit-compatible forecast for each eligible instrument."""
+    if len(instrument_ids) != len(set(instrument_ids)):
+        raise AlphaInputError(
+            AlphaInputFailureCode.DUPLICATE_FORECAST,
+            "eligible alpha instrument universe contains duplicates",
+        )
+    if not instrument_ids:
+        return ()
+    ordered_ids = tuple(sorted(instrument_ids, key=str))
+    expected = set(ordered_ids)
+    estimate_ids = tuple(item.instrument_id for item in estimates)
+    if len(estimate_ids) != len(set(estimate_ids)):
+        raise AlphaInputError(
+            AlphaInputFailureCode.DUPLICATE_FORECAST,
+            "multiple alpha forecasts exist for one instrument",
+        )
+    if any(instrument_id not in expected for instrument_id in estimate_ids):
+        raise AlphaInputError(
+            AlphaInputFailureCode.UNEXPECTED_INSTRUMENT,
+            "alpha forecast contains an instrument outside the eligible universe",
+        )
+    by_instrument = {item.instrument_id: item for item in estimates}
+    missing = tuple(instrument_id for instrument_id in ordered_ids if instrument_id not in by_instrument)
+    if missing:
+        raise AlphaInputError(
+            AlphaInputFailureCode.MISSING_FORECAST,
+            f"expected-return forecast is missing for instruments: {missing}",
+        )
+    ordered = tuple(by_instrument[instrument_id] for instrument_id in ordered_ids)
+    if any(not item.validity.is_valid for item in ordered):
+        raise AlphaInputError(
+            AlphaInputFailureCode.INVALID_FORECAST,
+            "invalid alpha forecast cannot be substituted with zero",
+        )
+    if any(
+        item.signal_timestamp.value > decision_timestamp.value
+        or item.available_at.value > decision_timestamp.value
+        or item.computed_at.value > decision_timestamp.value
+        for item in ordered
+    ):
+        raise AlphaInputError(
+            AlphaInputFailureCode.FUTURE_FORECAST,
+            "alpha forecast is not available by the portfolio decision timestamp",
+        )
+    if any(
+        item.return_convention is not return_convention or item.frequency is not frequency
+        for item in ordered
+    ):
+        raise AlphaInputError(
+            AlphaInputFailureCode.INCOMPATIBLE_FORECAST,
+            "alpha forecast return convention/frequency differs from covariance inputs",
+        )
+    horizons = {item.forecast_horizon_periods for item in ordered}
+    model_identities = {
+        (item.model_id, item.model_version, item.configuration_hash) for item in ordered
+    }
+    if len(horizons) != 1 or len(model_identities) != 1:
+        raise AlphaInputError(
+            AlphaInputFailureCode.INCOMPATIBLE_FORECAST,
+            "alpha forecasts must share one horizon and calibrated model configuration",
+        )
+    return ordered
