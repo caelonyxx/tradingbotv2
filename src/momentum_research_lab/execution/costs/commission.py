@@ -12,9 +12,7 @@ class CommissionModel(Protocol):
     model_id: str
     model_version: str
 
-    def calculate(
-        self, quantity: Quantity, fill_price: Price, currency: Currency
-    ) -> CostComponent: ...
+    def calculate(self, quantity: Quantity, fill_price: Price, currency: Currency) -> CostComponent: ...
 
 
 @dataclass(frozen=True, slots=True)
