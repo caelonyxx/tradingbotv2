@@ -1,0 +1,354 @@
+"""Stage 5.4 universe isolation, completeness and deterministic allocation tests."""
+
+from decimal import Decimal
+
+import pytest
+
+from momentum_research_lab.domain.enums import InstrumentStatus, MarketDataInterval, SignalDirection
+from momentum_research_lab.domain.identifiers import (
+    DatasetId,
+    DatasetRevisionId,
+    InstrumentId,
+    SourceId,
+    StrategyId,
+    VenueId,
+)
+from momentum_research_lab.domain.instruments import (
+    InstrumentConstraints,
+    InstrumentIdentity,
+    InstrumentMetadataRecord,
+)
+from momentum_research_lab.domain.primitives import Currency, TimestampNs
+from momentum_research_lab.domain.signals import StrategySignal
+from momentum_research_lab.features.validity import FeatureValidityStatus
+from momentum_research_lab.strategies.multi_instrument import (
+    CompletenessPolicy,
+    MultiInstrumentProposalEngine,
+    UniverseEligibility,
+    UniverseInstrument,
+    classify_universe_member,
+)
+from momentum_research_lab.strategies.results import StrategyDecision
+
+DECISION = TimestampNs(1_000)
+CUTOFF = TimestampNs(1_500)
+EXECUTION = TimestampNs(2_000)
+DATASET = DatasetId("daily-bars")
+REVISION = DatasetRevisionId("revision-a")
+STRATEGY = StrategyId("momentum_28d")
+VENUE = VenueId("binance_spot")
+CONFIG_HASH = "a" * 64
+UNIVERSE_REVISION = "universe-r1"
+
+
+def member(symbol: str, *, status: InstrumentStatus = InstrumentStatus.ACTIVE,
+           quote: str = "USDT", historical: bool = True,
+           listing: TimestampNs | None = TimestampNs(0),
+           delisted: TimestampNs | None = None) -> UniverseInstrument:
+    instrument_id = InstrumentId(symbol)
+    identity = InstrumentIdentity(
+        instrument_id=instrument_id,
+        venue_id=VENUE,
+        canonical_symbol=f"{symbol}/{quote}",
+        base_currency=Currency(symbol[:3]),
+        quote_currency=Currency(quote),
+        venue_symbol=f"{symbol[:3]}{quote}",
+    )
+    metadata = InstrumentMetadataRecord(
+        instrument_id=instrument_id,
+        valid_from_ns=TimestampNs(0),
+        valid_to_ns=None,
+        as_of_ingest_ns=TimestampNs(100),
+        revision_id=f"metadata-{symbol}",
+        status=status,
+        source_id=SourceId("fixture"),
+        constraints=InstrumentConstraints(),
+        knowledge_ts_ns=TimestampNs(100),
+        revision_seq=1,
+        historical_evidence=historical,
+        listing_at_ns=listing,
+        delisted_at_ns=delisted,
+    )
+    return UniverseInstrument(identity, metadata)
+
+
+def decision(symbol: str, *, direction: SignalDirection = SignalDirection.LONG,
+             valid: bool = True, reason: str = "MISSING_OBSERVATION") -> StrategyDecision:
+    instrument_id = InstrumentId(symbol)
+    signal = (
+        StrategySignal(
+            strategy_id=STRATEGY,
+            strategy_version="1.0.0",
+            instrument_id=instrument_id,
+            decision_ts_ns=DECISION,
+            signal_direction=direction,
+            valid=True,
+            signal_value=None,
+            source_feature_refs=("b" * 64,),
+        )
+        if valid
+        else None
+    )
+    return StrategyDecision.create(
+        strategy_id=STRATEGY,
+        strategy_version="1.0.0",
+        instrument_id=instrument_id,
+        venue_id=VENUE,
+        decision_ts_ns=DECISION,
+        eligible_execution_ts_ns=EXECUTION,
+        signal=signal,
+        momentum_value=0.1 if valid and direction is SignalDirection.LONG else (
+            0.0 if valid else None
+        ),
+        exact_sign=1 if valid and direction is SignalDirection.LONG else (
+            0 if valid else None
+        ),
+        validity_status=(
+            FeatureValidityStatus.VALID if valid else FeatureValidityStatus.INVALID_INPUT
+        ),
+        validity_reason_code=None if valid else reason,
+        validity_reason=None if valid else "Required feature was unavailable or invalid.",
+        decision_reason="fixture",
+        feature_result_id="b" * 64,
+        dataset_id=DATASET,
+        dataset_revision_id=REVISION,
+        instrument_metadata_revision=f"metadata-{symbol}",
+        universe_revision=UNIVERSE_REVISION,
+        parameter_hash="c" * 64,
+        configuration_hash=CONFIG_HASH,
+        causation_event_id=f"event-{symbol}",
+    )
+
+
+def engine(policy: CompletenessPolicy = CompletenessPolicy.STRICT_ALL_ELIGIBLE):
+    return MultiInstrumentProposalEngine(completeness_policy=policy)
+
+
+def propose(universe, decisions, policy=CompletenessPolicy.STRICT_ALL_ELIGIBLE):
+    return engine(policy).propose(
+        tuple(universe),
+        tuple(decisions),
+        strategy_id=str(STRATEGY),
+        strategy_version="1.0.0",
+        decision_ts_ns=DECISION,
+        snapshot_cutoff_ns=CUTOFF,
+        eligible_execution_ts_ns=EXECUTION,
+        dataset_id=str(DATASET),
+        dataset_revision_id=str(REVISION),
+        configuration_hash=CONFIG_HASH,
+        universe_revision=UNIVERSE_REVISION,
+    )
+
+
+def test_one_invalid_instrument_does_not_invalidate_valid_long_instruments() -> None:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT"), member("SOLUSDT")],
+        [decision("BTCUSDT"), decision("ETHUSDT", valid=False), decision(
+            "SOLUSDT", direction=SignalDirection.FLAT
+        )],
+    )
+    assert outcome.proposal is not None
+    assert outcome.audit.valid_count == 2
+    assert outcome.audit.invalid_count == 1
+    assert outcome.audit.long_count == 1
+    assert outcome.audit.flat_count == 1
+    assert dict((str(key), value.value) for key, value in outcome.proposal.weights) == {
+        "BTCUSDT": Decimal("1.000000000000"),
+        "ETHUSDT": Decimal("0"),
+        "SOLUSDT": Decimal("0"),
+    }
+    assert outcome.exclusions[0].instrument_id == InstrumentId("ETHUSDT")
+    assert outcome.exclusions[0].reason_code == "MISSING_OBSERVATION"
+
+
+def test_equal_weight_denominator_contains_only_valid_long_instruments() -> None:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT"), member("SOLUSDT"), member("BNBUSDT")],
+        [
+            decision("BTCUSDT"),
+            decision("ETHUSDT", valid=False),
+            decision("SOLUSDT"),
+            decision("BNBUSDT", direction=SignalDirection.FLAT),
+        ],
+    )
+    assert outcome.proposal is not None
+    weights = dict((str(key), value.value) for key, value in outcome.proposal.weights)
+    assert weights["BTCUSDT"] == Decimal("0.500000000000")
+    assert weights["SOLUSDT"] == Decimal("0.500000000000")
+    assert weights["ETHUSDT"] == 0
+    assert weights["BNBUSDT"] == 0
+    assert sum(weights.values()) == Decimal(1)
+
+
+def test_all_invalid_instruments_produce_no_proposal() -> None:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT")],
+        [decision("BTCUSDT", valid=False), decision("ETHUSDT", valid=False)],
+    )
+    assert outcome.proposal is None
+    assert outcome.rejection_reason_code == "NO_VALID_LONG_INSTRUMENTS"
+    assert outcome.audit.invalid_count == 2
+    assert len(outcome.exclusions) == 2
+
+
+def test_no_valid_long_instruments_produce_no_proposal() -> None:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT")],
+        [
+            decision("BTCUSDT", direction=SignalDirection.FLAT),
+            decision("ETHUSDT", direction=SignalDirection.FLAT),
+        ],
+    )
+    assert outcome.proposal is None
+    assert outcome.rejection_reason_code == "NO_VALID_LONG_INSTRUMENTS"
+    assert outcome.audit.flat_count == 2
+
+
+def test_missing_strategy_decision_is_an_instrument_level_failure() -> None:
+    outcome = propose([member("BTCUSDT"), member("ETHUSDT")], [decision("BTCUSDT")])
+    assert outcome.proposal is not None
+    assert outcome.audit.invalid_count == 1
+    assert outcome.exclusions[0].reason_code == "MISSING_STRATEGY_DECISION"
+    assert dict((str(key), value.value) for key, value in outcome.proposal.weights)[
+        "ETHUSDT"
+    ] == 0
+
+
+def test_unknown_historical_universe_evidence_fails_closed_in_strict_mode() -> None:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT", historical=False)],
+        [decision("BTCUSDT"), decision("ETHUSDT")],
+    )
+    assert outcome.proposal is None
+    assert outcome.rejection_reason_code == "UNIVERSE_COMPLETENESS_UNPROVEN"
+    assert outcome.exclusions[0].reason_code == "HISTORICAL_ELIGIBILITY_EVIDENCE_UNAVAILABLE"
+
+
+def test_valid_subset_explicitly_excludes_unknown_historical_member() -> None:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT", historical=False)],
+        [decision("BTCUSDT")],
+        policy=CompletenessPolicy.VALID_SUBSET,
+    )
+    assert outcome.proposal is not None
+    assert outcome.audit.eligible_count == 1
+    assert outcome.audit.excluded_count == 1
+    assert outcome.exclusions[0].instrument_id == InstrumentId("ETHUSDT")
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (InstrumentStatus.HALTED, UniverseEligibility.SUSPENDED),
+        (InstrumentStatus.DELISTED, UniverseEligibility.DELISTED),
+        (InstrumentStatus.INACTIVE, UniverseEligibility.INACTIVE),
+        (InstrumentStatus.UNKNOWN, UniverseEligibility.UNKNOWN_STATUS),
+    ],
+)
+def test_historical_status_is_classified_without_inference(status, expected) -> None:
+    eligibility, _ = classify_universe_member(
+        member("BTCUSDT", status=status),
+        decision_ts_ns=DECISION,
+        snapshot_cutoff_ns=CUTOFF,
+        quote_currency="USDT",
+    )
+    assert eligibility is expected
+
+
+def test_not_yet_listed_and_delisted_are_point_in_time_classifications() -> None:
+    not_listed = member("BTCUSDT", listing=TimestampNs(2_000))
+    delisted = member("ETHUSDT", delisted=TimestampNs(999))
+    assert classify_universe_member(
+        not_listed, decision_ts_ns=DECISION, snapshot_cutoff_ns=CUTOFF,
+        quote_currency="USDT",
+    )[0] is UniverseEligibility.NOT_YET_LISTED
+    assert classify_universe_member(
+        delisted, decision_ts_ns=DECISION, snapshot_cutoff_ns=CUTOFF,
+        quote_currency="USDT",
+    )[0] is UniverseEligibility.DELISTED
+
+
+def test_metadata_outside_point_in_time_cutoffs_is_unknown() -> None:
+    future = member("BTCUSDT")
+    future_metadata = InstrumentMetadataRecord(
+        instrument_id=future.identity.instrument_id,
+        valid_from_ns=TimestampNs(0),
+        valid_to_ns=None,
+        as_of_ingest_ns=TimestampNs(1_600),
+        revision_id="metadata-future",
+        status=InstrumentStatus.ACTIVE,
+        source_id=SourceId("fixture"),
+        constraints=InstrumentConstraints(),
+        knowledge_ts_ns=TimestampNs(100),
+        revision_seq=1,
+        historical_evidence=True,
+    )
+    eligibility, reason = classify_universe_member(
+        UniverseInstrument(future.identity, future_metadata),
+        decision_ts_ns=DECISION,
+        snapshot_cutoff_ns=CUTOFF,
+        quote_currency="USDT",
+    )
+    assert eligibility is UniverseEligibility.UNKNOWN_STATUS
+    assert reason == "METADATA_NOT_VISIBLE_AT_PIT_CUTOFF"
+
+
+def test_quote_currency_mismatch_is_excluded() -> None:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHBTC", quote="BTC")],
+        [decision("BTCUSDT"), decision("ETHBTC")],
+        policy=CompletenessPolicy.VALID_SUBSET,
+    )
+    assert outcome.proposal is not None
+    assert outcome.exclusions[0].reason_code == "QUOTE_CURRENCY_MISMATCH"
+
+
+def test_output_is_deterministic_under_input_permutation() -> None:
+    universe = [member("BTCUSDT"), member("ETHUSDT"), member("SOLUSDT")]
+    decisions = [
+        decision("BTCUSDT"),
+        decision("ETHUSDT", valid=False),
+        decision("SOLUSDT"),
+    ]
+    left = propose(universe, decisions)
+    right = propose(list(reversed(universe)), list(reversed(decisions)))
+    assert left.proposal == right.proposal
+    assert left.proposal is not None
+    assert left.proposal.proposal_id == right.proposal.proposal_id
+
+
+def test_duplicate_universe_and_decisions_are_rejected() -> None:
+    with pytest.raises(ValueError, match="duplicate instrument IDs"):
+        propose([member("BTCUSDT"), member("BTCUSDT")], [decision("BTCUSDT")])
+    with pytest.raises(ValueError, match="multiple strategy decisions"):
+        propose([member("BTCUSDT")], [decision("BTCUSDT"), decision("BTCUSDT")])
+
+
+def test_decision_context_mismatch_isolated_as_invalid_instrument() -> None:
+    mismatched = StrategyDecision.create(
+        strategy_id=STRATEGY,
+        strategy_version="1.0.0",
+        instrument_id=InstrumentId("ETHUSDT"),
+        venue_id=VENUE,
+        decision_ts_ns=TimestampNs(999),
+        eligible_execution_ts_ns=EXECUTION,
+        signal=StrategySignal(
+            strategy_id=STRATEGY, strategy_version="1.0.0",
+            instrument_id=InstrumentId("ETHUSDT"), decision_ts_ns=TimestampNs(999),
+            signal_direction=SignalDirection.LONG, valid=True, signal_value=None,
+            source_feature_refs=("b" * 64,),
+        ),
+        momentum_value=0.1, exact_sign=1, validity_status=FeatureValidityStatus.VALID,
+        validity_reason_code=None, validity_reason=None, decision_reason="fixture",
+        feature_result_id="b" * 64, dataset_id=DATASET, dataset_revision_id=REVISION,
+        instrument_metadata_revision="metadata-ETHUSDT", universe_revision=UNIVERSE_REVISION,
+        parameter_hash="c" * 64, configuration_hash=CONFIG_HASH,
+        causation_event_id="event-ETHUSDT",
+    )
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT")],
+        [decision("BTCUSDT"), mismatched],
+    )
+    assert outcome.proposal is not None
+    assert outcome.audit.invalid_count == 1
+    assert any(item.reason_code == "DECISION_CONTEXT_MISMATCH" for item in outcome.exclusions)
