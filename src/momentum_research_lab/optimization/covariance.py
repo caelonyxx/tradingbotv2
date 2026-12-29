@@ -61,10 +61,11 @@ class CovarianceConfig:
     psd_tolerance: float = 1e-12
 
     def __post_init__(self) -> None:
-        if isinstance(self.window_size, bool) or self.window_size < 2:
+        if not isinstance(self.window_size, int) or isinstance(self.window_size, bool) or self.window_size < 2:
             raise ValueError("covariance window_size must be at least two")
         if (
-            isinstance(self.minimum_observations, bool)
+            not isinstance(self.minimum_observations, int)
+            or isinstance(self.minimum_observations, bool)
             or self.minimum_observations < 2
             or self.minimum_observations > self.window_size
         ):
@@ -72,12 +73,22 @@ class CovarianceConfig:
         if self.frequency is not MarketDataInterval.ONE_DAY:
             raise ValueError("initial covariance estimator supports daily observations only")
         if self.periods_per_year is not None and (
-            isinstance(self.periods_per_year, bool) or self.periods_per_year <= 0
+            not isinstance(self.periods_per_year, int)
+            or isinstance(self.periods_per_year, bool)
+            or self.periods_per_year <= 0
         ):
             raise ValueError("periods_per_year must be a positive integer when supplied")
-        if not math.isfinite(self.regularization_parameter) or self.regularization_parameter < 0:
+        if (
+            isinstance(self.regularization_parameter, bool)
+            or not math.isfinite(self.regularization_parameter)
+            or self.regularization_parameter < 0
+        ):
             raise ValueError("regularization_parameter must be finite and nonnegative")
-        if not math.isfinite(self.psd_tolerance) or self.psd_tolerance <= 0:
+        if (
+            isinstance(self.psd_tolerance, bool)
+            or not math.isfinite(self.psd_tolerance)
+            or self.psd_tolerance <= 0
+        ):
             raise ValueError("psd_tolerance must be finite and positive")
         if self.regularization is CovarianceRegularization.NONE:
             if self.regularization_parameter != 0:
@@ -144,6 +155,18 @@ class CovarianceEstimate:
         for matrix in (self.raw_covariance_matrix, self.covariance_matrix):
             if any(not math.isfinite(value) for row in matrix for value in row):
                 raise ValueError("covariance matrices must contain only finite values")
+            if any(
+                abs(matrix[row][column] - matrix[column][row]) > 1e-12
+                for row in range(size)
+                for column in range(size)
+            ):
+                raise ValueError("covariance matrices must be symmetric")
+        if any(
+            value is not None and not math.isfinite(value)
+            for row in self.correlation_matrix
+            for value in row
+        ):
+            raise ValueError("correlation matrix values must be finite or explicitly undefined")
         if any(not math.isfinite(value) or value < 0 for value in self.variances):
             raise ValueError("variance estimates must be finite and nonnegative")
         for digest in (self.configuration_hash, self.lineage_digest):
@@ -269,14 +292,14 @@ class SampleCovarianceEstimator:
                     "aligned return matrix is not a finite two-dimensional matrix",
                 )
             centered = returns - np.mean(returns, axis=0, dtype=np.float64)
-            raw = (centered.T @ centered) / float(len(rows) - 1)
-            raw = (raw + raw.T) * 0.5
+            raw_unadjusted = (centered.T @ centered) / float(len(rows) - 1)
+            symmetry_error = float(np.max(np.abs(raw_unadjusted - raw_unadjusted.T)))
+            raw = (raw_unadjusted + raw_unadjusted.T) * 0.5
             if not np.isfinite(raw).all():
                 raise CovarianceEstimationError(
                     CovarianceFailureCode.NON_FINITE_MATRIX,
                     "sample covariance produced non-finite values",
                 )
-            symmetry_error = float(np.max(np.abs(raw - raw.T)))
             raw_eigenvalues = np.linalg.eigvalsh(raw)
             raw_minimum = float(raw_eigenvalues[0])
             scale = max(1.0, float(np.max(np.abs(raw_eigenvalues))))
