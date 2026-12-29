@@ -1,8 +1,8 @@
 # Stage 5 — Implementation Traceability
 
 **Snapshot:** 2026-12-29  
-**Scope represented:** Chunks 5.1, 5.2 and 5.3  
-**Stage status:** IN_PROGRESS; Chunk 5.4 is blocked by D-042 and is not implemented.
+**Scope represented:** Chunks 5.1, 5.2, 5.3 and 5.4  
+**Stage status:** IN_PROGRESS; Chunk 5.4 implementation is present and remains acceptance-gated.
 
 ## 1. Authority and upstream contracts
 
@@ -66,10 +66,34 @@ Latest complete CI run for the feature branch, Python 3.11, 3.12 and 3.13:
 
 The test suite includes deterministic formula references, warm-up and gap-reset cases, invalid-dependency propagation, state snapshots/restoration, event idempotency, instrument/revision isolation, cache invalidation and future-observation perturbation.
 
-## 6. Chunk 5.4 — Explicitly not implemented
+## 6. Chunk 5.4 — Multi-instrument strategy and target proposals
 
-The multi-instrument strategy engine, historical universe resolution, completeness policies and target portfolio proposal builder are not implemented in this snapshot.
+| Requirement | Implementation | Verification |
+|---|---|---|
+| Independent per-instrument strategy evaluation | `strategies/multi_instrument.py:MultiInstrumentStrategyEngine`, `MultiInstrumentEvaluation` | Instrument-local failure and valid-peer continuation tests |
+| PIT universe eligibility | `UniverseInstrument`, `classify_universe_member` | Listing/delisting/status and knowledge/snapshot-cutoff tests |
+| Explicit completeness semantics | `CompletenessPolicy`; strict applies to unknown universe evidence only | STRICT_ALL_ELIGIBLE and VALID_SUBSET tests |
+| Stage 1 invalid-instrument precedence | `MultiInstrumentProposalEngine` | One invalid instrument does not invalidate valid LONG instruments |
+| Equal-weight allocation | Decimal equal weight over valid LONG count; ROUND_DOWN at 1e-12 | Denominator, no-residual and gross-exposure tests |
+| Immutable proposal and audit | `TargetPortfolioProposal`, `AllocationAudit`, `InstrumentExclusion` | Digest, deterministic-order and exclusion-reason tests |
+| Completed daily scheduler barrier | `MultiInstrumentStrategyEngine.evaluate_after_barrier` | Open-barrier rejection and completed-barrier acceptance tests |
+| Feature lineage for invalid evaluations | `InstrumentExclusion.feature_result_refs`, proposal feature-lineage digest | Invalid-feature reference retention tests |
+| No proposal for no LONG/all invalid | `ProposalOutcome` rejection reason | No-valid-LONG and all-invalid tests |
 
-D-042 records the precedence conflict between Stage 1's invalid-instrument target behavior and Stage 5 §8.6's `STRICT_ALL_ELIGIBLE` default. Under the Stage 5 specification's own precedence clause, implementation must wait for owner resolution. Stage 5.4 therefore has no acceptance claim.
+D-042 is accepted. Invalid strategy data is an instrument-level failure and cannot contaminate other instruments. Unknown historical universe eligibility remains a portfolio-level completeness failure under the strict policy. Successful proposals record quote currency, completeness policy/status, proposal validity, feature lineage digest, dataset revision manifest, and proposal reason. Decimal weights preserve D-041's 1e-12 ROUND_DOWN rule with no residual reassignment. Stage 6 accounting and execution simulation remain outside this scope.
 
-Stage 6 accounting and execution simulation remain outside this scope.
+
+## 5.4 — Multi-instrument proposals (implementation present; release-gated)
+
+| Requirement | Implementation | Verification target |
+|---|---|---|
+| Historical universe classification and explicit completeness policy | `strategies/multi_instrument.py` — `resolve_universe`, `CompletenessPolicy` | Point-in-time eligibility and unknown-membership tests |
+| Independent per-instrument evaluation and failure isolation | `MultiInstrumentStrategyEngine`, `MultiInstrumentEvaluation` | Invalid feature isolation and valid-peer continuation tests |
+| Stage 1 allocation precedence (ADR D-042) | `MultiInstrumentProposalEngine`, `AllocationAudit`, `InstrumentExclusion` | Valid LONG equal allocation; FLAT/invalid zero weights; no proposal with no valid LONG |
+| Immutable, deterministic target proposal identity and feature lineage | `TargetPortfolioProposal` and canonical content digest | Digest, ordering, metadata, and lineage invariant tests |
+| Stage 4 barrier-gated production entry point | `evaluate_after_barrier` | Completed, failed, open, and mismatched barrier tests |
+| Explicit decision and rejection outcomes | `ProposalOutcome` | Empty universe, strict unknown membership, and no-valid-LONG tests |
+
+D-042 is accepted. Stage 1 invalid-instrument behavior takes precedence over Stage 5 §8.6 for per-instrument strategy-data validity. `STRICT_ALL_ELIGIBLE` remains fail-closed for unknown historical universe membership only. Invalid instruments are excluded with retained reasons and cannot enter the LONG allocation denominator. Stage 1 implementation and tests are unchanged.
+
+The current branch contains the Stage 5.4 implementation and regression/property tests. Release acceptance remains gated on the complete required CI matrix and the repository's dedicated Stage 5.4 coverage threshold. No Stage 6 implementation is included.

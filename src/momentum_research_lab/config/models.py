@@ -464,7 +464,11 @@ class MomentumStrategyConfig(StrictModel):
 
 
 class StrategyEngineConfig(StrictModel):
-    """Explicit multi-instrument proposal policy."""
+    """Explicit multi-instrument proposal policy.
+
+    STRICT_ALL_ELIGIBLE governs unknown historical universe membership only;
+    per-instrument feature/decision invalidity is always isolated by ADR D-042.
+    """
 
     instrument_universe: tuple[StrictStr, ...] = ()
     quote_currency: Literal["USDT"] = "USDT"
@@ -478,7 +482,7 @@ class StrategyEngineConfig(StrictModel):
     def unique_universe(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         if any(not item.strip() for item in value) or len(value) != len(set(value)):
             raise ValueError("instrument universe must contain unique nonempty IDs")
-        return value
+        return tuple(sorted(value))
 
 
 class AppConfig(StrictModel):
@@ -513,4 +517,12 @@ class AppConfig(StrictModel):
             raise ValueError(
                 "strategy_engine.decision_interval must match market_data.default_interval"
             )
+        if (
+            self.strategy.instruments
+            and self.strategy_engine.instrument_universe
+            and tuple(sorted(self.strategy.instruments)) != self.strategy_engine.instrument_universe
+        ):
+            raise ValueError("strategy.instruments must match strategy_engine.instrument_universe")
+        if self.strategy_engine.quote_currency != self.portfolio.account_currency:
+            raise ValueError("strategy_engine.quote_currency must match portfolio account currency")
         return self

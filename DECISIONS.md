@@ -292,9 +292,49 @@ No source-code implementation of the original 28-day LONG/FLAT strategy was foun
 
 For the baseline portfolio, target weights retain the Stage 1 §3 rule: divide equally over positive signals, then quantize each Decimal weight down to (10^{-12}) using `ROUND_DOWN`. The total may be below one; no residual is reassigned. This takes precedence over the conflicting Stage 5 §8.10 ROUND_HALF_EVEN/residual wording. No financial quantity rounding is performed in Stage 5.
 
-## D-042 — Stage 5 completeness-policy conflict blocks 5.4
+## D-042 — Stage 1 invalid-instrument allocation precedence (owner-approved 2026-12-29)
 
-Stage 1 §3 specifies zero target weight for an invalid instrument while valid LONG instruments continue to receive equal weights. Stage 5 §8.6 instead makes any invalid eligible instrument invalidate the entire proposal by default. These policies are not equivalent. Stage 5.4 must not select or implement a default until the project owner resolves the conflict, either by accepting Stage 1 behavior as the baseline default or by explicitly amending the Stage 1 contract through an approved ADR. The alternate policy can remain an explicit research option.
+**Status: ACCEPTED — Option 1; Stage 5.4 authorized.**
+
+### Context and conflict
+
+Stage 1 §3 specifies zero target weight for an invalid instrument while valid LONG instruments continue to receive equal weights. Stage 5 §8.6 introduced a stricter `STRICT_ALL_ELIGIBLE` completeness default that would invalidate the entire proposal when any eligible instrument is invalid. These behaviors conflict: an instrument-level feature/data failure is not equivalent to an inability to establish the historical universe.
+
+### Decision and precedence
+
+The previously accepted Stage 1 contract takes precedence. Stage 5.4 MUST preserve Stage 1 invalid-instrument behavior and MUST NOT amend or weaken Stage 1 implementation or tests.
+
+For the set of valid LONG instruments:
+
+`w_i = 1 / N_valid_LONG` for valid LONG instruments, and `w_i = 0` for every other configured instrument.
+
+The denominator contains only instruments with a valid strategy decision and an exact LONG signal. Valid FLAT instruments, invalid instruments, missing decisions, and universe-excluded instruments receive zero weight. Weights are Decimal and are quantized down to 10^-12 with ROUND_DOWN; no residual is reassigned (D-041).
+
+### Instrument-level versus portfolio-level failure
+
+- An invalid feature, missing required feature, missing strategy decision, or context mismatch invalidates only that instrument. Its failure reason is retained in the proposal exclusions.
+- A valid instrument is evaluated and allocated independently; another instrument's failure MUST NOT mutate its feature state or suppress its valid decision.
+- If every instrument is invalid, or no valid LONG instrument exists, no proposal is emitted.
+- A portfolio-level failure is reserved for an empty universe, unproven required universe completeness under STRICT_ALL_ELIGIBLE, or invalid proposal-wide context/contract. Per-instrument data invalidity alone MUST NOT invalidate an otherwise valid proposal.
+
+### Completeness policy reconciliation
+
+`STRICT_ALL_ELIGIBLE` applies to historical universe-membership evidence, not the validity of strategy features for each member. Unknown historical eligibility remains fail-closed under the strict policy. `VALID_SUBSET` is an explicit opt-in that excludes unknown members and records each reason. Known not-yet-listed, delisted, suspended, inactive, and quote-incompatible members are excluded with explicit classifications; present-day exchange metadata MUST NOT be backdated as historical evidence.
+
+### Required invariants
+
+1. **Isolation:** per-instrument validation failure cannot mutate another instrument's feature state.
+2. **Determinism:** canonical sorting and content-addressed identities make identical inputs produce identical outputs.
+3. **Traceability:** every excluded instrument retains a structured reason code and description.
+4. **Fail-closed allocation:** invalid or excluded instruments can never receive nonzero weight.
+5. **No silent recovery:** missing/invalid feature values are never replaced or inferred.
+6. **Auditability:** proposal metadata exposes configured, eligible, valid, invalid, LONG, FLAT, and excluded counts.
+
+### Verification
+
+Stage 5.4 regression tests cover one-invalid-among-valid instruments, denominator exclusion, missing decisions, all-invalid/no-LONG no-proposal cases, unknown historical status under both completeness policies, point-in-time cutoffs, quote incompatibility, status classification, deterministic input permutation, and duplicate/context-mismatch rejection.
+
+**Owner approval:** The project owner explicitly selected Option 1 on 2026-12-29. This resolves the D-042 blocker and authorizes Stage 5.4 implementation.
 
 
 ## D-043 — Stateful feature availability is the maximum over its full input window
