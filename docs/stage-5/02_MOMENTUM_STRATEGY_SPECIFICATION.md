@@ -1,6 +1,6 @@
 # Stage 5.2 — 28-Day Momentum Strategy Migration
 
-**Status:** implementation in progress  
+**Status:** ACCEPTED — Python 3.11/3.12/3.13 quality gates passed on 2026-12-29  
 **Strategy ID:** `momentum_28d_long_flat`  
 **Strategy version:** `1.0.0`  
 **Reference feature:** `momentum.close_return.28d@1.0.0`  
