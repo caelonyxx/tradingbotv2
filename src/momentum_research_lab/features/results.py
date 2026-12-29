@@ -35,6 +35,8 @@ class FeatureResult:
     unit: str
     validity: FeatureValidity
     parameter_hash: str
+    configuration_hash: str
+    numerical_policy_version: str
     implementation_version: str
     dataset_id: DatasetId
     dataset_revision_id: DatasetRevisionId
@@ -48,7 +50,7 @@ class FeatureResult:
             raise ValueError("feature availability cannot precede its observation")
         if self.computed_at_ns.value < self.available_at_ns.value:
             raise ValueError("feature cannot be computed before its inputs are available")
-        for name in ("parameter_hash", "lineage_digest"):
+        for name in ("parameter_hash", "configuration_hash", "lineage_digest"):
             digest = getattr(self, name)
             if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
                 raise ValueError(f"{name} must be a lowercase SHA-256 digest")
@@ -71,7 +73,7 @@ class FeatureResult:
             raise ValueError("invalid feature result must not contain a substitute value")
         if self.input_count < 0 or self.warmup_required < 0 or self.warmup_observed < 0:
             raise ValueError("feature counts must be nonnegative")
-        if not self.unit or not self.feature_version or not self.implementation_version:
+        if not all((self.unit, self.feature_version, self.implementation_version, self.numerical_policy_version)):
             raise ValueError("feature result metadata must be nonempty")
 
     @classmethod
