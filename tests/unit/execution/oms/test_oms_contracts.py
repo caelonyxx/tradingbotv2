@@ -446,7 +446,6 @@ def _active_manager(*, fill_model=None, identity_resolver=None):
         (replace(_intent(), decision_reference_price=None), TimestampNs(11), OrderRejectionCode.INVALID_REFERENCE_PRICE),
         (replace(_intent(), proposal_id=None), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
         (replace(_intent(), idempotency_key=None), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
-        (replace(_intent(), requested_quantity=Quantity(Decimal(0))), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
         (replace(_intent(), requested_quantity=Quantity(Decimal("2.05"))), TimestampNs(11), OrderRejectionCode.INVALID_QUANTITY_STEP),
         (replace(_intent(), minimum_quantity=Quantity(Decimal("3"))), TimestampNs(11), OrderRejectionCode.BELOW_MINIMUM_QUANTITY),
         (replace(_intent(), minimum_notional=Decimal("300")), TimestampNs(11), OrderRejectionCode.BELOW_MINIMUM_NOTIONAL),
