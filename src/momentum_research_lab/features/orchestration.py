@@ -164,6 +164,15 @@ class FeatureOrchestrator:
             str(metadata.feature_id), metadata.feature_version, registration.parameter_hash,
             str(context.instrument_id), str(context.dataset_revision_id),
         )
+        compatibility = FeatureStateCompatibility(
+            registration.feature.implementation_version,
+            context.configuration_hash,
+            context.numerical_policy_version,
+        )
+        if metadata.stateful:
+            previous_compatibility = self._state_compatibility.get(state_key)
+            if previous_compatibility is not None and previous_compatibility != compatibility:
+                raise ValueError("feature state compatibility identity mismatch")
         if self._last_event_ids.get(state_key) == str(context.event_id):
             raise ValueError("duplicate event was already applied to restored feature state")
         previous_ts = self._last_observation.get(state_key)
@@ -204,6 +213,8 @@ class FeatureOrchestrator:
         elif gap_detected:
             self._states.pop(state_key, None)
             self._last_event_ids.pop(state_key, None)
+            self._last_validity.pop(state_key, None)
+            self._state_compatibility.pop(state_key, None)
             self._last_observation[state_key] = context.observation_ts_ns.value
             computation = FeatureComputation(
                 value=None,
