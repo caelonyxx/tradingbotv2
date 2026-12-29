@@ -27,8 +27,8 @@ def _member(symbol: str, status: UniverseStatus = UniverseStatus.ACTIVE) -> Univ
 
 
 def _decision(symbol: str, direction: SignalDirection, *, valid: bool = True):
-    from momentum_research_lab.domain.identifiers import DatasetId, DatasetRevisionId, EventId, RunId
-    from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
+    from momentum_research_lab.domain.identifiers import DatasetId, DatasetRevisionId
+    from momentum_research_lab.features.validity import FeatureValidityStatus
     from momentum_research_lab.strategies.results import StrategyDecision
     from momentum_research_lab.domain.signals import StrategySignal
     status = FeatureValidityStatus.VALID if valid else FeatureValidityStatus.MISSING_OBSERVATION
@@ -153,3 +153,54 @@ def test_wrong_instrument_decision_is_rejected() -> None:
     with pytest.raises(ValueError, match="does not match"):
         classify_evaluation(InstrumentId("BTCUSDT"), UniverseStatus.ACTIVE,
                             _decision("ETHUSDT", SignalDirection.LONG))
+
+
+
+def test_non_usdt_instrument_is_explicitly_ineligible_and_zero_weight() -> None:
+    btc = _member("BTCUSDT")
+    other_quote = UniverseInstrument(
+        InstrumentId("ETHBTC"), VenueId("binance_spot"), Currency("BTC"), "SPOT",
+        UniverseStatus.ACTIVE, "meta-ETHBTC",
+    )
+    universe = _universe(btc, other_quote)
+    from momentum_research_lab.strategies.portfolio.completeness import classify_evaluation
+    evaluations = (
+        classify_evaluation(InstrumentId("BTCUSDT"), UniverseStatus.ACTIVE,
+                            _decision("BTCUSDT", SignalDirection.LONG)),
+        classify_evaluation(InstrumentId("ETHBTC"), UniverseStatus.INCOMPATIBLE_QUOTE_CURRENCY, None),
+    )
+    result = build_target_proposal(
+        universe=universe, evaluations=evaluations, strategy_id=StrategyId("momentum_28d"),
+        strategy_version="1.0.0", eligible_execution_ts_ns=TimestampNs(86_400_000_000_000),
+        configuration_hash="c"*64,
+    )
+    assert result.proposal is not None
+    weights = {str(k): v.value for k, v in result.proposal.target_weights}
+    assert weights == {"BTCUSDT": Decimal(1), "ETHBTC": Decimal(0)}
+    assert result.proposal.excluded_instruments[0].reason_code == "INCOMPATIBLE_QUOTE_CURRENCY"
+
+
+def test_pit_metadata_missing_is_unknown_not_active() -> None:
+    from momentum_research_lab.data.instruments.history import MetadataLookupResult, MetadataLookupStatus
+    from momentum_research_lab.domain.instruments import InstrumentIdentity
+    from momentum_research_lab.domain.primitives import Currency
+    from momentum_research_lab.strategies.universe import universe_instrument_from_pit
+    identity = InstrumentIdentity(
+        InstrumentId("BTCUSDT"), VenueId("binance_spot"), "BTCUSDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT",
+    )
+    member = universe_instrument_from_pit(
+        identity, MetadataLookupResult(MetadataLookupStatus.UNKNOWN_AVAILABILITY, None),
+        decision_ts_ns=TimestampNs(100), expected_quote_currency=Currency("USDT"),
+    )
+    assert member.status is UniverseStatus.UNKNOWN_STATUS
+    assert member.metadata_revision is None
+
+
+def test_future_listing_boundary_is_not_yet_listed() -> None:
+    future_listing = UniverseInstrument(
+        InstrumentId("NEWUSDT"), VenueId("binance_spot"), Currency("USDT"), "SPOT",
+        UniverseStatus.ACTIVE, "meta-NEWUSDT", listing_at_ns=TimestampNs(200),
+    )
+    universe = _universe(future_listing)
+    assert universe.configured_instruments[0].status is UniverseStatus.NOT_YET_LISTED
