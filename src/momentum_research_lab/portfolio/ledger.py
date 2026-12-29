@@ -243,10 +243,7 @@ class PortfolioLedger:
         event_id: str | None = None,
     ) -> LedgerTransaction:
         """Append a traceable correction without overwriting the original transaction."""
-        if not any(
-            item.transaction_id == original_transaction_id
-            for item in self.journal.transactions
-        ):
+        if not any(item.transaction_id == original_transaction_id for item in self.journal.transactions):
             raise ValueError("correction references an unknown original transaction")
         if not reason.strip() or not operator_source.strip():
             raise ValueError("correction requires a reason and operator/system source")
