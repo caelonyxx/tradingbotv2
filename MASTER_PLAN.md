@@ -14,7 +14,7 @@ Live exchange trading, private account access and live order submission are excl
 | 2 | Python package, typed configuration, domain models, infrastructure utilities and integration validation | PASS_WITH_DOCUMENTED_LIMITATIONS — final cross-module CI passed on 2026-12-28 |
 | 3 | Market-data ingestion, quality validation, Binance Spot historical adapter, immutable Parquet/PIT storage and instrument metadata registry | PASS_WITH_DOCUMENTED_LIMITATIONS — 3.1–3.5 integrated; full CI matrix passed |
 | 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **PASS_WITH_DOCUMENTED_LIMITATIONS — 4.1–4.5 merged; post-merge main Python 3.11/3.12/3.13 CI passed on 2026-12-29** |
-| 5 | Quantitative research and alpha engine: feature registry/library, 28-day momentum strategy and multi-instrument target proposals | **IN_PROGRESS — owner specification received; readiness audit complete; Chunk 5.1 implementation and CI validation underway** |
+| 5 | Quantitative research and alpha engine: feature registry/library, 28-day momentum strategy and multi-instrument target proposals | **IN_PROGRESS — Chunk 5.1 accepted; Chunk 5.2 next; Chunks 5.3–5.4 sequenced** |
 
 The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. The owner has now supplied the authoritative Stage 5 specification; its readiness audit is recorded in `docs/stage-5/00_STAGE_READINESS_AUDIT.md`. Stage 5 extends the existing Stage 2–4 contracts and does not authorize Stage 6 behavior.
 
@@ -69,7 +69,7 @@ Before implementation begins, Stage 5 must have an approved specification that d
 - Supported Python matrix, quality/coverage thresholds, integration tests and reproducibility evidence.
 - Explicit confirmation that the project remains offline research/simulation unless a separate mandate changes that boundary.
 
-Stage 5 implementation is active on `stage-5/chunk-5.1-feature-framework`. Chunk 5.1 implementation is complete and all pre-merge gates passed on Python 3.11–3.13 (667 tests; 98.74% Stage 5 feature-framework coverage; strict mypy, Ruff lint and formatting passed). It remains unaccepted pending pull-request merge and post-merge `main` validation. Chunks 5.2–5.4 remain sequenced and are not released. Stage 6 is not started.
+The owner-approved Stage 5 specification is authoritative. Chunk 5.1 (Feature Registry and Execution Framework) is accepted: PR #17 merged as `93ead35c2552ca16ded5ac4293512189934da08f`; post-merge main CI run `52423010642` passed on Python 3.11, 3.12 and 3.13. Validation included 667 tests, 98.74% Stage 5 feature-framework coverage, Stage 4 computation 96.75%, event engine 99.87%, scheduler 97.84%, replay 97.74%, Ruff lint/format and strict mypy. Chunk 5.2 (28-day momentum migration) is next and begins with a read-only audit of the original legacy implementation; Chunks 5.3 and 5.4 remain sequenced. Stage 6 is not started.
 
 ## Global release rules
 
