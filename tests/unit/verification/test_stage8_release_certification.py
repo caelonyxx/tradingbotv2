@@ -82,6 +82,7 @@ def test_evidence_record_rejects_tampered_identity_and_invalid_fields() -> None:
             input_snapshot_id=SNAPSHOT,
             result=EvidenceResult.PASS,
             severity=EvidenceSeverity.LOW,
+            severity_justification="No material impact was observed.",
             diagnostic="ok",
             artifact_location="report.md",
         )
@@ -94,7 +95,16 @@ def test_registry_is_append_only_idempotent_and_canonically_ordered() -> None:
     updated = registry.append(temporal).append(mathematical)
     assert registry.records == ()
     assert updated.records == tuple(
-        sorted(updated.records, key=lambda item: (item.chunk, item.subsystem, item.category.value, item.test_or_audit_id, item.evidence_id))
+        sorted(
+            updated.records,
+            key=lambda item: (
+                item.chunk,
+                item.subsystem,
+                item.category.value,
+                item.test_or_audit_id,
+                item.evidence_id,
+            ),
+        )
     )
     assert updated.append(_record(test_id="math", executed_at_ns=999)) == updated
     snapshot = updated.snapshot()
