@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal, localcontext
 from hashlib import sha256
+from typing import TYPE_CHECKING
 
 from momentum_research_lab.domain.enums import EventType, LiquidityFlag, OrderSide, OrderType
 from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
@@ -53,6 +54,9 @@ from momentum_research_lab.execution.oms.state_machine import OrderStateMachine,
 from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
+
+if TYPE_CHECKING:
+    from momentum_research_lab.execution.oms.reconciliation import OmsReconciliation
 
 
 class OrderManager:
@@ -1013,10 +1017,10 @@ class OrderManager:
         return self._halted
 
     @property
-    def last_reconciliation(self):
+    def last_reconciliation(self) -> OmsReconciliation | None:
         return self._last_reconciliation
 
-    def _assert_reconciled(self):
+    def _assert_reconciled(self) -> OmsReconciliation:
         from momentum_research_lab.execution.oms.reconciliation import reconcile_oms
 
         report = reconcile_oms(self, self.ledger)
