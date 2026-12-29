@@ -844,3 +844,71 @@ def test_cost_engine_rejects_invalid_scenario_hash_and_terms_currency() -> None:
     )
     with pytest.raises(ValueError, match="one quote currency"):
         replace(terms, spread=usd_spread)
+
+
+def test_implementation_shortfall_record_rejects_invalid_state() -> None:
+    valid = calculate_implementation_shortfall(
+        QTY, OrderSide.BUY, REFERENCE, REFERENCE, Price(Decimal("100.05")), Decimal("0.2")
+    )
+    with pytest.raises(ValueError, match="positive filled quantity"):
+        replace(valid, quantity=unsafe_quantity(Decimal(0)))
+    with pytest.raises(ValueError, match="commission"):
+        replace(valid, commission_amount=Decimal("-1"))
+    with pytest.raises(ValueError, match="must be finite"):
+        replace(valid, price_shortfall=Decimal("NaN"))
+    with pytest.raises(ValueError, match="market movement plus execution friction"):
+        replace(valid, price_shortfall=Decimal("999"))
+    with pytest.raises(ValueError, match="commission exactly once"):
+        replace(valid, total_shortfall=Decimal("999"))
+
+
+def test_scenario_contract_rejects_wrong_types_and_unknown_names() -> None:
+    with pytest.raises(TypeError, match="scenario name"):
+        ExecutionCostScenario("BASELINE", Decimal("10"), Decimal("5"))  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="must use Decimal"):
+        ExecutionCostScenario(
+            ExecutionCostScenarioName.CUSTOM, 10, Decimal("5")  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError):
+        ExecutionCostScenario.named("NOT_A_SCENARIO")
+
+
+def test_execution_cost_terms_reject_identity_and_hash_conflicts() -> None:
+    terms = ExecutionCostEngine.from_execution_config(ExecutionConfig()).calculate_fill_terms(
+        QTY, REFERENCE, OrderSide.BUY, USDT
+    )
+    with pytest.raises(ValueError, match="identity"):
+        replace(terms, model_id=" ")
+    with pytest.raises(ValueError, match="SHA-256"):
+        replace(terms, scenario_configuration_hash="bad")
+
+
+def test_engine_rejects_inactive_component_that_changes_price() -> None:
+    class InvalidUnavailableSpread:
+        model_id = "INVALID_UNAVAILABLE_SPREAD"
+        model_version = "1.0.0"
+
+        def adjust(self, quantity, reference_price, side):
+            del quantity, side
+            return type(
+                "Result",
+                (),
+                {
+                    "status": CostStatus.UNAVAILABLE,
+                    "reference_price_amount": reference_price.amount,
+                    "adjusted_price_amount": reference_price.amount + Decimal("1"),
+                    "cost_amount": None,
+                    "rate_bps": None,
+                    "model_id": self.model_id,
+                    "model_version": self.model_version,
+                },
+            )()
+
+    engine = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        FixedAdverseSlippageModel(Decimal("5")),
+        InvalidUnavailableSpread(),
+        NoMarketImpactAssumption(),
+    )
+    with pytest.raises(ValueError, match="inactive cost component"):
+        engine.calculate_fill_terms(QTY, REFERENCE, OrderSide.BUY, USDT)
