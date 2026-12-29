@@ -359,19 +359,34 @@ def test_stage5_stage7_and_stage5_stage6_lineage_reconcile_but_stage7_execution_
 
 def test_lineage_mismatches_and_rejected_risk_execution_are_failures() -> None:
     evidence = make_lineage_evidence()
-    bad_problem = replace(
-        evidence.optimization_problem,
+    bad_problem = SimpleNamespace(
         input_snapshot_id="9" * 64,
+        decision_timestamp=evidence.optimization_problem.decision_timestamp,
+        portfolio_state=evidence.optimization_problem.portfolio_state,
+        eligibility=evidence.optimization_problem.eligibility,
     )
-    bad_result = replace(
-        evidence.optimization_result,
+    bad_result = SimpleNamespace(
+        optimization_id=evidence.optimization_result.optimization_id,
         input_snapshot_id="8" * 64,
+        decision_timestamp=evidence.optimization_result.decision_timestamp,
+        portfolio_id=evidence.optimization_result.portfolio_id,
     )
-    bad_risk = replace(
-        evidence.risk_validation_report,
+    bad_risk = SimpleNamespace(
+        validation_id=evidence.risk_validation_report.validation_id,
         optimization_id="7" * 64,
+        input_snapshot_id=evidence.risk_validation_report.input_snapshot_id,
+        decision_timestamp=evidence.risk_validation_report.decision_timestamp,
+        portfolio_id=evidence.risk_validation_report.portfolio_id,
+        decision=evidence.risk_validation_report.decision,
     )
-    bad_plan = replace(evidence.rebalance_plan, proposal_id="6" * 64)
+    bad_plan = SimpleNamespace(
+        proposal_id="6" * 64,
+        decision_ts_ns=evidence.rebalance_plan.decision_ts_ns,
+        eligible_execution_ts_ns=evidence.rebalance_plan.eligible_execution_ts_ns,
+        dataset_revision_id=evidence.rebalance_plan.dataset_revision_id,
+        sell_intents=evidence.rebalance_plan.sell_intents,
+        buy_intents=evidence.rebalance_plan.buy_intents,
+    )
     engine = CrossStageReconciliationEngine()
     report = engine.reconcile(
         replace(
@@ -396,3 +411,24 @@ def test_missing_accounting_evidence_is_indeterminate_not_zero_or_pass() -> None
     report = CrossStageReconciliationEngine().reconcile(ReconciliationEvidence())
     assert report.status is InvariantStatus.INDETERMINATE
     assert all(item.status is InvariantStatus.INDETERMINATE for item in report.results)
+
+
+def test_target_actual_weight_difference_is_reported_not_mislabeled_as_accounting_failure() -> None:
+    evidence = make_accounting_evidence()
+    proposal = SimpleNamespace(
+        proposal_id=PROPOSAL_ID,
+        decision_ts_ns=TimestampNs(10),
+        eligible_execution_ts_ns=TimestampNs(20),
+        dataset_revision_id=DATASET_REVISION,
+        weights=((INSTRUMENT, PortfolioWeight(Decimal("0.5"))),),
+    )
+    report = CrossStageReconciliationEngine().reconcile(
+        ReconciliationEvidence(target_proposal=proposal, account_snapshot=evidence.account_snapshot)
+    )
+    result = next(
+        item for item in report.results
+        if item.invariant_id is AccountingInvariantId.TARGET_ACTUAL_HOLDINGS
+    )
+    assert result.status is InvariantStatus.INDETERMINATE
+    assert result.residual is not None and result.residual > 0
+    assert "partial or incomplete" in result.diagnostic
