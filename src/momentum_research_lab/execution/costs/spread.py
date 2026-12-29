@@ -21,7 +21,7 @@ class SpreadModel(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class UnavailableSpreadModel(SpreadModel):
+class UnavailableSpreadModel:
     model_id: str = "SPREAD_UNAVAILABLE_NO_BID_ASK"
     model_version: str = "1.0.0"
 
