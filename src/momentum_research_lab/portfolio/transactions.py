@@ -42,9 +42,7 @@ class LedgerTransaction:
     record_hash: str
 
     def __post_init__(self) -> None:
-        for name in (
-            "transaction_id", "account_id", "source_reference", "idempotency_key"
-        ):
+        for name in ("transaction_id", "account_id", "source_reference", "idempotency_key"):
             if not getattr(self, name).strip():
                 raise ValueError(f"{name} must be nonempty")
         if self.ledger_sequence < 1:
