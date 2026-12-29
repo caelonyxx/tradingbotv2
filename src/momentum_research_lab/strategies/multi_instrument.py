@@ -168,6 +168,7 @@ class TargetPortfolioProposal:
     configuration_hash: str
     universe_revision: str
     weights: tuple[tuple[InstrumentId, PortfolioWeight], ...]
+    decision_refs: tuple[tuple[InstrumentId, str, str], ...]
     audit: AllocationAudit
     exclusions: tuple[InstrumentExclusion, ...]
 
@@ -181,6 +182,17 @@ class TargetPortfolioProposal:
         ids = tuple(item[0] for item in self.weights)
         if ids != tuple(sorted(ids, key=str)) or len(ids) != len(set(ids)):
             raise ValueError("proposal weights must be unique and canonically ordered")
+        decision_ref_ids = tuple(item[0] for item in self.decision_refs)
+        if decision_ref_ids != tuple(sorted(decision_ref_ids, key=str)):
+            raise ValueError("proposal decision references must be canonically ordered")
+        if len(decision_ref_ids) != len(set(decision_ref_ids)):
+            raise ValueError("proposal decision references must be unique")
+        if not set(decision_ref_ids).issubset(set(ids)):
+            raise ValueError("proposal decision references must belong to configured instruments")
+        for _, decision_id, feature_result_id in self.decision_refs:
+            for value in (decision_id, feature_result_id):
+                if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
+                    raise ValueError("proposal decision references must contain SHA-256 identities")
         if any(weight.value < 0 for _, weight in self.weights):
             raise ValueError("proposal weights must be nonnegative")
         if not any(weight.value > 0 for _, weight in self.weights):
@@ -204,6 +216,7 @@ class TargetPortfolioProposal:
                     "configuration_hash": self.configuration_hash,
                     "universe_revision": self.universe_revision,
                     "weights": self.weights,
+                    "decision_refs": self.decision_refs,
                     "audit": self.audit,
                     "exclusions": self.exclusions,
                 }
@@ -446,6 +459,10 @@ class MultiInstrumentProposalEngine:
             "configuration_hash": configuration_hash,
             "universe_revision": universe_revision,
             "weights": weights,
+            "decision_refs": tuple(
+                (item.instrument_id, item.decision_id, item.feature_result_id)
+                for item in ordered_decisions
+            ),
             "audit": audit,
             "exclusions": canonical_exclusions,
         }
@@ -461,6 +478,7 @@ class MultiInstrumentProposalEngine:
             configuration_hash=configuration_hash,
             universe_revision=universe_revision,
             weights=weights,
+            decision_refs=payload["decision_refs"],
             audit=audit,
             exclusions=canonical_exclusions,
         )
