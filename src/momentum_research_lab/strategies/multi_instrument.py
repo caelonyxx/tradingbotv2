@@ -404,6 +404,11 @@ class MultiInstrumentProposalEngine:
                 if status is UniverseEligibility.UNKNOWN_STATUS:
                     unknown.append(exclusion)
 
+        eligible_ids = {member.identity.instrument_id for member in eligible}
+        if any(item not in eligible_ids for item in decision_ids):
+            raise ValueError("strategy decision supplied for a universe-ineligible instrument")
+        if any(item not in eligible_ids for item in failure_ids):
+            raise ValueError("strategy failure supplied for a universe-ineligible instrument")
         by_id = {item.instrument_id: item for item in ordered_decisions}
         failures_by_id = {item.instrument_id: item for item in instrument_failures}
         valid_count = invalid_count = long_count = flat_count = 0
