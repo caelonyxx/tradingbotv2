@@ -127,7 +127,7 @@ def test_metadata_rejects_incomplete_and_duplicate_dependencies() -> None:
     with pytest.raises(ValueError):
         replace(feature.metadata, dependencies=(dep, dep))
     with pytest.raises(ValueError):
-        replace(feature.metadata, warmup_count=0)
+        replace(feature.metadata, lookback_count=2, warmup_count=1)
 
 
 def test_parameter_validation_hash_and_cross_parameter_constraints() -> None:
