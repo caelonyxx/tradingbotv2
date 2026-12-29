@@ -263,6 +263,7 @@ def build_default_event_registry() -> EventRegistry:
             (
                 "order_id",
                 "fill_id",
+                "idempotency_key",
                 "instrument_id",
                 "side",
                 "fill_quantity",
