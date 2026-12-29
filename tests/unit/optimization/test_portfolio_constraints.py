@@ -175,7 +175,7 @@ def test_liquidity_uses_explicit_capacity_and_trade_notional() -> None:
         inputs(
             (weight(A, "0.3"),),
             (long(A),),
-            capacities=(LiquidityCapacity(A, money("250")),),
+            capacities=(LiquidityCapacity(A, money("250"), NOW, "daily-liquidity-fixture"),),
         )
     )
     assert result(report, "liquidity").status is ConstraintStatus.VIOLATED
@@ -203,7 +203,7 @@ def test_cash_feasibility_uses_available_cash_sales_and_estimated_costs() -> Non
             (long(A),),
             cash="100",
             nav="1000",
-            cost=money("10"),
+            cost=TransitionCostEstimate(money("10"), "COST", "1.0", "BASELINE", "a" * 64),
         )
     )
     assert result(report, "cash-feasibility").status is ConstraintStatus.VIOLATED
@@ -257,7 +257,7 @@ def test_disabled_rule_is_not_applicable_and_warning_does_not_approve_hard_viola
 def test_transaction_cost_limit_uses_stage_six_estimate() -> None:
     report = evaluator(
         rule("cost", ConstraintCategory.TRANSACTION_COST, threshold="5")
-    ).evaluate(inputs((weight(A, "0.5"),), (long(A),), cost=money("8")))
+    ).evaluate(inputs((weight(A, "0.5"),), (long(A),), cost=TransitionCostEstimate(money("8"), "COST", "1.0", "BASELINE", "a" * 64)))
     assert result(report, "cost").violation_magnitude == Decimal("3")
 
 
@@ -324,3 +324,12 @@ def test_minimum_diversification_is_not_applicable_when_no_valid_long_exists() -
     ).evaluate(inputs((weight(A, "0"),), (flat(A),)))
     assert report.outcome is ConstraintOutcome.NO_ALLOCATION
     assert result(report, "minimum").status is ConstraintStatus.NOT_APPLICABLE
+
+
+def test_liquidity_capacity_cannot_use_future_observations() -> None:
+    with pytest.raises(ValueError, match="after the decision timestamp"):
+        inputs(
+            (weight(A, "0.2"),),
+            (long(A),),
+            capacities=(LiquidityCapacity(A, money("500"), TimestampNs(1_001), "future"),),
+        )
