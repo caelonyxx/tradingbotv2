@@ -28,6 +28,7 @@ class CashScalingResult:
     rejected_buys: tuple[PlanningRejection, ...]
     scaling_factor: Decimal
     available_cash: Money
+    original_required_cash: Decimal
     required_cash: Decimal
     residual_cash: Decimal
     discarded_quantities: tuple[tuple[InstrumentId, Decimal], ...]
@@ -138,6 +139,7 @@ def scale_buy_intents(
             tuple(rejected),
             alpha,
             post_sell_available_cash,
+            total_required,
             scaled_required,
             post_sell_available_cash.amount - scaled_required,
             tuple(discarded),
