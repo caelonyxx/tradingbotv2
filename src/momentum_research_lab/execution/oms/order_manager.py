@@ -111,7 +111,7 @@ class OrderManager:
             return OrderRejectionCode.INVALID_PROPOSAL, "order account differs from active ledger"
         if intent.order_type is not OrderType.MARKET:
             return OrderRejectionCode.UNSUPPORTED_ORDER_TYPE, "only simulated market orders are supported"
-        if intent.execution_model_id not in (None, self.fill_model.model_id):
+        if intent.execution_model_id != self.fill_model.model_id:
             return OrderRejectionCode.UNSUPPORTED_ORDER_TYPE, "order execution model differs from fill model"
         if intent.eligible_execution_timestamp_ns is None:
             return OrderRejectionCode.MISSING_OPEN_PRICE, "order has no next-open eligibility timestamp"
@@ -261,6 +261,8 @@ class OrderManager:
         self, order_id: OrderId | str, timestamp_ns: TimestampNs
     ) -> OrderRecord:
         record = self.get_order(order_id)
+        if record.pending_cancel:
+            raise ValueError("order already has a pending cancel request")
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.CANCEL_REQUEST)
         updated = replace(
             record, state=next_state, pending_cancel=True, updated_at_ns=timestamp_ns
@@ -410,6 +412,8 @@ class OrderManager:
             raise ValueError("order cannot expire before its eligible execution boundary")
         if record.state not in (OrderState.ACKED, OrderState.PARTIALLY_FILLED):
             raise ValueError("only active accepted orders can expire")
+        if record.pending_cancel or record.pending_replacement is not None:
+            raise ValueError("order with a pending cancel or replace cannot expire")
         updated = replace(
             record, state=OrderState.EXPIRED, updated_at_ns=timestamp_ns,
             pending_cancel=False, pending_replacement=None,
@@ -425,7 +429,10 @@ class OrderManager:
         record = self.get_order(order_id)
         if record.state in TERMINAL_STATES:
             raise ValueError("terminal orders cannot become orphaned")
-        updated = replace(record, state=OrderState.ORPHANED, updated_at_ns=timestamp_ns)
+        updated = replace(
+            record, state=OrderState.ORPHANED, updated_at_ns=timestamp_ns,
+            pending_cancel=False, pending_replacement=None,
+        )
         self._commit_order_transition(
             updated, record, LifecycleEvent.MARK_ORPHANED, timestamp_ns, reason, None
         )
@@ -437,7 +444,10 @@ class OrderManager:
         record = self.get_order(order_id)
         if record.state in TERMINAL_STATES:
             raise ValueError("terminal orders cannot become unknown")
-        updated = replace(record, state=OrderState.UNKNOWN_RECONCILE, updated_at_ns=timestamp_ns)
+        updated = replace(
+            record, state=OrderState.UNKNOWN_RECONCILE, updated_at_ns=timestamp_ns,
+            pending_cancel=False, pending_replacement=None,
+        )
         self._commit_order_transition(
             updated, record, LifecycleEvent.MARK_UNKNOWN, timestamp_ns, reason, None
         )
@@ -591,12 +601,17 @@ class OrderManager:
             payload.dataset_revision_id != str(record.intent.dataset_revision_id)
         ):
             raise ValueError("fill dataset revision differs from accepted order")
-        if payload.execution_model_id != self.fill_model.model_id:
-            raise ValueError("fill execution model differs from accepted order")
+        if (
+            payload.execution_model_id != self.fill_model.model_id
+            or payload.execution_model_version != self.fill_model.model_version
+        ):
+            raise ValueError("fill execution model identity differs from accepted order")
         if quantity.amount > record.leaves_quantity.amount:
             raise ValueError("fill quantity exceeds accepted order leaves")
-        if timestamp.value < event.ingest_ts_ns.value:
-            raise ValueError("fill event ingestion cannot precede execution timestamp")
+        if timestamp.value != event.ingest_ts_ns.value:
+            raise ValueError("fill execution and event ingestion timestamps must match")
+        if event.barrier_ts_ns is None or event.barrier_ts_ns != timestamp:
+            raise ValueError("fill event must be ordered at its exact execution timestamp")
         fill_id = FillId(payload.fill_id)
         fill = Fill(
             fill_id,
@@ -653,10 +668,12 @@ class OrderManager:
             )
             average = total_value / cumulative
         full = leaves == 0
-        next_state = OrderState.FILLED if full else (
-            OrderState.PARTIALLY_FILLED
-            if record.state in (OrderState.ACKED, OrderState.CANCEL_PENDING)
+        next_state = (
+            OrderState.FILLED
+            if full
             else OrderState.REPLACE_PENDING
+            if record.pending_replacement is not None
+            else OrderState.PARTIALLY_FILLED
         )
         pending_cancel = record.pending_cancel and not full
         pending_replacement = record.pending_replacement if not full else None
