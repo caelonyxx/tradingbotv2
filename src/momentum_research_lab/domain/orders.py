@@ -48,6 +48,8 @@ class OrderIntent:
     same_timestamp_phase_ordered: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.same_timestamp_phase_ordered, bool):
+            raise TypeError("same_timestamp_phase_ordered must be boolean")
         if self.requested_quantity.amount <= 0:
             raise ValueError("requested order quantity must be positive")
         if self.order_type is OrderType.LIMIT and self.price_limit is None:
