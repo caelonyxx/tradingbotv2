@@ -21,11 +21,21 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _DEFAULT_REQUIRED_CATEGORIES = tuple(EvidenceCategory)
 _BLOCKING_SEVERITIES = frozenset({EvidenceSeverity.CRITICAL, EvidenceSeverity.HIGH})
 _REPORT_HEADINGS = (
-    "Executive summary", "Architecture verification", "Mathematical verification",
-    "Temporal integrity results", "Accounting reconciliation", "Robustness findings",
-    "Reproducibility findings", "Test suite results", "Coverage statistics",
-    "Static analysis results", "Performance benchmarks", "Known limitations",
-    "Outstanding defects", "Release decision", "Supporting evidence references",
+    "Executive summary",
+    "Architecture verification",
+    "Mathematical verification",
+    "Temporal integrity results",
+    "Accounting reconciliation",
+    "Robustness findings",
+    "Reproducibility findings",
+    "Test suite results",
+    "Coverage statistics",
+    "Static analysis results",
+    "Performance benchmarks",
+    "Known limitations",
+    "Outstanding defects",
+    "Release decision",
+    "Supporting evidence references",
 )
 
 
@@ -180,10 +190,15 @@ class ReleaseManifest:
             "max_evidence_age_ns": self.max_evidence_age_ns,
             "required_categories": tuple(x.value for x in self.required_categories),
             "status": self.status.value,
-            "findings": tuple({
-                "code": f.code, "severity": f.severity.value,
-                "diagnostic": f.diagnostic, "evidence_id": f.evidence_id,
-            } for f in self.findings),
+            "findings": tuple(
+                {
+                    "code": f.code,
+                    "severity": f.severity.value,
+                    "diagnostic": f.diagnostic,
+                    "evidence_id": f.evidence_id,
+                }
+                for f in self.findings
+            ),
             "report_sections": self.report_sections,
         }
 
@@ -194,7 +209,8 @@ class ReleaseManifest:
     def to_markdown(self) -> str:
         """Render the full 15-section report from this exact decision."""
         lines = [
-            "# Stage 8 Final Technical Report", "",
+            "# Stage 8 Final Technical Report",
+            "",
             f"- **Decision:** {self.status.value}",
             f"- **Project:** {self.project_identifier}",
             f"- **Stage:** {self.stage_identifier}",
@@ -202,7 +218,8 @@ class ReleaseManifest:
             f"- **Repository commit:** {self.repository_commit}",
             f"- **Evidence snapshot SHA-256:** {self.evidence_snapshot_sha256}",
             f"- **Manifest SHA-256:** {self.manifest_sha256}",
-            f"- **Certification timestamp (UTC epoch ns):** {self.evaluated_at_ns}", "",
+            f"- **Certification timestamp (UTC epoch ns):** {self.evaluated_at_ns}",
+            "",
         ]
         for heading, body in self.report_sections:
             lines.extend([f"## {heading}", "", body, ""])
@@ -213,18 +230,21 @@ class ReleaseManifest:
             for finding in self.findings:
                 suffix = f" (evidence ID: {finding.evidence_id})" if finding.evidence_id else ""
                 lines.append(
-                    f"- **{finding.severity.value} — {finding.code}:** "
-                    f"{finding.diagnostic}{suffix}"
+                    f"- **{finding.severity.value} — {finding.code}:** {finding.diagnostic}{suffix}"
                 )
         return "\n".join(lines) + "\n"
 
 
 def _report_sections(
-    *, status: ReleaseStatus, findings: tuple[CertificationFinding, ...],
-    evidence_ids: tuple[str, ...], test_results: tuple[tuple[str, str], ...],
+    *,
+    status: ReleaseStatus,
+    findings: tuple[CertificationFinding, ...],
+    evidence_ids: tuple[str, ...],
+    test_results: tuple[tuple[str, str], ...],
     coverage_results: tuple[tuple[str, float], ...],
     static_analysis_results: tuple[tuple[str, str], ...],
-    known_limitations: tuple[str, ...], outstanding_defects: tuple[str, ...],
+    known_limitations: tuple[str, ...],
+    outstanding_defects: tuple[str, ...],
     supplied: tuple[tuple[str, str], ...],
 ) -> tuple[tuple[str, str], ...]:
     supplied_map = dict(supplied)
@@ -270,17 +290,21 @@ def _report_sections(
         "Outstanding defects": "\n".join(f"- {x}" for x in outstanding_defects) or "None recorded.",
         "Release decision": f"{status.value}\n\n{findings_text}",
         "Supporting evidence references": (
-            "\n".join(f"- {x}" for x in evidence_ids)
-            or "No evidence identifiers recorded."
+            "\n".join(f"- {x}" for x in evidence_ids) or "No evidence identifiers recorded."
         ),
     }
     return tuple((name, supplied_map.get(name, defaults[name])) for name in _REPORT_HEADINGS)
 
 
 def certify_release(
-    snapshot: EvidenceSnapshot, *, repository_commit: str, evaluated_at_ns: int,
-    max_evidence_age_ns: int, project_identifier: str = "momentum-research-lab",
-    stage_identifier: str = "8", release_candidate_id: str = "UNASSIGNED",
+    snapshot: EvidenceSnapshot,
+    *,
+    repository_commit: str,
+    evaluated_at_ns: int,
+    max_evidence_age_ns: int,
+    project_identifier: str = "momentum-research-lab",
+    stage_identifier: str = "8",
+    release_candidate_id: str = "UNASSIGNED",
     python_compatibility_matrix: tuple[str, ...] = (),
     dependency_lock_sha256: str = "",
     configuration_fingerprints: tuple[str, ...] = (),
@@ -288,7 +312,8 @@ def certify_release(
     test_results: tuple[tuple[str, str], ...] = (),
     coverage_results: tuple[tuple[str, float], ...] = (),
     static_analysis_results: tuple[tuple[str, str], ...] = (),
-    known_limitations: tuple[str, ...] = (), outstanding_defects: tuple[str, ...] = (),
+    known_limitations: tuple[str, ...] = (),
+    outstanding_defects: tuple[str, ...] = (),
     report_sections: tuple[tuple[str, str], ...] = (),
     required_categories: tuple[EvidenceCategory, ...] = _DEFAULT_REQUIRED_CATEGORIES,
 ) -> ReleaseManifest:
@@ -365,8 +390,10 @@ def certify_release(
     missing_categories = []
     for category in categories:
         passing = any(
-            r.category is category and r.repository_commit == repository_commit
-            and r.result is EvidenceResult.PASS and r.executed_at_ns <= evaluated_at_ns
+            r.category is category
+            and r.repository_commit == repository_commit
+            and r.result is EvidenceResult.PASS
+            and r.executed_at_ns <= evaluated_at_ns
             and evaluated_at_ns - r.executed_at_ns <= max_evidence_age_ns
             for r in snapshot.records
         )
@@ -418,8 +445,7 @@ def certify_release(
     if not snapshot.records:
         status = ReleaseStatus.NOT_EVALUATED
     elif any(
-        x.severity is EvidenceSeverity.CRITICAL and x.code == "UNRESOLVED_FAIL"
-        for x in ordered
+        x.severity is EvidenceSeverity.CRITICAL and x.code == "UNRESOLVED_FAIL" for x in ordered
     ):
         status = ReleaseStatus.REJECTED
     elif any(
@@ -431,8 +457,7 @@ def certify_release(
     elif missing_categories or missing_metadata:
         status = ReleaseStatus.IN_PROGRESS
     elif any(
-        x.severity is EvidenceSeverity.MEDIUM and x.code.startswith("UNRESOLVED_")
-        for x in ordered
+        x.severity is EvidenceSeverity.MEDIUM and x.code.startswith("UNRESOLVED_") for x in ordered
     ):
         status = ReleaseStatus.CONDITIONAL
     else:
