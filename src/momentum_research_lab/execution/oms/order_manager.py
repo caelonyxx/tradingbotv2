@@ -1021,7 +1021,8 @@ class OrderManager:
         )
 
     def commit_dispatch(self, dispatch: DispatchResult) -> None:
-        """Commit only OMS fill proposals after the Stage 4 scheduler prepared the event."""
+        """Commit OMS transitions only after the Stage 4 scheduler prepared the event."""
+        derived_events: list[EventEnvelope] = []
         for result in dispatch.handler_results:
             for proposal in result.transitions:
                 if proposal.transition_type == "APPLY_SIMULATED_FILL":
@@ -1032,12 +1033,86 @@ class OrderManager:
                     if not isinstance(proposal.payload, EventEnvelope):
                         raise TypeError("OMS lifecycle transition does not contain its source event")
                     self._apply_lifecycle_event(proposal.payload)
+                elif proposal.transition_type == "APPLY_BUY_AFFORDABILITY":
+                    if not isinstance(proposal.payload, BuyAffordabilityDecision):
+                        raise TypeError("buy affordability transition payload is invalid")
+                    self._apply_buy_affordability(proposal.payload)
+            derived_events.extend(result.derived_events)
+        self._commit_batch_dispatch(dispatch, tuple(derived_events))
+
+    def _apply_buy_affordability(self, decision: BuyAffordabilityDecision) -> None:
+        if decision.accepted_quantity is None:
+            if decision.rejection_code is None or decision.reason is None:
+                raise ValueError("rejected buy decision is missing its structured reason")
+            self.reject(
+                decision.order_id, decision.rejection_code, decision.reason,
+                decision.timestamp_ns, event_id=decision.transition_id
+            )
+            accepted = Quantity(Decimal(0))
+        else:
+            self.acknowledge(
+                decision.order_id, decision.timestamp_ns,
+                accepted_quantity=decision.accepted_quantity,
+                event_id=decision.transition_id,
+            )
+            accepted = decision.accepted_quantity
+        for batch_id, plan in tuple(self._pending_batch_plans.items()):
+            if decision.order_id in plan.buy_order_ids:
+                accepted_map = dict(plan.accepted_buy_quantities)
+                accepted_map[decision.order_id] = accepted
+                intent = self.get_order(decision.order_id).intent
+                deviation_map = dict(plan.target_deviations)
+                deviation_map[decision.order_id] = Quantity(
+                    intent.requested_quantity.amount - accepted.amount
+                )
+                self._pending_batch_plans[batch_id] = replace(
+                    plan,
+                    accepted_buy_quantities=tuple(sorted(accepted_map.items())),
+                    target_deviations=tuple(sorted(deviation_map.items())),
+                )
+                break
+
+    def _commit_batch_dispatch(
+        self, dispatch: DispatchResult, derived_events: tuple[EventEnvelope, ...]
+    ) -> None:
+        current_event_id = str(dispatch.event_id)
+        batch_id = self._batch_event_to_batch.get(current_event_id)
+        if batch_id is None:
+            return
+        plan = self._pending_batch_plans[batch_id]
+        pending = set(plan.pending_event_ids)
+        pending.discard(current_event_id)
+        events = list(plan.events)
+        for event in derived_events:
+            event_id = str(event.event_id)
+            if event_id not in pending:
+                pending.add(event_id)
+                events.append(event)
+                self._batch_event_to_batch[event_id] = batch_id
+        self._pending_batch_plans[batch_id] = replace(
+            plan,
+            pending_event_ids=tuple(sorted(pending)),
+            events=tuple(events),
+        )
+
+    def _record_batch_step(self, step: SchedulerStep) -> None:
+        event_id = str(step.event.event_id)
+        batch_id = self._batch_event_to_batch.pop(event_id, None)
+        if batch_id is None:
+            return
+        plan = self._pending_batch_plans[batch_id]
+        self._pending_batch_plans[batch_id] = replace(
+            plan, scheduler_steps=plan.scheduler_steps + (step,)
+        )
 
     def process_next(self, *, through: TimestampNs | None = None) -> SchedulerStep | None:
         """Process the next queued event using the Stage 4 transactional coordinator."""
         if self._halted:
             raise RuntimeError("OMS is halted after a reconciliation failure")
-        return self.scheduler.process_next(self.commit_dispatch, through=through)
+        step = self.scheduler.process_next(self.commit_dispatch, through=through)
+        if step is not None:
+            self._record_batch_step(step)
+        return step
 
     @property
     def halted(self) -> bool:
