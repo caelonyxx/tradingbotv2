@@ -134,3 +134,42 @@ def test_price_window_restore_rejects_bad_operator_and_encoded_state() -> None:
     )
     with pytest.raises(ValueError, match="nonnegative integers"):
         PriceWindowState.restore(bad_availability)
+
+
+def test_price_window_restore_rejects_invalid_capacity_record_and_decimal_values() -> None:
+    ring_snapshot = OperatorSnapshot.create(
+        "ring_buffer",
+        "1.0.0",
+        {"capacity": 0},
+        {"schema_version": 1, "values": [], "timestamps_ns": []},
+    )
+    with pytest.raises(ValueError, match="invalid capacity"):
+        PriceWindowState.restore(FeatureStateSnapshot(1, (ring_snapshot,), ()))
+    good_ring = OperatorSnapshot.create(
+        "ring_buffer",
+        "1.0.0",
+        {"capacity": 2},
+        {"schema_version": 1, "values": [], "timestamps_ns": []},
+    )
+    invalid_records = FeatureStateSnapshot(
+        1,
+        (good_ring,),
+        (
+            ("decimal_values_json", '["100"]'),
+            ("available_at_ns_json", "[1]"),
+            ("source_record_ids_json", '[""]'),
+        ),
+    )
+    with pytest.raises(ValueError, match="source record IDs"):
+        PriceWindowState.restore(invalid_records)
+    invalid_decimals = FeatureStateSnapshot(
+        1,
+        (good_ring,),
+        (
+            ("decimal_values_json", "[100]"),
+            ("available_at_ns_json", "[1]"),
+            ("source_record_ids_json", '["record"]'),
+        ),
+    )
+    with pytest.raises(ValueError, match="Decimal values"):
+        PriceWindowState.restore(invalid_decimals)
