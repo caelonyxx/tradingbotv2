@@ -15,7 +15,7 @@ The Stage 2 `OrderIntent` and `Fill` remain canonical domain records. The Stage 
 
 Order identity is deterministic from the Stage 6.2 intent. The OMS records account, strategy/run, proposal, instrument/venue, side/type, accepted quantity, cumulative filled quantity, leaves, timestamps, execution model, dataset revision, idempotency key and replacement-chain identity.
 
-The detailed lifecycle uses a dedicated stable-string `OrderLifecycleState` enum:
+The detailed lifecycle uses the dedicated stable-string `OrderState` enum:
 
 - `NEW_PENDING`
 - `ACKED`
@@ -70,23 +70,23 @@ All quantities are Decimal, nonnegative, and bounded. Every fill quantity is pos
 The baseline model is `NEXT_OPEN_ASSUMED_FULL_FILL`:
 
 1. Require an acknowledged order and exact eligible next-open timestamp.
-2. Require an `ExecutionPrice` with matching instrument, dataset revision and market-data event identity.
+2. Require an exact `ExecutionPrice` timestamp and dataset revision, plus a matching `InstrumentIdentity` and market-data event identity.
 3. Validate time-valid instrument constraints and final notional.
 4. Apply the Stage 6.3 cost engine once to the open reference.
 5. Calculate commission on the adjusted fill notional.
 6. Create a deterministic Stage 2 `Fill` with TAKER liquidity assumption.
-7. Wrap it in an immutable `SimulatedFillRecord` carrying market-data event ID, dataset revision, execution-model ID/version, idempotency key and cost report.
-8. Publish a fill event and apply the Fill to the Stage 6.1 ledger exactly once.
+7. Wrap it in an immutable `SimulatedFill` carrying market-data event ID, dataset revision, execution-model ID/version, idempotency key and cost report.
+8. Publish a typed `OMS_EVENT` through the Stage 4 scheduler and apply the Fill to the Stage 6.1 ledger exactly once.
 
 The full-fill assumption is explicitly a deterministic OHLCV research assumption, not a claim of historical exchange executability. Daily high, low, close and full-day volume cannot be used to modify an opening fill.
 
-A deterministic capacity-limited fixture model independently tests partial fills. It does not infer opening liquidity or queue-position probability.
+A deterministic capacity-limited fixture model independently tests partial fills. It does not infer opening liquidity or queue-position probability. The model contract declares supported order types, required market fields, availability requirements, quantity policy, price-reference policy and failure policy.
 
 ## 6. Transaction costs and ledger application
 
 Each unique fill has one Stage 6.3 `ExecutionCostReport`. The fee stored in the Stage 2 `Fill` is the same fee applied by `PortfolioLedger.apply_fill`; no second fee transaction is applied. The ledger remains the only authoritative owner of cash, inventory, cost basis and PnL.
 
-The event coordinator prevalidates the OMS transition before applying the ledger fill. Ledger application precedes the in-memory OMS record update. If the scheduler retries after an interruption, both OMS event identity and ledger fill identity are checked; an already committed matching fill is not applied again, while conflicting content is an integrity failure.
+The event coordinator prevalidates the OMS transition before applying the ledger fill. Ledger application precedes the in-memory OMS record update. If the scheduler retries after an interruption, OMS event identity and the ledger's canonical fill digest are checked; an already committed matching fill is not applied again, while conflicting content is an integrity failure. The combined execution checkpoint captures the ledger, scheduler, OMS, execution-model IDs, dataset revisions and configuration hashes.
 
 ## 7. Cancellation and replacement
 
@@ -102,9 +102,9 @@ ORPHANED and UNKNOWN_RECONCILE require explicit reconciliation; neither is silen
 
 ## 9. Deterministic event integration
 
-All order/fill transitions are scheduled through the Stage 4 `EventScheduler` and dispatched through the existing `EventBus`. The OMS does not create a second dispatcher. Typed Stage 6 order payloads extend the existing `EntityReferencePayload` contract and are validated by the current EventRegistry.
+All order/fill transitions are scheduled through the Stage 4 `EventScheduler` and dispatched through the existing `EventBus`. The OMS does not create a second dispatcher. A typed `OmsEventPayload` is registered in the existing EventRegistry as `OMS_EVENT`; its action and timestamp are validated by the scheduler schema.
 
-Events include order creation, validation, acknowledgment, rejection, partial/full fill, cancel request/acknowledgment, replacement request/acknowledgment/rejection, expiration, fee application and reconciliation. Event IDs and fill IDs are deterministic; replay uses the same scheduler ordering and idempotency rules.
+OMS actions include order creation, validation, rejection, partial/full fill, cancel request/acknowledgment, replacement request/acknowledgment/rejection, expiration and reconciliation-state markers. Per-fill commission attribution is carried in the fill report and booked by the ledger exactly once. Event IDs and fill IDs are deterministic; replay uses the same scheduler ordering and idempotency rules.
 
 ## 10. Required tests
 
@@ -119,7 +119,7 @@ Events include order creation, validation, acknowledgment, rejection, partial/fu
 - Missing open and invalid instrument constraints.
 - Cancel request, fill during cancel pending, late cancel acknowledgment.
 - Replace sequence, stale/duplicate acknowledgment, rejected replacement and replacement after fills.
-- OMS restart and snapshot restoration.
+- OMS restart and combined scheduler/ledger checkpoint restoration.
 - Scheduler retry after coordinator failure.
 - Ledger/OMS fill, cash, inventory and fee reconciliation.
 - Deterministic sell-first / canonical instrument order.
