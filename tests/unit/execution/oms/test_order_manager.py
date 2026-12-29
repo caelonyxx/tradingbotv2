@@ -1346,3 +1346,17 @@ def test_combined_checkpoint_replays_pending_fill_event_exactly_once() -> None:
     assert restored.order(accepted.order_id).state is OrderState.FILLED
     assert restored.ledger.position(BTC).quantity == Decimal("1")
     assert restored.reconcile().passed
+
+
+def test_cross_account_order_intents_are_rejected_before_execution() -> None:
+    oms, _ = manager()
+    foreign = replace(intent(), account_id="different-account")
+    oms.submit(foreign, DECISION)
+    oms.process_all()
+    assert oms.order(foreign.order_id).state is OrderState.REJECTED
+    assert oms.rejections[-1].code is RejectionCode.INVALID_PROPOSAL
+
+    oms2, _ = manager()
+    with pytest.raises(ValueError, match="another account"):
+        oms2.submit_batch((foreign,), DECISION)
+    assert oms2.orders == ()
