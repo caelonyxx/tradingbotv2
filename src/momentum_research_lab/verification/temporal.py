@@ -134,9 +134,21 @@ class TemporalIntegrityAuditor:
         subject = f"feature:{result.feature_id}:{result.instrument_id}"
         findings: list[TemporalFinding] = []
         for field_name, timestamp, code in (
-            ("observation", result.observation_ts_ns, TemporalFindingCode.OBSERVATION_AFTER_DECISION),
-            ("availability", result.available_at_ns, TemporalFindingCode.AVAILABILITY_AFTER_DECISION),
-            ("computation", result.computed_at_ns, TemporalFindingCode.COMPUTATION_AFTER_DECISION),
+            (
+                "observation",
+                result.observation_ts_ns,
+                TemporalFindingCode.OBSERVATION_AFTER_DECISION,
+            ),
+            (
+                "availability",
+                result.available_at_ns,
+                TemporalFindingCode.AVAILABILITY_AFTER_DECISION,
+            ),
+            (
+                "computation",
+                result.computed_at_ns,
+                TemporalFindingCode.COMPUTATION_AFTER_DECISION,
+            ),
         ):
             if timestamp.value > decision_ts_ns.value:
                 findings.append(
@@ -408,7 +420,7 @@ class TemporalIntegrityAuditor:
                     TemporalSeverity.HIGH,
                     None,
                     fill.execution_ts_ns.value,
-                    "fill cannot be temporally verified because its intent has no execution boundary",
+                    "fill cannot be verified: intent has no execution boundary",
                 )
             )
         elif fill.execution_ts_ns.value < eligible.value:
@@ -468,7 +480,7 @@ class TemporalIntegrityAuditor:
                     TemporalSeverity.CRITICAL,
                     expected.value,
                     eligible_execution_ts_ns.value,
-                    "execution eligibility does not match the independently calculated next UTC daily open",
+                    "execution eligibility differs from independent next UTC daily open",
                 )
             )
         if strictly_after and eligible_execution_ts_ns.value <= decision_ts_ns.value:
@@ -480,7 +492,7 @@ class TemporalIntegrityAuditor:
                     TemporalSeverity.HIGH,
                     decision_ts_ns.value + 1,
                     eligible_execution_ts_ns.value,
-                    "order intent contract requires execution eligibility strictly after decision time",
+                    "order intent eligibility must be strictly after decision time",
                 )
             )
         return self._report(subject, findings)
