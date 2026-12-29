@@ -3,7 +3,8 @@
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 
-from momentum_research_lab.domain.primitives import Money, TimestampNs
+from momentum_research_lab.domain.portfolio import PortfolioSnapshot, Position
+from momentum_research_lab.domain.primitives import Money, Price, TimestampNs
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.cash import CashState
 from momentum_research_lab.portfolio.ledger import LedgerState
@@ -52,4 +53,31 @@ def build_snapshot(
         nav_result.gross_exposure, nav_result.net_exposure, nav_result.cash_exposure,
         valuation_status, state.ledger_sequence, account.configuration_hash,
         tuple(sorted(set(dataset_revision_references))),
+    )
+
+
+def to_domain_snapshot(snapshot: AccountSnapshot) -> PortfolioSnapshot:
+    """Adapt the richer account snapshot to the accepted Stage 2 projection."""
+    if snapshot.valuation_status != "VALID":
+        raise ValueError("indicative valuation cannot be projected as a strict domain snapshot")
+    positions = tuple(
+        Position(
+            item.instrument_id,
+            item.quantity,
+            None if item.average_entry_cost is None else Price(item.average_entry_cost),
+            Money(item.market_value or Decimal(0), item.quote_currency),
+            Money(item.realized_pnl, item.quote_currency),
+            Money(item.unrealized_pnl or Decimal(0), item.quote_currency),
+        )
+        for item in snapshot.positions
+    )
+    return PortfolioSnapshot(
+        snapshot.account_id,
+        snapshot.timestamp_ns,
+        (snapshot.cash.as_domain_balance(),),
+        positions,
+        snapshot.nav,
+        snapshot.gross_exposure,
+        snapshot.net_exposure,
+        snapshot.cash.currency,
     )
