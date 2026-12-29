@@ -14,7 +14,7 @@ from momentum_research_lab.execution.costs.cost_models import ExecutionCostEngin
 from momentum_research_lab.execution.costs.market_impact import NoMarketImpactAssumption
 from momentum_research_lab.execution.costs.slippage import FixedAdverseSlippageModel
 from momentum_research_lab.execution.costs.spread import UnavailableSpreadModel
-from momentum_research_lab.optimization.constraints import AllocationWeight
+from momentum_research_lab.optimization.constraints import AllocationWeight, InstrumentTransitionCost
 from momentum_research_lab.optimization.costs import (
     InstrumentReferencePrice,
     Stage6TransitionCostModel,
@@ -104,7 +104,9 @@ def test_zero_transition_has_exact_zero_cost_without_fabricated_orders() -> None
         decision_timestamp=NOW,
     )
     assert estimate.amount.amount == 0
-    assert estimate.instrument_costs == ()
+    assert estimate.instrument_costs == (
+        InstrumentTransitionCost(A, Money(Decimal(0), USDT)),
+    )
 
 
 def test_missing_or_future_reference_price_fails_closed() -> None:
