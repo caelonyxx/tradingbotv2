@@ -3,7 +3,7 @@
 **Project:** Momentum Research Lab / TradingBotV2  
 **Repository:** caelonyxx/tradingbotv2  
 **Baseline commit:** 859e9f75ea3f593f45098dd11a56ff6d1184f35f  
-**Status:** Reconnaissance complete; Stage 7.1 is accepted; Stage 7.2 is the next authorized chunk.
+**Status:** Reconnaissance complete; Stage 7.1, including foundational integrity hardening, is accepted; Stage 7.2 is the next authorized chunk.
 
 ## 1. Repository state
 
@@ -49,7 +49,7 @@ The Stage 7.1 implementation currently uses Stage 2 financial/time primitives an
 
 ## 6. Post-acceptance foundational integrity hardening
 
-A follow-up hardening change is required before Stage 7.2 integration. The original Stage 7.1 acceptance report remains historical evidence for the accepted commit; it does not validate subsequent contract changes.
+The following foundational integrity hardening was completed and accepted after the original Stage 7.1 acceptance. Validation evidence for the revised contract is CI run 52636836975 on commit 5204df74f89bc39fef9db8d99dce251dd09a213d.
 
 - Constraint thresholds and instrument bounds carry an explicit unit: portfolio weight, currency amount, or count. Currency-denominated rules declare the account NAV currency; incompatible or missing dimensions are rejected.
 - Liquidity capacity distinguishes market observation time from logical information-availability time. Availability cannot precede observation and must be no later than the decision timestamp.
@@ -57,7 +57,7 @@ A follow-up hardening change is required before Stage 7.2 integration. The origi
 - CI executes a dedicated Stage 7.1 constraint coverage gate and runs on Stage 7 development branch pushes and pull requests.
 - Historical Stage 5/6 release reports preserve their original acceptance evidence while explicitly identifying stage-progression statements that were superseded later.
 
-The hardening patch is not accepted until the complete Python 3.11/3.12/3.13 matrix, Stage 7.1 coverage threshold, all prior Stage 4–6 coverage gates, Ruff lint/format and strict mypy pass. Stage 7.2 remains blocked until that revalidation succeeds.
+Acceptance result: PASS. CI run 52636836975 passed the complete Python 3.11/3.12/3.13 matrix, full test suite, dedicated Stage 7.1 integrity-contract coverage threshold, all prior Stage 4–6 coverage gates, Ruff lint/format and strict mypy. Stage 7.2 is now authorized as a separate chunk.
 
 ## 7. Validation baseline and implementation sequence
 
@@ -65,7 +65,7 @@ The main-branch Stage 6 completion report records the accepted 6.1–6.4 gates a
 
 Implementation remains strictly sequential:
 
-1. Stage 7.1 passed its acceptance gate and is recorded in 02_CHUNK_7_1_ACCEPTANCE_REPORT.md.
+1. Stage 7.1, including the subsequent foundational integrity hardening, passed its acceptance gate and is recorded in 02_CHUNK_7_1_ACCEPTANCE_REPORT.md.
 2. Implement and independently verify 7.2.
 3. Only after 7.2 passes, implement and independently verify 7.3.
 4. Integrate, run full regression and produce the formal Stage 7 acceptance report.
