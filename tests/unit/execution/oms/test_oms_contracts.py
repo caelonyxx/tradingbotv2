@@ -614,6 +614,74 @@ def test_order_manager_fill_builder_rejects_invalid_models_and_commissions() -> 
     with pytest.raises(ValueError, match="finite nonnegative amount"):
         manager._build_fill_events(record, price, source_priority=0, source_sequence=0)
 
+
+def test_oms_scheduler_handlers_reject_malformed_and_unknown_events() -> None:
+    manager = _new_manager()
+    lifecycle = manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_ACKNOWLEDGED,
+        OrderLifecyclePayload("handler-order", "handler-key"),
+        TimestampNs(12),
+    )
+    with pytest.raises(ValueError, match="unsupported OMS lifecycle event"):
+        manager.schedule_lifecycle_event(
+            EventType.OMS_BUY_BATCH_READY,
+            OrderLifecyclePayload("handler-order", "handler-key"),
+            TimestampNs(12),
+        )
+    with pytest.raises(ValueError, match="unsupported OMS lifecycle event"):
+        manager._apply_lifecycle_event(
+            replace(lifecycle, event_type=EventType.OMS_BUY_BATCH_READY)
+        )
+    with pytest.raises(TypeError, match="lifecycle event payload"):
+        manager._handle_lifecycle_event(replace(lifecycle, payload=object()))
+    with pytest.raises(ValueError, match="barrier timestamp"):
+        manager._apply_lifecycle_event(replace(lifecycle, barrier_ts_ns=None))
+    with pytest.raises(ValueError, match="unsupported event"):
+        manager._handle_fill_event(lifecycle)
+    with pytest.raises(TypeError, match="invalid payload"):
+        manager._handle_fill_event(
+            replace(lifecycle, event_type=EventType.SIMULATED_FILL_RECORDED)
+        )
+
+    batch = _execution_batch((), (), ())
+    ready = manager._build_buy_batch_ready_event(batch.batch_id, TimestampNs(20))
+    with pytest.raises(TypeError, match="buy-batch event payload"):
+        manager._handle_buy_batch_ready(replace(ready, payload=object()))
+    with pytest.raises(ValueError, match="unknown batch"):
+        manager._handle_buy_batch_ready(ready)
+    manager._pending_batch_plans[batch.batch_id] = PendingBatchPlan(
+        batch, TimestampNs(20), (), (), (), (), ()
+    )
+    with pytest.raises(ValueError, match="timestamp differs"):
+        manager._handle_buy_batch_ready(
+            manager._build_buy_batch_ready_event(batch.batch_id, TimestampNs(21))
+        )
+    with pytest.raises(ValueError, match="idempotency key differs"):
+        manager._handle_buy_batch_ready(
+            replace(ready, payload=replace(ready.payload, idempotency_key="wrong"))
+        )
+
+
+def test_oms_batch_commit_helpers_reject_invalid_transitions() -> None:
+    manager = _new_manager()
+    with pytest.raises(ValueError, match="unknown batch"):
+        manager._record_post_sell_cash(
+            BatchCashSnapshot("unknown-batch", Money(Decimal("1"), Currency("USDT")))
+        )
+    with pytest.raises(ValueError, match="missing its structured reason"):
+        manager._apply_buy_affordability(
+            BuyAffordabilityDecision(
+                "unknown-order", TimestampNs(20), None, OrderRejectionCode.INSUFFICIENT_CASH,
+                None, "bad-decision"
+            )
+        )
+    batch = _execution_batch((), (), ())
+    manager._pending_batch_plans[batch.batch_id] = PendingBatchPlan(
+        batch, TimestampNs(20), (), (), (), (), ("pending-event",)
+    )
+    with pytest.raises(RuntimeError, match="events remain pending"):
+        manager._finalize_batch(batch.batch_id)
+
 def test_oms_lifecycle_and_batch_events_round_trip_through_journal_decoder() -> None:
     manager = _new_manager()
     lifecycle = manager.schedule_lifecycle_event(
