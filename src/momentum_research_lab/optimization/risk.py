@@ -54,7 +54,7 @@ def _variance_tolerance(
     scale = float(np.linalg.norm(matrix, ord=2)) * float(np.linalg.norm(weight_vector)) ** 2
     if not math.isfinite(scale):
         raise RiskCalculationError("portfolio risk scale is non-finite")
-    return relative_tolerance * max(scale, np.finfo(np.float64).tiny)
+    return relative_tolerance * max(scale, float(np.finfo(np.float64).tiny))
 
 
 def portfolio_variance(
