@@ -80,6 +80,8 @@ class RollingDrawdownFeature:
         if state is not None or len(dependencies) != 1:
             raise ValueError("drawdown requires one rolling-high dependency")
         rolling_high = dependencies[0]
+        if rolling_high.feature_id != FeatureId("price.high.rolling_max.90d"):
+            raise ValueError("drawdown requires the registered 90-day rolling high")
         if not rolling_high.validity.is_valid or rolling_high.value is None:
             return FeatureComputation(
                 None,
