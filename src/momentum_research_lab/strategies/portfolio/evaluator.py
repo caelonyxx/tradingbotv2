@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from momentum_research_lab.domain.identifiers import InstrumentId
+from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.strategies.context import StrategyContext
 from momentum_research_lab.strategies.portfolio.completeness import (
     InstrumentEvaluation,
@@ -18,7 +19,7 @@ from momentum_research_lab.strategies.universe import UniverseSnapshot
 @dataclass(frozen=True, slots=True)
 class StrategyEvaluationBatch:
     universe_revision: str
-    decision_ts_ns: int
+    decision_ts_ns: TimestampNs
     evaluations: tuple[InstrumentEvaluation, ...]
 
     def __post_init__(self) -> None:
@@ -102,6 +103,6 @@ def evaluate_universe(
         evaluations.append(classify_evaluation(member.instrument_id, member.status, decision))
     return StrategyEvaluationBatch(
         universe_revision=universe.revision,
-        decision_ts_ns=universe.decision_ts_ns.value,
+        decision_ts_ns=universe.decision_ts_ns,
         evaluations=tuple(evaluations),
     )
