@@ -1,8 +1,10 @@
 # Stage 8.3 — Cross-Stage Reconciliation Evidence
 
-**Status:** IMPLEMENTATION INTEGRATED — validation pending on the Stage 8.6 final branch  
+**Status:** PASS — integrated cross-stage reconciliation validated  
 **Source branch:** `stage-8/chunk-8.3-cross-stage-reconciliation`  
-**Integrated branch:** `stage-8/chunk-8.6-release-certification`
+**Integrated branch:** `stage-8/chunk-8.6-release-certification`  
+**Validated code commit:** `135f9f9a3d4700954401d34cefac9573577ab783`  
+**GitHub Actions:** [Run 52534309371](https://github.com/caelonyxx/tradingbotv2/actions/runs/52534309371)
 
 ## Scope integrated
 
@@ -16,7 +18,12 @@
 
 ## Validation
 
-The original Stage 8.3 cross-stage branch was not part of the downstream 8.4–8.6 branch ancestry. Its implementation and tests have therefore been integrated directly into the final Stage 8.6 branch, with a dedicated 95% coverage gate. The integrated Python 3.11/3.12/3.13 CI matrix is pending; no acceptance claim is made until it passes on the exact final head.
+The original cross-stage branch was not part of the downstream 8.4–8.6 branch ancestry. Its implementation and tests were integrated into the final Stage 8.6 branch, exported through the verification package and given a dedicated 95% coverage gate.
+
+- Dedicated tests: **20 passed** on Python 3.11, 3.12 and 3.13.
+- Reconciliation module coverage: **99.82%** on all three versions (gate: 95%).
+- Full repository suite: **1,512 passed** on each Python version.
+- Ruff lint/format, strict mypy and all existing subsystem gates: PASS.
 
 ## Preserved limitations
 
