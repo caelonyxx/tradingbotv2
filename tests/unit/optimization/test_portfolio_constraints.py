@@ -302,7 +302,9 @@ def test_constraint_report_serialization_is_canonical_and_repeatable() -> None:
     first = serialize_constraint_report(report)
     second = serialize_constraint_report(report)
     assert first == second
-    assert json.loads(first)["outcome"] == "SATISFIED"
+    decoded = json.loads(first)
+    assert decoded["outcome"] == "SATISFIED"
+    assert decoded["configuration"]["rules"][0]["definition"] == "sum_i(abs(w_i)) <= threshold"
 
 
 def test_invalid_and_flat_instruments_are_not_blocked_by_minimum_weight_rules() -> None:
