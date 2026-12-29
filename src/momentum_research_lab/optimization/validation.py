@@ -155,6 +155,34 @@ class RiskValidationReport:
             self.expected_return_per_period
         ):
             raise ValueError("recomputed expected return must be finite")
+        if self.turnover is not None and (
+            not self.turnover.is_finite() or self.turnover < 0
+        ):
+            raise ValueError("recomputed turnover must be finite and nonnegative")
+        if self.risk_metrics is not None:
+            risk_values = (
+                self.risk_metrics.variance,
+                self.risk_metrics.volatility,
+                self.risk_metrics.component_contribution_sum,
+                self.risk_metrics.annualized_volatility,
+            )
+            if any(value is not None and not math.isfinite(value) for value in risk_values):
+                raise ValueError("independent risk metrics must be finite")
+            if self.risk_metrics.variance < 0 or self.risk_metrics.volatility < 0:
+                raise ValueError("independent variance and volatility must be nonnegative")
+            for contributions in (
+                self.risk_metrics.marginal_contributions,
+                self.risk_metrics.component_contributions,
+            ):
+                if contributions is not None and any(
+                    not math.isfinite(value) for value in contributions
+                ):
+                    raise ValueError("independent risk contributions must be finite")
+        if self.decision is RiskDecision.APPROVED and (
+            self.constraint_report is None
+            or self.constraint_report.outcome is not ConstraintOutcome.SATISFIED
+        ):
+            raise ValueError("approved risk validation requires a satisfied constraint report")
         if self.validation_id != self._calculate_id():
             raise ValueError("risk validation ID does not match immutable report content")
 
@@ -569,19 +597,30 @@ class IndependentRiskValidationEngine:
                 )
 
         expected_metadata = dict(result.reproducibility_metadata)
+        alpha_model = problem.alpha_estimates[0] if problem.alpha_estimates else None
         required_metadata = {
             "covariance_configuration_hash": covariance.configuration_hash,
             "constraint_configuration_hash": sha256(
                 canonical_json_bytes(problem.constraint_configuration)
             ).hexdigest(),
+            "constraint_policy_version": problem.constraint_configuration.policy_version,
             "solver_configuration_hash": sha256(
                 canonical_json_bytes(problem.solver_configuration)
             ).hexdigest(),
+            "solver_identity": result.solver_result.solver_identity,
             "cost_model_id": problem.cost_model.model_identity[0],
             "cost_model_version": problem.cost_model.model_identity[1],
             "cost_scenario_id": problem.cost_model.model_identity[2],
             "cost_configuration_hash": problem.cost_model.model_identity[3],
         }
+        if alpha_model is not None:
+            required_metadata.update(
+                {
+                    "alpha_model_id": alpha_model.model_id,
+                    "alpha_model_version": alpha_model.model_version,
+                    "alpha_configuration_hash": alpha_model.configuration_hash,
+                }
+            )
         if any(expected_metadata.get(key) != value for key, value in required_metadata.items()):
             reject(
                 RiskValidationCode.REPRODUCIBILITY_METADATA_MISMATCH,
