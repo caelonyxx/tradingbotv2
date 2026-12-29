@@ -124,3 +124,15 @@ def test_indicative_last_known_mark_is_explicit() -> None:
     assert stale.valuation_status == "STALE_INDICATIVE"
     assert stale.positions[0].valuation_timestamp_ns == 11
     assert first.nav.amount == Decimal("10002")
+
+
+def test_ledger_checkpoint_restores_exact_state_and_journal() -> None:
+    ledger = PortfolioLedger(account())
+    ledger.apply_fill(fill("checkpoint-buy", OrderSide.BUY, "1", "25", "0.25", 10), IDENTITY, source_reference="fixture:checkpoint")
+    checkpoint = ledger.checkpoint()
+    restored = PortfolioLedger.restore(account(), checkpoint)
+    assert restored.state == ledger.state
+    assert restored.journal.transactions == ledger.journal.transactions
+    assert restored.available_cash == ledger.available_cash
+    with pytest.raises(DuplicateTransactionError):
+        restored.apply_fill(fill("checkpoint-buy", OrderSide.BUY, "1", "25", "0.25", 10), IDENTITY, source_reference="fixture:checkpoint")
