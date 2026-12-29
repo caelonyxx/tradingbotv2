@@ -133,6 +133,9 @@ class Stage6TransitionCostModel:
         current = {item.instrument_id: item.weight for item in current_weights}
         if len(target) != len(target_weights) or len(current) != len(current_weights):
             raise ValueError("transition weight vectors must have unique instruments")
+        reference_by_id = {
+            item.instrument_id: item for item in self.reference_prices
+        }
         terms_by_instrument: list[tuple[InstrumentId, ExecutionCostTerms]] = []
         zero_costs: list[InstrumentTransitionCost] = []
         for instrument_id in sorted(set(target) | set(current), key=str):
@@ -146,10 +149,7 @@ class Stage6TransitionCostModel:
                     InstrumentTransitionCost(instrument_id, Money(Decimal(0), nav.currency))
                 )
                 continue
-            reference = next(
-                (item for item in self.reference_prices if item.instrument_id == instrument_id),
-                None,
-            )
+            reference = reference_by_id.get(instrument_id)
             if reference is None:
                 raise ValueError(
                     f"reference price is missing for traded instrument {instrument_id}"
@@ -168,7 +168,7 @@ class Stage6TransitionCostModel:
             if not quantity.is_finite() or quantity <= 0:
                 raise ValueError("candidate transition quantity must be finite and positive")
             side = OrderSide.BUY if delta > 0 else OrderSide.SELL
-            terms = self._engine.calculate_fill_terms(
+            terms = self.engine.calculate_fill_terms(
                 side=side,
                 quantity=Quantity(quantity),
                 reference_price=reference.price,
