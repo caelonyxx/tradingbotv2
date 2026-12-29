@@ -83,6 +83,12 @@ class TargetPortfolioProposal:
         gross = sum((weight.value.copy_abs() for _, weight in self.target_weights), Decimal(0))
         if gross > Decimal(1):
             raise ValueError("gross target exposure exceeds one")
+        if self.long_signal_count > 0 and gross != Decimal(1):
+            raise ValueError("valid LONG proposals must allocate exactly 100% gross exposure")
+        if self.valid_instrument_count != self.long_signal_count + self.flat_signal_count:
+            raise ValueError("valid count must equal LONG plus FLAT counts")
+        if self.long_signal_count + self.flat_signal_count + self.invalid_instrument_count != self.active_instrument_count:
+            raise ValueError("active count must reconcile to valid and invalid instruments")
         for name in ("feature_lineage_digest", "configuration_hash"):
             value = getattr(self, name)
             if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
