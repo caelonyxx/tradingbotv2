@@ -1,4 +1,6 @@
 # Stage 5 — Final Completion and Release Report
+> **Historical-scope notice (2026-12-29):** This report records the Stage 5 release state at the time it was issued. Its statements that Stage 6 had not started and required a future specification were accurate only at that point. Stage 6 was subsequently specified, implemented and accepted; the current cross-stage status is maintained in [MASTER_PLAN.md](../../MASTER_PLAN.md). This notice does not alter Stage 5 acceptance evidence or its documented limitations.
+
 
 **Status:** COMPLETE WITH DOCUMENTED LIMITATIONS  
 **Date:** 2026-12-29  
@@ -44,7 +46,7 @@ These limitations do not represent failing Stage 5 acceptance gates; they constr
 
 ## 5. Scope and safety boundary
 
-Stage 1 accepted implementation and tests were not changed or weakened to resolve D-042. The separate legacy repository was not modified. No private exchange endpoints, credentials, live order submission or production trading were introduced. Stage 6 has not started.
+Stage 1 accepted implementation and tests were not changed or weakened to resolve D-042. The separate legacy repository was not modified. No private exchange endpoints, credentials, live order submission or production trading were introduced within Stage 5. At the time of this Stage 5 release, Stage 6 had not started; its subsequent authorization and completion are recorded in the current Master Plan.
 
 ## 6. Stage 6 entry
 
