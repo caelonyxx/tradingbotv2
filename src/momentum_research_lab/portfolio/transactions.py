@@ -42,17 +42,27 @@ class LedgerTransaction:
     record_hash: str
 
     def __post_init__(self) -> None:
-        for name in ("transaction_id", "account_id", "source_reference", "idempotency_key"):
+        for name in (
+            "transaction_id", "account_id", "source_reference", "idempotency_key"
+        ):
             if not getattr(self, name).strip():
                 raise ValueError(f"{name} must be nonempty")
         if self.ledger_sequence < 1:
             raise ValueError("ledger_sequence must be positive")
-        for name in ("quantity_delta", "cash_delta", "fee_amount", "cost_basis_delta", "realized_pnl_delta"):
+        decimal_fields = (
+            "quantity_delta", "cash_delta", "fee_amount",
+            "cost_basis_delta", "realized_pnl_delta",
+        )
+        for name in decimal_fields:
             if not getattr(self, name).is_finite():
                 raise ValueError(f"{name} must be finite")
         if self.fee_amount < 0:
             raise ValueError("fee_amount must be nonnegative")
-        for name in ("transaction_id", "previous_state_digest", "resulting_state_digest", "previous_record_hash", "record_hash"):
+        digest_fields = (
+            "transaction_id", "previous_state_digest", "resulting_state_digest",
+            "previous_record_hash", "record_hash",
+        )
+        for name in digest_fields:
             value = getattr(self, name)
             if len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
                 raise ValueError(f"{name} must be lowercase SHA-256")
