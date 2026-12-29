@@ -6,7 +6,6 @@ from momentum_research_lab.domain.enums import (
     ExecutionModel,
     InstrumentStatus,
     MarketDataInterval,
-    SignalDirection,
 )
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.experiments import ExperimentManifest
@@ -266,10 +265,22 @@ def test_original_momentum_28d_long_flat_strategy_replays_as_one_closed_trade() 
     day_long = BacktestDay(
         proposal_long,
         (close_event(decision_1, 29 * DAY, 1),),
-        ((btc.instrument_id, DecisionPrice(Price(100), TimestampNs(decision_1), REVISION, "close-29")),),
-        ((btc.instrument_id, ExecutionPrice(Price(101), TimestampNs(execution_1), REVISION, "open-30")),),
+        (
+            (
+                btc.instrument_id,
+                DecisionPrice(Price(100), TimestampNs(decision_1), REVISION, "close-29"),
+            ),
+        ),
+        (
+            (
+                btc.instrument_id,
+                ExecutionPrice(Price(101), TimestampNs(execution_1), REVISION, "open-30"),
+            ),
+        ),
         (),
-        ((btc.instrument_id, ValuationMark(Price(105), TimestampNs(close_1), "close-30")),),
+        (
+            (btc.instrument_id, ValuationMark(Price(105), TimestampNs(close_1), "close-30")),
+        ),
         ((btc.instrument_id, btc),),
         registry_1,
         RunId("run-28d"),
@@ -283,16 +294,34 @@ def test_original_momentum_28d_long_flat_strategy_replays_as_one_closed_trade() 
             close_event(decision_2, 30 * DAY, 3, "ETHUSDT"),
         ),
         (
-            (btc_2.instrument_id, DecisionPrice(Price(105), TimestampNs(decision_2), REVISION, "close-30-btc")),
-            (eth.instrument_id, DecisionPrice(Price(50), TimestampNs(decision_2), REVISION, "close-30-eth")),
+            (
+                btc_2.instrument_id,
+                DecisionPrice(Price(105), TimestampNs(decision_2), REVISION, "close-30-btc"),
+            ),
+            (
+                eth.instrument_id,
+                DecisionPrice(Price(50), TimestampNs(decision_2), REVISION, "close-30-eth"),
+            ),
         ),
         (
-            (btc_2.instrument_id, ExecutionPrice(Price(110), TimestampNs(execution_2), REVISION, "open-31-btc")),
-            (eth.instrument_id, ExecutionPrice(Price(51), TimestampNs(execution_2), REVISION, "open-31-eth")),
+            (
+                btc_2.instrument_id,
+                ExecutionPrice(Price(110), TimestampNs(execution_2), REVISION, "open-31-btc"),
+            ),
+            (
+                eth.instrument_id,
+                ExecutionPrice(Price(51), TimestampNs(execution_2), REVISION, "open-31-eth"),
+            ),
         ),
         (
-            (btc_2.instrument_id, ValuationMark(Price(105), TimestampNs(decision_2), "close-30-btc")),
-            (eth.instrument_id, ValuationMark(Price(50), TimestampNs(decision_2), "close-30-eth")),
+            (
+                btc_2.instrument_id,
+                ValuationMark(Price(105), TimestampNs(decision_2), "close-30-btc"),
+            ),
+            (
+                eth.instrument_id,
+                ValuationMark(Price(50), TimestampNs(decision_2), "close-30-eth"),
+            ),
         ),
         (
             (btc_2.instrument_id, ValuationMark(Price(110), TimestampNs(close_2), "close-31-btc")),
