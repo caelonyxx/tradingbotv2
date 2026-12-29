@@ -68,10 +68,10 @@ from momentum_research_lab.execution.oms.models import (
 from momentum_research_lab.execution.oms.state_machine import TERMINAL_STATES, OrderStateMachine
 from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.portfolio.errors import ValuationError
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.snapshots import build_snapshot
-from momentum_research_lab.portfolio.errors import ValuationError
 from momentum_research_lab.portfolio.valuation import ValuationMark, ValuationMode
 
 if TYPE_CHECKING:
