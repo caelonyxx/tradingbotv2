@@ -249,7 +249,7 @@ A rolling covariance window must return exactly zero when every value in either 
 
 ## D-035 — Atomic per-event feature state transitions
 
-A BAR_CLOSE event is applied as one feature-graph transaction. Before evaluating the graph, the orchestrator captures versioned snapshots of all existing stateful feature states and the per-state timestamp/event/validity ledgers. If any feature fails, it restores the prior state map and ledgers and leaves the event uncommitted so the same event can be retried. The event result ledger is committed only after every registered feature completes.
+A BAR_CLOSE event is applied as one feature-graph transaction. Before evaluating the graph, the orchestrator captures versioned snapshots only for the affected instrument and dataset revision, plus their per-state timestamp/event/validity ledgers. This keeps rollback work proportional to the number of registered features rather than the total number of instruments. If any feature fails, it restores the prior state map and ledgers and leaves the event uncommitted so the same event can be retried. The event result ledger is committed only after every registered feature completes.
 
 **Alternatives considered:** committing each feature independently; marking the event processed before all features finish; retrying after partial mutation. These approaches can leave upstream feature state advanced while downstream features are missing, or make retries impossible.
 
