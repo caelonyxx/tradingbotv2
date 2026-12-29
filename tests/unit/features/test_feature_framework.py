@@ -968,7 +968,7 @@ def test_parameter_allowed_values_and_cross_parameter_failure_are_enforced() -> 
             (ParameterField("p", ParameterType.INTEGER, 1),),
             (ParameterConstraint("p", relation, 1),),
         )
-        if relation is ParameterRelation.NOT_EQUAL or relation is ParameterRelation.LESS_THAN:
+        if relation in (ParameterRelation.NOT_EQUAL, ParameterRelation.LESS_THAN, ParameterRelation.GREATER_THAN):
             with pytest.raises(ValueError):
                 schema.validate()
         else:
