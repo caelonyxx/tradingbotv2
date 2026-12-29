@@ -321,8 +321,8 @@ class OptimizationEngine:
                     solver_result=solver_result,
                 )
             evaluation_input = ConstraintEvaluationInput(
-                problem.input_snapshot_id,
                 problem.decision_timestamp,
+                problem.input_snapshot_id,
                 full_target,
                 current_weights,
                 problem.eligibility,
