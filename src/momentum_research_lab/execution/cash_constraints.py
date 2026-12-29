@@ -31,6 +31,7 @@ class CashScalingResult:
     original_required_cash: Decimal
     required_cash: Decimal
     residual_cash: Decimal
+    attempted_scaled_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     discarded_quantities: tuple[tuple[InstrumentId, Decimal], ...]
 
 
@@ -97,6 +98,7 @@ def scale_buy_intents(
         )
         scaled: list[OrderIntent] = []
         rejected: list[PlanningRejection] = []
+        attempted: list[tuple[InstrumentId, Decimal]] = []
         discarded: list[tuple[InstrumentId, Decimal]] = []
         scaled_required = Decimal(0)
         for intent, fill_price in priced:
@@ -105,7 +107,7 @@ def scale_buy_intents(
             step = intent.quantity_step.amount
             original_quantity = intent.requested_quantity.amount
             scaled_quantity = round_down_to_step(original_quantity * alpha, step)
-            discarded.append((intent.instrument_id, original_quantity - scaled_quantity))
+            attempted.append((intent.instrument_id, scaled_quantity))
             constraints = MarketOrderConstraints(
                 step,
                 None if intent.minimum_quantity is None else intent.minimum_quantity.amount,
@@ -119,6 +121,7 @@ def scale_buy_intents(
                 else validate_market_order(scaled_quantity, Price(fill_price), constraints)
             )
             if reason is not None:
+                discarded.append((intent.instrument_id, original_quantity))
                 rejected.append(
                     PlanningRejection(
                         intent.instrument_id,
@@ -128,6 +131,7 @@ def scale_buy_intents(
                     )
                 )
                 continue
+            discarded.append((intent.instrument_id, original_quantity - scaled_quantity))
             updated = replace(intent, requested_quantity=Quantity(scaled_quantity))
             scaled.append(updated)
             scaled_required += _required_cash(updated, fill_price, config)
@@ -142,5 +146,6 @@ def scale_buy_intents(
             total_required,
             scaled_required,
             post_sell_available_cash.amount - scaled_required,
+            tuple(attempted),
             tuple(discarded),
         )
