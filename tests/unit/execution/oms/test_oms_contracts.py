@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from momentum_research_lab.domain.enums import EventType, OrderSide, OrderType
+from momentum_research_lab.domain.enums import EventType, LiquidityFlag, OrderSide, OrderType
 from momentum_research_lab.domain.identifiers import (
     DatasetRevisionId, FillId, InstrumentId, OrderId, RunId, StrategyId, VenueId
 )
@@ -315,6 +315,19 @@ def test_history_rejects_duplicate_transition_and_filters_orders() -> None:
         OrderHistory((transition, transition))
     with pytest.raises(ValueError, match="overwritten"):
         history.append(transition)
+    appended = history.append(replace(
+        transition,
+        event_type=LifecycleEvent.FULL_FILL,
+        next_state=OrderState.FILLED,
+        event_id="event-2",
+        timestamp_ns=TimestampNs(21),
+        filled_quantity_before=Decimal("0.5"),
+        filled_quantity_after=Decimal("2"),
+        leaves_quantity_before=Decimal("1.5"),
+        leaves_quantity_after=Decimal(0),
+        reason="full fill",
+    ))
+    assert len(appended.transitions) == 2
 
 
 def test_execution_report_rejects_invalid_identity_and_reconciliation() -> None:
@@ -1138,3 +1151,50 @@ def test_order_manager_checkpoint_contains_deterministic_transition_digests() ->
     checkpoint = manager.checkpoint()
     assert checkpoint.event_digests
     assert tuple(sorted(checkpoint.event_digests)) == checkpoint.event_digests
+
+
+def test_transition_event_id_is_idempotent_and_conflicts_are_rejected() -> None:
+    manager, record = _active_manager()
+    before = len(manager.transitions)
+    args = (
+        record, record.state, LifecycleEvent.VALIDATED, record.state, TimestampNs(13),
+        Decimal(0), Decimal(0), Decimal("2"), Decimal("2"), "audit event", "fixed-event-id"
+    )
+    manager._append_transition(*args)
+    manager._append_transition(*args)
+    assert len(manager.transitions) == before + 1
+    conflicting = args[:-2] + ("different reason", "fixed-event-id")
+    with pytest.raises(ValueError, match="conflicting content"):
+        manager._append_transition(*conflicting)
+
+
+def test_replay_finishes_oms_commit_when_ledger_fill_was_already_applied() -> None:
+    manager, record = _active_manager()
+    event = _pending_fill_event(manager)
+    payload = event.payload
+    fill = Fill(
+        FillId(payload.fill_id),
+        OrderId(payload.order_id),
+        InstrumentId(payload.instrument_id),
+        OrderSide(payload.side),
+        Quantity(Decimal(payload.fill_quantity)),
+        Price(Decimal(payload.fill_price)),
+        Decimal(payload.commission),
+        Currency(payload.commission_currency),
+        TimestampNs(payload.execution_timestamp_ns),
+        LiquidityFlag(payload.liquidity_flag),
+    )
+    identity = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    )
+    manager.ledger.apply_fill(
+        fill, identity, source_reference="precommitted-crash-recovery",
+        event_id=str(event.event_id)
+    )
+    sequence_before = manager.ledger.state.ledger_sequence
+    manager.process_next()
+    assert manager.ledger.state.ledger_sequence == sequence_before
+    assert manager.get_order(record.intent.order_id).state is OrderState.FILLED
+    assert len(manager.fills) == 1
+
