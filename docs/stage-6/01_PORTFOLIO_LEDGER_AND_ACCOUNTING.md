@@ -24,7 +24,7 @@ The account starts with a zero-cash pre-state and a ledger-backed initial-capita
 
 Each committed transaction has a deterministic content identity, idempotency key, contiguous ledger sequence, previous/resulting state digests, and a SHA-256 record-chain link. Duplicate fill IDs are rejected; reusing a fill ID with different content is an integrity failure. The ledger state is immutable and checkpointable. Checkpoint restoration validates account/configuration identity, journal sequence, account ownership and the final state digest.
 
-The current `LedgerJournal` is an in-memory append-only journal snapshot with deterministic hash-chain validation. Durable on-disk financial-journal persistence and crash-atomic coupling to the Stage 4 event journal remain explicit integration work before final Stage 6 acceptance; the implementation does not claim cross-store exactly-once semantics.
+`LedgerJournal` supports an append-only JSONL file with a single-writer lock, fsync after each transaction, deterministic hash-chain validation, exact reopen/reload, and fail-closed rejection of an incomplete trailing record. The journal and Stage 4 event journal do not share a transaction; account callbacks remain idempotent and checkpoint state is validated against the ledger journal. No cross-store exactly-once guarantee is claimed.
 
 ## Valuation and snapshots
 
@@ -49,6 +49,5 @@ Unit tests cover initial capital/NAV, multiple purchases and weighted-average co
 ## Remaining 6.1 release work
 
 - CI must pass across Python 3.11, 3.12 and 3.13 with Ruff, formatting and strict mypy.
-- Add durable transaction-journal persistence and interruption tests.
 - Add explicit correction transaction workflow and stronger property/adversarial coverage.
 - Complete end-to-end dataset/revision-pinned valuation and replay integration.
