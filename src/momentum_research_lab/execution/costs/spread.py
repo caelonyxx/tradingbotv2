@@ -1,7 +1,6 @@
 """Spread model interface and explicit no-quote baseline."""
 
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Protocol
 
 from momentum_research_lab.domain.enums import OrderSide
@@ -13,7 +12,9 @@ class SpreadModel(Protocol):
     model_id: str
     model_version: str
 
-    def adjust(self, quantity: Quantity, reference_price: Price, side: OrderSide) -> PriceAdjustmentResult: ...
+    def adjust(
+        self, quantity: Quantity, reference_price: Price, side: OrderSide
+    ) -> PriceAdjustmentResult: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,7 +22,9 @@ class UnavailableSpreadModel:
     model_id: str = "SPREAD_UNAVAILABLE_NO_BID_ASK"
     model_version: str = "1.0.0"
 
-    def adjust(self, quantity: Quantity, reference_price: Price, side: OrderSide) -> PriceAdjustmentResult:
+    def adjust(
+        self, quantity: Quantity, reference_price: Price, side: OrderSide
+    ) -> PriceAdjustmentResult:
         del quantity, side
         return PriceAdjustmentResult(
             CostStatus.UNAVAILABLE,
