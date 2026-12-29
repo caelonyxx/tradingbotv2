@@ -916,14 +916,18 @@ def test_buy_batch_ready_handler_rounds_cost_overruns_and_respects_minimums() ->
     )
     assert rejected.rejection_code is OrderRejectionCode.BELOW_MINIMUM_NOTIONAL
 
-    def recoverable_rounding_cost(quantity, price, side, currency):
-        fee = Decimal("200") if quantity.amount == Decimal("1") else Decimal(0)
-        return SimpleNamespace(
-            fill_price=Price(Decimal("100")),
-            commission=SimpleNamespace(amount=fee),
-        )
-
     manager, _, event = _pending_buy_batch(cash=Decimal("100"))
+    base_cost_engine = manager.cost_engine
+
+    def recoverable_rounding_cost(quantity, price, side, currency):
+        terms = base_cost_engine.calculate_fill_terms(quantity, price, side, currency)
+        if quantity.amount == Decimal("1"):
+            return replace(
+                terms,
+                commission=replace(terms.commission, amount=Decimal("200")),
+            )
+        return terms
+
     manager.cost_engine = SimpleNamespace(calculate_fill_terms=recoverable_rounding_cost)
     result = manager._handle_buy_batch_ready(event)
     accepted = next(
