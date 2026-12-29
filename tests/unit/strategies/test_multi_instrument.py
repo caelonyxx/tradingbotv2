@@ -1,5 +1,6 @@
 """Stage 5.4 universe isolation, completeness and deterministic allocation tests."""
 
+from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -19,15 +20,20 @@ from momentum_research_lab.domain.instruments import (
     InstrumentIdentity,
     InstrumentMetadataRecord,
 )
-from momentum_research_lab.domain.primitives import Currency, TimestampNs
+from momentum_research_lab.domain.primitives import Currency, PortfolioWeight, TimestampNs
 from momentum_research_lab.domain.signals import StrategySignal
 from momentum_research_lab.engine.scheduler.barrier import BarrierStatus, SimulationBarrier
 from momentum_research_lab.features.validity import FeatureValidityStatus
 from momentum_research_lab.strategies.multi_instrument import (
+    AllocationAudit,
     CompletenessPolicy,
+    InstrumentExclusion,
+    MultiInstrumentEvaluation,
     MultiInstrumentProposalEngine,
     MultiInstrumentStrategyEngine,
     UniverseEligibility,
+    ProposalOutcome,
+    TargetPortfolioProposal,
     UniverseInstrument,
     classify_universe_member,
     resolve_universe,
@@ -610,3 +616,258 @@ def test_initial_universe_rejects_non_binance_spot_identity() -> None:
     )
     with pytest.raises(ValueError, match="Binance Spot"):
         UniverseInstrument(identity, None)
+
+
+def valid_proposal() -> TargetPortfolioProposal:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT")],
+        [
+            decision("BTCUSDT"),
+            decision("ETHUSDT", direction=SignalDirection.FLAT),
+        ],
+    )
+    assert outcome.proposal is not None
+    return outcome.proposal
+
+
+def proposal_with_exclusions() -> TargetPortfolioProposal:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT"), member("SOLUSDT")],
+        [
+            decision("BTCUSDT"),
+            decision("ETHUSDT", valid=False),
+            decision("SOLUSDT", valid=False),
+        ],
+    )
+    assert outcome.proposal is not None
+    return outcome.proposal
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"eligible_execution_ts_ns": TimestampNs(0)}, "cannot precede decision time"),
+        ({"quote_currency": Currency("BTC")}, "USDT-denominated"),
+        ({"strategy_version": ""}, "revisions must be nonempty"),
+        ({"universe_revision": ""}, "revisions must be nonempty"),
+        ({"completeness_status": "UNKNOWN"}, "unsupported proposal completeness"),
+        ({"proposal_validity": "INVALID"}, "constructed target proposal must be valid"),
+        ({"proposal_reason": ""}, "proposal reason must be nonempty"),
+        ({"weights": ()}, "one target entry per configured instrument"),
+        ({"configuration_hash": "bad"}, "configuration_hash must be lowercase SHA-256"),
+        ({"feature_lineage_digest": "bad"}, "feature_lineage_digest must be lowercase SHA-256"),
+        ({"proposal_id": "bad"}, "proposal_id must be lowercase SHA-256"),
+        ({"proposal_id": "0" * 64}, "proposal content digest mismatch"),
+        ({"dataset_revisions": ()}, "dataset revision manifest is inconsistent"),
+    ],
+)
+def test_target_proposal_rejects_invalid_contract_metadata(changes, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        replace(valid_proposal(), **changes)
+
+
+def test_target_proposal_rejects_weight_count_order_and_value_errors() -> None:
+    base = valid_proposal()
+    with pytest.raises(ValueError, match="match configured instrument count"):
+        replace(base, weights=base.weights[:1])
+    with pytest.raises(ValueError, match="canonically ordered"):
+        replace(base, weights=tuple(reversed(base.weights)))
+    with pytest.raises(ValueError, match="unique and canonically ordered"):
+        replace(base, weights=(base.weights[0], base.weights[0]))
+    with pytest.raises(ValueError, match="nonnegative"):
+        replace(
+            base,
+            weights=(
+                (base.weights[0][0], PortfolioWeight(Decimal("-0.1"))),
+                base.weights[1],
+            ),
+        )
+    with pytest.raises(ValueError, match="at least one positive target"):
+        replace(
+            base,
+            weights=tuple(
+                (instrument_id, PortfolioWeight(Decimal(0)))
+                for instrument_id, _ in base.weights
+            ),
+        )
+    with pytest.raises(ValueError, match="cannot exceed one"):
+        replace(
+            base,
+            weights=tuple(
+                (instrument_id, PortfolioWeight(Decimal("0.6")))
+                for instrument_id, _ in base.weights
+            ),
+        )
+
+
+def test_target_proposal_rejects_decision_reference_errors() -> None:
+    base = valid_proposal()
+    with pytest.raises(ValueError, match="canonically ordered"):
+        replace(base, decision_refs=tuple(reversed(base.decision_refs)))
+    with pytest.raises(ValueError, match="must be unique"):
+        replace(base, decision_refs=(base.decision_refs[0], base.decision_refs[0]))
+    with pytest.raises(ValueError, match="configured instruments"):
+        replace(
+            base,
+            decision_refs=((InstrumentId("DOGEUSDT"), "a" * 64, "b" * 64),),
+        )
+    with pytest.raises(ValueError, match="SHA-256 identities"):
+        replace(
+            base,
+            decision_refs=((base.decision_refs[0][0], "bad", "b" * 64),),
+        )
+
+
+def test_target_proposal_rejects_exclusion_and_audit_mismatches() -> None:
+    base = proposal_with_exclusions()
+    with pytest.raises(ValueError, match="canonically ordered"):
+        replace(base, exclusions=tuple(reversed(base.exclusions)))
+    with pytest.raises(ValueError, match="must be unique"):
+        replace(base, exclusions=(base.exclusions[0], base.exclusions[0]))
+    invalid_audit = replace(
+        base.audit,
+        valid_count=0,
+        invalid_count=0,
+        long_count=0,
+        flat_count=0,
+    )
+    with pytest.raises(ValueError, match="every eligible instrument"):
+        replace(base, audit=invalid_audit)
+    with pytest.raises(ValueError, match="excluded count"):
+        replace(base, audit=replace(base.audit, excluded_count=1))
+
+
+def test_target_proposal_rejects_lineage_digest_mismatch() -> None:
+    base = valid_proposal()
+    with pytest.raises(ValueError, match="proposal content digest mismatch"):
+        replace(base, feature_lineage_digest="f" * 64)
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ((-1, 0, 0, 0, 0, 0, 0), "counts must be nonnegative"),
+        ((1, 1, 1, 1, 1, 1, 0), "cannot exceed eligible count"),
+        ((1, 1, 1, 0, 0, 0, 0), "partition into LONG and FLAT"),
+    ],
+)
+def test_allocation_audit_rejects_inconsistent_counts(values, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        AllocationAudit(*values)
+
+
+def test_instrument_exclusion_validates_reason_and_feature_lineage() -> None:
+    with pytest.raises(ValueError, match="requires a reason"):
+        InstrumentExclusion(InstrumentId("BTCUSDT"), "", "reason")
+    with pytest.raises(ValueError, match="requires a reason"):
+        InstrumentExclusion(InstrumentId("BTCUSDT"), "CODE", "")
+    with pytest.raises(ValueError, match="unique and canonically ordered"):
+        InstrumentExclusion(
+            InstrumentId("BTCUSDT"), "CODE", "reason", ("b" * 64, "a" * 64)
+        )
+    with pytest.raises(ValueError, match="unique and canonically ordered"):
+        InstrumentExclusion(
+            InstrumentId("BTCUSDT"), "CODE", "reason", ("a" * 64, "a" * 64)
+        )
+    with pytest.raises(ValueError, match="lowercase SHA-256"):
+        InstrumentExclusion(InstrumentId("BTCUSDT"), "CODE", "reason", ("bad",))
+
+
+def test_multi_instrument_evaluation_rejects_duplicate_or_overlapping_results() -> None:
+    btc = decision("BTCUSDT")
+    eth_failure = InstrumentExclusion(InstrumentId("ETHUSDT"), "BAD", "invalid")
+    ada_failure = InstrumentExclusion(InstrumentId("ADAUSDT"), "BAD", "invalid")
+    with pytest.raises(ValueError, match="canonically ordered"):
+        MultiInstrumentEvaluation((btc,), (eth_failure, ada_failure))
+    with pytest.raises(ValueError, match="decisions must be unique"):
+        MultiInstrumentEvaluation((btc, btc), ())
+    with pytest.raises(ValueError, match="failures must be unique"):
+        MultiInstrumentEvaluation((), (eth_failure, eth_failure))
+    with pytest.raises(ValueError, match="both a decision and an evaluation failure"):
+        MultiInstrumentEvaluation(
+            (btc,), (InstrumentExclusion(InstrumentId("BTCUSDT"), "BAD", "invalid"),)
+        )
+
+
+def test_universe_instrument_rejects_metadata_identity_mismatch() -> None:
+    btc = member("BTCUSDT")
+    eth = member("ETHUSDT")
+    with pytest.raises(ValueError, match="instrument IDs differ"):
+        UniverseInstrument(eth.identity, btc.metadata)
+
+
+def test_resolve_universe_rejects_duplicate_instrument_ids() -> None:
+    identity = member("BTCUSDT").identity
+
+    class Registry:
+        def lookup(self, instrument_id, *, valid_at_ns, decision_ts_ns, snapshot_cutoff_ns):
+            return member(str(instrument_id)).metadata
+
+    with pytest.raises(ValueError, match="duplicate instrument IDs"):
+        resolve_universe(
+            (identity, identity),
+            Registry(),
+            decision_ts_ns=DECISION,
+            snapshot_cutoff_ns=CUTOFF,
+        )
+
+
+def test_proposal_outcome_rejects_inconsistent_proposal_presence() -> None:
+    base = valid_proposal()
+    with pytest.raises(ValueError, match="requires an explicit rejection reason"):
+        ProposalOutcome(None, base.audit, (), None)
+    with pytest.raises(ValueError, match="cannot carry a rejection reason"):
+        ProposalOutcome(base, base.audit, (), "REJECTED")
+
+
+def test_proposal_engine_rejects_invalid_global_context_and_decision_membership() -> None:
+    with pytest.raises(ValueError, match="restricted to USDT"):
+        MultiInstrumentProposalEngine(quote_currency="BTC")
+    proposal_engine = MultiInstrumentProposalEngine()
+    with pytest.raises(ValueError, match="first UTC daily open"):
+        proposal_engine.propose(
+            (member("BTCUSDT"),),
+            (decision("BTCUSDT"),),
+            strategy_id=str(STRATEGY),
+            strategy_version="1.0.0",
+            decision_ts_ns=DECISION,
+            snapshot_cutoff_ns=CUTOFF,
+            eligible_execution_ts_ns=TimestampNs(2_000),
+            dataset_id=str(DATASET),
+            dataset_revision_id=str(REVISION),
+            configuration_hash=CONFIG_HASH,
+            universe_revision=UNIVERSE_REVISION,
+        )
+    with pytest.raises(ValueError, match="outside the configured universe"):
+        propose([member("BTCUSDT")], [decision("ETHUSDT")])
+    with pytest.raises(ValueError, match="multiple strategy decisions"):
+        propose([member("BTCUSDT")], [decision("BTCUSDT"), decision("BTCUSDT")])
+
+
+def test_proposal_engine_rejects_invalid_failure_membership_and_overlap() -> None:
+    failure = InstrumentExclusion(InstrumentId("ETHUSDT"), "BAD", "invalid")
+    with pytest.raises(ValueError, match="multiple strategy failures"):
+        propose(
+            [member("BTCUSDT"), member("ETHUSDT")],
+            [],
+            instrument_failures=(failure, failure),
+        )
+    with pytest.raises(ValueError, match="strategy failure is outside"):
+        propose([member("BTCUSDT")], [], instrument_failures=(failure,))
+    with pytest.raises(ValueError, match="both a decision and an evaluation failure"):
+        propose(
+            [member("BTCUSDT")],
+            [decision("BTCUSDT")],
+            instrument_failures=(
+                InstrumentExclusion(InstrumentId("BTCUSDT"), "BAD", "invalid"),
+            ),
+        )
+
+
+def test_empty_universe_and_empty_strategy_batch_are_handled_explicitly() -> None:
+    empty = propose([], [])
+    assert empty.proposal is None
+    assert empty.rejection_reason_code == "EMPTY_UNIVERSE"
+    result = MultiInstrumentStrategyEngine(SimpleNamespace()).evaluate(())
+    assert result.decisions == ()
+    assert result.failures == ()
