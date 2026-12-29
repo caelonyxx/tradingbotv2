@@ -1202,3 +1202,63 @@ def test_transition_reject_recovery_and_terminal_reject_branches() -> None:
     assert next_state(
         OrderState.REPLACE_PENDING, OmsAction.REPLACE_REJECT, fully_filled=True
     ) is OrderState.FILLED
+
+
+def test_replace_ack_with_non_monotonic_sequence_is_audited() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    request = ReplaceRequest(
+        accepted.client_order_id, "client-order-1-r1", 1, Quantity(Decimal("0.5"))
+    )
+    oms.request_replace(accepted.order_id, TimestampNs(120), request)
+    oms.process_all()
+    oms._orders[accepted.order_id] = replace(
+        oms.order(accepted.order_id), replacement_sequence=1
+    )
+    count = len(oms.history)
+    oms.acknowledge_replace(accepted.order_id, TimestampNs(130), request)
+    oms.process_all()
+    assert oms.order(accepted.order_id).leaves_quantity == accepted.leaves_quantity
+    assert len(oms.history) == count + 1
+    assert "non-monotonic" in oms.history[-1].reason
+
+
+def test_replace_cannot_increase_leaves_quantity() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    request = ReplaceRequest(
+        accepted.client_order_id, "client-order-1-r1", 1, Quantity(Decimal("2"))
+    )
+    oms.request_replace(accepted.order_id, TimestampNs(120), request)
+    with pytest.raises(HandlerExecutionError):
+        oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.ACKED
+
+
+def test_fill_for_terminal_order_is_rejected_without_state_regression() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    original = make_fill(accepted)
+    oms.schedule_fill(original, identity())
+    oms.process_all()
+    other_id = FillId(sha256(b"second-fill-after-terminal").hexdigest())
+    altered_fill = replace(original.fill, fill_id=other_id)
+    altered_report = replace(original.cost_report, fill_id=other_id)
+    late_fill = replace(original, fill=altered_fill, cost_report=altered_report)
+    oms.schedule_fill(late_fill, identity(), delivery_id="late-fill")
+    with pytest.raises(HandlerExecutionError):
+        oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.FILLED
+
+
+def test_fill_for_another_order_is_rejected() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    original = make_fill(accepted)
+    other_order = OrderId("other-order")
+    altered_fill = replace(original.fill, order_id=other_order)
+    altered_report = replace(original.cost_report, order_id=other_order)
+    wrong_order_fill = replace(original, fill=altered_fill, cost_report=altered_report)
+    oms.schedule_fill(wrong_order_fill, identity(), delivery_id="wrong-order")
+    with pytest.raises(HandlerExecutionError):
+        oms.process_all()
