@@ -876,3 +876,74 @@ def test_strategy_decision_for_unknown_universe_member_is_rejected() -> None:
             [decision("BTCUSDT"), decision("ETHUSDT")],
             policy=CompletenessPolicy.VALID_SUBSET,
         )
+
+
+
+def test_future_metadata_revision_cannot_change_historical_proposal() -> None:
+    original_btc = member("BTCUSDT")
+    original_eth = member("ETHUSDT")
+    assert original_btc.metadata is not None
+    future_btc = replace(
+        original_btc.metadata,
+        status=InstrumentStatus.DELISTED,
+        as_of_ingest_ns=TimestampNs(2_000),
+        knowledge_ts_ns=TimestampNs(2_000),
+        revision_id="metadata-BTCUSDT-future",
+        revision_seq=2,
+        delisted_at_ns=TimestampNs(1_900),
+    )
+
+    class VersionedRegistry:
+        def __init__(self, include_future: bool) -> None:
+            self.records = {
+                original_btc.identity.instrument_id: (
+                    (original_btc.metadata, future_btc)
+                    if include_future
+                    else (original_btc.metadata,)
+                ),
+                original_eth.identity.instrument_id: (original_eth.metadata,),
+            }
+
+        def lookup(
+            self,
+            instrument_id,
+            *,
+            valid_at_ns,
+            decision_ts_ns,
+            snapshot_cutoff_ns,
+        ):
+            eligible = tuple(
+                record
+                for record in self.records[instrument_id]
+                if record.valid_from_ns.value <= valid_at_ns.value
+                and record.knowledge_ts_ns is not None
+                and record.knowledge_ts_ns.value <= decision_ts_ns.value
+                and record.as_of_ingest_ns.value <= snapshot_cutoff_ns.value
+            )
+            return max(eligible, key=lambda record: record.revision_seq) if eligible else None
+
+    identities = (original_btc.identity, original_eth.identity)
+    baseline = resolve_universe(
+        identities,
+        VersionedRegistry(include_future=False),
+        decision_ts_ns=DECISION,
+        snapshot_cutoff_ns=CUTOFF,
+    )
+    perturbed = resolve_universe(
+        identities,
+        VersionedRegistry(include_future=True),
+        decision_ts_ns=DECISION,
+        snapshot_cutoff_ns=CUTOFF,
+    )
+    assert baseline == perturbed
+    baseline_outcome = propose(
+        baseline,
+        [decision("BTCUSDT"), decision("ETHUSDT")],
+    )
+    perturbed_outcome = propose(
+        perturbed,
+        [decision("BTCUSDT"), decision("ETHUSDT")],
+    )
+    assert baseline_outcome.proposal is not None
+    assert perturbed_outcome.proposal is not None
+    assert baseline_outcome.proposal.proposal_id == perturbed_outcome.proposal.proposal_id
