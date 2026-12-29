@@ -49,11 +49,10 @@ def portfolio_risk_metrics(
         variance = float(weight_vector @ matrix @ weight_vector)
     except (FloatingPointError, ValueError) as exc:
         raise RiskCalculationError(f"portfolio variance calculation failed: {exc}") from exc
-    scale = max(
-        1.0,
-        float(np.linalg.norm(matrix, ord=2)) * float(np.linalg.norm(weight_vector)) ** 2,
-    )
-    tolerance = reconciliation_tolerance * scale
+    scale = float(np.linalg.norm(matrix, ord=2)) * float(np.linalg.norm(weight_vector)) ** 2
+    if not math.isfinite(scale):
+        raise RiskCalculationError("portfolio risk scale is non-finite")
+    tolerance = reconciliation_tolerance * max(scale, np.finfo(np.float64).tiny)
     if not math.isfinite(variance):
         raise RiskCalculationError("portfolio variance is non-finite")
     if variance < -tolerance:
