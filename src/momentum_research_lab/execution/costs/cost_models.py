@@ -147,13 +147,17 @@ class ExecutionCostEngine:
         if scenario_configuration_hash is None:
             commission_rate = getattr(commission_model, "rate_bps", None)
             slippage_rate = getattr(slippage_model, "rate_bps", None)
+            spread_rate = getattr(spread_model, "rate_bps", None)
+            impact_rate = getattr(market_impact_model, "rate_bps", None)
             payload = (
                 f"{commission_model.model_id}:{commission_model.model_version}:"
                 f"{commission_rate}|"
                 f"{slippage_model.model_id}:{slippage_model.model_version}:"
                 f"{slippage_rate}|"
-                f"{spread_model.model_id}:{spread_model.model_version}|"
-                f"{market_impact_model.model_id}:{market_impact_model.model_version}"
+                f"{spread_model.model_id}:{spread_model.model_version}:"
+                f"{spread_rate}|"
+                f"{market_impact_model.model_id}:{market_impact_model.model_version}:"
+                f"{impact_rate}"
             )
             scenario_configuration_hash = sha256(payload.encode("utf-8")).hexdigest()
         if (
