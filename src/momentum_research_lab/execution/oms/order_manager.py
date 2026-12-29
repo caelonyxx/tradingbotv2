@@ -32,6 +32,9 @@ from momentum_research_lab.execution.oms.fill_models import (
     FillModelContext,
     NextOpenAssumedFullFill,
 )
+from momentum_research_lab.execution.oms.execution_reports import OrderExecutionReport
+from momentum_research_lab.execution.oms.history import OrderHistory
+from momentum_research_lab.execution.oms.idempotency import FillIdempotencyLedger
 from momentum_research_lab.execution.oms.models import (
     LifecycleEvent,
     OmsCheckpoint,
@@ -73,6 +76,7 @@ class OrderManager:
         self._fills: dict[str, SimulatedFillRecord] = {}
         self._transitions: list[OrderTransition] = []
         self._event_digests: dict[str, str] = {}
+        self._fill_idempotency = FillIdempotencyLedger()
         scheduler.event_bus.registry.definition(EventType.SIMULATED_FILL_RECORDED)
         if self.handler_id in scheduler.event_bus._handlers:
             raise ValueError("OMS fill handler is already registered")
@@ -96,6 +100,25 @@ class OrderManager:
     @property
     def transitions(self) -> tuple[OrderTransition, ...]:
         return tuple(self._transitions)
+
+    @property
+    def history(self) -> OrderHistory:
+        return OrderHistory(self.transitions)
+
+    def execution_report(self, order_id: OrderId | str) -> OrderExecutionReport:
+        record = self.get_order(order_id)
+        return OrderExecutionReport(
+            str(record.intent.order_id),
+            record.state,
+            record.accepted_quantity,
+            record.cumulative_filled_quantity,
+            record.leaves_quantity,
+            record.average_fill_price,
+            record.created_at_ns,
+            record.updated_at_ns,
+            None if record.rejection_code is None else record.rejection_code.value,
+            record.rejection_reason,
+        )
 
     def get_order(self, order_id: OrderId | str) -> OrderRecord:
         try:
@@ -772,6 +795,7 @@ class OrderManager:
             )
         elif applied != fill_digest:
             raise ValueError("ledger contains conflicting content for this fill ID")
+        self._fill_idempotency.register(fill)
         self._orders[str(record.intent.order_id)] = updated
         self._fills[str(fill_id)] = fill_record
         self._event_digests[str(event.event_id)] = sha256(
@@ -863,6 +887,8 @@ class OrderManager:
                 raise ValueError("OMS checkpoint fill does not reconcile to portfolio ledger")
         manager._orders = {str(item.intent.order_id): item for item in checkpoint.orders}
         manager._fills = {str(item.fill.fill_id): item for item in checkpoint.fills}
+        for item in checkpoint.fills:
+            manager._fill_idempotency.register(item.fill)
         manager._transitions = list(checkpoint.transitions)
         manager._event_digests = dict(checkpoint.event_digests)
         return manager
