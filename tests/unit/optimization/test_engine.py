@@ -963,3 +963,77 @@ def test_independent_risk_validation_marks_missing_alpha_as_indeterminate_eviden
     assert report.decision is RiskDecision.REJECTED
     assert RiskValidationCode.INVALID_ALPHA in report.failure_codes
     assert RiskValidationCode.INPUT_SNAPSHOT_MISMATCH in report.failure_codes
+
+
+@pytest.mark.parametrize(
+    ("matrix", "weights", "message"),
+    [
+        (((1.0,),), {A: Decimal(1), B: Decimal(1)}, "dimensions or values are invalid"),
+        (((float("nan"), 0.0), (0.0, 1.0)), {A: Decimal(1), B: Decimal(1)}, "dimensions or values are invalid"),
+        (((1.0, 0.5), (0.0, 1.0)), {A: Decimal(1), B: Decimal(1)}, "not symmetric"),
+        (((1.0, 2.0), (2.0, 1.0)), {A: Decimal(1), B: Decimal(1)}, "not positive semidefinite"),
+        (((1.0, 0.0), (0.0, 1.0)), {A: Decimal("1e200"), B: Decimal("1e200")}, "risk scale is non-finite"),
+        (((1.0, 0.0), (0.0, 1.0)), {A: Decimal("NaN"), B: Decimal(1)}, "weights must be finite"),
+    ],
+)
+def test_independent_risk_calculation_rejects_invalid_numerical_inputs(
+    matrix: tuple[tuple[float, ...], ...],
+    weights: dict[object, Decimal],
+    message: str,
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        IndependentRiskValidationEngine()._independent_risk_metrics(
+            matrix,
+            (A, B),
+            weights,
+            365,
+        )
+
+
+def test_risk_metric_reconciliation_checks_every_reported_component() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    metrics = result.risk_metrics
+    validator = IndependentRiskValidationEngine()
+    assert not validator._risk_metrics_match(
+        replace(metrics, variance=metrics.variance + 1.0), metrics
+    )
+    assert not validator._risk_metrics_match(
+        replace(metrics, volatility=metrics.volatility + 1.0), metrics
+    )
+    assert not validator._risk_metrics_match(
+        replace(metrics, zero_volatility=not metrics.zero_volatility), metrics
+    )
+    assert not validator._risk_metrics_match(
+        replace(metrics, annualized_volatility=metrics.annualized_volatility + 1.0),
+        metrics,
+    )
+    assert not validator._risk_metrics_match(
+        replace(
+            metrics,
+            marginal_contributions=(
+                metrics.marginal_contributions[0] + 1.0,
+                *metrics.marginal_contributions[1:],
+            ),
+        ),
+        metrics,
+    )
+    assert not validator._risk_metrics_match(
+        replace(
+            metrics,
+            component_contributions=(
+                metrics.component_contributions[0] + 1.0,
+                *metrics.component_contributions[1:],
+            ),
+        ),
+        metrics,
+    )
+    assert not validator._risk_metrics_match(
+        replace(metrics, component_contribution_sum=metrics.component_contribution_sum + 1.0),
+        metrics,
+    )
+    assert validator._optional_close(None, None)
+    assert not validator._optional_close(None, 0.0)
+    assert validator._tuple_close(None, None)
+    assert not validator._tuple_close((1.0,), (1.0, 2.0))
+    assert not validator._tuple_close((1.0,), (2.0,))
