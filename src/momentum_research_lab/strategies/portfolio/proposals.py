@@ -78,6 +78,12 @@ class TargetPortfolioProposal:
             raise ValueError("execution eligibility cannot precede decision")
         if not self.strategy_version.strip() or not self.universe_revision.strip():
             raise ValueError("proposal strategy and universe versions must be nonempty")
+        if not self.proposal_reason.strip():
+            raise ValueError("proposal reason must be nonempty")
+        if self.proposal_validity != "VALID":
+            raise ValueError("a constructed proposal must have VALID proposal status")
+        if self.completeness_status not in ("COMPLETE", "VALID_WITH_EXCLUSIONS"):
+            raise ValueError("unsupported proposal completeness status")
         if self.completeness_policy != "STAGE1_EXCLUDE_INVALID_INSTRUMENT":
             raise ValueError("unsupported completeness policy")
         ids = tuple(item[0] for item in self.target_weights)
@@ -90,6 +96,8 @@ class TargetPortfolioProposal:
             raise ValueError("gross target exposure exceeds one")
         if self.long_signal_count > 0 and gross != Decimal(1):
             raise ValueError("valid LONG proposals must allocate exactly 100% gross exposure")
+        if self.eligible_instrument_count != self.active_instrument_count:
+            raise ValueError("eligible count must match active PIT universe count")
         if self.valid_instrument_count != self.long_signal_count + self.flat_signal_count:
             raise ValueError("valid count must equal LONG plus FLAT counts")
         if (
@@ -97,6 +105,20 @@ class TargetPortfolioProposal:
             != self.active_instrument_count
         ):
             raise ValueError("active count must reconcile to valid and invalid instruments")
+        excluded_ids = tuple(item.instrument_id for item in self.excluded_instruments)
+        if excluded_ids != tuple(sorted(excluded_ids, key=str)):
+            raise ValueError("excluded instruments must be canonically ordered")
+        if len(excluded_ids) != len(set(excluded_ids)):
+            raise ValueError("excluded instruments must be unique")
+        reference_ids = tuple(item.instrument_id for item in self.instrument_decision_references)
+        if reference_ids != tuple(sorted(reference_ids, key=str)):
+            raise ValueError("decision references must be canonically ordered")
+        if len(reference_ids) != len(set(reference_ids)):
+            raise ValueError("decision references must be unique")
+        if self.dataset_revisions != tuple(
+            sorted(set(self.dataset_revisions), key=lambda pair: (str(pair[0]), str(pair[1])))
+        ):
+            raise ValueError("dataset revisions must be unique and canonically ordered")
         for name in ("feature_lineage_digest", "configuration_hash"):
             value = getattr(self, name)
             if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
