@@ -130,6 +130,62 @@ class PortfolioLedger:
     def position(self, instrument_id: InstrumentId) -> PositionState | None:
         return next((p for p in self._state.positions if p.instrument_id == instrument_id), None)
 
+    def reserve_cash(
+        self, amount: Decimal, timestamp_ns: TimestampNs, *,
+        source_reference: str, idempotency_key: str,
+    ) -> LedgerTransaction:
+        if not amount.is_finite() or amount <= 0:
+            raise ValueError("cash reservation must be finite and positive")
+        if amount > self._state.cash.available:
+            raise InsufficientCashError("reservation exceeds available cash")
+        next_state = replace(
+            self._state,
+            cash=replace(
+                self._state.cash,
+                available=self._state.cash.available - amount,
+                reserved=self._state.cash.reserved + amount,
+            ),
+            ledger_sequence=self._state.ledger_sequence + 1,
+        )
+        tx = self._append_transaction(
+            transaction_type=TransactionType.CASH_RESERVATION,
+            timestamp_ns=timestamp_ns, quantity_delta=Decimal(0), cash_delta=Decimal(0),
+            fee_amount=Decimal(0), cost_basis_delta=Decimal(0),
+            realized_pnl_delta=Decimal(0), source_reference=source_reference,
+            idempotency_key=idempotency_key, instrument_id=None, order_id=None,
+            fill_id=None, event_id=None, next_state=next_state,
+        )
+        self._state = next_state
+        return tx
+
+    def release_reserved_cash(
+        self, amount: Decimal, timestamp_ns: TimestampNs, *,
+        source_reference: str, idempotency_key: str,
+    ) -> LedgerTransaction:
+        if not amount.is_finite() or amount <= 0:
+            raise ValueError("cash release must be finite and positive")
+        if amount > self._state.cash.reserved:
+            raise ValueError("cash release exceeds reserved balance")
+        next_state = replace(
+            self._state,
+            cash=replace(
+                self._state.cash,
+                available=self._state.cash.available + amount,
+                reserved=self._state.cash.reserved - amount,
+            ),
+            ledger_sequence=self._state.ledger_sequence + 1,
+        )
+        tx = self._append_transaction(
+            transaction_type=TransactionType.CASH_RELEASE,
+            timestamp_ns=timestamp_ns, quantity_delta=Decimal(0), cash_delta=Decimal(0),
+            fee_amount=Decimal(0), cost_basis_delta=Decimal(0),
+            realized_pnl_delta=Decimal(0), source_reference=source_reference,
+            idempotency_key=idempotency_key, instrument_id=None, order_id=None,
+            fill_id=None, event_id=None, next_state=next_state,
+        )
+        self._state = next_state
+        return tx
+
     def apply_fill(
         self, fill: Fill, identity: InstrumentIdentity, *, source_reference: str,
         event_id: str | None = None,
