@@ -335,3 +335,24 @@ def test_liquidity_capacity_cannot_use_future_observations() -> None:
             (long(A),),
             capacities=(LiquidityCapacity(A, money("500"), TimestampNs(1_001), "future"),),
         )
+
+
+def test_preflight_detects_conflicting_bounds_across_separate_rules() -> None:
+    report = evaluator(
+        rule("a-min", ConstraintCategory.INSTRUMENT_WEIGHT, scope=(A,), minimum="0.6"),
+        rule("a-max", ConstraintCategory.INSTRUMENT_WEIGHT, scope=(A,), maximum="0.4"),
+    ).evaluate(inputs((weight(A, "0.5"),), (long(A),)))
+    assert report.outcome is ConstraintOutcome.INFEASIBLE
+    assert report.infeasibility.issues[0].code == "CONFLICTING_INSTRUMENT_BOUNDS"
+
+
+def test_preflight_detects_conflicting_fully_invested_targets() -> None:
+    report = evaluator(
+        rule("fully-a", ConstraintCategory.FULLY_INVESTED, threshold="0.8"),
+        rule("fully-b", ConstraintCategory.FULLY_INVESTED, threshold="1"),
+    ).evaluate(inputs((weight(A, "0.8"),), (long(A),)))
+    assert report.outcome is ConstraintOutcome.INFEASIBLE
+    assert any(
+        issue.code == "CONFLICTING_FULLY_INVESTED_TARGETS"
+        for issue in report.infeasibility.issues
+    )
