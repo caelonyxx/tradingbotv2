@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from momentum_research_lab.domain.enums import MarketDataInterval, SignalDirection
+from momentum_research_lab.domain.enums import InstrumentStatus, MarketDataInterval, SignalDirection
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
@@ -143,10 +143,7 @@ def _universe_member(symbol: str) -> UniverseInstrument:
         valid_to_ns=None,
         as_of_ingest_ns=TimestampNs(100),
         revision_id=f"metadata-{symbol}",
-        status=__import__(
-            "momentum_research_lab.domain.enums",
-            fromlist=["InstrumentStatus"],
-        ).InstrumentStatus.ACTIVE,
+        status=InstrumentStatus.ACTIVE,
         source_id=SourceId("integration-fixture"),
         constraints=InstrumentConstraints(),
         knowledge_ts_ns=TimestampNs(100),
