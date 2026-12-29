@@ -430,6 +430,10 @@ def test_cash_scaling_rejects_zero_affordable_quantity_and_missing_open() -> Non
     assert result.scaling_factor == 0
     assert result.scaled_buy_intents == ()
     assert len(result.rejected_buys) == 2
+    assert all(
+        item.code is PlanningRejectionCode.INSUFFICIENT_CASH
+        for item in result.rejected_buys
+    )
     with pytest.raises(MissingExecutionPriceError, match="missing eligible open price"):
         scale_buy_intents(plan.buy_intents, Money(Decimal("1000"), USDT), {}, ExecutionConfig())
 
@@ -704,6 +708,7 @@ def test_price_references_require_source_event_identity() -> None:
         ("maximum quantity", PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY),
         ("maximum notional", PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL),
         ("step mismatch", PlanningRejectionCode.INVALID_QUANTITY_STEP),
+        ("insufficient cash to support one valid quantity step", PlanningRejectionCode.INSUFFICIENT_CASH),
     ],
 )
 def test_constraint_rejection_maps_each_historical_filter(reason, expected) -> None:
