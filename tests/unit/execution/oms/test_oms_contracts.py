@@ -668,13 +668,15 @@ def test_oms_batch_commit_helpers_reject_invalid_transitions() -> None:
         manager._record_post_sell_cash(
             BatchCashSnapshot("unknown-batch", Money(Decimal("1"), Currency("USDT")))
         )
+    malformed_decision = object.__new__(BuyAffordabilityDecision)
+    object.__setattr__(malformed_decision, "order_id", "unknown-order")
+    object.__setattr__(malformed_decision, "timestamp_ns", TimestampNs(20))
+    object.__setattr__(malformed_decision, "accepted_quantity", None)
+    object.__setattr__(malformed_decision, "rejection_code", OrderRejectionCode.INSUFFICIENT_CASH)
+    object.__setattr__(malformed_decision, "reason", None)
+    object.__setattr__(malformed_decision, "transition_id", "bad-decision")
     with pytest.raises(ValueError, match="missing its structured reason"):
-        manager._apply_buy_affordability(
-            BuyAffordabilityDecision(
-                "unknown-order", TimestampNs(20), None, OrderRejectionCode.INSUFFICIENT_CASH,
-                None, "bad-decision"
-            )
-        )
+        manager._apply_buy_affordability(malformed_decision)
     batch = _execution_batch((), (), ())
     manager._pending_batch_plans[batch.batch_id] = PendingBatchPlan(
         batch, TimestampNs(20), (), (), (), (), ("pending-event",)
