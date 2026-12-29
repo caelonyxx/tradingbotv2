@@ -143,9 +143,13 @@ class ExecutionCostEngine:
         if not model_id.strip() or not model_version.strip() or not scenario_id.strip():
             raise ValueError("composite cost model identity must be nonempty")
         if scenario_configuration_hash is None:
+            commission_rate = getattr(commission_model, "rate_bps", None)
+            slippage_rate = getattr(slippage_model, "rate_bps", None)
             payload = (
-                f"{commission_model.model_id}:{commission_model.model_version}|"
-                f"{slippage_model.model_id}:{slippage_model.model_version}|"
+                f"{commission_model.model_id}:{commission_model.model_version}:"
+                f"{commission_rate}|"
+                f"{slippage_model.model_id}:{slippage_model.model_version}:"
+                f"{slippage_rate}|"
                 f"{spread_model.model_id}:{spread_model.model_version}|"
                 f"{market_impact_model.model_id}:{market_impact_model.model_version}"
             )
