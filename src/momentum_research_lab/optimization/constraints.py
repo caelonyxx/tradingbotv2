@@ -204,8 +204,6 @@ class AllocationWeight:
     def __post_init__(self) -> None:
         if not self.weight.is_finite():
             raise ValueError("allocation weight must be finite")
-        if self.weight < -1 or self.weight > 1:
-            raise ValueError("allocation weight must be between -1 and 1")
 
 
 @dataclass(frozen=True, slots=True)
@@ -381,7 +379,7 @@ class PortfolioConstraintEvaluator:
             ):
                 instrument_id = rule.scope[0]
                 maximum_by_instrument[instrument_id] = min(
-                    maximum_by_instrument.get(instrument_id, Decimal(1)), rule.maximum
+                    maximum_by_instrument.get(instrument_id, rule.maximum), rule.maximum
                 )
         for instrument_id in sorted(
             set(minimum_by_instrument) & set(maximum_by_instrument), key=str
