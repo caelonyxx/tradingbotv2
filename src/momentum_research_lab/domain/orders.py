@@ -58,6 +58,10 @@ class OrderIntent:
                 raise ValueError("execution eligibility must follow decision time")
         if self.target_quantity is not None and self.target_quantity.amount < 0:
             raise ValueError("target quantity must be nonnegative")
+        if self.current_quantity is not None and not isinstance(
+            self.current_quantity, Decimal
+        ):
+            raise TypeError("current quantity must use Decimal")
         if self.current_quantity is not None and (
             not self.current_quantity.is_finite() or self.current_quantity < 0
         ):
@@ -88,7 +92,12 @@ class OrderIntent:
             and self.maximum_notional < self.minimum_notional
         ):
             raise ValueError("maximum notional cannot be below minimum notional")
-        for name in ("account_id", "strategy_version", "execution_model_id", "metadata_revision_id"):
+        for name in (
+            "account_id",
+            "strategy_version",
+            "execution_model_id",
+            "metadata_revision_id",
+        ):
             value = getattr(self, name)
             if value is not None and not value.strip():
                 raise ValueError(f"{name} must be nonempty when supplied")
