@@ -100,6 +100,14 @@ jobs:
           tests/unit/strategies/test_multi_instrument.py
           tests/property/strategies/test_multi_instrument_properties.py
 
+      - name: Check Stage 7.3 independent risk-validation coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.optimization.validation
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/optimization/test_engine.py
+
       - name: Check Stage 4 event-engine coverage
         run: >-
           uv run --locked python -m pytest
