@@ -146,7 +146,9 @@ class OptimizationEngine:
         current_weights = problem.portfolio_state.current_weights
         current_by_id = {item.instrument_id: item.weight for item in current_weights}
         full_target_ids = full_ids
-        instrument_index = {instrument_id: index for index, instrument_id in enumerate(eligible_ids)}
+        instrument_index = {
+            instrument_id: index for index, instrument_id in enumerate(eligible_ids)
+        }
         hard_rules = tuple(
             rule
             for rule in problem.constraint_configuration.rules
@@ -302,7 +304,10 @@ class OptimizationEngine:
                 SolverStatus.ACCEPTABLE_CONVERGED,
             ):
                 continue
-            if minimum_positions and sum(value != 0.0 for value in solver_result.weights) < minimum_positions:
+            if (
+                minimum_positions
+                and sum(value != 0.0 for value in solver_result.weights) < minimum_positions
+            ):
                 continue
             vector = np.asarray(solver_result.weights, dtype=np.float64)
             try:
@@ -362,6 +367,22 @@ class OptimizationEngine:
                     problem,
                     OptimizationFailureCode.NUMERICAL_FAILURE,
                     "solver encountered a numerical failure",
+                    solver_result=solver_results[-1],
+                    constraint_report=latest_report,
+                )
+            if any(item.status is SolverStatus.SOLVER_FAILURE for item in solver_results):
+                return self._failure(
+                    problem,
+                    OptimizationFailureCode.SOLVER_FAILURE,
+                    "numerical solver did not produce an acceptable convergence result",
+                    solver_result=solver_results[-1],
+                    constraint_report=latest_report,
+                )
+            if any(item.status is SolverStatus.INVALID_INPUT for item in solver_results):
+                return self._failure(
+                    problem,
+                    OptimizationFailureCode.INVALID_INPUT,
+                    "solver rejected its mathematical problem inputs",
                     solver_result=solver_results[-1],
                     constraint_report=latest_report,
                 )
@@ -431,7 +452,9 @@ class OptimizationEngine:
     @staticmethod
     def _full_instrument_universe(problem: OptimizationProblem) -> tuple[InstrumentId, ...]:
         instrument_ids = {item.instrument_id for item in problem.eligibility}
-        instrument_ids.update(item.instrument_id for item in problem.portfolio_state.current_weights)
+        instrument_ids.update(
+            item.instrument_id for item in problem.portfolio_state.current_weights
+        )
         instrument_ids.update(
             instrument_id
             for rule in problem.constraint_configuration.rules
@@ -527,7 +550,6 @@ class OptimizationEngine:
     def _solver_constraints(
         problem: OptimizationProblem,
         rules: tuple[ConstraintRule, ...],
-        instrument_ids: tuple[InstrumentId, ...],
         instrument_index: dict[InstrumentId, int],
         full_target_ids: tuple[InstrumentId, ...],
         current_by_id: dict[InstrumentId, Decimal],
