@@ -401,3 +401,29 @@ def test_no_valid_long_instruments_produces_explicit_no_allocation() -> None:
     assert isinstance(result, OptimizationNoAllocation)
     assert all(item.weight == 0 for item in result.target_weights)
     assert result.outcome.value == "NO_ALLOCATION"
+
+def test_fractional_minimum_positions_rounds_up_without_relaxation() -> None:
+    configuration = constraint_configuration(minimum_positions=2)
+    rules = tuple(
+        ConstraintRule(
+            rule.constraint_id,
+            rule.category,
+            scope=rule.scope,
+            threshold=(
+                Decimal("2.5")
+                if rule.category is ConstraintCategory.MIN_POSITIONS
+                else rule.threshold
+            ),
+            minimum=rule.minimum,
+            maximum=rule.maximum,
+            severity=rule.severity,
+            enabled=rule.enabled,
+            definition=rule.definition,
+        )
+        for rule in configuration.rules
+    )
+    problem = make_problem(rules=ConstraintConfiguration("fractional-minimum-v1", rules))
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationFailure)
+    assert result.code is OptimizationFailureCode.INFEASIBLE
+
