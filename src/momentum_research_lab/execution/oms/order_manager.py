@@ -336,14 +336,11 @@ class OrderManager:
                 OrderRejectionCode.INVALID_PROPOSAL,
                 "order creation timestamp precedes its decision timestamp",
             )
-        if (
-            intent.eligible_execution_timestamp_ns is not None
-            and (
-                created_at_ns.value > intent.eligible_execution_timestamp_ns.value
-                or (
-                    created_at_ns.value == intent.eligible_execution_timestamp_ns.value
-                    and not allow_same_timestamp_execution
-                )
+        if intent.eligible_execution_timestamp_ns is not None and (
+            created_at_ns.value > intent.eligible_execution_timestamp_ns.value
+            or (
+                created_at_ns.value == intent.eligible_execution_timestamp_ns.value
+                and not allow_same_timestamp_execution
             )
         ):
             rejection = (
