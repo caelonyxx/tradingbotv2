@@ -20,6 +20,7 @@ from momentum_research_lab.optimization.constraints import (
     LiquidityCapacity,
     PortfolioConstraintEvaluator,
     TurnoverConvention,
+    serialize_constraint_report,
 )
 
 USDT = Currency("USDT")
@@ -289,3 +290,14 @@ def test_evaluation_is_deterministic_under_input_permutation() -> None:
         inputs((weight(A, "0.3"), weight(B, "0.2")), (long(A), long(B)))
     )
     assert first == second
+
+
+def test_constraint_report_serialization_is_canonical_and_repeatable() -> None:
+    import json
+
+    policy = evaluator(rule("gross", ConstraintCategory.GROSS_EXPOSURE, threshold="0.8"))
+    report = policy.evaluate(inputs((weight(A, "0.5"),), (long(A),)))
+    first = serialize_constraint_report(report)
+    second = serialize_constraint_report(report)
+    assert first == second
+    assert json.loads(first)["outcome"] == "SATISFIED"
