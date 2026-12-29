@@ -612,3 +612,51 @@ def test_realized_volatility_rejects_dependency_and_snapshot_mismatch() -> None:
     )
     with pytest.raises(ValueError, match="close-buffer snapshot"):
         feature.restore_state(wrong_type)
+
+
+def test_quote_volume_anomaly_rejects_state_shape_and_restore_errors() -> None:
+    from momentum_research_lab.computation.operators.rolling_mean import RollingMean
+    from momentum_research_lab.computation.operators.rolling_variance import RollingVariance
+    from momentum_research_lab.features.volume.quote_volume import VolumeAnomalyState
+
+    with pytest.raises(ValueError, match="30-observation"):
+        VolumeAnomalyState(
+            RollingMean(20),
+            RollingVariance(30, ddof=1),
+            deque(maxlen=30),
+            deque(maxlen=30),
+        )
+    with pytest.raises(ValueError, match="sample ddof=1"):
+        VolumeAnomalyState(
+            RollingMean(30),
+            RollingVariance(30, ddof=0),
+            deque(maxlen=30),
+            deque(maxlen=30),
+        )
+    feature = QuoteVolumeAnomalyFeature()
+    bad_snapshot = FeatureStateSnapshot(1, (), ())
+    with pytest.raises(ValueError, match="mean and variance"):
+        feature.restore_state(bad_snapshot)
+    wrong_lineage = FeatureStateSnapshot(
+        1,
+        (RollingMean(30).snapshot(), RollingVariance(30, ddof=1).snapshot()),
+        (("available_at_ns_json", "[]"),),
+    )
+    with pytest.raises(ValueError, match="missing lineage"):
+        feature.restore_state(wrong_lineage)
+
+
+def test_quote_log_volume_rejects_invalid_values_and_restore() -> None:
+    from momentum_research_lab.features.volume.quote_volume import QuoteLogVolumeFeature
+
+    feature = QuoteLogVolumeFeature()
+    item = obs(1)
+    object.__setattr__(item.bar, "quote_volume", Decimal("-1"))
+    result = feature.update(item, (), None)
+    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    huge = obs(2)
+    object.__setattr__(huge.bar, "quote_volume", Decimal("1e10000"))
+    result = feature.update(huge, (), None)
+    assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+    with pytest.raises(ValueError, match="no restorable state"):
+        feature.restore_state(FeatureStateSnapshot(1, (), ()))
