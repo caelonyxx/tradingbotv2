@@ -1881,3 +1881,37 @@ def test_feature_handler_revalidates_payload_and_logical_timestamps_after_resolu
         handler(replace(event, payload=SystemPayload("wrong-payload")))
     with pytest.raises(ValueError, match="availability and barrier"):
         handler(replace(event, available_at_ns=None))
+
+
+def test_orchestrator_propagates_dependency_warmup_without_flattening_to_invalid() -> None:
+    class WarmupFeature(DummyFeature):
+        def update(self, observation, dependencies, state):
+            return FeatureComputation(
+                None,
+                FeatureValidity(
+                    FeatureValidityStatus.WARMING_UP,
+                    "UPSTREAM_WARMUP",
+                    "upstream rolling window is not complete",
+                ),
+                1,
+                5,
+                1,
+                None,
+            )
+
+    upstream = WarmupFeature("f.upstream-warmup")
+    downstream = DummyFeature("f.downstream-warmup")
+    downstream.metadata = replace(
+        downstream.metadata,
+        dependencies=(FeatureDependency(FeatureId("f.upstream-warmup"), "1.0.0"),),
+    )
+    registry = FeatureRegistry()
+    register(registry, upstream)
+    register(registry, downstream)
+    item = make_observation(event="dependency-warmup")
+    results = FeatureOrchestrator(registry).process(
+        item, computed_at_ns=item.context.available_at_ns
+    ).results
+    downstream_result = next(item for item in results if item.feature_id == FeatureId("f.downstream-warmup"))
+    assert downstream_result.validity.status is FeatureValidityStatus.WARMING_UP
+    assert downstream_result.value is None
