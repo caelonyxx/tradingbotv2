@@ -19,19 +19,28 @@ def _finite(values: Sequence[float]) -> bool:
 def simple_return(previous_close: float, current_close: float) -> float:
     if not _finite((previous_close, current_close)) or min(previous_close, current_close) <= 0:
         raise ValueError("closes must be positive and finite")
-    return current_close / previous_close - 1.0
+    result = current_close / previous_close - 1.0
+    if not math.isfinite(result):
+        raise ValueError("simple return is not representable as finite float64")
+    return result
 
 
 def log_return(previous_close: float, current_close: float) -> float:
     if not _finite((previous_close, current_close)) or min(previous_close, current_close) <= 0:
         raise ValueError("closes must be positive and finite")
-    return math.log(current_close / previous_close)
+    result = math.log(current_close) - math.log(previous_close)
+    if not math.isfinite(result):
+        raise ValueError("log return is not representable as finite float64")
+    return result
 
 
 def close_momentum(closes: Sequence[float]) -> float:
     if len(closes) < 2 or not _finite(closes) or min(closes) <= 0:
         raise ValueError("momentum requires at least two positive finite closes")
-    return closes[-1] / closes[0] - 1.0
+    result = closes[-1] / closes[0] - 1.0
+    if not math.isfinite(result):
+        raise ValueError("momentum is not representable as finite float64")
+    return result
 
 
 def sample_volatility(log_returns: Sequence[float]) -> float:
@@ -47,7 +56,10 @@ def annualized_volatility(daily_volatility: float, periods_per_year: float = 365
         or periods_per_year <= 0
     ):
         raise ValueError("volatility and annualization factor must be finite and valid")
-    return daily_volatility * math.sqrt(periods_per_year)
+    result = daily_volatility * math.sqrt(periods_per_year)
+    if not math.isfinite(result):
+        raise ValueError("annualized volatility is not representable as finite float64")
+    return result
 
 
 def zero_mean_ewma_volatility(
@@ -63,6 +75,8 @@ def zero_mean_ewma_volatility(
     variance = math.fsum(value * value for value in log_returns[:seed_count]) / seed_count
     for value in log_returns[seed_count:]:
         variance = decay * variance + (1.0 - decay) * value * value
+        if not math.isfinite(variance):
+            raise ValueError("EWMA variance is not representable as finite float64")
     return math.sqrt(variance)
 
 
@@ -164,7 +178,7 @@ def sample_covariance(rows: Sequence[Sequence[float]]) -> tuple[tuple[float, ...
         raise ValueError("covariance rows must be rectangular and finite")
     means = tuple(math.fsum(row[column] for row in rows) / len(rows) for column in range(width))
     denominator = len(rows) - 1
-    return tuple(
+    matrix = tuple(
         tuple(
             math.fsum(
                 (row[left] - means[left]) * (row[right] - means[right]) for row in rows
@@ -174,6 +188,9 @@ def sample_covariance(rows: Sequence[Sequence[float]]) -> tuple[tuple[float, ...
         )
         for left in range(width)
     )
+    if any(not _finite(row) for row in matrix):
+        raise ValueError("sample covariance is not representable as finite float64")
+    return matrix
 
 
 def portfolio_risk(
@@ -184,11 +201,16 @@ def portfolio_risk(
         raise ValueError("risk dimensions must agree and be nonempty")
     if not _finite(weights) or any(not _finite(row) for row in covariance):
         raise ValueError("risk inputs must be finite")
-    sigma_w = tuple(
-        math.fsum(covariance[row][column] * weights[column] for column in range(size))
-        for row in range(size)
-    )
-    variance = math.fsum(weights[index] * sigma_w[index] for index in range(size))
+    try:
+        sigma_w = tuple(
+            math.fsum(covariance[row][column] * weights[column] for column in range(size))
+            for row in range(size)
+        )
+        variance = math.fsum(weights[index] * sigma_w[index] for index in range(size))
+    except OverflowError as exc:
+        raise ValueError("portfolio risk calculation overflowed") from exc
+    if not _finite(sigma_w) or not math.isfinite(variance):
+        raise ValueError("portfolio risk calculation is not finite")
     if variance < 0:
         raise ValueError("portfolio variance cannot be negative")
     volatility = math.sqrt(variance)
