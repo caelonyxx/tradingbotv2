@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from momentum_research_lab.domain.enums import OrderSide, OrderType, SignalDirection
+from momentum_research_lab.domain.enums import OrderSide, OrderType
 from momentum_research_lab.domain.identifiers import (
     DatasetRevisionId,
     FillId,
