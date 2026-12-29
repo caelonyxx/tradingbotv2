@@ -47,8 +47,10 @@ def calculate_opportunity_cost(
     direction = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
     with localcontext() as ctx:
         ctx.prec = 34
-        amount = unfilled_quantity.amount * direction * (
-            evaluation_price.amount - decision_reference_price.amount
+        amount = (
+            unfilled_quantity.amount
+            * direction
+            * (evaluation_price.amount - decision_reference_price.amount)
         )
     status = CostStatus.ZERO if amount == 0 else CostStatus.ESTIMATED
     return OpportunityCostEstimate(status, amount)
@@ -97,9 +99,8 @@ class ExecutionCostReport:
             raise ValueError("execution cost report model identity must be nonempty")
         if not self.scenario_id.strip():
             raise ValueError("execution cost report scenario identity must be nonempty")
-        if (
-            len(self.scenario_configuration_hash) != 64
-            or any(char not in "0123456789abcdef" for char in self.scenario_configuration_hash)
+        if len(self.scenario_configuration_hash) != 64 or any(
+            char not in "0123456789abcdef" for char in self.scenario_configuration_hash
         ):
             raise ValueError("scenario configuration hash must be lowercase SHA-256")
 
