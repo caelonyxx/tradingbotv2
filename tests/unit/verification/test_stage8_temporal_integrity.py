@@ -139,7 +139,9 @@ def make_pit_candidate(
     )
 
 
-def make_event(*, available: int | None = DAY_NS + 10, barrier: int | None = DAY_NS + 15) -> EventEnvelope:
+def make_event(
+    *, available: int | None = DAY_NS + 10, barrier: int | None = DAY_NS + 15
+) -> EventEnvelope:
     return EventEnvelope(
         EventId("stage8-event-1"),
         EventType.BAR_AVAILABLE,
@@ -322,7 +324,8 @@ def test_event_audit_checks_logical_availability_and_scheduler_barrier() -> None
     ).status is TemporalAuditStatus.PASS
 
     future = auditor.audit_event(
-        make_event(available=DAY_NS + 30, barrier=DAY_NS + 35), decision_ts_ns=TimestampNs(DAY_NS + 20)
+        make_event(available=DAY_NS + 30, barrier=DAY_NS + 35),
+        decision_ts_ns=TimestampNs(DAY_NS + 20),
     )
     assert future.status is TemporalAuditStatus.FAIL
     assert {item.code for item in future.findings} == {
@@ -347,7 +350,10 @@ def test_strategy_decision_and_order_intent_match_independent_next_open_boundary
     exact_boundary = make_strategy_decision(DAY_NS, DAY_NS)
     assert auditor.audit_strategy_decision(exact_boundary).status is TemporalAuditStatus.PASS
     wrong_strategy_boundary = make_strategy_decision(DAY_NS + 100, 3 * DAY_NS)
-    assert auditor.audit_strategy_decision(wrong_strategy_boundary).status is TemporalAuditStatus.FAIL
+    assert (
+        auditor.audit_strategy_decision(wrong_strategy_boundary).status
+        is TemporalAuditStatus.FAIL
+    )
     assert auditor.next_utc_daily_open(TimestampNs(DAY_NS + 1)).value == 2 * DAY_NS
 
     intent = make_order_intent()
@@ -366,7 +372,10 @@ def test_strategy_decision_and_order_intent_match_independent_next_open_boundary
 def test_fill_audit_rejects_execution_before_eligibility_or_decision() -> None:
     auditor = TemporalIntegrityAuditor()
     intent = make_order_intent()
-    assert auditor.audit_fill(make_fill(execution=2 * DAY_NS), intent).status is TemporalAuditStatus.PASS
+    assert (
+        auditor.audit_fill(make_fill(execution=2 * DAY_NS), intent).status
+        is TemporalAuditStatus.PASS
+    )
 
     early = auditor.audit_fill(make_fill(execution=2 * DAY_NS - 1), intent)
     assert early.status is TemporalAuditStatus.FAIL
@@ -581,7 +590,10 @@ def test_temporal_auditor_defensively_detects_corrupted_decision_and_order_times
     object.__setattr__(boundary_intent, "eligible_execution_timestamp_ns", TimestampNs(DAY_NS))
     boundary_report = auditor.audit_order_intent(boundary_intent)
     assert boundary_report.status is TemporalAuditStatus.FAIL
-    assert boundary_report.findings[0].code is TemporalFindingCode.EXECUTION_NOT_STRICTLY_AFTER_DECISION
+    assert (
+        boundary_report.findings[0].code
+        is TemporalFindingCode.EXECUTION_NOT_STRICTLY_AFTER_DECISION
+    )
 
     invalid_decision = object.__new__(StrategyDecision)
     object.__setattr__(invalid_decision, "decision_id", "tampered-decision")
