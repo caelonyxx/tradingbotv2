@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
-from decimal import Decimal, localcontext
+from decimal import ROUND_DOWN, Decimal, localcontext
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
@@ -17,6 +17,7 @@ from momentum_research_lab.domain.primitives import Currency, Price, Quantity, T
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
 from momentum_research_lab.engine.events.idempotency import IdempotencyLedger, IdempotencySnapshot
 from momentum_research_lab.engine.events.payloads import (
+    OrderBatchReadyPayload,
     OrderLifecyclePayload,
     SimulatedFillPayload,
 )
@@ -27,6 +28,7 @@ from momentum_research_lab.engine.events.results import (
 )
 from momentum_research_lab.engine.scheduler.scheduler import EventScheduler, SchedulerStep
 from momentum_research_lab.execution.costs.attribution import build_execution_cost_report
+from momentum_research_lab.execution.execution_batches import ExecutionBatch
 from momentum_research_lab.execution.costs.cost_models import (
     ExecutionCostEngine,
     ExecutionCostScenario,
@@ -36,6 +38,12 @@ from momentum_research_lab.execution.oms.fill_models import (
     FillModel,
     FillModelContext,
     NextOpenAssumedFullFill,
+)
+from momentum_research_lab.execution.oms.batch import (
+    BatchExecutionResult,
+    BuyAffordabilityDecision,
+    PendingBatchPlan,
+    PostExecutionAccountSnapshot,
 )
 from momentum_research_lab.execution.oms.execution_reports import OrderExecutionReport
 from momentum_research_lab.execution.oms.history import OrderHistory
@@ -54,6 +62,9 @@ from momentum_research_lab.execution.oms.state_machine import OrderStateMachine,
 from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
+from momentum_research_lab.portfolio.snapshots import build_snapshot
+from momentum_research_lab.portfolio.valuation import ValuationMark, ValuationMode
+from momentum_research_lab.portfolio.errors import ValuationError
 
 if TYPE_CHECKING:
     from momentum_research_lab.execution.oms.reconciliation import OmsReconciliation
@@ -64,6 +75,7 @@ class OrderManager:
 
     handler_id = "stage-6.4-oms-fill-processor"
     lifecycle_handler_id = "stage-6.4-oms-lifecycle-processor"
+    batch_handler_id = "stage-6.4-oms-buy-batch-processor"
 
     def __init__(
         self,
@@ -94,6 +106,9 @@ class OrderManager:
         self._fill_idempotency = FillIdempotencyLedger()
         self._halted = False
         self._last_reconciliation = None
+        self._pending_batch_plans: dict[str, PendingBatchPlan] = {}
+        self._batch_event_to_batch: dict[str, str] = {}
+        self._batch_results: dict[str, BatchExecutionResult] = {}
         scheduler.event_bus.registry.definition(EventType.SIMULATED_FILL_RECORDED)
         if self.handler_id in scheduler.event_bus._handlers:
             raise ValueError("OMS fill handler is already registered")
@@ -127,6 +142,16 @@ class OrderManager:
                 lifecycle_types,
                 0,
                 self._handle_lifecycle_event,
+            )
+        )
+        if self.batch_handler_id in scheduler.event_bus._handlers:
+            raise ValueError("OMS buy-batch handler is already registered")
+        scheduler.event_bus.register_handler(
+            HandlerRegistration(
+                self.batch_handler_id,
+                frozenset({EventType.OMS_BUY_BATCH_READY}),
+                0,
+                self._handle_buy_batch_ready,
             )
         )
 
