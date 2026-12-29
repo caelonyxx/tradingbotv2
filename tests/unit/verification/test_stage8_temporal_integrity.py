@@ -476,7 +476,7 @@ def _run_feature_history(
     register_initial_feature_library(registry)
     engine = FeatureOrchestrator(registry)
     batches: dict[int, FeatureBatch] = {}
-    for day in range(1, 301):
+    for day in range(1, cutoff + 2):
         observation = make_feature_observation(
             day, revision=revision, cutoff=cutoff, perturb_future=perturb_future
         )
