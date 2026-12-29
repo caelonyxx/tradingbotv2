@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 from decimal import Decimal
-from typing import Callable
 
 from momentum_research_lab.computation.operators.rolling_mean import RollingMean
 from momentum_research_lab.computation.operators.rolling_minmax import RollingMinMax
@@ -87,7 +87,7 @@ class RollingMarketFieldFeature:
         return OperatorWindowState(
             self._new_operator(),
             self.window,
-            __import__("collections").deque(maxlen=self.window),
+            deque(maxlen=self.window),
             __import__("collections").deque(maxlen=self.window),
         )
 
@@ -102,6 +102,10 @@ class RollingMarketFieldFeature:
         if not isinstance(state, OperatorWindowState) or state.window_size != self.window:
             raise ValueError("rolling market field state is incompatible")
         raw = getattr(observation.bar, self.field)
+        if raw is None:
+            return self._invalid(
+                state, "MARKET_FIELD_MISSING", f"{self.field} is required"
+            )
         decimal_value = raw.amount
         if (
             not isinstance(decimal_value, Decimal)
