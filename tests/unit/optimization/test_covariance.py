@@ -143,8 +143,7 @@ def test_sample_covariance_matches_independent_manual_reference() -> None:
     expected = tuple(
         tuple(
             sum(
-                (columns[row][index] - means[row])
-                * (columns[column][index] - means[column])
+                (columns[row][index] - means[row]) * (columns[column][index] - means[column])
                 for index in range(4)
             )
             / 3
@@ -179,9 +178,7 @@ def test_complete_case_policy_drops_missing_rows_without_forward_fill() -> None:
         A: (0.01, 0.02, 0.03, 0.04),
         B: (0.02, 0.01, 0.04, 0.03),
     }
-    estimate = SampleCovarianceEstimator(
-        config(window_size=4, minimum_observations=3)
-    ).estimate(
+    estimate = SampleCovarianceEstimator(config(window_size=4, minimum_observations=3)).estimate(
         (A, B),
         make_rows(values, invalid=(B, 1)),
         decision_timestamp=decision_after(4),
@@ -193,12 +190,12 @@ def test_complete_case_policy_drops_missing_rows_without_forward_fill() -> None:
 
 
 def test_future_observations_are_excluded_from_covariance() -> None:
-    rows = make_rows(
-        {A: (0.01, 0.02, 0.03), B: (0.03, 0.02, 0.01)}
-    ) + (observation(A, BASE + 3 * DAY_NS, 0.99),)
-    estimate = SampleCovarianceEstimator(
-        config(window_size=3, minimum_observations=3)
-    ).estimate((A, B), rows, decision_timestamp=decision_after(3))
+    rows = make_rows({A: (0.01, 0.02, 0.03), B: (0.03, 0.02, 0.01)}) + (
+        observation(A, BASE + 3 * DAY_NS, 0.99),
+    )
+    estimate = SampleCovarianceEstimator(config(window_size=3, minimum_observations=3)).estimate(
+        (A, B), rows, decision_timestamp=decision_after(3)
+    )
     assert estimate.observation_count == 3
     assert estimate.diagnostics.future_observation_count == 1
     assert estimate.window_end == TimestampNs(BASE + 2 * DAY_NS)
@@ -231,16 +228,14 @@ def test_insufficient_complete_case_rows_fail_explicitly() -> None:
         invalid=(B, 0),
     )
     with pytest.raises(CovarianceEstimationError) as error:
-        SampleCovarianceEstimator(
-            config(window_size=3, minimum_observations=3)
-        ).estimate((A, B), rows, decision_timestamp=decision_after(3))
+        SampleCovarianceEstimator(config(window_size=3, minimum_observations=3)).estimate(
+            (A, B), rows, decision_timestamp=decision_after(3)
+        )
     assert error.value.code is CovarianceFailureCode.INSUFFICIENT_OBSERVATIONS
 
 
 def test_diagonal_loading_regularizes_singular_covariance_deterministically() -> None:
-    rows = make_rows(
-        {A: (0.01, 0.02, 0.03), B: (0.02, 0.04, 0.06)}
-    )
+    rows = make_rows({A: (0.01, 0.02, 0.03), B: (0.02, 0.04, 0.06)})
     estimate = SampleCovarianceEstimator(
         config(
             window_size=3,
@@ -274,9 +269,9 @@ def test_eigenvalue_floor_is_explicit_and_recorded() -> None:
 
 def test_zero_variance_correlation_is_explicitly_undefined() -> None:
     rows = make_rows({A: (0.01, 0.01, 0.01), B: (0.01, 0.02, 0.03)})
-    estimate = SampleCovarianceEstimator(
-        config(window_size=3, minimum_observations=3)
-    ).estimate((A, B), rows, decision_timestamp=decision_after(3))
+    estimate = SampleCovarianceEstimator(config(window_size=3, minimum_observations=3)).estimate(
+        (A, B), rows, decision_timestamp=decision_after(3)
+    )
     assert estimate.variances[0] == 0
     assert estimate.correlation_matrix[0] == (None, None)
     assert estimate.correlation_matrix[1][0] is None
