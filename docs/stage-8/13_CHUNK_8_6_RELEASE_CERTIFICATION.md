@@ -28,7 +28,7 @@ The canonical evidence identity deliberately excludes only `executed_at_ns`, whi
 
 ## 4. Certification policy
 
-Required evidence categories are mathematical, temporal, accounting, robustness, reproducibility, regression, static-analysis and operational. Callers may explicitly narrow this set for a scoped certification; the default policy requires all categories.
+Required evidence categories are architecture, mathematical, temporal, accounting, robustness, reproducibility, regression, static-analysis, performance, documentation, auditability and operational. Callers may explicitly narrow this set for a scoped certification; the default policy requires all categories.
 
 Severity and result remain separate:
 - CRITICAL, HIGH and MEDIUM unresolved findings block certification.
