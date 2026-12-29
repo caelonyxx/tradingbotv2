@@ -297,6 +297,12 @@ def constraint_configuration(
                 threshold=Decimal("0.9"),
             ),
             ConstraintRule(
+                "active-group-exposure",
+                ConstraintCategory.GROUP_EXPOSURE,
+                scope=(A, B),
+                threshold=Decimal("0.9"),
+            ),
+            ConstraintRule(
                 "max-btc",
                 ConstraintCategory.INSTRUMENT_WEIGHT,
                 scope=(A,),
@@ -1075,6 +1081,8 @@ def test_stage8_independently_recalculates_optimizer_constraints() -> None:
     )
     assert gross <= Decimal("0.9")
     assert net <= Decimal("0.9")
+    group_exposure = abs(weights[A]) + abs(weights[B])
+    assert group_exposure <= Decimal("0.9")
     assert turnover <= Decimal("1")
     assert max((abs(value) for value in weights.values()), default=Decimal(0)) <= Decimal("0.8")
 
