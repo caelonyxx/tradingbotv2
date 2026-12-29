@@ -73,11 +73,7 @@ class QuoteLogVolumeFeature:
         if dependencies or state is not None:
             raise ValueError("log quote volume is a stateless source feature")
         volume = observation.bar.quote_volume
-        if (
-            not isinstance(volume, Decimal)
-            or not volume.is_finite()
-            or volume < 0
-        ):
+        if not isinstance(volume, Decimal) or not volume.is_finite() or volume < 0:
             return FeatureComputation(
                 None,
                 FeatureValidity(
