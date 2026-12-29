@@ -1,5 +1,7 @@
 """Compose decomposed price adjustments and per-fill commission exactly once."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from enum import StrEnum
