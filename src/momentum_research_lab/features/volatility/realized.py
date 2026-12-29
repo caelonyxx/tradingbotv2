@@ -13,8 +13,9 @@ from momentum_research_lab.computation.operators.rolling_variance import Rolling
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.computation.states import OperatorStatus
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
+from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
 from momentum_research_lab.features.execution_context import FeatureObservation
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
@@ -115,7 +116,12 @@ class RealizedVolatilityFeature:
             deque(maxlen=self.required_closes),
         )
 
-    def update(self, observation, dependencies, state) -> FeatureComputation:
+    def update(
+        self,
+        observation: FeatureObservation,
+        dependencies: tuple[FeatureResult, ...],
+        state: FeatureState | None,
+    ) -> FeatureComputation:
         if dependencies or not isinstance(state, RealizedVolatilityState):
             raise ValueError("realized volatility requires its initialized state")
         close = observation.bar.close.amount
@@ -270,7 +276,7 @@ class AnnualizedRealizedVolatilityFeature:
             formula_reference=f"stage-5:F05:{window}d",
         )
 
-    def initialize(self, observation: FeatureObservation):
+    def initialize(self, observation: FeatureObservation) -> None:
         return None
 
     def update(self, observation, dependencies, state) -> FeatureComputation:
@@ -313,5 +319,5 @@ class AnnualizedRealizedVolatilityFeature:
             None,
         )
 
-    def restore_state(self, snapshot):
+    def restore_state(self, snapshot: FeatureStateSnapshot) -> FeatureState:
         raise ValueError("stateless annualized volatility has no restorable state")
