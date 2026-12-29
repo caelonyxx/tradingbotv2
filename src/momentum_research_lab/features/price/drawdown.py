@@ -5,7 +5,11 @@ from __future__ import annotations
 import math
 from decimal import Decimal
 
-from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
+from momentum_research_lab.features.base import (
+    FeatureComputation,
+    FeatureState,
+    FeatureStateSnapshot,
+)
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
