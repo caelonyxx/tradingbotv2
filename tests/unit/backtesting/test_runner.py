@@ -189,8 +189,7 @@ def fixture() -> tuple[
     records = tuple(metadata(item) for item in items)
     outcome = MultiInstrumentProposalEngine().propose(
         tuple(
-            UniverseInstrument(item, record)
-            for item, record in zip(items, records, strict=True)
+            UniverseInstrument(item, record) for item, record in zip(items, records, strict=True)
         ),
         tuple(strategy_decision(item) for item in items),
         instrument_failures=(),
@@ -215,10 +214,7 @@ def fixture() -> tuple[
     )
     ledger = PortfolioLedger(account)
     registry = MetadataRegistry(
-        {
-            item.instrument_id: record
-            for item, record in zip(items, records, strict=True)
-        }
+        {item.instrument_id: record for item, record in zip(items, records, strict=True)}
     )
     execution_config = ExecutionConfig()
     day = BacktestDay(
@@ -227,18 +223,14 @@ def fixture() -> tuple[
         tuple(
             (
                 item.instrument_id,
-                DecisionPrice(
-                    Price(price), DECISION, REVISION, f"close-{item.instrument_id}"
-                ),
+                DecisionPrice(Price(price), DECISION, REVISION, f"close-{item.instrument_id}"),
             )
             for item, price in ((btc, Decimal("100")), (eth, Decimal("50")))
         ),
         tuple(
             (
                 item.instrument_id,
-                ExecutionPrice(
-                    Price(price), EXECUTION, REVISION, f"open-{item.instrument_id}"
-                ),
+                ExecutionPrice(Price(price), EXECUTION, REVISION, f"open-{item.instrument_id}"),
             )
             for item, price in ((btc, Decimal("101")), (eth, Decimal("51")))
         ),
