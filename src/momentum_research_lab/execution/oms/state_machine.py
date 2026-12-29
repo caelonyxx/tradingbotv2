@@ -28,10 +28,14 @@ def transition_order(
         )
         return replace(order, state=target, cancel_requested=False)
     if action is OmsAction.REPLACE_REJECT:
-        target = OrderState.FILLED if order.leaves_quantity.amount == 0 else (
-            OrderState.PARTIALLY_FILLED
-            if order.cumulative_filled_quantity.amount > 0
-            else OrderState.ACKED
+        target = (
+            OrderState.FILLED
+            if order.leaves_quantity.amount == 0
+            else (
+                OrderState.PARTIALLY_FILLED
+                if order.cumulative_filled_quantity.amount > 0
+                else OrderState.ACKED
+            )
         )
         return replace(order, state=target, pending_replace=None, prior_state=None)
     target = next_state(order.state, action, fully_filled=order.leaves_quantity.amount == 0)
