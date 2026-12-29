@@ -270,6 +270,9 @@ class RebalancePlanner:
             "proposal_id": proposal.proposal_id,
             "decision_ts_ns": proposal.decision_ts_ns,
             "eligible_execution_ts_ns": proposal.eligible_execution_ts_ns,
+            "same_timestamp_phase_ordered": (
+                proposal.eligible_execution_ts_ns == proposal.decision_ts_ns
+            ),
             "dataset_revision_id": proposal.dataset_revision_id,
             "sell_intents": ordered_sells,
             "buy_intents": ordered_buys,
@@ -291,6 +294,9 @@ class RebalancePlanner:
             snapshot.nav.amount,
             account.account_currency,
             proposal.configuration_hash,
+            same_timestamp_phase_ordered=(
+                proposal.eligible_execution_ts_ns == proposal.decision_ts_ns
+            ),
         )
 
     @staticmethod
