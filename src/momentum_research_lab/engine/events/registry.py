@@ -11,6 +11,9 @@ from momentum_research_lab.engine.events.payloads import (
     DataQualityPayload,
     EntityReferencePayload,
     MarketDataReferencePayload,
+    OrderBatchReadyPayload,
+    OrderLifecyclePayload,
+    SimulatedFillPayload,
     SystemPayload,
     TimerPayload,
 )
@@ -247,6 +250,65 @@ def build_default_event_registry() -> EventRegistry:
         EventType.ORDER_CANCELED,
         EventType.ORDER_REJECTED,
         EventType.CANCEL_REJECTED,
+    )
+    definitions.append(
+        EventDefinition(
+            EventType.SIMULATED_FILL_RECORDED,
+            SimulatedFillPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "oms",
+            (
+                "order_id",
+                "fill_id",
+                "idempotency_key",
+                "instrument_id",
+                "side",
+                "fill_quantity",
+                "fill_price",
+                "reference_price",
+                "commission",
+                "commission_currency",
+                "execution_timestamp_ns",
+                "market_data_event_id",
+                "execution_model_id",
+                "execution_model_version",
+                "dataset_revision_id",
+                "liquidity_flag",
+            ),
+        )
+    )
+
+    lifecycle_types = (
+        EventType.ORDER_CANCEL_REQUESTED,
+        EventType.ORDER_REPLACE_REQUESTED,
+        EventType.ORDER_REPLACED,
+        EventType.ORDER_REPLACE_REJECTED,
+        EventType.ORDER_EXPIRED,
+        EventType.OMS_ORDER_ACKNOWLEDGED,
+        EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED,
+        EventType.OMS_ORDER_REJECTED,
+        EventType.OMS_ORDER_ORPHANED,
+        EventType.OMS_ORDER_UNKNOWN,
+        EventType.OMS_ORDER_RECONCILED,
+    )
+    definitions.extend(
+        EventDefinition(
+            item,
+            OrderLifecyclePayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "oms",
+            ("order_id", "idempotency_key"),
+        )
+        for item in lifecycle_types
+    )
+    definitions.append(
+        EventDefinition(
+            EventType.OMS_BUY_BATCH_READY,
+            OrderBatchReadyPayload,
+            EVENT_ENVELOPE_SCHEMA_VERSION,
+            "oms",
+            ("batch_id", "idempotency_key", "execution_timestamp_ns"),
+        )
     )
     definitions.extend(
         EventDefinition(
