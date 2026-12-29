@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from momentum_research_lab.domain.enums import InstrumentStatus, MarketDataInterval, SignalDirection
+from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
