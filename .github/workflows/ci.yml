@@ -46,6 +46,14 @@ jobs:
       - name: Check Stage 5 feature-framework coverage
         run: uv run --locked pytest tests/unit/features --cov=momentum_research_lab.features --cov-report=term-missing --cov-fail-under=95
 
+      - name: Check Stage 5.4 multi-instrument coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.strategies.multi_instrument
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/strategies/test_multi_instrument.py
+
       - name: Check Stage 4 event-engine coverage
         run: >-
           uv run --locked python -m pytest
