@@ -1525,9 +1525,7 @@ def test_pinned_resolver_rejects_wrong_payload_and_incomplete_bar_reference() ->
     with pytest.raises(TypeError, match="MarketDataReferencePayload"):
         resolver.resolve(replace(event, payload=SystemPayload("not-market-data")))
     with pytest.raises(ValueError, match="completed interval"):
-        resolver.resolve(
-            replace(event, payload=replace(event.payload, valid_to_ns=None))
-        )
+        resolver.resolve(replace(event, payload=replace(event.payload, valid_to_ns=None)))
 
 
 def test_pinned_resolver_rejects_missing_logical_timestamps() -> None:
@@ -1627,25 +1625,18 @@ def test_feature_lineage_validates_all_source_and_dependency_ids() -> None:
     with pytest.raises(ValueError, match="source_event_id"):
         FeatureLineage("", "dataset", "revision", "record", ())
     with pytest.raises(ValueError, match="input record IDs must be unique"):
-        FeatureLineage(
-            "event", "dataset", "revision", "record", (), ("record", "record")
-        )
+        FeatureLineage("event", "dataset", "revision", "record", (), ("record", "record"))
     with pytest.raises(ValueError, match="current source record must be last"):
-        FeatureLineage(
-            "event", "dataset", "revision", "record", (), ("record", "later")
-        )
+        FeatureLineage("event", "dataset", "revision", "record", (), ("record", "later"))
     with pytest.raises(ValueError, match="dependency result IDs must be unique"):
-        FeatureLineage(
-            "event", "dataset", "revision", "record", ("dep", "dep")
-        )
+        FeatureLineage("event", "dataset", "revision", "record", ("dep", "dep"))
     with pytest.raises(ValueError, match="dependency result IDs must be nonempty"):
         FeatureLineage("event", "dataset", "revision", "record", ("",))
-    lineage = FeatureLineage(
-        "event", "dataset", "revision", "record", (), ("prior", "record")
+    lineage = FeatureLineage("event", "dataset", "revision", "record", (), ("prior", "record"))
+    assert (
+        lineage.digest
+        == FeatureLineage("event", "dataset", "revision", "record", (), ("prior", "record")).digest
     )
-    assert lineage.digest == FeatureLineage(
-        "event", "dataset", "revision", "record", (), ("prior", "record")
-    ).digest
 
 
 def test_orchestrator_rejects_stateless_feature_initializing_state() -> None:
