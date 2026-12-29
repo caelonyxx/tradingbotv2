@@ -19,6 +19,7 @@ from momentum_research_lab.portfolio.errors import (
 from momentum_research_lab.portfolio.ledger import LedgerState, PortfolioLedger
 from momentum_research_lab.portfolio.reconciliation import reconcile
 from momentum_research_lab.portfolio.snapshots import build_snapshot, to_domain_snapshot
+from momentum_research_lab.portfolio.transactions import TransactionType
 from momentum_research_lab.portfolio.valuation import ValuationMark, ValuationMode
 
 USDT = Currency("USDT")
@@ -308,3 +309,20 @@ def test_correction_rejects_unknown_reference_and_negative_cash() -> None:
             cash_delta=Decimal("-10001"),
         )
     assert ledger.state.ledger_sequence == 1
+
+
+def test_valuation_update_is_journaled_without_financial_mutation() -> None:
+    ledger = PortfolioLedger(account())
+    before_cash = ledger.total_cash
+    transaction = ledger.record_valuation_update(
+        TimestampNs(2),
+        source_reference="fixture:valuation-close",
+        idempotency_key="valuation-close-2",
+        event_id="event-close-2",
+    )
+    assert transaction.transaction_type is TransactionType.VALUATION_UPDATE
+    assert transaction.event_id == "event-close-2"
+    assert ledger.total_cash == before_cash
+    assert ledger.state.ledger_sequence == 2
+    snapshot = build_snapshot(account(), ledger.state, TimestampNs(3), {})
+    assert reconcile(account(), ledger.state, snapshot, ledger.journal).passed
