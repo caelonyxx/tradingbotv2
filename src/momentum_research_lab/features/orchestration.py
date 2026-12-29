@@ -357,7 +357,10 @@ class FeatureOrchestrator:
                     str(context.dataset_id),
                     str(context.dataset_revision_id),
                     observation.source_record_id,
-                    tuple(item.feature_result_id for item in dependencies),
+                    (
+                        *(item.feature_result_id for item in dependencies),
+                        *computation.dependency_result_ids,
+                    ),
                     computation.input_record_ids or (observation.source_record_id,),
                 ).digest
             ),
