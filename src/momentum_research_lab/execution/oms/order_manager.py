@@ -252,6 +252,8 @@ class OrderManager:
     ) -> tuple[EventId, ...]:
         """Preflight account-level self-cross and schedule a canonical sell-first batch."""
         self.validate_no_self_cross(intents)
+        if any(item.account_id != self.ledger.account.account_id for item in intents):
+            raise ValueError("execution batch contains an intent for another account")
         ordered = tuple(
             sorted(
                 intents,
@@ -471,8 +473,13 @@ class OrderManager:
                 raise ValueError("order ID already exists in OMS")
             client_id = f"client-{intent.order_id}"
             unsupported = intent.order_type is not OrderType.MARKET
+            wrong_account = intent.account_id != self.ledger.account.account_id
             reason = (
-                "initial simulated execution supports market orders only" if unsupported else None
+                "initial simulated execution supports market orders only"
+                if unsupported
+                else "order intent account differs from the OMS account"
+                if wrong_account
+                else None
             )
             order = OrderRecord(
                 intent.order_id,
@@ -497,14 +504,16 @@ class OrderManager:
             rejection = (
                 self._rejection(
                     order,
-                    RejectionCode.UNSUPPORTED_ORDER_TYPE,
+                    RejectionCode.UNSUPPORTED_ORDER_TYPE
+                    if unsupported
+                    else RejectionCode.INVALID_PROPOSAL,
                     reason,
                     payload.timestamp_ns,
                 )
-                if unsupported
+                if unsupported or wrong_account
                 else None
             )
-            transition_action = OmsAction.REJECT if unsupported else action
+            transition_action = OmsAction.REJECT if unsupported or wrong_account else action
             transition_reason = reason or "order created"
             return OmsCommitProposal(
                 order,
