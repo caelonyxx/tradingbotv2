@@ -202,9 +202,21 @@ class PriceWindowState:
             if not isinstance(item, list):
                 raise ValueError(f"price window snapshot {key} must be a list")
             decoded[key] = item
+        availability = decoded["available_at_ns_json"]
+        record_ids = decoded["source_record_ids_json"]
+        decimal_values = decoded["decimal_values_json"]
+        if any(
+            isinstance(value, bool) or not isinstance(value, int) or value < 0
+            for value in availability
+        ):
+            raise ValueError("price window availability values must be nonnegative integers")
+        if any(not isinstance(value, str) or not value for value in record_ids):
+            raise ValueError("price window source record IDs must be nonempty strings")
+        if any(not isinstance(value, str) for value in decimal_values):
+            raise ValueError("price window Decimal values must be serialized strings")
         return cls(
             ring,
-            deque((int(value) for value in decoded["available_at_ns_json"]), maxlen=capacity),
-            deque((str(value) for value in decoded["source_record_ids_json"]), maxlen=capacity),
-            deque((str(value) for value in decoded["decimal_values_json"]), maxlen=capacity),
+            deque(availability, maxlen=capacity),
+            deque(record_ids, maxlen=capacity),
+            deque(decimal_values, maxlen=capacity),
         )
