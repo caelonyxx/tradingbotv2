@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from momentum_research_lab.computation.operators.rolling_quantile import RollingQuantile
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
+from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
@@ -60,7 +60,7 @@ class MomentumRegimeFeature:
         self,
         observation: FeatureObservation,
         dependencies: tuple[FeatureResult, ...],
-        state: None,
+        state: FeatureState | None,
     ) -> FeatureComputation:
         if state is not None or len(dependencies) != 1:
             raise ValueError("momentum regime requires one stateless dependency")
@@ -88,7 +88,7 @@ class MomentumRegimeFeature:
             None,
         )
 
-    def restore_state(self, snapshot: FeatureStateSnapshot) -> None:
+    def restore_state(self, snapshot: FeatureStateSnapshot) -> FeatureState:
         raise ValueError("stateless momentum regime has no restorable state")
 
 
@@ -159,7 +159,7 @@ class VolatilityRegimeFeature:
         self,
         observation: FeatureObservation,
         dependencies: tuple[FeatureResult, ...],
-        state: VolatilityRegimeState | None,
+        state: FeatureState | None,
     ) -> FeatureComputation:
         if not isinstance(state, VolatilityRegimeState) or len(dependencies) != 1:
             raise ValueError("volatility regime requires its initialized state and RV20 dependency")
