@@ -65,6 +65,8 @@ class MomentumRegimeFeature:
         if state is not None or len(dependencies) != 1:
             raise ValueError("momentum regime requires one stateless dependency")
         momentum = dependencies[0]
+        if momentum.feature_id != FeatureId("momentum.close_return.28d"):
+            raise ValueError("momentum regime requires the canonical 28-day momentum feature")
         if momentum.exact_sign is None:
             return FeatureComputation(
                 None,
@@ -164,6 +166,8 @@ class VolatilityRegimeFeature:
         if not isinstance(state, VolatilityRegimeState) or len(dependencies) != 1:
             raise ValueError("volatility regime requires its initialized state and RV20 dependency")
         current = dependencies[0]
+        if current.feature_id != FeatureId("volatility.realized_log_return.20d"):
+            raise ValueError("volatility regime requires the registered RV20 feature")
         if not current.validity.is_valid or current.value is None:
             return FeatureComputation(
                 None,
@@ -290,6 +294,13 @@ class CombinedMarketStateFeature:
         if state is not None or len(dependencies) != 3:
             raise ValueError("combined market state requires three stateless dependencies")
         trend, volatility, momentum = dependencies
+        expected_ids = (
+            FeatureId("regime.trend.20_50"),
+            FeatureId("regime.volatility.rv20_vs_prior252_median"),
+            FeatureId("regime.momentum.28"),
+        )
+        if tuple(item.feature_id for item in dependencies) != expected_ids:
+            raise ValueError("combined market state dependency identifiers do not match")
         values = (trend.value, volatility.value, momentum.value)
         if any(not item.validity.is_valid or item.value is None for item in dependencies):
             return FeatureComputation(
