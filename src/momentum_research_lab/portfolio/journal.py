@@ -87,6 +87,8 @@ class LedgerJournal:
             "previous_state_digest": transaction.previous_state_digest,
             "resulting_state_digest": transaction.resulting_state_digest,
             "previous_record_hash": transaction.previous_record_hash,
+            "correction_of_transaction_id": transaction.correction_of_transaction_id,
+            "correction_reason": transaction.correction_reason,
         }
         if sha256(canonical_json_bytes(payload)).hexdigest() != transaction.record_hash:
             raise ValueError("ledger transaction record hash mismatch")
@@ -126,6 +128,8 @@ class LedgerJournal:
                     resulting_state_digest=raw["resulting_state_digest"],
                     previous_record_hash=raw["previous_record_hash"],
                     record_hash=raw["record_hash"],
+                    correction_of_transaction_id=raw.get("correction_of_transaction_id"),
+                    correction_reason=raw.get("correction_reason"),
                 )
                 self._validate_append(record)
             except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
