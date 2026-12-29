@@ -1804,7 +1804,7 @@ class OrderManager:
                         EventType.ORDER_EXPIRED,
                         expiry_payload,
                         timestamp,
-                        source_priority=4,
+                        source_priority=3 + phase_offset,
                         source_sequence=index,
                         causation_id=event.event_id,
                         correlation_id=event.correlation_id or event.event_id,
