@@ -205,7 +205,9 @@ def test_momentum_snapshot_rejects_missing_scalar_history() -> None:
     snapshot = state.snapshot()
     broken = replace(
         snapshot,
-        scalar_state=tuple(item for item in snapshot.scalar_state if item[0] != "decimal_closes"),
+        scalar_state=tuple(
+            item for item in snapshot.scalar_state if item[0] != "decimal_closes"
+        ),
     )
     with pytest.raises(ValueError, match="missing Decimal close history"):
         feature.restore_state(broken)
