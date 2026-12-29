@@ -48,7 +48,23 @@ class FeatureSnapshot:
             "last_observation_ts_ns": last_observation_ts_ns, "validity_status": validity_status,
             "operator_snapshots": operator_snapshots, "scalar_state": scalar_state,
         }
-        return cls(**payload, state_digest=sha256(canonical_json_bytes(payload)).hexdigest())
+        return cls(
+            schema_version=1,
+            feature_id=feature_id,
+            feature_version=feature_version,
+            instrument_id=instrument_id,
+            dataset_revision_id=dataset_revision_id,
+            parameter_hash=parameter_hash,
+            implementation_version=implementation_version,
+            configuration_hash=configuration_hash,
+            numerical_policy_version=numerical_policy_version,
+            last_processed_event_id=last_processed_event_id,
+            last_observation_ts_ns=last_observation_ts_ns,
+            validity_status=validity_status,
+            operator_snapshots=operator_snapshots,
+            scalar_state=scalar_state,
+            state_digest=sha256(canonical_json_bytes(payload)).hexdigest(),
+        )
 
     def __post_init__(self) -> None:
         if self.schema_version != 1:
