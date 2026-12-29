@@ -254,3 +254,12 @@ A BAR_CLOSE event is applied as one feature-graph transaction. Before evaluating
 **Alternatives considered:** committing each feature independently; marking the event processed before all features finish; retrying after partial mutation. These approaches can leave upstream feature state advanced while downstream features are missing, or make retries impossible.
 
 **Consequences:** stateful feature snapshots must be restorable. Valid stateless cache entries created before a later failure may remain because they are content-addressed and deterministic; they do not advance mutable state and cannot alter retry results.
+
+
+## D-036 — Feature snapshot compatibility identity
+
+A stateful feature snapshot records the feature implementation version, canonical run configuration hash and numerical-policy version in addition to the feature/version/parameter/instrument/dataset identity. Restore rejects an implementation-version mismatch. The first event after restore must match the snapshot's configuration and numerical-policy identity before state can advance.
+
+**Alternatives considered:** trusting feature version alone; restoring state and silently continuing under a different numerical policy or run configuration.
+
+**Consequences:** a research run cannot reuse state across incompatible implementation or numerical settings. A new run with a different configuration must start from a compatible checkpoint or rebuild warm-up state.
