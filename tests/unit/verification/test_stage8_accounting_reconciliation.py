@@ -96,6 +96,7 @@ def test_independent_fill_replay_matches_ledger_cash_inventory_fees_and_pnl() ->
     assert actual_position.quantity == expected_position.quantity
     assert actual_position.cost_basis == expected_position.cost_basis
     assert actual_position.realized_pnl == expected_position.realized_pnl
+    assert expected.position("UNKNOWN-ASSET").quantity == 0
 
 
 def test_independent_mark_to_market_matches_nav_and_pnl_conservation() -> None:
@@ -165,6 +166,8 @@ def test_reference_valuation_requires_exact_nonzero_inventory_marks() -> None:
                 ("BTC-USDT", Decimal("12")),
             ),
         )
+    with pytest.raises(ValueError, match="finite and positive"):
+        value_reference_ledger(ledger, (("BTC-USDT", Decimal(0)),))
 
 
 def test_full_close_allocates_exact_basis_and_needs_no_mark() -> None:
@@ -195,3 +198,31 @@ def test_reference_replay_rejects_sale_fee_above_gross_proceeds() -> None:
                 ReferenceFill("BTC-USDT", "SELL", Decimal("1"), Decimal("1"), Decimal("2")),
             ),
         )
+
+
+@pytest.mark.parametrize(
+    ("instrument_id", "side", "quantity", "price", "fee", "message"),
+    [
+        ("", "BUY", Decimal("1"), Decimal("1"), Decimal(0), "identity"),
+        ("BTC-USDT", "HOLD", Decimal("1"), Decimal("1"), Decimal(0), "side"),
+        ("BTC-USDT", "BUY", Decimal("NaN"), Decimal("1"), Decimal(0), "finite"),
+        ("BTC-USDT", "BUY", Decimal("-1"), Decimal("1"), Decimal(0), "positive"),
+        ("BTC-USDT", "BUY", Decimal("1"), Decimal("1"), Decimal("-1"), "positive"),
+    ],
+)
+def test_reference_fill_rejects_malformed_primitive_facts(
+    instrument_id: str,
+    side: str,
+    quantity: Decimal,
+    price: Decimal,
+    fee: Decimal,
+    message: str,
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        ReferenceFill(instrument_id, side, quantity, price, fee)
+
+
+@pytest.mark.parametrize("initial_cash", [Decimal("-1"), Decimal("NaN")])
+def test_reference_replay_rejects_invalid_initial_cash(initial_cash: Decimal) -> None:
+    with pytest.raises(ValueError, match="initial cash"):
+        replay_fills_independently(initial_cash, ())
