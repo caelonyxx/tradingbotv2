@@ -10,7 +10,10 @@ from momentum_research_lab.domain.primitives import Currency, Price, Quantity
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.costs.base import CostComponent, CostRateAssumption, CostStatus
 from momentum_research_lab.execution.costs.commission import BpsCommissionModel, CommissionModel
-from momentum_research_lab.execution.costs.market_impact import MarketImpactModel, NoMarketImpactAssumption
+from momentum_research_lab.execution.costs.market_impact import (
+    MarketImpactModel,
+    NoMarketImpactAssumption,
+)
 from momentum_research_lab.execution.costs.slippage import FixedAdverseSlippageModel, SlippageModel
 from momentum_research_lab.execution.costs.spread import SpreadModel, UnavailableSpreadModel
 
@@ -119,7 +122,10 @@ class ExecutionCostEngine:
                         * result.rate_bps
                         / Decimal("10000")
                     )
-                if result.adjusted_price_amount != expected_price or result.cost_amount != expected_cost:
+                if (
+                    result.adjusted_price_amount != expected_price
+                    or result.cost_amount != expected_cost
+                ):
                     raise ValueError("cost model price and amount do not reconcile to its rate")
         rates = [
             item.rate_bps
