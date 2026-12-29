@@ -108,9 +108,7 @@ class OptimizationEngine:
                 "; ".join(issue.diagnostic for issue in preflight.issues),
             )
 
-        capacity_by_id = {
-            item.instrument_id: item for item in problem.liquidity_capacities
-        }
+        capacity_by_id = {item.instrument_id: item for item in problem.liquidity_capacities}
         for rule in problem.constraint_configuration.rules:
             if rule.enabled and rule.category is ConstraintCategory.LIQUIDITY:
                 missing = tuple(
@@ -144,9 +142,7 @@ class OptimizationEngine:
             )
 
         current_weights = problem.portfolio_state.current_weights
-        current_by_id = {
-            item.instrument_id: item.weight for item in current_weights
-        }
+        current_by_id = {item.instrument_id: item.weight for item in current_weights}
         full_target_ids = full_ids
         instrument_index = {
             instrument_id: index for index, instrument_id in enumerate(eligible_ids)
@@ -172,8 +168,7 @@ class OptimizationEngine:
             (
                 int(rule.threshold)
                 for rule in hard_rules
-                if rule.category is ConstraintCategory.MIN_POSITIONS
-                and rule.threshold is not None
+                if rule.category is ConstraintCategory.MIN_POSITIONS and rule.threshold is not None
             ),
             default=0,
         )
@@ -246,11 +241,7 @@ class OptimizationEngine:
             variance = portfolio_variance(tuple(float(value) for value in values), covariance)
             _, cost = candidate_state(values)
             cost_ratio = float(cost.amount.amount / problem.portfolio_state.nav.amount)
-            utility = (
-                expected_return
-                - (problem.risk_aversion / 2.0) * variance
-                - cost_ratio
-            )
+            utility = expected_return - (problem.risk_aversion / 2.0) * variance - cost_ratio
             if not math.isfinite(utility):
                 raise ValueError("mean-variance objective produced a non-finite value")
             return -utility
@@ -340,13 +331,9 @@ class OptimizationEngine:
             cost_ratio = float(cost.amount.amount / problem.portfolio_state.nav.amount)
             variance = risk_metrics.variance
             objective_value = (
-                expected_return
-                - (problem.risk_aversion / 2.0) * variance
-                - cost_ratio
+                expected_return - (problem.risk_aversion / 2.0) * variance - cost_ratio
             )
-            valid_candidates.append(
-                (objective_value, solver_result, full_target, cost, report)
-            )
+            valid_candidates.append((objective_value, solver_result, full_target, cost, report))
 
         if not valid_candidates:
             if cost_errors:
@@ -410,9 +397,7 @@ class OptimizationEngine:
         )
         risk_metrics = portfolio_risk_metrics(best_solver.weights, covariance)
         expected_return = float(alpha_values @ np.asarray(best_solver.weights, dtype=np.float64))
-        reproducibility = self._reproducibility_metadata(
-            problem, alpha, best_solver, covariance
-        )
+        reproducibility = self._reproducibility_metadata(problem, alpha, best_solver, covariance)
         return OptimizationResult.create(
             input_snapshot_id=problem.input_snapshot_id,
             decision_timestamp=problem.decision_timestamp,
@@ -479,8 +464,7 @@ class OptimizationEngine:
         optional = tuple(index for index in range(instrument_count) if index not in required_active)
         minimum_optional = max(0, minimum_positions - len(required_active))
         total = sum(
-            comb(len(optional), count)
-            for count in range(minimum_optional, len(optional) + 1)
+            comb(len(optional), count) for count in range(minimum_optional, len(optional) + 1)
         )
         if total > maximum_combinations:
             return None
@@ -509,8 +493,10 @@ class OptimizationEngine:
                     if rule.minimum is not None:
                         lower = max(lower or 0.0, float(rule.minimum))
                     if rule.maximum is not None:
-                        upper = float(rule.maximum) if upper is None else min(
-                            upper, float(rule.maximum)
+                        upper = (
+                            float(rule.maximum)
+                            if upper is None
+                            else min(upper, float(rule.maximum))
                         )
             bounds.append((lower, upper))
         return tuple(bounds)
@@ -576,17 +562,16 @@ class OptimizationEngine:
         def turnover(target: dict[InstrumentId, Decimal]) -> Decimal:
             l1 = sum(
                 (
-                    abs(target.get(instrument_id, Decimal(0)) - current_by_id.get(
-                        instrument_id, Decimal(0)
-                    ))
+                    abs(
+                        target.get(instrument_id, Decimal(0))
+                        - current_by_id.get(instrument_id, Decimal(0))
+                    )
                     for instrument_id in full_target_ids
                 ),
                 Decimal(0),
             )
             return (
-                l1 / Decimal(2)
-                if turnover_convention is TurnoverConvention.ONE_WAY_HALF_L1
-                else l1
+                l1 / Decimal(2) if turnover_convention is TurnoverConvention.ONE_WAY_HALF_L1 else l1
             )
 
         for rule in rules:
@@ -624,9 +609,7 @@ class OptimizationEngine:
                     {
                         "type": "ineq",
                         "fun": lambda values, threshold=threshold: (
-                            threshold - float(
-                                sum(abs(value) for value in maps(values)[0].values())
-                            )
+                            threshold - float(sum(abs(value) for value in maps(values)[0].values()))
                         ),
                     }
                 )
@@ -636,8 +619,7 @@ class OptimizationEngine:
                     {
                         "type": "ineq",
                         "fun": lambda values, threshold=threshold: (
-                            threshold
-                            - abs(float(sum(maps(values)[0].values(), Decimal(0))))
+                            threshold - abs(float(sum(maps(values)[0].values(), Decimal(0))))
                         ),
                     }
                 )
@@ -689,8 +671,7 @@ class OptimizationEngine:
                 ) -> float:
                     _, cost = maps(values)
                     costs = {
-                        item.instrument_id: item.amount.amount
-                        for item in cost.instrument_costs
+                        item.instrument_id: item.amount.amount for item in cost.instrument_costs
                     }
                     if instrument_id not in costs:
                         raise ValueError(
@@ -785,12 +766,8 @@ class OptimizationEngine:
         covariance: CovarianceEstimate,
     ) -> tuple[tuple[str, str], ...]:
         alpha_model = alpha[0]
-        constraint_hash = sha256(
-            canonical_json_bytes(problem.constraint_configuration)
-        ).hexdigest()
-        solver_hash = sha256(
-            canonical_json_bytes(problem.solver_configuration)
-        ).hexdigest()
+        constraint_hash = sha256(canonical_json_bytes(problem.constraint_configuration)).hexdigest()
+        solver_hash = sha256(canonical_json_bytes(problem.solver_configuration)).hexdigest()
         return tuple(
             sorted(
                 (
