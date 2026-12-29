@@ -25,9 +25,9 @@ class AccountSnapshot:
     realized_pnl: Decimal
     unrealized_pnl: Decimal
     total_fees: Decimal
-    gross_exposure: Decimal
-    net_exposure: Decimal
-    cash_exposure: Decimal
+    gross_exposure: Decimal | None
+    net_exposure: Decimal | None
+    cash_exposure: Decimal | None
     valuation_status: str
     ledger_sequence: int
     configuration_hash: str
@@ -75,6 +75,12 @@ def to_domain_snapshot(snapshot: AccountSnapshot) -> PortfolioSnapshot:
     """Adapt the richer account snapshot to the accepted Stage 2 projection."""
     if snapshot.valuation_status != "VALID":
         raise ValueError("indicative valuation cannot be projected as a strict domain snapshot")
+    if (
+        snapshot.gross_exposure is None
+        or snapshot.net_exposure is None
+        or snapshot.cash_exposure is None
+    ):
+        raise ValueError("zero-NAV snapshot has no exposure percentages")
     positions = tuple(
         Position(
             item.instrument_id,
