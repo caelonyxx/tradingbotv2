@@ -104,6 +104,7 @@ def test_stage_five_decisions_and_exclusions_map_without_changing_precedence() -
         (D, C, B, A),
         (decision(A, SignalDirection.LONG), decision(B, SignalDirection.FLAT), invalid_decision(C)),
         (InstrumentExclusion(D, "UNKNOWN_STATUS", "historical eligibility is unknown"),),
+        decision_timestamp=NOW,
     )
     assert tuple(item.instrument_id for item in states) == (A, B, C, D)
     assert states[0] == InstrumentEligibility(A, True, SignalDirection.LONG)
@@ -133,7 +134,7 @@ def test_stage_five_decisions_and_exclusions_map_without_changing_precedence() -
 
 
 def test_missing_stage_five_decision_becomes_explicit_invalid_eligibility() -> None:
-    states = build_instrument_eligibility((A,), ())
+    states = build_instrument_eligibility((A,), (), decision_timestamp=NOW)
     assert states == (
         InstrumentEligibility(
             A,
@@ -147,14 +148,28 @@ def test_missing_stage_five_decision_becomes_explicit_invalid_eligibility() -> N
 
 def test_duplicate_or_foreign_stage_five_records_are_rejected() -> None:
     with pytest.raises(ValueError, match="configured instrument IDs"):
-        build_instrument_eligibility((A, A), ())
+        build_instrument_eligibility((A, A), (), decision_timestamp=NOW)
     with pytest.raises(ValueError, match="unique instrument IDs"):
-        build_instrument_eligibility((A,), (decision(A, SignalDirection.LONG),) * 2)
+        build_instrument_eligibility(
+            (A,), (decision(A, SignalDirection.LONG),) * 2, decision_timestamp=NOW
+        )
     with pytest.raises(ValueError, match="configured universe"):
-        build_instrument_eligibility((A,), (decision(B, SignalDirection.LONG),))
+        build_instrument_eligibility(
+            (A,), (decision(B, SignalDirection.LONG),), decision_timestamp=NOW
+        )
     with pytest.raises(ValueError, match="both a strategy decision and an exclusion"):
         build_instrument_eligibility(
             (A,),
             (decision(A, SignalDirection.LONG),),
             (InstrumentExclusion(A, "INVALID", "duplicate exclusion"),),
+            decision_timestamp=NOW,
+        )
+
+
+def test_future_stage_five_decision_is_rejected_as_noncausal() -> None:
+    with pytest.raises(ValueError, match="future Stage 5 decision"):
+        build_instrument_eligibility(
+            (A,),
+            (decision(A, SignalDirection.LONG),),
+            decision_timestamp=TimestampNs(999),
         )
