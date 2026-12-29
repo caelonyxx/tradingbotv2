@@ -339,3 +339,24 @@ def test_combined_execution_checkpoint_restores_scheduler_oms_and_ledger() -> No
     assert restored.fills == oms.fills
     assert restored.ledger.state == ledger.state
     assert restored.reconcile().passed
+
+
+def test_process_open_uses_declared_fill_model_and_exact_next_open() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    simulated = oms.process_open(accepted.order_id, price(), identity())
+    assert simulated.execution_model_id == "NEXT_OPEN_ASSUMED_FULL_FILL"
+    assert simulated.fill.fill_quantity.amount == Decimal("1")
+    assert simulated.fill.fill_price.amount == Decimal("100.05")
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.FILLED
+    assert ledger.position(BTC).quantity == Decimal("1")
+
+
+def test_process_open_rejects_wrong_timestamp_without_fallback() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    wrong = ExecutionPrice(Price(Decimal("99")), TimestampNs(199), REVISION, "wrong-open")
+    with pytest.raises(ValueError, match="eligibility"):
+        oms.process_open(accepted.order_id, wrong, identity())
+    assert oms.fills == ()
