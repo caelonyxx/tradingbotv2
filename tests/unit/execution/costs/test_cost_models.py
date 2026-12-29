@@ -1,6 +1,6 @@
 """Unit tests for decomposed transaction costs and attribution."""
 
-from dataclasses import replace
+from dataclasses import fields, replace
 from decimal import Decimal
 
 import pytest
@@ -645,3 +645,202 @@ def test_execution_cost_report_uses_canonical_domain_serialization() -> None:
     assert payload["scenario_id"] == "CUSTOM"
     assert payload["commission_amount"] == "0.204102"
     assert payload["spread_status"] == "UNAVAILABLE"
+
+
+@pytest.mark.parametrize(
+    ("status", "rate"),
+    [
+        (CostStatus.ESTIMATED, Decimal(0)),
+        (CostStatus.UNAVAILABLE, Decimal(0)),
+        (CostStatus.UNMODELED, Decimal(0)),
+        (CostStatus.NOT_APPLICABLE, Decimal(0)),
+    ],
+)
+def test_cost_rate_assumption_rejects_status_rate_conflict(
+    status: CostStatus, rate: Decimal
+) -> None:
+    with pytest.raises(ValueError):
+        CostRateAssumption(status, rate, "MODEL", "1.0.0")
+
+
+@pytest.mark.parametrize(
+    ("model_id", "version"),
+    [("", "1.0.0"), ("MODEL", "")],
+)
+def test_cost_rate_assumption_requires_model_identity(model_id: str, version: str) -> None:
+    with pytest.raises(ValueError, match="identity"):
+        CostRateAssumption(CostStatus.ZERO, Decimal(0), model_id, version)
+
+
+@pytest.mark.parametrize(
+    "component",
+    [
+        CostComponent(CostStatus.ZERO, Decimal(1), USDT, Decimal(0), "M", "1"),
+        CostComponent(CostStatus.ZERO, Decimal(0), USDT, Decimal(1), "M", "1"),
+        CostComponent(CostStatus.NOT_APPLICABLE, Decimal(0), USDT, Decimal(1), "M", "1"),
+        CostComponent(CostStatus.UNAVAILABLE, Decimal(0), USDT, None, "M", "1"),
+        CostComponent(CostStatus.UNMODELED, None, USDT, Decimal(1), "M", "1"),
+        CostComponent(CostStatus.ESTIMATED, None, USDT, Decimal(1), "M", "1"),
+        CostComponent(CostStatus.ESTIMATED, Decimal(1), USDT, Decimal(0), "M", "1"),
+    ],
+)
+def test_cost_component_rejects_status_amount_rate_conflicts(
+    component: CostComponent,
+) -> None:
+    with pytest.raises(ValueError):
+        replace(component)
+
+
+def test_cost_component_requires_model_identity() -> None:
+    with pytest.raises(ValueError, match="identity"):
+        CostComponent(CostStatus.ZERO, Decimal(0), USDT, Decimal(0), "", "1")
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        PriceAdjustmentResult(
+            CostStatus.UNAVAILABLE, REFERENCE.amount, REFERENCE.amount + 1, None, None, "M", "1"
+        ),
+        PriceAdjustmentResult(
+            CostStatus.NOT_APPLICABLE, REFERENCE.amount, REFERENCE.amount, Decimal(1), None, "M", "1"
+        ),
+        PriceAdjustmentResult(
+            CostStatus.NOT_APPLICABLE, REFERENCE.amount, REFERENCE.amount + 1, Decimal(0), None, "M", "1"
+        ),
+        PriceAdjustmentResult(
+            CostStatus.ZERO, REFERENCE.amount, REFERENCE.amount, Decimal(1), Decimal(0), "M", "1"
+        ),
+        PriceAdjustmentResult(
+            CostStatus.ZERO, REFERENCE.amount, REFERENCE.amount + 1, Decimal(0), Decimal(0), "M", "1"
+        ),
+        PriceAdjustmentResult(
+            CostStatus.ESTIMATED, REFERENCE.amount, REFERENCE.amount, None, Decimal(1), "M", "1"
+        ),
+        PriceAdjustmentResult(
+            CostStatus.ESTIMATED, REFERENCE.amount, REFERENCE.amount, Decimal(0), None, "M", "1"
+        ),
+    ],
+)
+def test_price_adjustment_rejects_status_and_amount_conflicts(
+    result: PriceAdjustmentResult,
+) -> None:
+    with pytest.raises(ValueError):
+        replace(result)
+
+
+def test_price_adjustment_requires_model_identity() -> None:
+    with pytest.raises(ValueError, match="identity"):
+        PriceAdjustmentResult(
+            CostStatus.ZERO, REFERENCE.amount, REFERENCE.amount, Decimal(0), Decimal(0), "", "1"
+        )
+
+
+def test_opportunity_cost_estimate_rejects_status_amount_conflicts() -> None:
+    with pytest.raises(ValueError):
+        OpportunityCostEstimate(CostStatus.ZERO, Decimal(1))
+    with pytest.raises(ValueError):
+        OpportunityCostEstimate(CostStatus.UNAVAILABLE, Decimal(1))
+    with pytest.raises(ValueError):
+        OpportunityCostEstimate(CostStatus.ESTIMATED, None)
+
+
+def test_execution_cost_report_rejects_invalid_identity_quantity_and_hash() -> None:
+    report = make_report()
+    with pytest.raises(ValueError, match="positive fill quantity"):
+        replace(report, fill_quantity=Quantity(Decimal(0)))
+    with pytest.raises(ValueError, match="scenario identity"):
+        replace(report, scenario_id=" ")
+    with pytest.raises(ValueError, match="SHA-256"):
+        replace(report, scenario_configuration_hash="bad")
+
+
+def test_cost_report_builder_fails_closed_without_commission_amount() -> None:
+    from momentum_research_lab.execution.costs import CostComponent
+
+    terms = ExecutionCostEngine.from_execution_config(ExecutionConfig()).calculate_fill_terms(
+        QTY, REFERENCE, OrderSide.BUY, USDT
+    )
+    unavailable_fee = CostComponent(
+        CostStatus.UNAVAILABLE, None, USDT, None, "FEE_UNAVAILABLE", "1.0.0"
+    )
+    bad_terms = replace(terms, commission=unavailable_fee)
+    with pytest.raises(ValueError, match="modeled commission"):
+        build_execution_cost_report(
+            order_id=OrderId("order-no-fee"),
+            fill_id=FillId("fill-no-fee"),
+            instrument_id=BTC,
+            side=OrderSide.BUY,
+            fill_quantity=QTY,
+            decision_reference_price=REFERENCE,
+            terms=bad_terms,
+        )
+
+
+def _raw_report_with(**changes: object) -> ExecutionCostReport:
+    original = make_report()
+    raw = object.__new__(ExecutionCostReport)
+    for item in fields(original):
+        object.__setattr__(raw, item.name, changes.get(item.name, getattr(original, item.name)))
+    return raw
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"fill_quantity": Quantity(Decimal(0))}, "positive fill quantity"),
+        ({"commission_amount": Decimal("-1")}, "commission amount"),
+        ({"commission_rate_bps": Decimal("-1")}, "commission rate"),
+        (
+            {"commission_status": CostStatus.ZERO, "commission_amount": Decimal("1")},
+            "zero commission status",
+        ),
+        (
+            {"commission_status": CostStatus.ESTIMATED, "commission_rate_bps": Decimal(0)},
+            "positive rate",
+        ),
+        ({"spread_status": CostStatus.ZERO, "spread_cost": Decimal("1")}, "zero or not-applicable"),
+        ({"impact_status": CostStatus.ESTIMATED, "impact_cost": None}, "estimated cost component"),
+        (
+            {"slippage_status": CostStatus.ZERO, "slippage_rate_bps": Decimal("1")},
+            "zero slippage",
+        ),
+        (
+            {"slippage_status": CostStatus.NOT_APPLICABLE, "slippage_rate_bps": Decimal("1")},
+            "cannot claim a rate",
+        ),
+        ({"market_movement_cost": Decimal("NaN")}, "must be finite"),
+        ({"execution_friction_cost": Decimal("999")}, "does not reconcile"),
+        ({"opportunity_cost_status": CostStatus.ZERO, "opportunity_cost": Decimal("1")}, "must be zero"),
+        (
+            {"opportunity_cost_status": CostStatus.UNAVAILABLE, "opportunity_cost": Decimal("1")},
+            "cannot have an amount",
+        ),
+    ],
+)
+def test_cost_report_validator_rejects_all_inconsistent_fields(
+    changes: dict[str, object], message: str
+) -> None:
+    from momentum_research_lab.execution.costs.validation import validate_execution_cost_report
+
+    with pytest.raises(ValueError, match=message):
+        validate_execution_cost_report(_raw_report_with(**changes))
+
+
+def test_cost_engine_rejects_invalid_scenario_hash_and_terms_currency() -> None:
+    with pytest.raises(ValueError, match="SHA-256"):
+        ExecutionCostEngine(
+            BpsCommissionModel(Decimal("10")),
+            FixedAdverseSlippageModel(Decimal("5")),
+            UnavailableSpreadModel(),
+            NoMarketImpactAssumption(),
+            scenario_configuration_hash="invalid",
+        )
+    terms = ExecutionCostEngine.from_execution_config(ExecutionConfig()).calculate_fill_terms(
+        QTY, REFERENCE, OrderSide.BUY, USDT
+    )
+    usd_spread = CostComponent(
+        CostStatus.UNAVAILABLE, None, Currency("USD"), None, "SPREAD", "1.0.0"
+    )
+    with pytest.raises(ValueError, match="one quote currency"):
+        replace(terms, spread=usd_spread)
