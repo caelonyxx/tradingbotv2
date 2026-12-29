@@ -297,6 +297,8 @@ def test_rule_and_input_validation_reject_conflicting_or_invalid_data() -> None:
         )
     with pytest.raises(ValueError, match="integer"):
         rule("count", ConstraintCategory.MIN_POSITIONS, threshold="1.5")
+    with pytest.raises(ValueError, match="long-only rule"):
+        rule("long-only", ConstraintCategory.LONG_ONLY, threshold="0")
     with pytest.raises(ValueError, match="NAV must be positive"):
         inputs((weight(A, "0.2"),), (long(A),), nav="0")
     with pytest.raises(ValueError, match="currencies must match"):
