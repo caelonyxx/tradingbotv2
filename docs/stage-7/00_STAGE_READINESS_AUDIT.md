@@ -45,6 +45,7 @@ The Stage 7.1 implementation currently uses Stage 2 financial/time primitives an
 - Stage 6's assumed full-fill and fixture-only partial-fill models do not provide an opening-depth or queue-position estimate. Stage 7 liquidity controls therefore require an explicit upstream capacity estimate and cannot manufacture one from candles.
 - Stage 6.3 realized per-fill accounting and a Stage 7 transition-cost estimate are distinct. Stage 7 must retain estimate provenance and must not rewrite realized ledger costs.
 - Cash feasibility at portfolio-proposal time is an estimate. Stage 6.2/6.4 remains authoritative at the execution boundary, including sell-first cash barriers, buy scaling and fill affordability.
+- The current Stage 5 strategy does not emit calibrated expected-return estimates. Stage 7.2 will expose a typed AlphaEstimate input and fail closed when absent; no expected-return conversion or new Stage 5 strategy will be invented.
 - The supplied Stage 8 specification is recorded as future scope only. No Stage 8 code, verification registry or release certifier is implemented in this stage.
 
 ## 6. Validation baseline and implementation sequence
