@@ -84,9 +84,6 @@ def evaluate_universe(
         try:
             decision = strategy_registry.evaluate(context)
         except StrategyValidationError as exc:
-            from momentum_research_lab.strategies.portfolio.completeness import (
-                InstrumentEvaluationStatus,
-            )
             evaluations.append(
                 InstrumentEvaluation(
                     member.instrument_id,
