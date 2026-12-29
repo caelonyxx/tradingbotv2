@@ -105,16 +105,27 @@ def test_stage_five_decisions_and_exclusions_map_without_changing_precedence() -
     states = build_instrument_eligibility(
         (D, C, B, A),
         (decision(A, SignalDirection.LONG), decision(B, SignalDirection.FLAT), invalid_decision(C)),
-        (InstrumentExclusion(D, "UNKNOWN_STATUS", "historical eligibility is unknown"),),
+        (InstrumentExclusion(
+                D,
+                "UNKNOWN_STATUS",
+                "historical eligibility is unknown",
+                ("e" * 64,),
+            ),),
         decision_timestamp=NOW,
     )
     assert tuple(item.instrument_id for item in states) == (A, B, C, D)
-    assert states[0] == InstrumentEligibility(A, True, SignalDirection.LONG)
-    assert states[1] == InstrumentEligibility(B, True, SignalDirection.FLAT)
+    assert states[0].valid and states[0].signal_direction is SignalDirection.LONG
+    assert states[0].source_decision_id == decision(A, SignalDirection.LONG).decision_id
+    assert states[0].source_feature_result_id == "a" * 64
+    assert states[1].valid and states[1].signal_direction is SignalDirection.FLAT
+    assert states[1].source_decision_id == decision(B, SignalDirection.FLAT).decision_id
     assert not states[2].valid
     assert states[2].reason_code == "INVALID_FEATURE"
+    assert states[2].source_decision_id == invalid_decision(C).decision_id
+    assert states[2].source_feature_result_id == "d" * 64
     assert not states[3].valid
     assert states[3].reason_code == "UNKNOWN_STATUS"
+    assert states[3].source_exclusion_refs == ("e" * 64,)
     evaluator = PortfolioConstraintEvaluator(ConstraintConfiguration("v1", ()))
     report = evaluator.evaluate(
         ConstraintEvaluationInput(
