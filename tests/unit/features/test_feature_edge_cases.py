@@ -271,7 +271,6 @@ def test_combined_market_state_rejects_unsupported_category() -> None:
     item = obs(300)
     trend = dep(item, "regime.trend.20_50", "SIDEWAYS")
     volatility = dep(item, "regime.volatility.rv20_vs_prior252_median", "NORMAL")
-    momentum = dep(item, "regime.momentum.28", "POSITIVE")
     with pytest.raises(ValueError, match="unsupported trend"):
         feature.update(item, (trend, volatility, momentum), None)
 
