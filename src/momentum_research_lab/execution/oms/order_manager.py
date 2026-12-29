@@ -1,0 +1,817 @@
+"""Deterministic OMS coordinator with scheduler-gated fill application."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import replace
+from decimal import Decimal, localcontext
+from hashlib import sha256
+
+from momentum_research_lab.domain.enums import EventType, LiquidityFlag, OrderSide, OrderType
+from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
+from momentum_research_lab.domain.identifiers import EventId, FillId, InstrumentId, OrderId, SourceId
+from momentum_research_lab.domain.instruments import InstrumentIdentity
+from momentum_research_lab.domain.orders import Fill, OrderIntent
+from momentum_research_lab.domain.primitives import Currency, Price, Quantity, TimestampNs
+from momentum_research_lab.engine.events.handlers import HandlerRegistration
+from momentum_research_lab.engine.events.payloads import SimulatedFillPayload
+from momentum_research_lab.engine.events.results import (
+    DispatchResult,
+    HandlerResult,
+    StateTransitionProposal,
+)
+from momentum_research_lab.engine.scheduler.scheduler import EventScheduler, SchedulerStep
+from momentum_research_lab.execution.costs.attribution import (
+    ExecutionCostReport,
+    build_execution_cost_report,
+)
+from momentum_research_lab.execution.costs.cost_models import (
+    ExecutionCostEngine,
+    ExecutionCostScenario,
+    ExecutionCostScenarioName,
+)
+from momentum_research_lab.execution.oms.fill_models import (
+    FillModel,
+    FillModelContext,
+    NextOpenAssumedFullFill,
+)
+from momentum_research_lab.execution.oms.models import (
+    LifecycleEvent,
+    OmsCheckpoint,
+    OrderRecord,
+    OrderRejectionCode,
+    OrderState,
+    OrderTransition,
+    PendingReplacement,
+    SimulatedFillRecord,
+)
+from momentum_research_lab.execution.oms.state_machine import OrderStateMachine, TERMINAL_STATES
+from momentum_research_lab.execution.prices import ExecutionPrice
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.portfolio.ledger import PortfolioLedger
+
+
+class OrderManager:
+    """Single-writer order lifecycle owner; the ledger remains the financial-state owner."""
+
+    handler_id = "stage-6.4-oms-fill-processor"
+
+    def __init__(
+        self,
+        ledger: PortfolioLedger,
+        scheduler: EventScheduler,
+        identity_resolver: Callable[[InstrumentId], InstrumentIdentity],
+        *,
+        fill_model: FillModel | None = None,
+        cost_engine: ExecutionCostEngine | None = None,
+    ) -> None:
+        self.ledger = ledger
+        self.scheduler = scheduler
+        self.identity_resolver = identity_resolver
+        self.fill_model = fill_model or NextOpenAssumedFullFill()
+        self.cost_engine = cost_engine or ExecutionCostEngine.from_scenario(
+            ExecutionCostScenario.named(ExecutionCostScenarioName.BASELINE)
+        )
+        self._orders: dict[str, OrderRecord] = {}
+        self._fills: dict[str, SimulatedFillRecord] = {}
+        self._transitions: list[OrderTransition] = []
+        self._event_digests: dict[str, str] = {}
+        scheduler.event_bus.registry.definition(EventType.SIMULATED_FILL_RECORDED)
+        if self.handler_id in scheduler.event_bus._handlers:
+            raise ValueError("OMS fill handler is already registered")
+        scheduler.event_bus.register_handler(
+            HandlerRegistration(
+                self.handler_id,
+                frozenset({EventType.SIMULATED_FILL_RECORDED}),
+                0,
+                self._handle_fill_event,
+            )
+        )
+
+    @property
+    def orders(self) -> tuple[OrderRecord, ...]:
+        return tuple(sorted(self._orders.values(), key=lambda item: str(item.intent.order_id)))
+
+    @property
+    def fills(self) -> tuple[SimulatedFillRecord, ...]:
+        return tuple(sorted(self._fills.values(), key=lambda item: str(item.fill.fill_id)))
+
+    @property
+    def transitions(self) -> tuple[OrderTransition, ...]:
+        return tuple(self._transitions)
+
+    def get_order(self, order_id: OrderId | str) -> OrderRecord:
+        try:
+            return self._orders[str(order_id)]
+        except KeyError as exc:
+            raise KeyError(f"unknown order: {order_id}") from exc
+
+    def _validate_intent(self, intent: OrderIntent) -> tuple[OrderRejectionCode, str] | None:
+        if intent.account_id is not None and intent.account_id != self.ledger.account.account_id:
+            return OrderRejectionCode.INVALID_PROPOSAL, "order account differs from active ledger"
+        if intent.order_type is not OrderType.MARKET:
+            return OrderRejectionCode.UNSUPPORTED_ORDER_TYPE, "only simulated market orders are supported"
+        if intent.execution_model_id not in (None, self.fill_model.model_id):
+            return OrderRejectionCode.UNSUPPORTED_ORDER_TYPE, "order execution model differs from fill model"
+        if intent.eligible_execution_timestamp_ns is None:
+            return OrderRejectionCode.MISSING_OPEN_PRICE, "order has no next-open eligibility timestamp"
+        if intent.dataset_revision_id is None:
+            return OrderRejectionCode.FUTURE_DATA_VIOLATION, "order lacks a pinned dataset revision"
+        if intent.metadata_revision_id is None or intent.quantity_step is None:
+            return (
+                OrderRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS,
+                "order lacks time-valid market quantity constraints",
+            )
+        if intent.decision_reference_price is None or intent.decision_reference_price.amount <= 0:
+            return OrderRejectionCode.INVALID_REFERENCE_PRICE, "order decision reference price is invalid"
+        try:
+            identity = self.identity_resolver(intent.instrument_id)
+        except Exception:
+            return OrderRejectionCode.INVALID_INSTRUMENT, "canonical instrument identity is unavailable"
+        if identity.instrument_id != intent.instrument_id:
+            return OrderRejectionCode.INVALID_INSTRUMENT, "resolved instrument identity does not match order"
+        if identity.quote_currency != self.ledger.account.account_currency:
+            return OrderRejectionCode.INVALID_ACCOUNT_CURRENCY, "instrument quote currency differs from account"
+        if intent.requested_quantity.amount <= 0:
+            return OrderRejectionCode.INVALID_PROPOSAL, "requested quantity must be positive"
+        return None
+
+    def submit(
+        self,
+        intent: OrderIntent,
+        created_at_ns: TimestampNs,
+        *,
+        client_order_id: str | None = None,
+    ) -> OrderRecord:
+        """Create a deterministic NEW_PENDING order or a structured rejected record."""
+        key = str(intent.order_id)
+        existing = self._orders.get(key)
+        if existing is not None:
+            if existing.intent != intent:
+                raise ValueError("internal order ID was reused with different intent content")
+            return existing
+        digest = sha256(canonical_json_bytes(intent)).hexdigest()
+        client_id = client_order_id or digest[:32]
+        if not client_id.strip():
+            raise ValueError("client order ID must be nonempty")
+        rejection = self._validate_intent(intent)
+        if rejection is None:
+            for other in self._orders.values():
+                if (
+                    other.intent.instrument_id == intent.instrument_id
+                    and other.intent.eligible_execution_timestamp_ns
+                    == intent.eligible_execution_timestamp_ns
+                    and other.intent.side is not intent.side
+                    and other.state not in TERMINAL_STATES
+                ):
+                    rejection = (
+                        OrderRejectionCode.INVALID_PROPOSAL,
+                        "opposite-side orders would self-cross at the same execution boundary",
+                    )
+                    break
+        if rejection is None:
+            record = OrderRecord(
+                intent,
+                client_id,
+                None,
+                OrderState.NEW_PENDING,
+                Quantity(Decimal(0)),
+                Quantity(Decimal(0)),
+                Quantity(Decimal(0)),
+                created_at_ns,
+                created_at_ns,
+            )
+            event_type = LifecycleEvent.CREATED
+            reason = "order intent accepted for OMS validation"
+        else:
+            code, reason = rejection
+            record = OrderRecord(
+                intent,
+                client_id,
+                None,
+                OrderState.REJECTED,
+                Quantity(Decimal(0)),
+                Quantity(Decimal(0)),
+                Quantity(Decimal(0)),
+                created_at_ns,
+                created_at_ns,
+                rejection_code=code,
+                rejection_reason=reason,
+            )
+            event_type = LifecycleEvent.REJECT
+        self._orders[key] = record
+        self._append_transition(
+            record,
+            None,
+            event_type,
+            record.state,
+            created_at_ns,
+            Decimal(0),
+            Decimal(0),
+            Decimal(0),
+            Decimal(0),
+            reason,
+        )
+        return record
+
+    def acknowledge(
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, *, event_id: str | None = None
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        if record.state is not OrderState.NEW_PENDING:
+            raise ValueError("only NEW_PENDING orders can be acknowledged")
+        next_state = OrderStateMachine.transition(record.state, LifecycleEvent.VALIDATED)
+        updated = replace(
+            record,
+            state=next_state,
+            accepted_quantity=record.intent.requested_quantity,
+            leaves_quantity=record.intent.requested_quantity,
+            updated_at_ns=timestamp_ns,
+        )
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.VALIDATED, timestamp_ns, "order validated and acknowledged", event_id
+        )
+        return updated
+
+    def reject(
+        self,
+        order_id: OrderId | str,
+        code: OrderRejectionCode,
+        reason: str,
+        timestamp_ns: TimestampNs,
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        if record.state is not OrderState.NEW_PENDING:
+            raise ValueError("only NEW_PENDING orders can be rejected")
+        if not reason.strip():
+            raise ValueError("rejection reason must be nonempty")
+        updated = replace(
+            record,
+            state=OrderState.REJECTED,
+            rejection_code=code,
+            rejection_reason=reason,
+            updated_at_ns=timestamp_ns,
+        )
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.REJECT, timestamp_ns, reason, None
+        )
+        return updated
+
+    def request_cancel(
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        next_state = OrderStateMachine.transition(record.state, LifecycleEvent.CANCEL_REQUEST)
+        updated = replace(
+            record, state=next_state, pending_cancel=True, updated_at_ns=timestamp_ns
+        )
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.CANCEL_REQUEST, timestamp_ns, "cancel requested", None
+        )
+        return updated
+
+    def acknowledge_cancel(
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        if record.state is OrderState.FILLED:
+            self._append_transition(
+                record, record.state, LifecycleEvent.CANCEL_ACK, record.state, timestamp_ns,
+                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                Decimal(0), Decimal(0), "late cancel acknowledgment after full fill",
+            )
+            return record
+        if not record.pending_cancel:
+            raise ValueError("cancel acknowledgment has no pending cancel request")
+        if record.leaves_quantity.amount <= 0:
+            raise ValueError("cancel acknowledgment cannot cancel an order with no leaves")
+        updated = replace(
+            record, state=OrderState.CANCELED, pending_cancel=False, updated_at_ns=timestamp_ns
+        )
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.CANCEL_ACK, timestamp_ns, "remaining leaves canceled", None
+        )
+        return updated
+
+    def request_replace(
+        self,
+        order_id: OrderId | str,
+        new_client_order_id: str,
+        requested_leaves_quantity: Quantity,
+        timestamp_ns: TimestampNs,
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        if record.pending_cancel:
+            raise ValueError("cannot replace an order while cancellation is pending")
+        next_state = OrderStateMachine.transition(record.state, LifecycleEvent.REPLACE_REQUEST)
+        if requested_leaves_quantity.amount > record.leaves_quantity.amount:
+            raise ValueError("initial replacement policy permits quantity reductions only")
+        sequence = record.replacement_sequence + 1
+        pending = PendingReplacement(
+            new_client_order_id, sequence, requested_leaves_quantity, timestamp_ns
+        )
+        updated = replace(
+            record,
+            state=next_state,
+            pending_replacement=pending,
+            updated_at_ns=timestamp_ns,
+        )
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.REPLACE_REQUEST, timestamp_ns, "quantity reduction requested", None
+        )
+        return updated
+
+    def acknowledge_replace(
+        self,
+        order_id: OrderId | str,
+        replacement_sequence: int,
+        timestamp_ns: TimestampNs,
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        pending = record.pending_replacement
+        if pending is None:
+            if replacement_sequence <= record.replacement_sequence:
+                self._append_transition(
+                    record, record.state, LifecycleEvent.REPLACE_ACK, record.state, timestamp_ns,
+                    record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                    record.leaves_quantity.amount, record.leaves_quantity.amount,
+                    "duplicate or stale replacement acknowledgment",
+                )
+                return record
+            raise ValueError("replacement acknowledgment has no matching pending request")
+        if replacement_sequence != pending.replacement_sequence:
+            raise ValueError("replacement acknowledgment sequence is stale or mismatched")
+        if record.state is OrderState.FILLED:
+            updated = replace(
+                record, pending_replacement=None, replacement_sequence=replacement_sequence,
+                updated_at_ns=timestamp_ns,
+            )
+            self._orders[str(record.intent.order_id)] = updated
+            self._append_transition(
+                updated, record.state, LifecycleEvent.REPLACE_ACK, updated.state, timestamp_ns,
+                record.cumulative_filled_quantity.amount, updated.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount, updated.leaves_quantity.amount,
+                "replacement acknowledgment arrived after full fill",
+            )
+            return updated
+        new_leaves = min(
+            pending.requested_leaves_quantity.amount, record.leaves_quantity.amount
+        )
+        accepted = record.cumulative_filled_quantity.amount + new_leaves
+        next_state = (
+            OrderState.ACKED
+            if record.cumulative_filled_quantity.amount == 0
+            else OrderState.PARTIALLY_FILLED
+        )
+        updated = replace(
+            record,
+            client_order_id=pending.new_client_order_id,
+            original_client_order_id=record.original_client_order_id or record.client_order_id,
+            state=next_state,
+            accepted_quantity=Quantity(accepted),
+            leaves_quantity=Quantity(new_leaves),
+            pending_replacement=None,
+            replacement_sequence=replacement_sequence,
+            updated_at_ns=timestamp_ns,
+        )
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.REPLACE_ACK, timestamp_ns,
+            "replacement acknowledged with cumulative fills preserved", None
+        )
+        return updated
+
+    def reject_replace(
+        self, order_id: OrderId | str, replacement_sequence: int, timestamp_ns: TimestampNs
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        pending = record.pending_replacement
+        if pending is None or pending.replacement_sequence != replacement_sequence:
+            raise ValueError("replacement rejection does not match pending sequence")
+        next_state = (
+            OrderState.ACKED
+            if record.cumulative_filled_quantity.amount == 0
+            else OrderState.PARTIALLY_FILLED
+        )
+        updated = replace(
+            record, state=next_state, pending_replacement=None, updated_at_ns=timestamp_ns
+        )
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.REPLACE_REJECT, timestamp_ns,
+            "replacement rejected; prior leaves retained", None
+        )
+        return updated
+
+    def expire(
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        eligible = record.intent.eligible_execution_timestamp_ns
+        if eligible is None or timestamp_ns.value < eligible.value:
+            raise ValueError("order cannot expire before its eligible execution boundary")
+        if record.state not in (OrderState.ACKED, OrderState.PARTIALLY_FILLED):
+            raise ValueError("only active accepted orders can expire")
+        updated = replace(
+            record, state=OrderState.EXPIRED, updated_at_ns=timestamp_ns,
+            pending_cancel=False, pending_replacement=None,
+        )
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.EXPIRE, timestamp_ns, reason, None
+        )
+        return updated
+
+    def mark_orphaned(
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        if record.state in TERMINAL_STATES:
+            raise ValueError("terminal orders cannot become orphaned")
+        updated = replace(record, state=OrderState.ORPHANED, updated_at_ns=timestamp_ns)
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.MARK_ORPHANED, timestamp_ns, reason, None
+        )
+        return updated
+
+    def mark_unknown(
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        if record.state in TERMINAL_STATES:
+            raise ValueError("terminal orders cannot become unknown")
+        updated = replace(record, state=OrderState.UNKNOWN_RECONCILE, updated_at_ns=timestamp_ns)
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.MARK_UNKNOWN, timestamp_ns, reason, None
+        )
+        return updated
+
+    def reconcile_recovery_state(
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, *, accepted: bool
+    ) -> OrderRecord:
+        record = self.get_order(order_id)
+        if record.state not in (OrderState.ORPHANED, OrderState.UNKNOWN_RECONCILE):
+            raise ValueError("order is not in a recovery state")
+        if not accepted:
+            raise ValueError("recovery cannot silently accept an unresolved order")
+        next_state = OrderStateMachine.transition(record.state, LifecycleEvent.RECONCILED)
+        updated = replace(record, state=next_state, updated_at_ns=timestamp_ns)
+        self._commit_order_transition(
+            updated, record, LifecycleEvent.RECONCILED, timestamp_ns,
+            "external simulation state reconciled to accepted order", None
+        )
+        return updated
+
+    def schedule_fills(
+        self, order_id: OrderId | str, execution_price: ExecutionPrice
+    ) -> tuple[EventEnvelope, ...]:
+        """Create immutable fill events at the exact eligible open; caller runs the scheduler."""
+        record = self.get_order(order_id)
+        if record.state not in (
+            OrderState.ACKED,
+            OrderState.PARTIALLY_FILLED,
+            OrderState.CANCEL_PENDING,
+            OrderState.REPLACE_PENDING,
+        ):
+            raise ValueError("only accepted nonterminal orders can receive fills")
+        context = FillModelContext(record, execution_price)
+        if self.fill_model.model_id != record.intent.execution_model_id:
+            raise ValueError("fill model identity differs from the accepted order")
+        slices = self.fill_model.generate(context)
+        total = sum((item.quantity.amount for item in slices), Decimal(0))
+        if total > record.leaves_quantity.amount:
+            raise ValueError("fill model generated quantity beyond accepted leaves")
+        if not slices:
+            return ()
+        identity = self.identity_resolver(record.intent.instrument_id)
+        if identity.quote_currency != self.ledger.account.account_currency:
+            raise ValueError("fill instrument currency differs from account")
+        events: list[EventEnvelope] = []
+        for item in slices:
+            terms = self.cost_engine.calculate_fill_terms(
+                item.quantity, execution_price.price, record.intent.side, identity.quote_currency
+            )
+            commission = terms.commission.amount
+            if not isinstance(commission, Decimal):
+                raise ValueError("commission model must return a finite amount for executed fills")
+            fill_id = FillId(
+                sha256(
+                    canonical_json_bytes(
+                        (
+                            str(record.intent.order_id),
+                            execution_price.market_data_event_id,
+                            execution_price.timestamp_ns.value,
+                            str(execution_price.dataset_revision_id),
+                            item.ordinal,
+                            item.quantity.amount,
+                        )
+                    )
+                ).hexdigest()
+            )
+            payload = SimulatedFillPayload(
+                order_id=str(record.intent.order_id),
+                fill_id=str(fill_id),
+                instrument_id=str(record.intent.instrument_id),
+                side=record.intent.side.value,
+                fill_quantity=format(item.quantity.amount, "f"),
+                fill_price=format(terms.fill_price.amount, "f"),
+                reference_price=format(execution_price.price.amount, "f"),
+                commission=format(commission, "f"),
+                commission_currency=str(identity.quote_currency),
+                execution_timestamp_ns=execution_price.timestamp_ns.value,
+                market_data_event_id=execution_price.market_data_event_id,
+                execution_model_id=self.fill_model.model_id,
+                execution_model_version=self.fill_model.model_version,
+                dataset_revision_id=str(execution_price.dataset_revision_id),
+                liquidity_flag=LiquidityFlag.TAKER.value,
+            )
+            event_id = EventId(sha256(canonical_json_bytes(payload)).hexdigest())
+            events.append(
+                EventEnvelope(
+                    event_id=event_id,
+                    event_type=EventType.SIMULATED_FILL_RECORDED,
+                    source_id=SourceId("oms-simulator"),
+                    ingest_ts_ns=execution_price.timestamp_ns,
+                    schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+                    payload=payload,
+                    available_at_ns=execution_price.timestamp_ns,
+                    barrier_ts_ns=execution_price.timestamp_ns,
+                    idempotency_key=f"oms-fill:{fill_id}",
+                    correlation_id=EventId(str(record.intent.order_id)),
+                    producer_category="oms",
+                )
+            )
+        for event in events:
+            self.scheduler.schedule(event)
+        return tuple(events)
+
+    def _handle_fill_event(self, event: EventEnvelope) -> HandlerResult:
+        if event.event_type is not EventType.SIMULATED_FILL_RECORDED:
+            raise ValueError("OMS fill handler received an unsupported event")
+        if not isinstance(event.payload, SimulatedFillPayload):
+            raise TypeError("OMS fill event has an invalid payload")
+        return HandlerResult(
+            self.handler_id,
+            (
+                StateTransitionProposal(
+                    str(event.event_id), "APPLY_SIMULATED_FILL", event
+                ),
+            ),
+        )
+
+    def commit_dispatch(self, dispatch: DispatchResult) -> None:
+        """Commit only OMS fill proposals after the Stage 4 scheduler prepared the event."""
+        for result in dispatch.handler_results:
+            for proposal in result.transitions:
+                if proposal.transition_type != "APPLY_SIMULATED_FILL":
+                    continue
+                if not isinstance(proposal.payload, EventEnvelope):
+                    raise TypeError("OMS fill transition does not contain its source event")
+                self._apply_fill_event(proposal.payload)
+
+    def process_next(self) -> SchedulerStep | None:
+        """Process the next queued event using the Stage 4 transactional coordinator."""
+        return self.scheduler.process_next(self.commit_dispatch)
+
+    def _apply_fill_event(self, event: EventEnvelope) -> None:
+        payload = event.payload
+        if not isinstance(payload, SimulatedFillPayload):
+            raise TypeError("simulated fill event payload is invalid")
+        record = self.get_order(payload.order_id)
+        quantity = Quantity(Decimal(payload.fill_quantity))
+        fill_price = Price(Decimal(payload.fill_price))
+        reference_price = Price(Decimal(payload.reference_price))
+        fee = Decimal(payload.commission)
+        timestamp = TimestampNs(payload.execution_timestamp_ns)
+        if payload.instrument_id != str(record.intent.instrument_id):
+            raise ValueError("fill instrument differs from accepted order")
+        if payload.side != record.intent.side.value:
+            raise ValueError("fill side differs from accepted order")
+        eligible = record.intent.eligible_execution_timestamp_ns
+        if eligible is None or timestamp != eligible:
+            raise ValueError("fill timestamp differs from exact eligible next-open boundary")
+        if record.intent.dataset_revision_id is None or (
+            payload.dataset_revision_id != str(record.intent.dataset_revision_id)
+        ):
+            raise ValueError("fill dataset revision differs from accepted order")
+        if payload.execution_model_id != self.fill_model.model_id:
+            raise ValueError("fill execution model differs from accepted order")
+        if quantity.amount > record.leaves_quantity.amount:
+            raise ValueError("fill quantity exceeds accepted order leaves")
+        if timestamp.value < event.ingest_ts_ns.value:
+            raise ValueError("fill event ingestion cannot precede execution timestamp")
+        fill_id = FillId(payload.fill_id)
+        fill = Fill(
+            fill_id,
+            record.intent.order_id,
+            record.intent.instrument_id,
+            record.intent.side,
+            quantity,
+            fill_price,
+            fee,
+            Currency(payload.commission_currency),
+            timestamp,
+            LiquidityFlag(payload.liquidity_flag),
+        )
+        fill_digest = sha256(canonical_json_bytes(fill)).hexdigest()
+        prior_record = self._fills.get(str(fill_id))
+        if prior_record is not None:
+            if sha256(canonical_json_bytes(prior_record.fill)).hexdigest() != fill_digest:
+                raise ValueError("fill ID was reused with conflicting content")
+            return
+        identity = self.identity_resolver(record.intent.instrument_id)
+        terms = self.cost_engine.calculate_fill_terms(
+            quantity, reference_price, record.intent.side, identity.quote_currency
+        )
+        if terms.fill_price != fill_price or terms.commission.amount != fee:
+            raise ValueError("fill price or commission differs from deterministic cost model")
+        report = build_execution_cost_report(
+            order_id=record.intent.order_id,
+            fill_id=fill_id,
+            instrument_id=record.intent.instrument_id,
+            side=record.intent.side,
+            fill_quantity=quantity,
+            decision_reference_price=record.intent.decision_reference_price or reference_price,
+            terms=terms,
+        )
+        fill_record = SimulatedFillRecord(
+            fill,
+            reference_price,
+            payload.market_data_event_id,
+            payload.execution_model_id,
+            payload.execution_model_version,
+            payload.dataset_revision_id,
+            report,
+        )
+        with localcontext() as ctx:
+            ctx.prec = 34
+            cumulative = record.cumulative_filled_quantity.amount + quantity.amount
+            leaves = record.leaves_quantity.amount - quantity.amount
+            if leaves < 0:
+                raise ValueError("fill would create negative leaves quantity")
+            total_value = (
+                (record.average_fill_price.amount if record.average_fill_price else Decimal(0))
+                * record.cumulative_filled_quantity.amount
+                + fill_price.amount * quantity.amount
+            )
+            average = total_value / cumulative
+        full = leaves == 0
+        next_state = OrderState.FILLED if full else (
+            OrderState.PARTIALLY_FILLED
+            if record.state in (OrderState.ACKED, OrderState.CANCEL_PENDING)
+            else OrderState.REPLACE_PENDING
+        )
+        pending_cancel = record.pending_cancel and not full
+        pending_replacement = record.pending_replacement if not full else None
+        replacement_sequence = (
+            record.pending_replacement.replacement_sequence
+            if full and record.pending_replacement is not None
+            else record.replacement_sequence
+        )
+        updated = replace(
+            record,
+            state=next_state,
+            cumulative_filled_quantity=Quantity(cumulative),
+            leaves_quantity=Quantity(leaves),
+            fill_ids=record.fill_ids + (str(fill_id),),
+            average_fill_price=Price(average),
+            updated_at_ns=timestamp,
+            pending_cancel=pending_cancel,
+            pending_replacement=pending_replacement,
+            replacement_sequence=replacement_sequence,
+        )
+        # If a prior crash committed the ledger but not OMS state, verify and finish the OMS commit.
+        applied = dict(self.ledger.state.applied_fills).get(str(fill_id))
+        if applied is None:
+            self.ledger.apply_fill(
+                fill,
+                identity,
+                source_reference="stage-6.4-simulated-fill",
+                event_id=str(event.event_id),
+            )
+        elif applied != fill_digest:
+            raise ValueError("ledger contains conflicting content for this fill ID")
+        self._orders[str(record.intent.order_id)] = updated
+        self._fills[str(fill_id)] = fill_record
+        self._event_digests[str(event.event_id)] = sha256(
+            canonical_json_bytes(event)
+        ).hexdigest()
+        lifecycle = LifecycleEvent.FULL_FILL if full else LifecycleEvent.PARTIAL_FILL
+        self._append_transition(
+            updated,
+            record.state,
+            lifecycle,
+            next_state,
+            timestamp,
+            record.cumulative_filled_quantity.amount,
+            cumulative,
+            record.leaves_quantity.amount,
+            leaves,
+            "simulated fill applied exactly once through Stage 4 scheduler",
+            event_id=str(event.event_id),
+        )
+
+    def checkpoint(self) -> OmsCheckpoint:
+        return OmsCheckpoint(
+            1,
+            self.orders,
+            self.fills,
+            self.transitions,
+            tuple(sorted(self._event_digests.items())),
+        )
+
+    @classmethod
+    def restore(
+        cls,
+        ledger: PortfolioLedger,
+        scheduler: EventScheduler,
+        identity_resolver: Callable[[InstrumentId], InstrumentIdentity],
+        checkpoint: OmsCheckpoint,
+        *,
+        fill_model: FillModel | None = None,
+        cost_engine: ExecutionCostEngine | None = None,
+    ) -> OrderManager:
+        manager = cls(
+            ledger,
+            scheduler,
+            identity_resolver,
+            fill_model=fill_model,
+            cost_engine=cost_engine,
+        )
+        ledger_fills = dict(ledger.state.applied_fills)
+        for item in checkpoint.fills:
+            fill_id = str(item.fill.fill_id)
+            digest = sha256(canonical_json_bytes(item.fill)).hexdigest()
+            if ledger_fills.get(fill_id) != digest:
+                raise ValueError("OMS checkpoint fill does not reconcile to portfolio ledger")
+        manager._orders = {str(item.intent.order_id): item for item in checkpoint.orders}
+        manager._fills = {str(item.fill.fill_id): item for item in checkpoint.fills}
+        manager._transitions = list(checkpoint.transitions)
+        manager._event_digests = dict(checkpoint.event_digests)
+        return manager
+
+    def _commit_order_transition(
+        self,
+        updated: OrderRecord,
+        previous: OrderRecord,
+        event_type: LifecycleEvent,
+        timestamp_ns: TimestampNs,
+        reason: str,
+        event_id: str | None,
+    ) -> None:
+        key = str(updated.intent.order_id)
+        self._orders[key] = updated
+        self._append_transition(
+            updated,
+            previous.state,
+            event_type,
+            updated.state,
+            timestamp_ns,
+            previous.cumulative_filled_quantity.amount,
+            updated.cumulative_filled_quantity.amount,
+            previous.leaves_quantity.amount,
+            updated.leaves_quantity.amount,
+            reason,
+            event_id,
+        )
+
+    def _append_transition(
+        self,
+        record: OrderRecord,
+        previous_state: OrderState | None,
+        event_type: LifecycleEvent,
+        next_state: OrderState,
+        timestamp_ns: TimestampNs,
+        filled_before: Decimal,
+        filled_after: Decimal,
+        leaves_before: Decimal,
+        leaves_after: Decimal,
+        reason: str,
+        event_id: str | None = None,
+    ) -> None:
+        transition_id = event_id or sha256(
+            canonical_json_bytes(
+                (
+                    str(record.intent.order_id),
+                    event_type.value,
+                    timestamp_ns.value,
+                    filled_before,
+                    filled_after,
+                    leaves_before,
+                    leaves_after,
+                    len(self._transitions),
+                )
+            )
+        ).hexdigest()
+        self._transitions.append(
+            OrderTransition(
+                str(record.intent.order_id),
+                previous_state,
+                event_type,
+                next_state,
+                transition_id,
+                timestamp_ns,
+                filled_before,
+                filled_after,
+                leaves_before,
+                leaves_after,
+                reason,
+            )
+        )
