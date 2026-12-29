@@ -1614,3 +1614,28 @@ def test_feature_handler_rejects_invalid_configuration_and_empty_policy() -> Non
             configuration_hash="a" * 64,
             numerical_policy_version=" ",
         )
+
+
+def test_feature_lineage_validates_all_source_and_dependency_ids() -> None:
+    with pytest.raises(ValueError, match="source_event_id"):
+        FeatureLineage("", "dataset", "revision", "record", ())
+    with pytest.raises(ValueError, match="input record IDs must be unique"):
+        FeatureLineage(
+            "event", "dataset", "revision", "record", (), ("record", "record")
+        )
+    with pytest.raises(ValueError, match="current source record must be last"):
+        FeatureLineage(
+            "event", "dataset", "revision", "record", (), ("record", "later")
+        )
+    with pytest.raises(ValueError, match="dependency result IDs must be unique"):
+        FeatureLineage(
+            "event", "dataset", "revision", "record", ("dep", "dep")
+        )
+    with pytest.raises(ValueError, match="dependency result IDs must be nonempty"):
+        FeatureLineage("event", "dataset", "revision", "record", ("",))
+    lineage = FeatureLineage(
+        "event", "dataset", "revision", "record", (), ("prior", "record")
+    )
+    assert lineage.digest == FeatureLineage(
+        "event", "dataset", "revision", "record", (), ("prior", "record")
+    ).digest
