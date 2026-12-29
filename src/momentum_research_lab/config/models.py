@@ -504,7 +504,11 @@ class AppConfig(StrictModel):
         if self.strategy.decision_interval != self.market_data.default_interval:
             raise ValueError("strategy.decision_interval must match market_data.default_interval")
         if self.momentum_strategy.decision_interval != self.market_data.default_interval:
-            raise ValueError("momentum_strategy.decision_interval must match market_data.default_interval")
+            raise ValueError(
+                "momentum_strategy.decision_interval must match market_data.default_interval"
+            )
         if self.strategy_engine.decision_interval != self.market_data.default_interval:
-            raise ValueError("strategy_engine.decision_interval must match market_data.default_interval")
+            raise ValueError(
+                "strategy_engine.decision_interval must match market_data.default_interval"
+            )
         return self
