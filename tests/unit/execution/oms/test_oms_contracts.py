@@ -775,6 +775,17 @@ def test_conflicting_replay_of_existing_fill_id_is_rejected() -> None:
         manager._apply_fill_event(conflict)
 
 
+
+def test_duplicate_fill_id_with_changed_market_provenance_is_rejected() -> None:
+    manager, _ = _active_manager()
+    event = _pending_fill_event(manager)
+    manager.process_next()
+    changed = replace(
+        event, payload=replace(event.payload, market_data_event_id="different-open-event")
+    )
+    with pytest.raises(ValueError, match="conflicting content or provenance"):
+        manager._apply_fill_event(changed)
+
 def test_fill_older_than_current_order_state_is_not_applied() -> None:
     manager, record = _active_manager()
     event = _pending_fill_event(manager)
