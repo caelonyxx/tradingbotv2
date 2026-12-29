@@ -654,6 +654,7 @@ def test_planning_rejection_requires_a_reason() -> None:
 
 
 def test_precision_helpers_reject_invalid_inputs_and_constraints() -> None:
+    from momentum_research_lab.execution.errors import UnsupportedHistoricalConstraintsError
     from momentum_research_lab.execution.precision import (
         MarketOrderConstraints,
         resolve_market_constraints,
@@ -666,11 +667,11 @@ def test_precision_helpers_reject_invalid_inputs_and_constraints() -> None:
     with pytest.raises(ValueError):
         round_down_to_step(Decimal("1"), Decimal("0"))
     item = identity("BTCUSDT", "BTC")
-    with pytest.raises(Exception, match="historical validity"):
+    with pytest.raises(UnsupportedHistoricalConstraintsError, match="historical validity"):
         resolve_market_constraints(metadata(item, historical=False))
-    with pytest.raises(Exception, match="unknown mandatory"):
+    with pytest.raises(UnsupportedHistoricalConstraintsError, match="unknown mandatory"):
         resolve_market_constraints(metadata(item, unknown_filters=("MARKET_LOT_SIZE",)))
-    with pytest.raises(Exception, match="quantity step"):
+    with pytest.raises(UnsupportedHistoricalConstraintsError, match="quantity step"):
         resolve_market_constraints(metadata(item, step=None))
     constraints = MarketOrderConstraints(
         Decimal("0.1"), Decimal("1"), Decimal("10"), Decimal("100"), Decimal("500")
@@ -680,7 +681,10 @@ def test_precision_helpers_reject_invalid_inputs_and_constraints() -> None:
     assert "minimum quantity" in validate_market_order(Decimal("0.5"), price, constraints)
     assert "maximum quantity" in validate_market_order(Decimal("11"), price, constraints)
     assert "minimum notional" in validate_market_order(Decimal("1"), price, constraints)
-    assert "maximum notional" in validate_market_order(Decimal("10"), price, constraints)
+    maximum_notional = MarketOrderConstraints(
+        Decimal("0.1"), Decimal("1"), Decimal("100"), None, Decimal("50")
+    )
+    assert "maximum notional" in validate_market_order(Decimal("10"), price, maximum_notional)
     assert validate_market_order(Decimal("5"), price, constraints) is None
 
 
@@ -814,14 +818,21 @@ def test_planner_rejects_inconsistent_global_inputs(mutation, error) -> None:
 def test_cash_scaling_rejects_negative_cash_non_buy_and_missing_step() -> None:
     from momentum_research_lab.execution.cash_constraints import scale_buy_intents
 
-    _, _, _, prices, _, _, plan = plan_default()
+    _, _, _, _, _, _, plan = plan_default()
+    execution_prices = {
+        intent.instrument_id: ExecutionPrice(
+            Price(Decimal("100")), EXECUTION, REVISION, f"open-{intent.instrument_id}"
+        )
+        for intent in plan.buy_intents
+    }
     with pytest.raises(ValueError, match="nonnegative"):
-        scale_buy_intents(plan.buy_intents, Money(Decimal("-1"), USDT), {}, ExecutionConfig())
+        scale_buy_intents(plan.buy_intents, Money(Decimal("-1"), USDT), execution_prices, ExecutionConfig())
+    sell_intent = replace(plan.buy_intents[0], side=OrderSide.SELL)
     with pytest.raises(ValueError, match="buy intents only"):
-        scale_buy_intents(plan.sell_intents, Money(Decimal("1000"), USDT), {}, ExecutionConfig())
+        scale_buy_intents((sell_intent,), Money(Decimal("1000"), USDT), execution_prices, ExecutionConfig())
     no_step = replace(plan.buy_intents[0], quantity_step=None)
     with pytest.raises(ValueError, match="quantity step"):
-        scale_buy_intents((no_step,), Money(Decimal("1000"), USDT), prices, ExecutionConfig())
+        scale_buy_intents((no_step,), Money(Decimal("1000"), USDT), execution_prices, ExecutionConfig())
 
 
 def test_cash_scaling_classifies_all_rejection_reasons_and_empty_batch() -> None:
@@ -850,8 +861,6 @@ def test_execution_batch_rejects_currency_and_missing_price() -> None:
 
 
 def test_rebalance_plan_validates_order_identity_and_decision_values() -> None:
-    from momentum_research_lab.execution.rebalance import RebalancePlan
-
     _, _, _, _, _, _, plan = plan_default()
     with pytest.raises(ValueError, match="follow"):
         replace(plan, eligible_execution_ts_ns=plan.decision_ts_ns)
