@@ -329,7 +329,7 @@ class CombinedMarketStateFeature:
         self,
         observation: FeatureObservation,
         dependencies: tuple[FeatureResult, ...],
-        state: None,
+        state: FeatureState | None,
     ) -> FeatureComputation:
         if state is not None or len(dependencies) != 3:
             raise ValueError("combined market state requires three stateless dependencies")
