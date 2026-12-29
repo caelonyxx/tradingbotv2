@@ -823,6 +823,8 @@ def test_parameter_fields_enforce_types_ranges_allowed_values_and_relations() ->
         ParameterField(" ", ParameterType.STRING, "x")
     with pytest.raises(ValueError):
         ParameterConstraint(" ", ParameterRelation.NOT_EQUAL, 0)
+    with pytest.raises(ValueError, match="bounds must be finite"):
+        ParameterField("p", ParameterType.NUMBER, Decimal("1"), minimum=Decimal("NaN"))
     cases = (
         (ParameterType.INTEGER, True),
         (ParameterType.NUMBER, False),
@@ -830,6 +832,8 @@ def test_parameter_fields_enforce_types_ranges_allowed_values_and_relations() ->
         (ParameterType.STRING, 1),
         (ParameterType.NUMBER, float("nan")),
         (ParameterType.NUMBER, float("inf")),
+        (ParameterType.NUMBER, Decimal("NaN")),
+        (ParameterType.NUMBER, Decimal("Infinity")),
     )
     for value_type, value in cases:
         schema = FeatureParameterSchema((ParameterField("p", value_type, 1),))
