@@ -8,7 +8,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-from momentum_research_lab.data.instruments.history import MetadataLookupResult, MetadataLookupStatus
+from momentum_research_lab.data.instruments.history import (
+    MetadataLookupResult,
+    MetadataLookupStatus,
+)
 from momentum_research_lab.domain.enums import InstrumentStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, VenueId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
@@ -69,7 +72,11 @@ class UniverseSnapshot:
 
     @property
     def active(self) -> tuple[UniverseInstrument, ...]:
-        return tuple(item for item in self.configured_instruments if item.status is UniverseStatus.ACTIVE)
+        return tuple(
+            item
+            for item in self.configured_instruments
+            if item.status is UniverseStatus.ACTIVE
+        )
 
 
 def make_universe_snapshot(
@@ -130,9 +137,15 @@ def universe_instrument_from_pit(
         metadata = None
     else:
         metadata = lookup.record
-        if metadata.listing_at_ns is not None and metadata.listing_at_ns.value > decision_ts_ns.value:
+        if (
+            metadata.listing_at_ns is not None
+            and metadata.listing_at_ns.value > decision_ts_ns.value
+        ):
             status = UniverseStatus.NOT_YET_LISTED
-        elif metadata.delisted_at_ns is not None and metadata.delisted_at_ns.value <= decision_ts_ns.value:
+        elif (
+            metadata.delisted_at_ns is not None
+            and metadata.delisted_at_ns.value <= decision_ts_ns.value
+        ):
             status = UniverseStatus.DELISTED
         elif metadata.status is InstrumentStatus.ACTIVE:
             status = UniverseStatus.ACTIVE
