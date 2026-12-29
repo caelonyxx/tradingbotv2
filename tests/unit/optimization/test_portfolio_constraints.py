@@ -19,8 +19,8 @@ from momentum_research_lab.optimization.constraints import (
     InstrumentEligibility,
     LiquidityCapacity,
     PortfolioConstraintEvaluator,
-    TurnoverConvention,
     TransitionCostEstimate,
+    TurnoverConvention,
     serialize_constraint_report,
 )
 
@@ -88,8 +88,13 @@ def rule(
     )
 
 
-def evaluator(*rules: ConstraintRule, convention: TurnoverConvention = TurnoverConvention.GROSS_L1) -> PortfolioConstraintEvaluator:
-    return PortfolioConstraintEvaluator(ConstraintConfiguration("risk-v1", tuple(rules), convention))
+def evaluator(
+    *rules: ConstraintRule,
+    convention: TurnoverConvention = TurnoverConvention.GROSS_L1,
+) -> PortfolioConstraintEvaluator:
+    return PortfolioConstraintEvaluator(
+        ConstraintConfiguration("risk-v1", tuple(rules), convention)
+    )
 
 
 def result(report, constraint_id: str):
@@ -120,8 +125,14 @@ def test_missing_target_and_missing_eligibility_are_not_silently_defaulted() -> 
     missing_state = evaluator().evaluate(inputs((weight(A, "0.2"), weight(B, "0")), (long(A),)))
     assert missing_weight.outcome is ConstraintOutcome.MISSING_REQUIRED_INFORMATION
     assert missing_state.outcome is ConstraintOutcome.MISSING_REQUIRED_INFORMATION
-    assert result(missing_weight, f"ELIGIBILITY:{B}").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
-    assert result(missing_state, f"ELIGIBILITY:{B}").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
+    assert (
+        result(missing_weight, f"ELIGIBILITY:{B}").status
+        is ConstraintStatus.MISSING_REQUIRED_INFORMATION
+    )
+    assert (
+        result(missing_state, f"ELIGIBILITY:{B}").status
+        is ConstraintStatus.MISSING_REQUIRED_INFORMATION
+    )
 
 
 def test_no_valid_long_produces_explicit_no_allocation() -> None:
@@ -191,7 +202,10 @@ def test_missing_liquidity_and_cost_information_fail_closed() -> None:
     ).evaluate(inputs((weight(A, "0.2"),), (long(A),)))
     assert result(report, "liquidity").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
     assert result(report, "cost").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
-    assert result(report, "cash-feasibility").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
+    assert (
+        result(report, "cash-feasibility").status
+        is ConstraintStatus.MISSING_REQUIRED_INFORMATION
+    )
     assert report.outcome is ConstraintOutcome.MISSING_REQUIRED_INFORMATION
 
 
@@ -247,7 +261,12 @@ def test_fully_invested_uses_configured_target_and_tolerance() -> None:
 
 def test_disabled_rule_is_not_applicable_and_warning_does_not_approve_hard_violation() -> None:
     report = evaluator(
-        rule("warning", ConstraintCategory.GROSS_EXPOSURE, threshold="0.1", severity=ConstraintSeverity.WARNING),
+        rule(
+            "warning",
+            ConstraintCategory.GROSS_EXPOSURE,
+            threshold="0.1",
+            severity=ConstraintSeverity.WARNING,
+        ),
         rule("disabled", ConstraintCategory.NET_EXPOSURE, threshold="0.1", enabled=False),
     ).evaluate(inputs((weight(A, "0.5"),), (long(A),)))
     assert result(report, "warning").status is ConstraintStatus.VIOLATED
@@ -258,7 +277,13 @@ def test_disabled_rule_is_not_applicable_and_warning_does_not_approve_hard_viola
 def test_transaction_cost_limit_uses_stage_six_estimate() -> None:
     report = evaluator(
         rule("cost", ConstraintCategory.TRANSACTION_COST, threshold="5")
-    ).evaluate(inputs((weight(A, "0.5"),), (long(A),), cost=TransitionCostEstimate(money("8"), "COST", "1.0", "BASELINE", "a" * 64)))
+    ).evaluate(
+        inputs(
+            (weight(A, "0.5"),),
+            (long(A),),
+            cost=TransitionCostEstimate(money("8"), "COST", "1.0", "BASELINE", "a" * 64),
+        )
+    )
     assert result(report, "cost").violation_magnitude == Decimal("3")
 
 
@@ -266,7 +291,10 @@ def test_rule_and_input_validation_reject_conflicting_or_invalid_data() -> None:
     with pytest.raises(ValueError, match="minimum constraint weight"):
         rule("bad", ConstraintCategory.INSTRUMENT_WEIGHT, scope=(A,), minimum="0.8", maximum="0.2")
     with pytest.raises(ValueError, match="unique"):
-        ConstraintConfiguration("v1", (rule("x", ConstraintCategory.GROSS_EXPOSURE, threshold="1"),) * 2)
+        ConstraintConfiguration(
+            "v1",
+            (rule("x", ConstraintCategory.GROSS_EXPOSURE, threshold="1"),) * 2,
+        )
     with pytest.raises(ValueError, match="integer"):
         rule("count", ConstraintCategory.MIN_POSITIONS, threshold="1.5")
     with pytest.raises(ValueError, match="NAV must be positive"):
