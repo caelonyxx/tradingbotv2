@@ -167,14 +167,18 @@ class RealizedVolatilityFeature:
         )
         if operator_result.status is OperatorStatus.WARMING_UP:
             return self._warming(state)
-        if operator_result.status is not OperatorStatus.VALID or operator_result.value is None:
+        if (
+            operator_result.status is not OperatorStatus.VALID
+            or operator_result.value is None
+            or isinstance(operator_result.value, tuple)
+        ):
             return self._invalid(
                 state,
                 "REALIZED_VARIANCE_INVALID",
                 f"rolling variance returned {operator_result.status.value}",
                 FeatureValidityStatus.NUMERICALLY_UNSTABLE,
             )
-        value = math.sqrt(float(operator_result.value))
+        value = math.sqrt(operator_result.value)
         if not math.isfinite(value):
             return self._invalid(
                 state,
@@ -249,8 +253,12 @@ class RealizedVolatilityFeature:
                 tuple(state["timestamps_ns"]),
             )
         )
-        availability = json.loads(values["available_at_ns_json"])
-        records = json.loads(values["source_record_ids_json"])
+        availability_json = values.get("available_at_ns_json")
+        records_json = values.get("source_record_ids_json")
+        if not isinstance(availability_json, str) or not isinstance(records_json, str):
+            raise ValueError("realized volatility snapshot is missing lineage")
+        availability = json.loads(availability_json)
+        records = json.loads(records_json)
         return RealizedVolatilityState(
             self.window,
             variance,
@@ -296,7 +304,12 @@ class AnnualizedRealizedVolatilityFeature:
     def initialize(self, observation: FeatureObservation) -> None:
         return None
 
-    def update(self, observation, dependencies, state) -> FeatureComputation:
+    def update(
+        self,
+        observation: FeatureObservation,
+        dependencies: tuple[FeatureResult, ...],
+        state: FeatureState | None,
+    ) -> FeatureComputation:
         if state is not None or len(dependencies) != 1:
             raise ValueError("annualized realized volatility requires one dependency")
         dependency = dependencies[0]
