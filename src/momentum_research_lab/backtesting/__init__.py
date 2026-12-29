@@ -13,8 +13,8 @@ from momentum_research_lab.backtesting.analytics import (
 from momentum_research_lab.backtesting.runner import (
     BacktestDay,
     BacktestDayResult,
-    BacktestRunResult,
     BacktestRunner,
+    BacktestRunResult,
 )
 
 __all__ = [
