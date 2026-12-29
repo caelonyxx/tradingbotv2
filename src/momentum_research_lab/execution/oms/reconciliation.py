@@ -19,6 +19,7 @@ class OmsReconciliation:
     order_quantity_differences: tuple[tuple[str, Decimal], ...]
     missing_ledger_fill_ids: tuple[str, ...]
     conflicting_ledger_fill_ids: tuple[str, ...]
+    untracked_ledger_fill_ids: tuple[str, ...]
     inventory_differences: tuple[tuple[str, Decimal], ...]
 
 
@@ -41,6 +42,8 @@ def reconcile_oms(manager: OrderManager, ledger: PortfolioLedger) -> OmsReconcil
         signed = fill.fill_quantity.amount if fill.side.value == "BUY" else -fill.fill_quantity.amount
         instrument_key = str(fill.instrument_id)
         signed_inventory[instrument_key] = signed_inventory.get(instrument_key, Decimal(0)) + signed
+    manager_fill_ids = {str(item.fill.fill_id) for item in manager.fills}
+    untracked = sorted(set(applied) - manager_fill_ids)
     order_differences: list[tuple[str, Decimal]] = []
     for order in manager.orders:
         key = str(order.intent.order_id)
@@ -62,9 +65,10 @@ def reconcile_oms(manager: OrderManager, ledger: PortfolioLedger) -> OmsReconcil
         len(manager.orders),
         len(manager.fills),
         ledger.state.ledger_sequence,
-        not (order_differences or missing or conflicting or inventory_differences),
+        not (order_differences or missing or conflicting or untracked or inventory_differences),
         tuple(order_differences),
         tuple(sorted(missing)),
         tuple(sorted(conflicting)),
+        tuple(untracked),
         tuple(inventory_differences),
     )
