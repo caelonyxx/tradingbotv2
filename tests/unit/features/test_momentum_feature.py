@@ -21,6 +21,7 @@ from momentum_research_lab.domain.identifiers import (
 from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
+from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.price.returns import DailyCloseReturnFeature
 from momentum_research_lab.features.price.momentum import (
     REQUIRED_CLOSES,
