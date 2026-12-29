@@ -41,8 +41,11 @@ class FeatureComputation:
 class Feature(Protocol):
     metadata: FeatureMetadata
     implementation_version: str
+    reference_id: str
 
-    def compute(
+    def initialize(self, observation: FeatureObservation) -> FeatureState | None: ...
+
+    def update(
         self,
         observation: FeatureObservation,
         dependencies: tuple[FeatureResult, ...],
