@@ -12,8 +12,13 @@ from momentum_research_lab.computation.buffers.ring_buffer import (
     RingBufferSnapshot,
 )
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
-from momentum_research_lab.domain.identifiers import FeatureId
-from momentum_research_lab.features.base import Feature, FeatureComputation, FeatureStateSnapshot
+from momentum_research_lab.features.identifiers import FeatureId
+from momentum_research_lab.features.base import (
+    Feature,
+    FeatureComputation,
+    FeatureState,
+    FeatureStateSnapshot,
+)
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
@@ -107,12 +112,12 @@ class Momentum28Feature:
         self,
         observation: FeatureObservation,
         dependencies: tuple[FeatureResult, ...],
-        state: Momentum28State | None,
+        state: FeatureState | None,
     ) -> FeatureComputation:
         if dependencies:
             raise ValueError("28-day momentum has no feature dependencies")
-        if state is None:
-            raise ValueError("28-day momentum state must be initialized before update")
+        if not isinstance(state, Momentum28State):
+            raise ValueError("28-day momentum state must be initialized and compatible")
 
         close = observation.bar.close.amount
         if not close.is_finite() or close <= 0:
