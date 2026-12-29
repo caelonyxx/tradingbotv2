@@ -8,7 +8,7 @@
 
 The Stage 7.1 evaluator is a pure portfolio-proposal validator. It consumes immutable allocation and account inputs and returns immutable diagnostic records. It does not mutate the Stage 6 ledger, positions, cash, orders, fills or historical state. Stage 6 remains authoritative for realized execution and accounting.
 
-Financial amounts use the existing Stage 2 Decimal, Money, Currency, InstrumentId and TimestampNs types. Liquidity capacity carries an observation timestamp and source reference and must be available by the decision timestamp. Estimated transition costs retain model ID/version, scenario ID and configuration hash. These are supplied inputs; this chunk does not infer opening depth or execution capacity from daily OHLCV.
+Financial amounts use the existing Stage 2 Decimal, Money, Currency, InstrumentId and TimestampNs types. Liquidity capacity carries its participation limit, observation window, observation timestamp and source reference and must be available by the decision timestamp. Estimated transition costs retain model ID/version, scenario ID and configuration hash. These are supplied inputs; this chunk does not infer opening depth or execution capacity from daily OHLCV.
 
 ## Eligibility precedence
 
