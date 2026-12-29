@@ -40,13 +40,17 @@ class PortfolioLedger:
         self.account = account
         self.journal = journal or LedgerJournal()
         self._state = LedgerState(
-            CashState(account.account_currency, account.initial_capital.amount),
+            CashState(account.account_currency, Decimal(0)),
             (), Decimal(0), Decimal(0), 0, (),
         )
         self._fill_digests: dict[str, str] = {}
         if self.journal.transactions:
             raise ValueError("restoring a nonempty journal requires an explicit state snapshot")
-        initial_state = replace(self._state, ledger_sequence=1)
+        initial_state = replace(
+            self._state,
+            cash=CashState(account.account_currency, account.initial_capital.amount),
+            ledger_sequence=1,
+        )
         self._append_transaction(
             transaction_type=TransactionType.INITIAL_CAPITAL,
             timestamp_ns=account.creation_timestamp_ns,
