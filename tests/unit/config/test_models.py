@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from momentum_research_lab.config.hashing import research_configuration_hash
+from momentum_research_lab.config.hashing import research_configuration_hash
 from momentum_research_lab.config.loader import ConfigurationLoadError, load_config
 from momentum_research_lab.config.models import (
     AppConfig,
