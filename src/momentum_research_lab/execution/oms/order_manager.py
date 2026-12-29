@@ -732,11 +732,16 @@ class OrderManager:
         )
         return updated
 
-    def schedule_fills(
-        self, order_id: OrderId | str, execution_price: ExecutionPrice, *, source_priority: int = 0
+    def _build_fill_events(
+        self,
+        record: OrderRecord,
+        execution_price: ExecutionPrice,
+        *,
+        source_priority: int,
+        source_sequence: int,
+        causation_id: EventId | None = None,
+        derived: bool = False,
     ) -> tuple[EventEnvelope, ...]:
-        """Create immutable fill events at the exact eligible open; caller runs the scheduler."""
-        record = self.get_order(order_id)
         if record.state not in (
             OrderState.ACKED,
             OrderState.PARTIALLY_FILLED,
@@ -751,8 +756,6 @@ class OrderManager:
         total = sum((item.quantity.amount for item in slices), Decimal(0))
         if total > record.leaves_quantity.amount:
             raise ValueError("fill model generated quantity beyond accepted leaves")
-        if not slices:
-            return ()
         identity = self.identity_resolver(record.intent.instrument_id)
         if identity.instrument_id != record.intent.instrument_id:
             raise ValueError("resolved instrument identity does not match accepted order")
@@ -764,8 +767,8 @@ class OrderManager:
                 item.quantity, execution_price.price, record.intent.side, identity.quote_currency
             )
             commission = terms.commission.amount
-            if not isinstance(commission, Decimal):
-                raise ValueError("commission model must return a finite amount for executed fills")
+            if not isinstance(commission, Decimal) or not commission.is_finite() or commission < 0:
+                raise ValueError("commission model must return a finite nonnegative amount")
             fill_id = FillId(
                 sha256(
                     canonical_json_bytes(
@@ -798,26 +801,47 @@ class OrderManager:
                 dataset_revision_id=str(execution_price.dataset_revision_id),
                 liquidity_flag=LiquidityFlag.TAKER.value,
             )
-            event_id = EventId(sha256(canonical_json_bytes(payload)).hexdigest())
             events.append(
                 EventEnvelope(
-                    event_id=event_id,
+                    event_id=EventId(sha256(canonical_json_bytes(payload)).hexdigest()),
                     event_type=EventType.SIMULATED_FILL_RECORDED,
                     source_id=SourceId("oms-simulator"),
                     ingest_ts_ns=execution_price.timestamp_ns,
                     schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
                     payload=payload,
+                    source_sequence=source_sequence,
+                    source_priority=source_priority,
+                    source_record_ordinal=item.ordinal,
+                    ingest_sequence=None if derived else 0,
                     available_at_ns=execution_price.timestamp_ns,
                     barrier_ts_ns=execution_price.timestamp_ns,
                     idempotency_key=f"oms-fill:{fill_id}",
+                    causation_id=causation_id,
                     correlation_id=EventId(str(record.intent.order_id)),
                     producer_category="oms",
-                    source_priority=source_priority,
                 )
             )
+        return tuple(events)
+
+    def schedule_fills(
+        self,
+        order_id: OrderId | str,
+        execution_price: ExecutionPrice,
+        *,
+        source_priority: int = 0,
+        source_sequence: int = 0,
+    ) -> tuple[EventEnvelope, ...]:
+        """Create immutable fill events at the exact eligible open; caller runs the scheduler."""
+        record = self.get_order(order_id)
+        events = self._build_fill_events(
+            record,
+            execution_price,
+            source_priority=source_priority,
+            source_sequence=source_sequence,
+        )
         for event in events:
             self.scheduler.schedule(event)
-        return tuple(events)
+        return events
 
     def schedule_batch(self, batch: object) -> tuple[EventEnvelope, ...]:
         """Schedule sells before buys in canonical instrument order at one execution boundary."""
