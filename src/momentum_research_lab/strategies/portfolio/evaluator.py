@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.engine.scheduler.barrier import SimulationBarrier, BarrierStatus
 from momentum_research_lab.strategies.context import StrategyContext
 from momentum_research_lab.strategies.portfolio.completeness import (
     InstrumentEvaluation,
@@ -105,4 +106,24 @@ def evaluate_universe(
         universe_revision=universe.revision,
         decision_ts_ns=universe.decision_ts_ns,
         evaluations=tuple(evaluations),
+    )
+
+
+
+def evaluate_completed_daily_barrier(
+    *,
+    barrier: SimulationBarrier,
+    universe: UniverseSnapshot,
+    contexts: tuple[StrategyContext, ...],
+    strategy_registry: StrategyRegistry,
+) -> StrategyEvaluationBatch:
+    """Run the cross-section only after Stage 4 proves the daily barrier complete."""
+    if barrier.status is not BarrierStatus.COMPLETED:
+        raise ValueError("strategy evaluation requires a completed Stage 4 barrier")
+    if barrier.boundary != universe.decision_ts_ns:
+        raise ValueError("completed barrier boundary does not match universe decision boundary")
+    return evaluate_universe(
+        universe=universe,
+        contexts=contexts,
+        strategy_registry=strategy_registry,
     )
