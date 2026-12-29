@@ -818,6 +818,12 @@ class OrderManager:
         if event.barrier_ts_ns is None or event.barrier_ts_ns != timestamp:
             raise ValueError("fill event must be ordered at its exact execution timestamp")
         identity = self.identity_resolver(record.intent.instrument_id)
+        if identity.instrument_id != record.intent.instrument_id:
+            raise ValueError("fill instrument identity is not canonical")
+        if identity.quote_currency != self.ledger.account.account_currency:
+            raise ValueError("fill instrument currency differs from account")
+        if fill.fee_currency != identity.quote_currency:
+            raise ValueError("fill commission currency differs from instrument quote currency")
         terms = self.cost_engine.calculate_fill_terms(
             quantity, reference_price, record.intent.side, identity.quote_currency
         )
