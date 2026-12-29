@@ -54,9 +54,9 @@ from momentum_research_lab.optimization.results import (
     OptimizationResult,
 )
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
+from momentum_research_lab.optimization.portfolio_state import PortfolioState
 from momentum_research_lab.portfolio.cash import CashState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
-from momentum_research_lab.optimization.portfolio_state import PortfolioState
 
 A = InstrumentId("BTCUSDT")
 B = InstrumentId("ETHUSDT")
@@ -66,6 +66,7 @@ USDT = Currency("USDT")
 BASE = 1_000_000_000_000
 DAY_NS = 86_400_000_000_000
 DECISION = TimestampNs(BASE + 4 * DAY_NS)
+ALPHA_SIGNAL_TIMESTAMP = TimestampNs(DECISION.value - 10)
 HASH_A = "a" * 64
 HASH_B = "b" * 64
 HASH_C = "c" * 64
@@ -98,7 +99,11 @@ def cost_model(*, unavailable_spread: bool = False) -> Stage6TransitionCostModel
     engine = ExecutionCostEngine(
         commission_model=BpsCommissionModel(Decimal("1")),
         slippage_model=FixedAdverseSlippageModel(Decimal("1")),
-        spread_model=UnavailableSpreadModel() if unavailable_spread else ZeroPriceAdjustment("ZERO_SPREAD"),
+        spread_model=(
+            UnavailableSpreadModel()
+            if unavailable_spread
+            else ZeroPriceAdjustment("ZERO_SPREAD")
+        ),
         market_impact_model=ZeroPriceAdjustment("ZERO_IMPACT"),
         model_id="STAGE6_COSTS",
         model_version="1.0.0",
@@ -174,7 +179,7 @@ def alpha_estimate(
     instrument_id: InstrumentId,
     expected_return: float,
     *,
-    signal_timestamp: TimestampNs = TimestampNs(DECISION.value - 10),
+    signal_timestamp: TimestampNs = ALPHA_SIGNAL_TIMESTAMP,
 ) -> AlphaEstimate:
     feature_ref = HASH_B if instrument_id == A else HASH_D
     return AlphaEstimate.create(
