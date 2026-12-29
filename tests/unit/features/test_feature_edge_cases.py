@@ -228,7 +228,7 @@ def test_realized_volatility_rejects_invalid_window_and_input() -> None:
 def test_ewma_rejects_invalid_close_and_bad_snapshot() -> None:
     feature = ZeroMeanEWMAVolatilityFeature()
     state = feature.initialize(obs(1))
-    invalid = obs(1, "0")
+    invalid = obs(1)
     object.__setattr__(invalid.bar.close, "amount", Decimal("0"))
     result = feature.update(invalid, (), state)
     assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
