@@ -20,6 +20,7 @@ class ConstraintCategory(StrEnum):
     GROUP_EXPOSURE = "GROUP_EXPOSURE"
     TURNOVER = "TURNOVER"
     TRANSACTION_COST = "TRANSACTION_COST"
+    INSTRUMENT_TRANSACTION_COST = "INSTRUMENT_TRANSACTION_COST"
     LIQUIDITY = "LIQUIDITY"
     CASH_BALANCE = "CASH_BALANCE"
     CASH_FEASIBILITY = "CASH_FEASIBILITY"
@@ -83,6 +84,9 @@ class ConstraintRule:
                 ConstraintCategory.GROUP_EXPOSURE: "sum_{i in scope}(abs(w_i)) <= threshold",
                 ConstraintCategory.TURNOVER: "configured_turnover_norm(w, w_current) <= threshold",
                 ConstraintCategory.TRANSACTION_COST: "estimated_transition_cost <= threshold",
+                ConstraintCategory.INSTRUMENT_TRANSACTION_COST: (
+                    "estimated_instrument_cost_i <= threshold_i"
+                ),
                 ConstraintCategory.LIQUIDITY: (
                     "trade_notional_i <= min(rule_cap, supplied_capacity_i)"
                 ),
@@ -225,16 +229,36 @@ class LiquidityCapacity:
 
 
 @dataclass(frozen=True, slots=True)
+class InstrumentTransitionCost:
+    instrument_id: InstrumentId
+    amount: Money
+
+    def __post_init__(self) -> None:
+        if self.amount.amount < 0:
+            raise ValueError("instrument transition cost must be nonnegative")
+
+
+@dataclass(frozen=True, slots=True)
 class TransitionCostEstimate:
     amount: Money
     model_id: str
     model_version: str
     scenario_id: str
     configuration_hash: str
+    instrument_costs: tuple[InstrumentTransitionCost, ...] = ()
 
     def __post_init__(self) -> None:
         if self.amount.amount < 0:
             raise ValueError("estimated transition cost must be nonnegative")
+        instrument_ids = tuple(item.instrument_id for item in self.instrument_costs)
+        if len(instrument_ids) != len(set(instrument_ids)):
+            raise ValueError("instrument transition costs must have unique instrument IDs")
+        if any(item.amount.currency != self.amount.currency for item in self.instrument_costs):
+            raise ValueError("instrument transition cost currencies must match total estimate")
+        if self.instrument_costs and sum(
+            (item.amount.amount for item in self.instrument_costs), Decimal(0)
+        ) != self.amount.amount:
+            raise ValueError("instrument transition costs must reconcile to total estimate")
         if (
             not self.model_id.strip()
             or not self.model_version.strip()
