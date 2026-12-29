@@ -1,4 +1,4 @@
-"""Independent verification references for the research and simulation platform."""
+"""Independent verification references and read-only audit contracts."""
 
 from momentum_research_lab.verification.references import (
     annualized_volatility,
@@ -27,8 +27,22 @@ from momentum_research_lab.verification.references import (
     volatility_regime,
     zero_mean_ewma_volatility,
 )
+from momentum_research_lab.verification.temporal import (
+    TemporalAuditReport,
+    TemporalAuditStatus,
+    TemporalFinding,
+    TemporalFindingCode,
+    TemporalIntegrityAuditor,
+    TemporalSeverity,
+)
 
 __all__ = [
+    "TemporalAuditReport",
+    "TemporalAuditStatus",
+    "TemporalFinding",
+    "TemporalFindingCode",
+    "TemporalIntegrityAuditor",
+    "TemporalSeverity",
     "annualized_volatility",
     "close_drawdown",
     "close_momentum",
@@ -44,9 +58,9 @@ __all__ = [
     "quote_volume_median",
     "quote_volume_zscore",
     "rolling_high",
+    "sale_cost_basis",
     "sample_covariance",
     "sample_volatility",
-    "sale_cost_basis",
     "simple_moving_average",
     "simple_return",
     "sma_spread",
