@@ -104,7 +104,11 @@ class ExecutionCostTerms:
     def __post_init__(self) -> None:
         if not self.total_adverse_rate_bps.is_finite() or self.total_adverse_rate_bps < 0:
             raise ValueError("total adverse cost rate must be finite and nonnegative")
-        if not self.model_id.strip() or not self.model_version.strip() or not self.scenario_id.strip():
+        if (
+            not self.model_id.strip()
+            or not self.model_version.strip()
+            or not self.scenario_id.strip()
+        ):
             raise ValueError("execution cost model identity must be nonempty")
         if (
             len(self.scenario_configuration_hash) != 64
@@ -259,7 +263,12 @@ class ExecutionCostEngine:
             rate = result.rate_bps / Decimal("10000")
             sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
             expected_price = reference_price.amount * (Decimal(1) + sign * rate)
-            expected_cost = quantity.amount * reference_price.amount * result.rate_bps / Decimal("10000")
+            expected_cost = (
+                quantity.amount
+                * reference_price.amount
+                * result.rate_bps
+                / Decimal("10000")
+            )
         if result.adjusted_price_amount != expected_price or result.cost_amount != expected_cost:
             raise ValueError("cost model adjustment does not reconcile to its rate and quantity")
 
