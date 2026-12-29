@@ -1082,13 +1082,16 @@ def test_stage8_independently_recalculates_optimizer_constraints() -> None:
     for instrument_id, item in eligibility_by_id.items():
         if not item.valid or item.signal_direction is not SignalDirection.LONG:
             assert weights[instrument_id] == 0
-    assert sum(
-        1
-        for instrument_id, item in eligibility_by_id.items()
-        if item.valid
-        and item.signal_direction is SignalDirection.LONG
-        and weights[instrument_id] > 0
-    ) >= 2
+    assert (
+        sum(
+            1
+            for instrument_id, item in eligibility_by_id.items()
+            if item.valid
+            and item.signal_direction is SignalDirection.LONG
+            and weights[instrument_id] > 0
+        )
+        >= 2
+    )
 
     capacities = {
         item.instrument_id: item.maximum_trade_notional.amount
@@ -1100,28 +1103,34 @@ def test_stage8_independently_recalculates_optimizer_constraints() -> None:
         )
         assert trade_notional <= min(Decimal("10000"), capacities[instrument_id])
 
-    buy_notional = sum(
-        (
-            max(
-                weights.get(instrument_id, Decimal(0))
-                - current.get(instrument_id, Decimal(0)),
-                Decimal(0),
-            )
-            for instrument_id in set(weights) | set(current)
-        ),
-        Decimal(0),
-    ) * problem.portfolio_state.nav.amount
-    sell_notional = sum(
-        (
-            max(
-                current.get(instrument_id, Decimal(0))
-                - weights.get(instrument_id, Decimal(0)),
-                Decimal(0),
-            )
-            for instrument_id in set(weights) | set(current)
-        ),
-        Decimal(0),
-    ) * problem.portfolio_state.nav.amount
+    buy_notional = (
+        sum(
+            (
+                max(
+                    weights.get(instrument_id, Decimal(0))
+                    - current.get(instrument_id, Decimal(0)),
+                    Decimal(0),
+                )
+                for instrument_id in set(weights) | set(current)
+            ),
+            Decimal(0),
+        )
+        * problem.portfolio_state.nav.amount
+    )
+    sell_notional = (
+        sum(
+            (
+                max(
+                    current.get(instrument_id, Decimal(0))
+                    - weights.get(instrument_id, Decimal(0)),
+                    Decimal(0),
+                )
+                for instrument_id in set(weights) | set(current)
+            ),
+            Decimal(0),
+        )
+        * problem.portfolio_state.nav.amount
+    )
     estimated_cost = result.estimated_transition_cost.amount.amount
     post_transition_cash = (
         problem.portfolio_state.available_cash.amount
