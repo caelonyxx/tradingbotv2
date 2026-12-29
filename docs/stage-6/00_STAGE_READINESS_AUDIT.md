@@ -132,12 +132,12 @@ No Stage 1–5 implementation is to be weakened. The Stage 6 implementation may 
 - Chunk 6.1 (portfolio ledger and accounting) was accepted and merged in PR #23.
 - Chunk 6.2 (rebalancing and execution timing) was accepted and merged in PR #24.
 - Post-merge main CI run `52454196519` passed on Python 3.11, 3.12 and 3.13, including the full test suite, all dedicated coverage gates, Ruff lint/format and strict mypy.
-- Chunk 6.3 (transaction-cost framework) was accepted and merged in PR #26. Post-merge main CI run `52458057229` passed on Python 3.11, 3.12 and 3.13. Chunk 6.4 (order lifecycle and fill simulation) remains pending.
+- Chunk 6.3 (transaction-cost framework) was accepted and merged in PR #26. Post-merge main CI run `52458057229` passed on Python 3.11, 3.12 and 3.13. Chunk 6.4 (order lifecycle and fill simulation) is in implementation and validation; its acceptance remains gated on the complete Python 3.11/3.12/3.13 matrix, dedicated 95% OMS coverage, Ruff, formatting and strict mypy.
 
 
 ## 8. Chunk 6.4 readiness audit — order lifecycle and fill simulation
 
-**Audit status:** READY WITH DOCUMENTED ADDITIVE EVENT CONTRACT EXTENSIONS  
+**Readiness status:** READY WITH DOCUMENTED ADDITIVE EVENT CONTRACT EXTENSIONS; IMPLEMENTATION IN PROGRESS  
 **Audit date:** 2026-12-29
 
 ### 8.1 Accepted upstream contracts inspected
@@ -154,12 +154,12 @@ No Stage 1–5 implementation is to be weakened. The Stage 6 implementation may 
 
 ### 8.2 Compatibility decisions
 
-1. Introduce a dedicated `OrderLifecycleState` enum for the detailed OMS FSM. Keep Stage 2 `OrderStatus` stable and provide an explicit projection for states it can represent.
-2. Append new Stage 6 order event values to `EventType`; do not change or reorder existing serialized values.
-3. Add a typed `OrderExecutionPayload` as a frozen subclass of Stage 4 `EntityReferencePayload`. Existing EventRegistry definitions accept it through their current `isinstance` payload validation. It carries fill and transition details required for deterministic replay while retaining the existing reference contract.
-4. Wrap the existing Stage 2 `Fill` in an immutable Stage 6 `SimulatedFillRecord` for execution-model identity, dataset revision, market-data event identity, idempotency and cost-report provenance. Do not create a competing Fill domain type.
-5. Use the Stage 4 scheduler's prepared-dispatch / coordinator-commit flow. The OMS transition is prevalidated before ledger application; retry handling checks both event and fill identities so a committed ledger fill cannot be applied twice.
-6. Process sells in canonical InstrumentId order, then derive buy affordability from actual post-sale ledger cash and the Stage 6.2 proportional-scaling policy.
+1. Introduce the dedicated stable-string `OrderState` enum for the detailed OMS FSM. Keep Stage 2 `OrderStatus` stable; the OMS retains its richer state without redefining the Stage 2 compatibility projection.
+2. Append additive Stage 6 lifecycle event values and `OMS_EVENT` to `EventType`; do not change or reorder existing serialized values.
+3. Register the frozen typed `OmsEventPayload` in the existing Stage 4 EventRegistry under `OMS_EVENT`. It carries action, timestamp, canonical OrderIntent/OrderId references, simulated fill and instrument identity, replacement details, reason and optional structured rejection code. It does not introduce a second dispatcher.
+4. Wrap the existing Stage 2 `Fill` in immutable `SimulatedFill` for execution-model identity/version, dataset revision, market-data event identity, idempotency and cost-report provenance. Do not create a competing Fill domain type.
+5. Use the Stage 4 scheduler's prepared-dispatch / coordinator-commit flow. The OMS transition is prevalidated before ledger application; retry handling checks event, OMS fill and ledger fill digests so a committed ledger fill cannot be applied twice, including recovery after an interrupted coordinator commit.
+6. Preserve Stage 6.2 sell-first execution batches and proportional buy scaling. The OMS also exposes deterministic sell-first batch submission with an account-level same-boundary self-cross guard.
 
 ### 8.3 Known execution-model limitation
 
@@ -168,3 +168,16 @@ The baseline `NEXT_OPEN_ASSUMED_FULL_FILL` is a deterministic OHLCV research ass
 ### 8.4 Readiness conclusion
 
 No missing upstream financial ledger or order-intent contract blocks Chunk 6.4. The only required additions are the backward-compatible detailed lifecycle/event contracts described above. Real exchange connectivity, authentication, private endpoints and live trading remain excluded.
+
+
+## 9. Chunk 6.4 implementation evidence — in progress
+
+The implementation branch `stage-6/6.4-order-lifecycle-fill-simulation` now contains:
+
+- A Stage 4-scheduled `OrderManager` with deterministic `OrderState` transitions, replacement chains, cancel/fill races, terminal-state non-regression and structured `OrderRejection` records.
+- The `NEXT_OPEN_ASSUMED_FULL_FILL` model and an explicit capacity-limited partial-fill fixture model. Fill creation requires exact eligible-open timestamp, pinned dataset revision and instrument identity; no OHLCV fallback is used.
+- Per-fill Stage 6.3 cost attribution and Stage 6.1 ledger booking. Cash, inventory, quantity, fee, realized-PnL and fill-content digests are reconciled.
+- A combined checkpoint containing ledger, scheduler, OMS history/fills/rejections, execution-model IDs, dataset revisions and configuration hashes. Recovery handles a ledger commit that occurred before the OMS in-memory commit without double booking.
+- An additive 95% OMS coverage gate in `.github/workflows/ci.yml`, plus adversarial tests for partial fills, cancel/replace races, duplicate/conflicting fills, missing opens, insufficient cash/inventory, replay, checkpoint restore and financial reconciliation.
+
+This is an implementation evidence record, not a completion declaration. Final acceptance is withheld until the latest branch head passes every required CI job on Python 3.11, 3.12 and 3.13, including dedicated coverage, Ruff lint, format and strict mypy.
