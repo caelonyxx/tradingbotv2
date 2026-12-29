@@ -235,7 +235,10 @@ class ZeroMeanEWMAVolatilityFeature:
         if not isinstance(seed_squares, list) or not isinstance(records, list):
             raise ValueError("EWMA snapshot history must be JSON lists")
         ring_snapshot = snapshot.operator_snapshots[1]
-        if ring_snapshot.operator_type != "ring_buffer":
+        if (
+            ring_snapshot.operator_type != "ring_buffer"
+            or ring_snapshot.operator_version != "1.0.0"
+        ):
             raise ValueError("EWMA close buffer snapshot type mismatch")
         params = dict(ring_snapshot.parameters)
         state_values = dict(ring_snapshot.state)
