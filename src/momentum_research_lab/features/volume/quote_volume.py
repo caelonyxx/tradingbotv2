@@ -73,7 +73,11 @@ class QuoteLogVolumeFeature:
         if dependencies or state is not None:
             raise ValueError("log quote volume is a stateless source feature")
         volume = observation.bar.quote_volume
-        if not isinstance(volume, Decimal) or not volume.is_finite() or volume < 0:
+        if (
+            not isinstance(volume, Decimal)
+            or not volume.is_finite()
+            or volume < 0
+        ):
             return FeatureComputation(
                 None,
                 FeatureValidity(
@@ -118,7 +122,9 @@ def create_quote_mean_feature(window: int) -> RollingMarketFieldFeature:
     return RollingMarketFieldFeature(
         feature_id=f"volume.quote_mean.{window}d",
         name=f"{window}-day mean quote volume",
-        description=f"Arithmetic mean of the latest {window} consecutive quote-volume observations.",
+        description=(
+            f"Arithmetic mean of the latest {window} consecutive quote-volume observations."
+        ),
         category=FeatureCategory.VOLUME,
         field="quote_volume",
         window=window,
@@ -133,7 +139,9 @@ def create_quote_median_feature(window: int) -> RollingMarketFieldFeature:
     return RollingMarketFieldFeature(
         feature_id=f"volume.quote_median.{window}d",
         name=f"{window}-day median quote volume",
-        description=f"Exact linear-interpolated median of the latest {window} consecutive quote-volume observations.",
+        description=(
+            f"Exact linear-interpolated median of the latest {window} consecutive quote-volume observations."
+        ),
         category=FeatureCategory.VOLUME,
         field="quote_volume",
         window=window,
