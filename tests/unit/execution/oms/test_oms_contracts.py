@@ -934,6 +934,38 @@ def test_batch_buy_affordability_is_proportional_and_cash_safe() -> None:
     assert result.actual_post_sell_cash == Money(Decimal("10000"), Currency("USDT"))
     assert result.reconciliation.reconciled
 
+
+def test_batch_buy_sizing_uses_original_targets_not_stale_planned_scaling() -> None:
+    manager = _new_manager()
+    first = replace(
+        _intent(), order_id=OrderId("batch-original-1"),
+        requested_quantity=Quantity(Decimal("80")),
+    )
+    second = replace(
+        _intent(), order_id=OrderId("batch-original-2"),
+        requested_quantity=Quantity(Decimal("80")),
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "btc-open"
+    )
+    batch = _execution_batch(
+        (), (first, second), ((InstrumentId("BTC-USDT"), price),)
+    )
+    batch = replace(
+        batch,
+        post_sell_available_cash=Money(Decimal("1000"), Currency("USDT")),
+        scaled_buy_intents=tuple(
+            replace(item, requested_quantity=Quantity(Decimal("10")))
+            for item in batch.scaled_buy_intents
+        ),
+    )
+    result = manager.schedule_batch(batch)
+    accepted = [quantity.amount for _, quantity in result.accepted_buy_quantities]
+    assert all(quantity > Decimal("10") for quantity in accepted)
+    assert sum(accepted) < Decimal("160")
+    assert result.actual_post_sell_cash == Money(Decimal("10000"), Currency("USDT"))
+    assert result.reconciliation.reconciled
+
 def test_schedule_batch_rejects_missing_and_wrong_boundary_price_references() -> None:
     manager = _new_manager()
     intent = _intent()
