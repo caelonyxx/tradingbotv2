@@ -289,6 +289,11 @@ class ProposalOutcome:
             raise ValueError("proposal-free outcome requires an explicit rejection reason")
         if self.proposal is not None and self.rejection_reason_code is not None:
             raise ValueError("successful proposal cannot carry a rejection reason")
+        if self.audit.excluded_count != len(self.exclusions):
+            raise ValueError("proposal outcome exclusion count does not match its ledger")
+        ids = tuple(item.instrument_id for item in self.exclusions)
+        if ids != tuple(sorted(ids, key=str)) or len(ids) != len(set(ids)):
+            raise ValueError("proposal outcome exclusions must be unique and canonically ordered")
 
 
 def classify_universe_member(
