@@ -170,7 +170,7 @@ class OptimizationEngine:
 
         minimum_positions = max(
             (
-                int(rule.threshold)
+                math.ceil(rule.threshold)
                 for rule in hard_rules
                 if rule.category is ConstraintCategory.MIN_POSITIONS
                 and rule.threshold is not None
