@@ -246,6 +246,25 @@ class OrderManager:
     def submit(self, intent: OrderIntent, timestamp_ns: TimestampNs) -> EventId:
         return self.schedule(OmsAction.NEW, timestamp_ns, order_intent=intent)
 
+    def submit_batch(
+        self, intents: tuple[OrderIntent, ...], timestamp_ns: TimestampNs
+    ) -> tuple[EventId, ...]:
+        """Preflight account-level self-cross and schedule a canonical sell-first batch."""
+        self.validate_no_self_cross(intents)
+        ordered = tuple(
+            sorted(
+                intents,
+                key=lambda item: (
+                    0 if item.side is OrderSide.SELL else 1,
+                    str(item.instrument_id),
+                    str(item.order_id),
+                ),
+            )
+        )
+        if len({item.order_id for item in ordered}) != len(ordered):
+            raise ValueError("execution batch contains duplicate order IDs")
+        return tuple(self.submit(item, timestamp_ns) for item in ordered)
+
     def validate(self, order_id: OrderId, timestamp_ns: TimestampNs) -> EventId:
         return self.schedule(OmsAction.VALIDATED, timestamp_ns, order_id=order_id)
 
