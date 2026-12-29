@@ -25,18 +25,9 @@ A proposal is created after completed bar (t). The planner requires the account 
 
 Order sizing uses only the completed decision close:
 
-[
-TargetNotional_{i,t}=w_{i,t}	imes NAV_t
-]
-
-[
-Q^*_{i,t}=operatorname{floorToStep}
-left(rac{TargetNotional_{i,t}}{Close_{i,t}},s_iight)
-]
-
-[
-Delta Q_{i,t}=Q^*_{i,t}-Q_{i,t}
-]
+- Target notional = target weight × decision-time NAV.
+- Target quantity = target notional ÷ decision close, rounded down to the historical quantity step.
+- Quantity delta = target quantity − current quantity.
 
 Positive delta creates BUY; negative delta creates SELL; zero delta creates no order. The order's eligible timestamp must be strictly later than the decision timestamp and is taken from the Stage 5 proposal. The next-open price is not available to the sizing calculation.
 
@@ -65,13 +56,13 @@ Order IDs and idempotency keys are SHA-256 identities derived from canonical ord
 
 Execution batching is performed at the eligible next-open boundary. Sells are ordered before buys. Buy scaling receives the actual post-sale available cash from the ledger; it does not estimate or pre-spend expected sell proceeds.
 
-For each buy, the configured adverse slippage and per-side commission assumptions are applied to the exact next-open reference to estimate required cash. If the total exceeds available cash:
+For each buy, the configured adverse slippage and per-side commission assumptions are applied to the exact next-open reference to estimate required cash. If total required cash exceeds available post-sale cash, calculate a common scaling factor:
 
-[
-alpha=minleft(1,rac{AvailableCash}{TotalRequiredCost}ight)
-]
+`alpha = min(1, available_cash / total_required_cost)`
 
-Each buy quantity is scaled by the same (alpha), rounded down to its historical quantity step, and revalidated against quantity and notional filters at the execution reference. The batch preserves original intents, scaled intents, rejected buys, discarded quantity residuals, original/remaining required cash, scaling factor, price-event references, dataset revision and execution configuration hash.
+Scale each buy quantity by alpha, round down to its historical quantity step, and revalidate quantity and notional filters at the adjusted buy fill reference.
+
+Sell intents are also revalidated at the execution boundary using the adverse sell fill reference (next-open price reduced by configured slippage). Sell intents that fail historical quantity or notional constraints are retained in the batch with structured rejection reasons and are excluded from eligible sell intents. The batch preserves original and eligible sell intents, sell rejections, original and scaled buy intents, rejected buys, discarded quantity residuals, original/remaining required cash, scaling factor, price-event references, dataset revision and execution configuration hash.
 
 The default assumptions are configurable simulation inputs: 10 bps commission per side and 5 bps adverse slippage per side. They are not claimed to be a current venue fee schedule or a measured execution result.
 
@@ -83,6 +74,6 @@ At the execution boundary, missing, wrong-timestamp or wrong-revision open refer
 
 ## 7. Tests and acceptance
 
-Tests cover decision-close sizing, next-open eligibility, deterministic identity, canonical order sorting, missing/invalid/inactive metadata, PIT metadata checks, market quantity-step rounding, minimum notional, current holdings absent from the proposal, no-change targets, partial reductions, sell-first ordering, proportional cash scaling, price gaps, residual cash, zero affordability, missing opens and wrong execution timestamps/revisions.
+Tests cover decision-close sizing, next-open eligibility, deterministic identity, canonical order sorting, missing/invalid/inactive metadata, PIT metadata checks, market quantity-step rounding, minimum notional, current holdings absent from the proposal, no-change targets, partial reductions, sell-first ordering, buy and sell execution-boundary constraint checks, proportional cash scaling, price gaps, residual cash, zero affordability, missing opens and wrong execution timestamps/revisions.
 
 Acceptance additionally requires a dedicated 95% execution-planning coverage gate, the full Python 3.11/3.12/3.13 matrix, Ruff lint/format and strict mypy. End-to-end order lifecycle and fill application remain in Chunk 6.4.
