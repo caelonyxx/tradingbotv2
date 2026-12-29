@@ -1290,3 +1290,35 @@ def test_fill_commit_rejects_missing_barrier_timestamp() -> None:
     with pytest.raises(ValueError, match="exact execution timestamp"):
         manager._apply_fill_event(replace(event, barrier_ts_ns=None))
 
+
+
+def test_order_record_rejects_corrupt_pending_flags_and_sequences() -> None:
+    with pytest.raises(ValueError, match="nonnegative integer"):
+        replace(_pending_record(), replacement_sequence=-1)
+    with pytest.raises(ValueError, match="boolean"):
+        replace(_pending_record(), pending_cancel=1)
+    with pytest.raises(ValueError, match="CANCEL_PENDING"):
+        replace(_pending_record(), state=OrderState.CANCEL_PENDING)
+    with pytest.raises(ValueError, match="REPLACE_PENDING"):
+        replace(_pending_record(), state=OrderState.REPLACE_PENDING)
+    with pytest.raises(ValueError, match="cannot both be pending"):
+        replace(
+            _pending_record(),
+            state=OrderState.REPLACE_PENDING,
+            pending_cancel=True,
+            pending_replacement=PendingReplacement(
+                "new-client", 1, Quantity(Decimal("1")), TimestampNs(12)
+            ),
+        )
+    with pytest.raises(ValueError, match="nonempty strings"):
+        replace(_pending_record(), fill_ids=("",))
+
+
+def test_checkpoint_and_transition_versions_reject_boolean_values() -> None:
+    manager, _ = _manager_with_fill()
+    checkpoint = manager.checkpoint()
+    with pytest.raises(ValueError, match="schema"):
+        replace(checkpoint, schema_version=True)
+    with pytest.raises(ValueError, match="unsupported"):
+        replace(_valid_transition(), transition_version=True)
+
