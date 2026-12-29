@@ -78,6 +78,11 @@ class TrendSpreadFeature:
         if state is not None or len(dependencies) != 2:
             raise ValueError("trend spread requires exactly two stateless dependencies")
         fast, slow = dependencies
+        if (
+            fast.feature_id != FeatureId("trend.sma.close.20d")
+            or slow.feature_id != FeatureId("trend.sma.close.50d")
+        ):
+            raise ValueError("trend spread dependency identifiers do not match SMA20/SMA50")
         if fast.value is None or slow.value is None:
             return FeatureComputation(
                 None,
@@ -154,6 +159,8 @@ class TrendRegimeFeature:
         if state is not None or len(dependencies) != 1:
             raise ValueError("trend regime requires exactly one stateless dependency")
         spread = dependencies[0]
+        if spread.feature_id != FeatureId("trend.sma_spread.20_50"):
+            raise ValueError("trend regime requires the registered 20/50 SMA spread")
         if not spread.validity.is_valid or spread.value is None:
             return FeatureComputation(
                 None,
