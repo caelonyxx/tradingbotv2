@@ -913,3 +913,155 @@ def test_partial_recovery_transition_table_is_explicit() -> None:
     assert OrderStateMachine.transition(
         OrderState.REPLACE_PENDING, LifecycleEvent.REPLACE_REJECT_PARTIAL
     ) is OrderState.PARTIALLY_FILLED
+
+
+def test_expiration_helper_skips_pending_and_unresolved_orders() -> None:
+    from momentum_research_lab.execution.oms.expiration import expire_unfilled_orders
+
+    manager, record = _active_manager()
+    manager._orders[str(record.intent.order_id)] = replace(
+        record, intent=replace(record.intent, eligible_execution_timestamp_ns=None)
+    )
+    assert expire_unfilled_orders(manager, TimestampNs(20)) == ()
+    manager2, record2 = _active_manager()
+    manager2.request_cancel(record2.intent.order_id, TimestampNs(13))
+    assert expire_unfilled_orders(manager2, TimestampNs(20)) == ()
+    manager3, record3 = _active_manager()
+    manager3.request_replace(
+        record3.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(13)
+    )
+    assert expire_unfilled_orders(manager3, TimestampNs(20)) == ()
+
+
+def test_mark_unknown_from_accepted_order_and_recover() -> None:
+    manager, record = _active_manager()
+    unknown = manager.mark_unknown(record.intent.order_id, TimestampNs(13), "exchange state unknown")
+    assert unknown.state is OrderState.UNKNOWN_RECONCILE
+    assert manager.mark_unknown(record.intent.order_id, TimestampNs(14), "duplicate") == unknown
+    recovered = manager.reconcile_recovery_state(
+        record.intent.order_id, TimestampNs(15), accepted=True
+    )
+    assert recovered.state is OrderState.ACKED
+
+
+def test_replace_is_blocked_while_cancel_is_pending() -> None:
+    manager, record = _active_manager()
+    manager.request_cancel(record.intent.order_id, TimestampNs(13))
+    with pytest.raises(ValueError, match="cancellation is pending"):
+        manager.request_replace(
+            record.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(14)
+        )
+
+
+def test_schedule_batch_rejects_dataset_revision_mismatch() -> None:
+    manager = _new_manager()
+    intent = _intent()
+    wrong_revision = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("other-revision"), "open"
+    )
+    batch = SimpleNamespace(
+        execution_timestamp_ns=20,
+        execution_price_references=((InstrumentId("BTC-USDT"), wrong_revision),),
+        eligible_sell_intents=(),
+        scaled_buy_intents=(intent,),
+    )
+    with pytest.raises(ValueError, match="revision differs"):
+        manager.schedule_batch(batch)
+
+
+def test_reconciliation_detects_conflicting_fill_digest() -> None:
+    manager, fill_record = _manager_with_fill()
+    conflicting_ledger = PortfolioLedger(manager.ledger.account)
+    conflicting_fill = replace(fill_record.fill, fill_price=Price(Decimal("101")))
+    conflicting_ledger.apply_fill(conflicting_fill, "conflicting-event")
+    manager.ledger = conflicting_ledger
+    report = reconcile_oms(manager, conflicting_ledger)
+    assert report.conflicting_ledger_fill_ids == (str(fill_record.fill.fill_id),)
+    assert not report.reconciled
+
+
+def test_reconciliation_detects_order_quantity_and_extra_inventory_differences() -> None:
+    manager, fill_record = _manager_with_fill()
+    record = manager.get_order(fill_record.fill.order_id)
+    manager._orders[str(record.intent.order_id)] = replace(
+        record,
+        accepted_quantity=Quantity(Decimal("1")),
+        cumulative_filled_quantity=Quantity(Decimal("1")),
+        leaves_quantity=Quantity(Decimal(0)),
+    )
+    report = reconcile_oms(manager, manager.ledger)
+    assert report.order_quantity_differences
+    extra_ledger = PortfolioLedger(manager.ledger.account)
+    extra_ledger.apply_fill(fill_record.fill, "original-fill-event")
+    extra_fill = replace(
+        fill_record.fill,
+        fill_id=FillId("extra-fill"),
+        order_id=OrderId("external-order"),
+        fill_quantity=Quantity(Decimal("1")),
+    )
+    extra_ledger.apply_fill(extra_fill, "extra-fill-event")
+    manager.ledger = extra_ledger
+    inventory_report = reconcile_oms(manager, extra_ledger)
+    assert inventory_report.inventory_differences
+
+
+def test_fill_quantity_step_and_minimum_constraints_reject_without_booking() -> None:
+    manager, record = _active_manager()
+    manager._orders[str(record.intent.order_id)] = replace(
+        record, intent=replace(record.intent, quantity_step=Quantity(Decimal("0.3")))
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open-20"
+    )
+    event = manager.schedule_fills(record.intent.order_id, price)[0]
+    manager.process_next()
+    updated = manager.get_order(record.intent.order_id)
+    assert updated.state is OrderState.REJECTED
+    assert updated.rejection_code is OrderRejectionCode.INVALID_QUANTITY_STEP
+    assert manager.ledger.state.applied_fills == ()
+
+
+def test_fill_minimum_quantity_and_notional_rejections_are_explicit() -> None:
+    small_model = DeterministicPartialFillModel((Decimal("0.1"),))
+    manager, record = _active_manager(fill_model=small_model)
+    manager._orders[str(record.intent.order_id)] = replace(
+        record,
+        intent=replace(record.intent, minimum_quantity=Quantity(Decimal("0.5")))
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open-20"
+    )
+    manager.schedule_fills(record.intent.order_id, price)
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).rejection_code is OrderRejectionCode.BELOW_MINIMUM_QUANTITY
+    manager2, record2 = _active_manager()
+    manager2._orders[str(record2.intent.order_id)] = replace(
+        record2, intent=replace(record2.intent, minimum_notional=Decimal("300"))
+    )
+    manager2.schedule_fills(record2.intent.order_id, price)
+    manager2.process_next()
+    assert manager2.get_order(record2.intent.order_id).rejection_code is OrderRejectionCode.BELOW_MINIMUM_NOTIONAL
+
+
+def test_partial_fill_then_invalid_remainder_cancels_only_leaves() -> None:
+    model = DeterministicPartialFillModel((Decimal("0.5"), Decimal("0.5")))
+    manager, record = _active_manager(fill_model=model)
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open-20"
+    )
+    events = manager.schedule_fills(record.intent.order_id, price)
+    manager.process_next()
+    partial = manager.get_order(record.intent.order_id)
+    manager._orders[str(record.intent.order_id)] = replace(
+        partial, intent=replace(partial.intent, minimum_notional=Decimal("300"))
+    )
+    with pytest.raises(ValueError, match="older than current order state"):
+        manager._apply_fill_event(events[1])
+
+
+def test_order_manager_checkpoint_contains_deterministic_transition_digests() -> None:
+    manager, record = _active_manager()
+    manager.request_cancel(record.intent.order_id, TimestampNs(13))
+    checkpoint = manager.checkpoint()
+    assert checkpoint.event_digests
+    assert tuple(sorted(checkpoint.event_digests)) == checkpoint.event_digests
