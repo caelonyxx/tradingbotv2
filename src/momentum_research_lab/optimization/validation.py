@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import platform
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
 from hashlib import sha256
 from typing import Any
@@ -12,6 +13,9 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from momentum_research_lab.domain.enums import SignalDirection
+from momentum_research_lab.domain.identifiers import InstrumentId
+from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.optimization.alpha import (
     AlphaInputError,
@@ -105,7 +109,7 @@ class RiskValidationReport:
     validation_id: str
     optimization_id: str
     input_snapshot_id: str
-    decision_timestamp: Any
+    decision_timestamp: TimestampNs
     portfolio_id: str
     decision: RiskDecision
     failure_codes: tuple[RiskValidationCode, ...]
@@ -113,7 +117,7 @@ class RiskValidationReport:
     risk_metrics: PortfolioRiskMetrics | None
     expected_return_per_period: float | None
     transition_cost: TransitionCostEstimate | None
-    turnover: Any | None
+    turnover: Decimal | None
     constraint_report: ConstraintEvaluationReport | None
     configuration_hash: str
     reproducibility_metadata: tuple[tuple[str, str], ...]
@@ -163,7 +167,7 @@ class RiskValidationReport:
         *,
         optimization_id: str,
         input_snapshot_id: str,
-        decision_timestamp: Any,
+        decision_timestamp: TimestampNs,
         portfolio_id: str,
         decision: RiskDecision,
         failure_codes: tuple[RiskValidationCode, ...],
@@ -171,7 +175,7 @@ class RiskValidationReport:
         risk_metrics: PortfolioRiskMetrics | None,
         expected_return_per_period: float | None,
         transition_cost: TransitionCostEstimate | None,
-        turnover: Any | None,
+        turnover: Decimal | None,
         constraint_report: ConstraintEvaluationReport | None,
         configuration_hash: str,
         reproducibility_metadata: tuple[tuple[str, str], ...],
@@ -247,7 +251,7 @@ class RiskValidationReport:
         risk_metrics: PortfolioRiskMetrics | None,
         expected_return_per_period: float | None,
         transition_cost: TransitionCostEstimate | None,
-        turnover: Any | None,
+        turnover: Decimal | None,
         constraint_report: ConstraintEvaluationReport | None,
         configuration_hash: str,
         reproducibility_metadata: tuple[tuple[str, str], ...],
@@ -345,7 +349,7 @@ class IndependentRiskValidationEngine:
                 and weight != 0
             ) or (
                 eligibility.valid
-                and eligibility.signal_direction.value == "FLAT"
+                and eligibility.signal_direction is SignalDirection.FLAT
                 and weight != 0
             ):
                 reject(
@@ -359,10 +363,11 @@ class IndependentRiskValidationEngine:
                 RiskValidationCode.MISSING_COVARIANCE,
                 "independent risk validation requires the original covariance estimate",
             )
+            decision = RiskDecision.REJECTED if failures else RiskDecision.INDETERMINATE
             return self._report(
                 problem,
                 result,
-                RiskDecision.INDETERMINATE,
+                decision,
                 failures + indeterminate,
                 diagnostics,
             )
@@ -371,6 +376,22 @@ class IndependentRiskValidationEngine:
             reject(
                 RiskValidationCode.INVALID_COVARIANCE,
                 "covariance instrument order differs from the eligible LONG universe",
+            )
+        if not covariance.diagnostics.positive_semidefinite:
+            reject(
+                RiskValidationCode.INVALID_COVARIANCE,
+                "covariance diagnostics do not certify a positive-semidefinite matrix",
+            )
+        if len(result.solver_result.weights) != len(covariance.instrument_ids) or any(
+            not self._close(
+                float(result.solver_result.weights[index]),
+                float(target_by_id.get(instrument_id, Decimal(0))),
+            )
+            for index, instrument_id in enumerate(covariance.instrument_ids)
+        ):
+            reject(
+                RiskValidationCode.SOLVER_WEIGHT_MISMATCH,
+                "solver vector does not reconcile with target weights in covariance instrument order",
             )
         if result.covariance_metadata != CovarianceMetadata.from_estimate(covariance):
             reject(
@@ -381,7 +402,7 @@ class IndependentRiskValidationEngine:
         risk_metrics: PortfolioRiskMetrics | None = None
         expected_return: float | None = None
         transition_cost: TransitionCostEstimate | None = None
-        turnover = None
+        turnover: Decimal | None = None
         independent_report: ConstraintEvaluationReport | None = None
 
         try:
@@ -470,10 +491,13 @@ class IndependentRiskValidationEngine:
         }
         turnover_l1 = sum(
             (
-                abs(target_by_id.get(instrument_id, 0) - current_by_id.get(instrument_id, 0))
+                abs(
+                    target_by_id.get(instrument_id, Decimal(0))
+                    - current_by_id.get(instrument_id, Decimal(0))
+                )
                 for instrument_id in expected_universe
             ),
-            start=0,
+            start=Decimal(0),
         )
         turnover = (
             turnover_l1 / 2
@@ -587,8 +611,8 @@ class IndependentRiskValidationEngine:
     def _independent_risk_metrics(
         self,
         covariance_matrix: tuple[tuple[float, ...], ...],
-        instrument_ids: tuple[Any, ...],
-        target_by_id: dict[Any, Any],
+        instrument_ids: tuple[InstrumentId, ...],
+        target_by_id: dict[InstrumentId, Decimal],
         periods_per_year: int | None,
     ) -> PortfolioRiskMetrics:
         weights = np.asarray(
@@ -729,7 +753,7 @@ class IndependentRiskValidationEngine:
         risk_metrics: PortfolioRiskMetrics | None = None,
         expected_return: float | None = None,
         transition_cost: TransitionCostEstimate | None = None,
-        turnover: Any | None = None,
+        turnover: Decimal | None = None,
         constraint_report: ConstraintEvaluationReport | None = None,
     ) -> RiskValidationReport:
         return RiskValidationReport.create(
