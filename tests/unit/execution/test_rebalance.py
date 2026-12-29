@@ -491,7 +491,7 @@ def test_current_holding_missing_from_target_universe_gets_sell_intent() -> None
     assert plan.sell_intents[0].side is OrderSide.SELL
     assert tuple(str(item.instrument_id) for item in plan.buy_intents) == ("BTCUSDT", "ETHUSDT")
 
- 
+
 def test_quantity_sizing_rounds_down_to_historical_market_step() -> None:
     proposal, account, snapshot, prices, registry, identities = make_environment()
     btc_id = InstrumentId("BTCUSDT")
