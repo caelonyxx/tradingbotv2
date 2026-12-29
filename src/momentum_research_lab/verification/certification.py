@@ -9,7 +9,11 @@ from enum import StrEnum
 
 from momentum_research_lab.infrastructure.hashing import sha256_bytes
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
-from momentum_research_lab.verification.evidence import EvidenceCategory, EvidenceResult, EvidenceSeverity
+from momentum_research_lab.verification.evidence import (
+    EvidenceCategory,
+    EvidenceResult,
+    EvidenceSeverity,
+)
 from momentum_research_lab.verification.registry import EvidenceSnapshot
 
 _GIT_SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -107,7 +111,9 @@ class ReleaseManifest:
             or self.evaluated_at_ns < 0
             or self.max_evidence_age_ns < 0
         ):
-            raise ValueError("release evaluation time and evidence age must be nonnegative integers")
+            raise ValueError(
+                "release evaluation time and evidence age must be nonnegative integers"
+            )
         if not self.python_compatibility_matrix and not incomplete_status:
             raise ValueError("Python compatibility matrix must be explicit")
         if any(not item.strip() for item in self.python_compatibility_matrix):
@@ -119,7 +125,9 @@ class ReleaseManifest:
         if any(not item.strip() for item in self.dataset_identifiers):
             raise ValueError("dataset identifiers must be nonempty")
         if not self.dataset_identifiers and not incomplete_status:
-            raise ValueError("dataset identifiers must be explicit, including a not-applicable reason")
+            raise ValueError(
+                "dataset identifiers must be explicit, including a not-applicable reason"
+            )
         if self.python_compatibility_matrix != tuple(sorted(set(self.python_compatibility_matrix))):
             raise ValueError("Python compatibility matrix must be unique and sorted")
         if self.configuration_fingerprints != tuple(sorted(set(self.configuration_fingerprints))):
@@ -128,13 +136,18 @@ class ReleaseManifest:
             raise ValueError("dataset identifiers must be unique and sorted")
         if self.evidence_ids != tuple(sorted(set(self.evidence_ids))):
             raise ValueError("evidence identifiers must be unique and sorted")
-        if self.required_categories != tuple(sorted(set(self.required_categories), key=lambda x: x.value)):
+        if self.required_categories != tuple(
+            sorted(set(self.required_categories), key=lambda x: x.value)
+        ):
             raise ValueError("required evidence categories must be unique and sorted")
         if self.test_results != tuple(sorted(self.test_results)):
             raise ValueError("test results must be canonically sorted")
         if self.coverage_results != tuple(sorted(self.coverage_results)):
             raise ValueError("coverage results must be canonically sorted")
-        if any(not math.isfinite(value) or value < 0 or value > 100 for _, value in self.coverage_results):
+        if any(
+            not math.isfinite(value) or value < 0 or value > 100
+            for _, value in self.coverage_results
+        ):
             raise ValueError("coverage percentages must be finite values from 0 to 100")
         if self.static_analysis_results != tuple(sorted(self.static_analysis_results)):
             raise ValueError("static-analysis results must be canonically sorted")
@@ -199,7 +212,10 @@ class ReleaseManifest:
         else:
             for finding in self.findings:
                 suffix = f" (evidence ID: {finding.evidence_id})" if finding.evidence_id else ""
-                lines.append(f"- **{finding.severity.value} — {finding.code}:** {finding.diagnostic}{suffix}")
+                lines.append(
+                    f"- **{finding.severity.value} — {finding.code}:** "
+                    f"{finding.diagnostic}{suffix}"
+                )
         return "\n".join(lines) + "\n"
 
 
@@ -214,23 +230,49 @@ def _report_sections(
     supplied_map = dict(supplied)
     if set(supplied_map) - set(_REPORT_HEADINGS):
         raise ValueError("technical report contains an unknown section")
-    findings_text = "\n".join(f"- {x.severity.value} {x.code}: {x.diagnostic}" for x in findings) or "No unresolved findings."
+    findings_text = (
+        "\n".join(f"- {x.severity.value} {x.code}: {x.diagnostic}" for x in findings)
+        or "No unresolved findings."
+    )
     defaults = {
-        "Executive summary": f"Release decision: {status.value}. Decision is derived from the immutable evidence snapshot, completeness, severity and freshness policy.",
+        "Executive summary": (
+            f"Release decision: {status.value}. Decision is derived from the immutable "
+            "evidence snapshot, completeness, severity and freshness policy."
+        ),
         "Architecture verification": "NOT_RECORDED: architecture evidence was not supplied.",
-        "Mathematical verification": "NOT_RECORDED: mathematical verification detail was not supplied.",
-        "Temporal integrity results": "NOT_RECORDED: temporal verification detail was not supplied.",
-        "Accounting reconciliation": "NOT_RECORDED: accounting reconciliation detail was not supplied.",
+        "Mathematical verification": (
+            "NOT_RECORDED: mathematical verification detail was not supplied."
+        ),
+        "Temporal integrity results": (
+            "NOT_RECORDED: temporal verification detail was not supplied."
+        ),
+        "Accounting reconciliation": (
+            "NOT_RECORDED: accounting reconciliation detail was not supplied."
+        ),
         "Robustness findings": "NOT_RECORDED: robustness evidence was not supplied.",
         "Reproducibility findings": "NOT_RECORDED: reproducibility detail was not supplied.",
-        "Test suite results": "\n".join(f"- {n}: {v}" for n, v in test_results) or "NOT_RECORDED: no test results supplied.",
-        "Coverage statistics": "\n".join(f"- {n}: {v:.2f}%" for n, v in coverage_results) or "NOT_RECORDED: no coverage results supplied.",
-        "Static analysis results": "\n".join(f"- {n}: {v}" for n, v in static_analysis_results) or "NOT_RECORDED: no static-analysis results supplied.",
-        "Performance benchmarks": "NOT_RUN: no benchmark evidence supplied; no performance threshold is inferred.",
+        "Test suite results": (
+            "\n".join(f"- {n}: {v}" for n, v in test_results)
+            or "NOT_RECORDED: no test results supplied."
+        ),
+        "Coverage statistics": (
+            "\n".join(f"- {n}: {v:.2f}%" for n, v in coverage_results)
+            or "NOT_RECORDED: no coverage results supplied."
+        ),
+        "Static analysis results": (
+            "\n".join(f"- {n}: {v}" for n, v in static_analysis_results)
+            or "NOT_RECORDED: no static-analysis results supplied."
+        ),
+        "Performance benchmarks": (
+            "NOT_RUN: no benchmark evidence supplied; no performance threshold is inferred."
+        ),
         "Known limitations": "\n".join(f"- {x}" for x in known_limitations) or "None recorded.",
         "Outstanding defects": "\n".join(f"- {x}" for x in outstanding_defects) or "None recorded.",
         "Release decision": f"{status.value}\n\n{findings_text}",
-        "Supporting evidence references": "\n".join(f"- {x}" for x in evidence_ids) or "No evidence identifiers recorded.",
+        "Supporting evidence references": (
+            "\n".join(f"- {x}" for x in evidence_ids)
+            or "No evidence identifiers recorded."
+        ),
     }
     return tuple((name, supplied_map.get(name, defaults[name])) for name in _REPORT_HEADINGS)
 
@@ -253,26 +295,72 @@ def certify_release(
     """Evaluate evidence completeness, severity, freshness and manifest completeness."""
     if not _GIT_SHA.fullmatch(repository_commit):
         raise ValueError("release repository commit must be a full lowercase Git SHA")
-    if isinstance(evaluated_at_ns, bool) or not isinstance(evaluated_at_ns, int) or evaluated_at_ns < 0:
+    if (
+        isinstance(evaluated_at_ns, bool)
+        or not isinstance(evaluated_at_ns, int)
+        or evaluated_at_ns < 0
+    ):
         raise ValueError("release evaluation timestamp must be nonnegative")
-    if isinstance(max_evidence_age_ns, bool) or not isinstance(max_evidence_age_ns, int) or max_evidence_age_ns < 0:
+    if (
+        isinstance(max_evidence_age_ns, bool)
+        or not isinstance(max_evidence_age_ns, int)
+        or max_evidence_age_ns < 0
+    ):
         raise ValueError("maximum evidence age must be a nonnegative integer")
     if any(not isinstance(x, EvidenceCategory) for x in required_categories):
         raise ValueError("required categories must use EvidenceCategory values")
     categories = tuple(sorted(set(required_categories), key=lambda x: x.value))
     findings: list[CertificationFinding] = []
     if not snapshot.records:
-        findings.append(CertificationFinding("NO_EVIDENCE", EvidenceSeverity.HIGH, "The evidence registry is empty."))
+        findings.append(
+            CertificationFinding(
+                "NO_EVIDENCE",
+                EvidenceSeverity.HIGH,
+                "The evidence registry is empty.",
+            )
+        )
 
     for record in snapshot.records:
         if record.repository_commit != repository_commit:
-            findings.append(CertificationFinding("COMMIT_MISMATCH", EvidenceSeverity.HIGH, "Evidence was produced for a different repository commit.", record.evidence_id))
+            findings.append(
+                CertificationFinding(
+                    "COMMIT_MISMATCH",
+                    EvidenceSeverity.HIGH,
+                    "Evidence was produced for a different repository commit.",
+                    record.evidence_id,
+                )
+            )
         if record.executed_at_ns > evaluated_at_ns:
-            findings.append(CertificationFinding("EVIDENCE_FROM_FUTURE", EvidenceSeverity.HIGH, "Evidence timestamp is later than certification time.", record.evidence_id))
-        elif evaluated_at_ns - record.executed_at_ns > max_evidence_age_ns and record.category in categories and record.result is EvidenceResult.PASS:
-            findings.append(CertificationFinding("STALE_REQUIRED_EVIDENCE", EvidenceSeverity.HIGH, f"Passing {record.category.value} evidence exceeds the freshness window.", record.evidence_id))
+            findings.append(
+                CertificationFinding(
+                    "EVIDENCE_FROM_FUTURE",
+                    EvidenceSeverity.HIGH,
+                    "Evidence timestamp is later than certification time.",
+                    record.evidence_id,
+                )
+            )
+        elif (
+            evaluated_at_ns - record.executed_at_ns > max_evidence_age_ns
+            and record.category in categories
+            and record.result is EvidenceResult.PASS
+        ):
+            findings.append(
+                CertificationFinding(
+                    "STALE_REQUIRED_EVIDENCE",
+                    EvidenceSeverity.HIGH,
+                    f"Passing {record.category.value} evidence exceeds the freshness window.",
+                    record.evidence_id,
+                )
+            )
         if record.result is not EvidenceResult.PASS:
-            findings.append(CertificationFinding(f"UNRESOLVED_{record.result.value}", record.severity, record.diagnostic, record.evidence_id))
+            findings.append(
+                CertificationFinding(
+                    f"UNRESOLVED_{record.result.value}",
+                    record.severity,
+                    record.diagnostic,
+                    record.evidence_id,
+                )
+            )
 
     missing_categories = []
     for category in categories:
@@ -284,7 +372,13 @@ def certify_release(
         )
         if not passing:
             missing_categories.append(category)
-            findings.append(CertificationFinding("MISSING_REQUIRED_CATEGORY", EvidenceSeverity.HIGH, f"No fresh passing evidence exists for required category {category.value}."))
+            findings.append(
+                CertificationFinding(
+                    "MISSING_REQUIRED_CATEGORY",
+                    EvidenceSeverity.HIGH,
+                    f"No fresh passing evidence exists for required category {category.value}.",
+                )
+            )
 
     missing_metadata = []
     if not python_compatibility_matrix:
@@ -302,12 +396,31 @@ def certify_release(
     if not static_analysis_results:
         missing_metadata.append("static-analysis results")
     if missing_metadata:
-        findings.append(CertificationFinding("INCOMPLETE_RELEASE_MANIFEST", EvidenceSeverity.MEDIUM, "Release manifest is missing: " + ", ".join(missing_metadata) + "."))
+        findings.append(
+            CertificationFinding(
+                "INCOMPLETE_RELEASE_MANIFEST",
+                EvidenceSeverity.MEDIUM,
+                "Release manifest is missing: " + ", ".join(missing_metadata) + ".",
+            )
+        )
 
-    ordered = tuple(sorted(findings, key=lambda x: (x.severity.value, x.code, x.evidence_id or "", x.diagnostic)))
+    ordered = tuple(
+        sorted(
+            findings,
+            key=lambda x: (
+                x.severity.value,
+                x.code,
+                x.evidence_id or "",
+                x.diagnostic,
+            ),
+        )
+    )
     if not snapshot.records:
         status = ReleaseStatus.NOT_EVALUATED
-    elif any(x.severity is EvidenceSeverity.CRITICAL and x.code == "UNRESOLVED_FAIL" for x in ordered):
+    elif any(
+        x.severity is EvidenceSeverity.CRITICAL and x.code == "UNRESOLVED_FAIL"
+        for x in ordered
+    ):
         status = ReleaseStatus.REJECTED
     elif any(
         x.severity in _BLOCKING_SEVERITIES
@@ -340,16 +453,27 @@ def certify_release(
         known_limitations=limitations, outstanding_defects=defects, supplied=report_sections,
     )
     payload = {
-        "schema_version": 1, "project_identifier": project_identifier, "stage_identifier": stage_identifier,
+        "schema_version": 1,
+        "project_identifier": project_identifier,
+        "stage_identifier": stage_identifier,
         "repository_commit": repository_commit, "release_candidate_id": release_candidate_id,
-        "python_compatibility_matrix": python_matrix, "dependency_lock_sha256": dependency_lock_sha256,
+        "python_compatibility_matrix": python_matrix,
+        "dependency_lock_sha256": dependency_lock_sha256,
         "configuration_fingerprints": configs, "dataset_identifiers": datasets,
         "evidence_snapshot_sha256": snapshot.snapshot_sha256, "evidence_ids": evidence_ids,
         "test_results": tests, "coverage_results": coverage, "static_analysis_results": static,
         "known_limitations": limitations, "outstanding_defects": defects,
         "evaluated_at_ns": evaluated_at_ns, "max_evidence_age_ns": max_evidence_age_ns,
         "required_categories": tuple(x.value for x in categories), "status": status.value,
-        "findings": tuple({"code": x.code, "severity": x.severity.value, "diagnostic": x.diagnostic, "evidence_id": x.evidence_id} for x in ordered),
+        "findings": tuple(
+            {
+                "code": x.code,
+                "severity": x.severity.value,
+                "diagnostic": x.diagnostic,
+                "evidence_id": x.evidence_id,
+            }
+            for x in ordered
+        ),
         "report_sections": sections,
     }
     digest = sha256_bytes(canonical_json_bytes(payload))
