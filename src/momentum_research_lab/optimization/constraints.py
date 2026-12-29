@@ -13,6 +13,7 @@ from momentum_research_lab.domain.primitives import Money, TimestampNs
 
 class ConstraintCategory(StrEnum):
     INSTRUMENT_WEIGHT = "INSTRUMENT_WEIGHT"
+    LONG_ONLY = "LONG_ONLY"
     GROSS_EXPOSURE = "GROSS_EXPOSURE"
     NET_EXPOSURE = "NET_EXPOSURE"
     GROUP_EXPOSURE = "GROUP_EXPOSURE"
@@ -80,6 +81,9 @@ class ConstraintRule:
         if self.minimum is not None and self.maximum is not None:
             if self.minimum > self.maximum:
                 raise ValueError("minimum constraint weight exceeds maximum")
+        if self.category is ConstraintCategory.MIN_POSITIONS:
+            if self.threshold != self.threshold.to_integral_value():
+                raise ValueError("minimum positions threshold must be an integer")
         if self.category is ConstraintCategory.INSTRUMENT_WEIGHT:
             if len(self.scope) != 1 or self.minimum is None and self.maximum is None:
                 raise ValueError("instrument-weight rule requires one instrument and a bound")
@@ -91,6 +95,7 @@ class ConstraintRule:
             ConstraintCategory.CASH_BALANCE,
             ConstraintCategory.MIN_POSITIONS,
             ConstraintCategory.FULLY_INVESTED,
+            ConstraintCategory.LONG_ONLY,
         ):
             if self.threshold is None:
                 raise ValueError(f"{self.category.value} rule requires a threshold")
@@ -329,6 +334,20 @@ class PortfolioConstraintEvaluator:
         )
         allocated = tuple(sorted((key for key, value in target.items() if value != 0), key=str))
         results: list[ConstraintResult] = []
+        for instrument_id in sorted(set(target) - set(eligibility), key=str):
+            results.append(
+                self._result(
+                    f"ELIGIBILITY:{instrument_id}",
+                    ConstraintCategory.INSTRUMENT_WEIGHT,
+                    ConstraintStatus.MISSING_REQUIRED_INFORMATION,
+                    ConstraintSeverity.FATAL,
+                    abs(target[instrument_id]),
+                    None,
+                    None,
+                    inputs.decision_timestamp,
+                    "target instrument has no explicit eligibility state",
+                )
+            )
         for item in inputs.eligibility:
             weight = target.get(item.instrument_id)
             if weight is None:
@@ -489,26 +508,21 @@ class PortfolioConstraintEvaluator:
             missing = tuple(item for item in rule.scope if item not in capacities or item not in target)
             if missing:
                 return self._missing(rule, inputs, "explicit liquidity capacity or target weight is missing")
-            measured = max(
-                (
-                    abs(target[item] - current.get(item, Decimal(0))) * inputs.nav.amount
-                    - capacities[item].amount
-                    for item in rule.scope
-                ),
-                default=Decimal(0),
-            )
-            if measured > 0:
-                return self._violation(rule, inputs, measured, Decimal(0), measured)
-            measured = max(
-                (
-                    abs(target[item] - current.get(item, Decimal(0))) * inputs.nav.amount
-                    for item in rule.scope
-                ),
-                default=Decimal(0),
-            )
-            threshold = max((capacities[item].amount for item in rule.scope), default=Decimal(0))
-        elif category is ConstraintCategory.CASH_BALANCE:
-            measured = inputs.available_cash.amount
+            trade_notionals = {
+                item: abs(target[item] - current.get(item, Decimal(0))) * inputs.nav.amount
+                for item in rule.scope
+            }
+            for instrument_id, trade_notional in trade_notionals.items():
+                effective_limit = min(rule.threshold or Decimal(0), capacities[instrument_id].amount)
+                if trade_notional > effective_limit:
+                    return self._violation(
+                        rule,
+                        inputs,
+                        trade_notional,
+                        effective_limit,
+                        trade_notional - effective_limit,
+                    )
+            measured = max(trade_notionals.values(), default=Decimal(0))
         elif category is ConstraintCategory.CASH_FEASIBILITY:
             if inputs.estimated_transition_cost is None:
                 return self._missing(rule, inputs, "cash feasibility requires an explicit Stage 6 cost estimate")
@@ -532,6 +546,30 @@ class PortfolioConstraintEvaluator:
             threshold = Decimal(0)
         elif category is ConstraintCategory.MIN_POSITIONS:
             measured = Decimal(sum(1 for value in target.values() if value != 0))
+            eligible_allocated = sum(
+                1
+                for item in inputs.eligibility
+                if item.valid
+                and item.signal_direction is SignalDirection.LONG
+                and target.get(item.instrument_id, Decimal(0)) != 0
+            )
+            measured = Decimal(eligible_allocated)
+            if measured < threshold:
+                return self._violation(rule, inputs, measured, threshold, threshold - measured)
+        elif category is ConstraintCategory.LONG_ONLY:
+            negative = tuple(item for item, value in target.items() if value < 0)
+            if negative:
+                return self._violation(
+                    rule,
+                    inputs,
+                    sum((abs(target[item]) for item in negative), Decimal(0)),
+                    Decimal(0),
+                    sum((abs(target[item]) for item in negative), Decimal(0)),
+                )
+            measured = Decimal(0)
+            threshold = Decimal(0)
+        elif category is ConstraintCategory.CASH_BALANCE:
+            measured = inputs.available_cash.amount
             if measured < threshold:
                 return self._violation(rule, inputs, measured, threshold, threshold - measured)
         elif category is ConstraintCategory.FULLY_INVESTED:
