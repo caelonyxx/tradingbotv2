@@ -29,6 +29,10 @@ def build_simulated_fill(
 ) -> SimulatedFill:
     """Price one fill from next-open only and calculate its fee exactly once."""
     intent = order.intent
+    if isinstance(fill_sequence, bool) or not isinstance(fill_sequence, int) or fill_sequence < 1:
+        raise ValueError("fill sequence must be a positive integer")
+    if not model_id.strip() or not model_version.strip():
+        raise ValueError("fill model identity must be nonempty")
     if execution_price.timestamp_ns.value != order.eligible_at_ns.value:
         raise ValueError("fill requires the exact eligible next-open timestamp")
     if intent.dataset_revision_id != execution_price.dataset_revision_id:
