@@ -21,7 +21,8 @@ class PositionState:
     valuation_status: str = "UNVALUED"
 
     def __post_init__(self) -> None:
-        if not all(isinstance(x, Decimal) for x in (self.quantity, self.cost_basis, self.realized_pnl)):
+        decimal_values = (self.quantity, self.cost_basis, self.realized_pnl)
+        if not all(isinstance(value, Decimal) for value in decimal_values):
             raise TypeError("position accounting values must use Decimal")
         if self.base_currency == self.quote_currency:
             raise ValueError("base and quote currencies must differ")
