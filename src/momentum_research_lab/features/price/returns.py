@@ -27,6 +27,7 @@ class DailyCloseReturnFeature:
     """Two-close simple or log return with source availability lineage."""
 
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:price-daily-returns-v1"
 
     def __init__(self, *, logarithmic: bool = False) -> None:
         self.logarithmic = logarithmic
