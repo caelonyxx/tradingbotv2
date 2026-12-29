@@ -163,6 +163,13 @@ class OrderManager:
             and intent.requested_quantity.amount < intent.minimum_quantity.amount
         ):
             return OrderRejectionCode.BELOW_MINIMUM_QUANTITY, "requested quantity is below the instrument minimum"
+        decision_notional = intent.requested_quantity.amount * intent.decision_reference_price.amount
+        if intent.minimum_notional is not None and decision_notional < intent.minimum_notional:
+            return OrderRejectionCode.BELOW_MINIMUM_NOTIONAL, "requested notional is below the instrument minimum"
+        if intent.maximum_quantity is not None and intent.requested_quantity.amount > intent.maximum_quantity.amount:
+            return OrderRejectionCode.INVALID_PROPOSAL, "requested quantity exceeds the instrument maximum"
+        if intent.maximum_notional is not None and decision_notional > intent.maximum_notional:
+            return OrderRejectionCode.INVALID_PROPOSAL, "requested notional exceeds the instrument maximum"
         return None
 
     def submit(
@@ -710,8 +717,10 @@ class OrderManager:
                 ):
                     raise ValueError("execution batch contains an intent at another boundary")
                 price = references.get(intent.instrument_id)
-                if price is None or price.timestamp_ns.value != execution_timestamp:
+                if price is None:
                     raise ValueError("execution batch is missing an exact eligible open reference")
+                if price.timestamp_ns.value != execution_timestamp:
+                    raise ValueError("execution batch price reference is at another boundary")
                 if intent.dataset_revision_id != price.dataset_revision_id:
                     raise ValueError("execution batch price revision differs from order intent")
                 record = self._orders.get(str(intent.order_id))
