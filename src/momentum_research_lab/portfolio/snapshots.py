@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 
+from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.portfolio import PortfolioSnapshot, Position
 from momentum_research_lab.domain.primitives import Money, Price, TimestampNs
 from momentum_research_lab.portfolio.account import PortfolioAccount
@@ -36,7 +37,7 @@ class AccountSnapshot:
 
 def build_snapshot(
     account: PortfolioAccount, state: LedgerState, timestamp_ns: TimestampNs,
-    marks: dict[object, ValuationMark], *,
+    marks: dict[InstrumentId, ValuationMark], *,
     mode: ValuationMode = ValuationMode.STRICT_VALUATION,
     dataset_revision_references: tuple[str, ...] = (),
 ) -> AccountSnapshot:
