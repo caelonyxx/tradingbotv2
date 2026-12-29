@@ -66,6 +66,11 @@ class OptimizationNoAllocation:
             raise ValueError("no-allocation outcome requires an explicit reason")
         if any(weight.weight != 0 for weight in self.target_weights):
             raise ValueError("no-allocation outcome cannot contain nonzero target weights")
+        instrument_ids = tuple(item.instrument_id for item in self.target_weights)
+        if instrument_ids != tuple(sorted(set(instrument_ids), key=str)):
+            raise ValueError("no-allocation target weights must be unique and ordered")
+        if not self.portfolio_id.strip():
+            raise ValueError("no-allocation portfolio ID must be nonempty")
         if self.outcome is not ConstraintOutcome.NO_ALLOCATION:
             raise ValueError("no-allocation outcome must preserve its explicit state")
         if len(self.input_snapshot_id) != 64 or any(
@@ -190,6 +195,11 @@ class OptimizationResult:
             raise ValueError("portfolio turnover must be finite and nonnegative")
         if self.alpha_estimate_ids != tuple(sorted(set(self.alpha_estimate_ids))):
             raise ValueError("alpha estimate IDs must be unique and ordered")
+        if any(
+            len(reference) != 64 or any(char not in "0123456789abcdef" for char in reference)
+            for reference in self.alpha_estimate_ids
+        ):
+            raise ValueError("alpha estimate references must be lowercase SHA-256")
         if self.reproducibility_metadata != tuple(sorted(set(self.reproducibility_metadata))):
             raise ValueError("reproducibility metadata must be unique and ordered")
         if self.optimization_id != self._calculate_id():
