@@ -8,6 +8,7 @@ import pytest
 from momentum_research_lab.domain.enums import OrderSide, OrderType
 from momentum_research_lab.domain.identifiers import (
     DatasetRevisionId,
+    FillId,
     InstrumentId,
     OrderId,
     RunId,
@@ -89,6 +90,7 @@ def make_intent(
         TimestampNs(10),
         StrategyId("momentum"),
         RunId("run-1"),
+        price_limit=Price(Decimal("100")) if order_type is OrderType.LIMIT else None,
         account_id="research-account",
         proposal_id="a" * 64,
         decision_reference_price=Price(Decimal("100")),
@@ -318,7 +320,7 @@ def test_partial_fill_model_cannot_exceed_accepted_leaves() -> None:
     model = DeterministicPartialFillModel((Decimal("3"),))
     manager = make_manager(fill_model=model)
     record = accepted_order(manager, make_intent(model_id=model.model_id, quantity="2"))
-    with pytest.raises(ValueError, match="exceeds accepted leaves"):
+    with pytest.raises(ValueError, match="capacity exceeds accepted order leaves"):
         manager.schedule_fills(record.intent.order_id, make_open())
 
 
