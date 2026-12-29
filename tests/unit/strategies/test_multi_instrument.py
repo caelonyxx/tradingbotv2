@@ -181,6 +181,11 @@ def test_one_invalid_instrument_does_not_invalidate_valid_long_instruments() -> 
     }
     assert outcome.exclusions[0].instrument_id == InstrumentId("ETHUSDT")
     assert outcome.exclusions[0].reason_code == "MISSING_OBSERVATION"
+    assert tuple(str(item[0]) for item in outcome.proposal.decision_refs) == (
+        "BTCUSDT",
+        "ETHUSDT",
+        "SOLUSDT",
+    )
 
 
 def test_equal_weight_denominator_contains_only_valid_long_instruments() -> None:
