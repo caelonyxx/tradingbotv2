@@ -46,7 +46,9 @@ class OptimizationFailure:
     def __post_init__(self) -> None:
         if not self.diagnostic.strip():
             raise ValueError("optimization failure requires a diagnostic")
-        if len(self.input_snapshot_id) != 64:
+        if len(self.input_snapshot_id) != 64 or any(
+            char not in "0123456789abcdef" for char in self.input_snapshot_id
+        ):
             raise ValueError("optimization failure requires a SHA-256 input snapshot ID")
 
 
@@ -66,6 +68,10 @@ class OptimizationNoAllocation:
             raise ValueError("no-allocation outcome cannot contain nonzero target weights")
         if self.outcome is not ConstraintOutcome.NO_ALLOCATION:
             raise ValueError("no-allocation outcome must preserve its explicit state")
+        if len(self.input_snapshot_id) != 64 or any(
+            char not in "0123456789abcdef" for char in self.input_snapshot_id
+        ):
+            raise ValueError("no-allocation outcome requires a SHA-256 input snapshot ID")
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +90,27 @@ class CovarianceMetadata:
     condition_number_is_infinite: bool
     minimum_eigenvalue: float
     maximum_eigenvalue: float
+
+    def __post_init__(self) -> None:
+        if self.instrument_ids != tuple(sorted(set(self.instrument_ids))):
+            raise ValueError("covariance metadata instrument IDs must be unique and ordered")
+        for digest in (self.configuration_hash, self.lineage_digest):
+            if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+                raise ValueError("covariance metadata digests must be lowercase SHA-256")
+        if self.observation_count < 2:
+            raise ValueError("covariance metadata requires at least two observations")
+        if not math.isfinite(self.regularization_parameter) or self.regularization_parameter < 0:
+            raise ValueError("covariance regularization metadata must be finite and nonnegative")
+        if self.condition_number is not None and (
+            not math.isfinite(self.condition_number) or self.condition_number < 0
+        ):
+            raise ValueError("finite covariance condition number must be nonnegative")
+        if self.condition_number_is_infinite and self.condition_number is not None:
+            raise ValueError("infinite covariance condition number cannot also be finite")
+        if not math.isfinite(self.minimum_eigenvalue) or not math.isfinite(
+            self.maximum_eigenvalue
+        ):
+            raise ValueError("covariance eigenvalue metadata must be finite")
 
     @classmethod
     def from_estimate(cls, estimate: CovarianceEstimate) -> CovarianceMetadata:
@@ -137,6 +164,14 @@ class OptimizationResult:
             SolverStatus.ACCEPTABLE_CONVERGED,
         ):
             raise ValueError("final optimization result requires an acceptable solver status")
+        if self.constraint_report.outcome is not ConstraintOutcome.SATISFIED:
+            raise ValueError("final optimization result requires satisfied constraints")
+        if not self.portfolio_id.strip():
+            raise ValueError("optimization result portfolio ID must be nonempty")
+        for weights in (self.target_weights, self.current_weights):
+            instrument_ids = tuple(item.instrument_id for item in weights)
+            if instrument_ids != tuple(sorted(set(instrument_ids), key=str)):
+                raise ValueError("optimization result weights must be unique and ordered")
         numeric_values = (
             self.expected_return_per_period,
             self.estimated_portfolio_variance,
@@ -151,12 +186,12 @@ class OptimizationResult:
             not math.isfinite(self.annualized_volatility) or self.annualized_volatility < 0
         ):
             raise ValueError("annualized volatility must be finite and nonnegative")
-        if self.turnover < 0:
-            raise ValueError("portfolio turnover must be nonnegative")
+        if not self.turnover.is_finite() or self.turnover < 0:
+            raise ValueError("portfolio turnover must be finite and nonnegative")
         if self.alpha_estimate_ids != tuple(sorted(set(self.alpha_estimate_ids))):
             raise ValueError("alpha estimate IDs must be unique and ordered")
-        if self.reproducibility_metadata != tuple(sorted(self.reproducibility_metadata)):
-            raise ValueError("reproducibility metadata must be uniquely ordered")
+        if self.reproducibility_metadata != tuple(sorted(set(self.reproducibility_metadata))):
+            raise ValueError("reproducibility metadata must be unique and ordered")
         if self.optimization_id != self._calculate_id():
             raise ValueError("optimization ID does not match immutable result content")
 
@@ -183,12 +218,14 @@ class OptimizationResult:
         reproducibility_metadata: tuple[tuple[str, str], ...],
         objective_value: float,
     ) -> OptimizationResult:
+        ordered_target = tuple(sorted(target_weights, key=lambda item: str(item.instrument_id)))
+        ordered_current = tuple(sorted(current_weights, key=lambda item: str(item.instrument_id)))
         payload = cls._content_payload(
             input_snapshot_id,
             decision_timestamp,
             portfolio_id,
-            target_weights,
-            current_weights,
+            ordered_target,
+            ordered_current,
             expected_return_per_period,
             estimated_portfolio_variance,
             estimated_portfolio_volatility,
@@ -208,8 +245,8 @@ class OptimizationResult:
             input_snapshot_id,
             decision_timestamp,
             portfolio_id,
-            target_weights,
-            current_weights,
+            ordered_target,
+            ordered_current,
             expected_return_per_period,
             estimated_portfolio_variance,
             estimated_portfolio_volatility,
