@@ -180,13 +180,18 @@ def market_close_event(item: InstrumentIdentity, ordinal: int) -> EventEnvelope:
     )
 
 
-def fixture() -> tuple[ExperimentManifest, BacktestDay, PortfolioAccount, PortfolioLedger, OrderManager]:
+def fixture() -> tuple[
+    ExperimentManifest, BacktestDay, PortfolioAccount, PortfolioLedger, OrderManager
+]:
     btc = identity("BTCUSDT", "BTC")
     eth = identity("ETHUSDT", "ETH")
     items = (btc, eth)
     records = tuple(metadata(item) for item in items)
     outcome = MultiInstrumentProposalEngine().propose(
-        tuple(UniverseInstrument(item, record) for item, record in zip(items, records, strict=True)),
+        tuple(
+            UniverseInstrument(item, record)
+            for item, record in zip(items, records, strict=True)
+        ),
         tuple(strategy_decision(item) for item in items),
         instrument_failures=(),
         strategy_id=str(STRATEGY),
@@ -209,22 +214,40 @@ def fixture() -> tuple[ExperimentManifest, BacktestDay, PortfolioAccount, Portfo
         "a" * 64,
     )
     ledger = PortfolioLedger(account)
-    registry = MetadataRegistry({item.instrument_id: record for item, record in zip(items, records, strict=True)})
+    registry = MetadataRegistry(
+        {
+            item.instrument_id: record
+            for item, record in zip(items, records, strict=True)
+        }
+    )
     execution_config = ExecutionConfig()
     day = BacktestDay(
         proposal,
         tuple(market_close_event(item, index) for index, item in enumerate(items)),
         tuple(
-            (item.instrument_id, DecisionPrice(Price(price), DECISION, REVISION, f"close-{item.instrument_id}"))
+            (
+                item.instrument_id,
+                DecisionPrice(
+                    Price(price), DECISION, REVISION, f"close-{item.instrument_id}"
+                ),
+            )
             for item, price in ((btc, Decimal("100")), (eth, Decimal("50")))
         ),
         tuple(
-            (item.instrument_id, ExecutionPrice(Price(price), EXECUTION, REVISION, f"open-{item.instrument_id}"))
+            (
+                item.instrument_id,
+                ExecutionPrice(
+                    Price(price), EXECUTION, REVISION, f"open-{item.instrument_id}"
+                ),
+            )
             for item, price in ((btc, Decimal("101")), (eth, Decimal("51")))
         ),
         (),
         tuple(
-            (item.instrument_id, ValuationMark(Price(price), CLOSE, f"close-mark-{item.instrument_id}"))
+            (
+                item.instrument_id,
+                ValuationMark(Price(price), CLOSE, f"close-mark-{item.instrument_id}"),
+            )
             for item, price in ((btc, Decimal("105")), (eth, Decimal("55")))
         ),
         tuple((item.instrument_id, item) for item in items),
