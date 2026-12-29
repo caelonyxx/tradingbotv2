@@ -613,7 +613,7 @@ def test_reconciliation_detects_quantity_and_ledger_residuals() -> None:
     assert result.cash_residual != 0
     assert result.fee_residual != 0
     assert result.inventory_residuals
-    with pytest.raises(ValueError, match="duplicate fill IDs"):
+    with pytest.raises(ValueError, match="fill IDs must be unique"):
         reconcile_orders((accepted,), (fill, fill))
 
 
@@ -923,9 +923,13 @@ def test_duplicate_order_identity_and_invalid_replace_ack_are_fail_closed() -> N
     with pytest.raises(HandlerExecutionError):
         oms.process_all()
     assert oms.order(accepted.order_id).state is OrderState.ACKED
-    oms.acknowledge_replace(accepted.order_id, TimestampNs(130), None)  # type: ignore[arg-type]
-    oms.process_all()
-    assert "mismatched" in oms.history[-1].reason
+    oms2, _ = manager()
+    accepted2 = accept_order(oms2)
+    oms2.acknowledge_replace(
+        accepted2.order_id, TimestampNs(130), None  # type: ignore[arg-type]
+    )
+    oms2.process_all()
+    assert "mismatched" in oms2.history[-1].reason
 
 
 def test_fill_model_rejects_unsupported_order_type() -> None:
