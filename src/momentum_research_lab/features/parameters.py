@@ -53,7 +53,7 @@ class ParameterConstraint:
 
 @dataclass(frozen=True, slots=True)
 class FeatureParameterSchema:
-    fields: tuple[ParameterField, ...]
+    fields: tuple[ParameterField, ...] = ()
     constraints: tuple[ParameterConstraint, ...] = ()
 
     def __post_init__(self) -> None:
