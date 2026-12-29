@@ -55,4 +55,8 @@ class PositionState:
     @property
     def unrealized_pnl(self) -> Decimal | None:
         value = self.market_value
-        return None if value is None else value - self.cost_basis
+        if value is None:
+            return None
+        with localcontext() as ctx:
+            ctx.prec = 34
+            return value - self.cost_basis
