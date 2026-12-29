@@ -244,9 +244,7 @@ class LiquidityCapacity:
             raise ValueError("liquidity participation limit must be between zero and one")
         if not self.observation_window.strip() or not self.source_reference.strip():
             raise ValueError("liquidity capacity requires observation-window and source provenance")
-        validate_liquidity_provenance(
-            self.observed_at, self.available_at, self.source_revision_id
-        )
+        validate_liquidity_provenance(self.observed_at, self.available_at, self.source_revision_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -520,10 +518,7 @@ class PortfolioConstraintEvaluator:
 
     def evaluate(self, inputs: ConstraintEvaluationInput) -> ConstraintEvaluationReport:
         for rule in self.configuration.rules:
-            if (
-                rule.unit is ConstraintUnit.CURRENCY_AMOUNT
-                and rule.currency != inputs.nav.currency
-            ):
+            if rule.unit is ConstraintUnit.CURRENCY_AMOUNT and rule.currency != inputs.nav.currency:
                 raise ValueError(
                     f"constraint {rule.constraint_id!r} currency does not match NAV currency"
                 )
