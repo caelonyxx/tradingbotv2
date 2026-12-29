@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from momentum_research_lab.data.instruments.history import (
     MetadataLookupResult,
@@ -16,6 +17,9 @@ from momentum_research_lab.domain.enums import InstrumentStatus
 from momentum_research_lab.domain.identifiers import InstrumentId, VenueId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
+
+if TYPE_CHECKING:
+    from momentum_research_lab.data.instruments.registry import InstrumentRegistry
 
 
 class UniverseStatus(StrEnum):
@@ -173,4 +177,43 @@ def universe_instrument_from_pit(
         evidence_reference=(
             None if metadata is None else metadata.validity_evidence_reference
         ),
+    )
+
+
+
+def resolve_configured_universe(
+    registry: InstrumentRegistry,
+    identities: tuple[InstrumentIdentity, ...],
+    *,
+    revision: str,
+    decision_ts_ns: TimestampNs,
+    snapshot_cutoff_ns: TimestampNs,
+    quote_currency: Currency = Currency("USDT"),
+) -> UniverseSnapshot:
+    """Resolve explicit configured identities through the Stage 3 strict PIT API."""
+    from momentum_research_lab.data.instruments.history import lookup_metadata_as_of
+
+    ids = tuple(item.instrument_id for item in identities)
+    if len(ids) != len(set(ids)):
+        raise ValueError("configured universe contains duplicate instrument identities")
+    members = tuple(
+        universe_instrument_from_pit(
+            identity,
+            lookup_metadata_as_of(
+                registry,
+                identity.instrument_id,
+                valid_at_ns=decision_ts_ns,
+                decision_ts_ns=decision_ts_ns,
+                snapshot_cutoff_ns=snapshot_cutoff_ns,
+            ),
+            decision_ts_ns=decision_ts_ns,
+            expected_quote_currency=quote_currency,
+        )
+        for identity in sorted(identities, key=lambda item: str(item.instrument_id))
+    )
+    return make_universe_snapshot(
+        revision=revision,
+        decision_ts_ns=decision_ts_ns,
+        quote_currency=quote_currency,
+        instruments=members,
     )
