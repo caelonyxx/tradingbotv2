@@ -320,12 +320,14 @@ def calculate_performance_metrics(
         raise ValueError("initial NAV must be positive")
     if any(point.period_return is None for point in curve[1:]):
         raise ValueError("all post-initial equity points require a period return")
-    for previous, current in zip(curve, curve[1:], strict=False):
-        if current.timestamp_ns <= previous.timestamp_ns:
-            raise ValueError("performance curve timestamps must be strictly increasing")
-        expected_return = current.nav / previous.nav - Decimal(1)
-        if current.period_return != expected_return:
-            raise ValueError("equity period return does not reconcile to adjacent NAV values")
+    with localcontext() as validation_context:
+        validation_context.prec = 34
+        for previous, current in zip(curve, curve[1:], strict=False):
+            if current.timestamp_ns <= previous.timestamp_ns:
+                raise ValueError("performance curve timestamps must be strictly increasing")
+            expected_return = current.nav / previous.nav - Decimal(1)
+            if current.period_return != expected_return:
+                raise ValueError("equity period return does not reconcile to adjacent NAV values")
     returns = tuple(point.period_return for point in curve[1:] if point.period_return is not None)
     initial_nav, final_nav = curve[0].nav, curve[-1].nav
     with localcontext() as ctx:
