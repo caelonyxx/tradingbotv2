@@ -4,7 +4,7 @@ from hashlib import sha256
 from typing import Protocol
 
 from momentum_research_lab.domain.enums import InstrumentStatus, OrderSide
-from momentum_research_lab.domain.identifiers import DatasetId, InstrumentId, RunId
+from momentum_research_lab.domain.identifiers import DatasetId, DatasetRevisionId, InstrumentId, RunId
 from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
 from momentum_research_lab.domain.primitives import Quantity, TimestampNs
 from momentum_research_lab.execution.config import ExecutionConfig
@@ -15,7 +15,6 @@ from momentum_research_lab.execution.errors import (
 )
 from momentum_research_lab.execution.order_intent import create_order_intent
 from momentum_research_lab.execution.precision import (
-    MarketOrderConstraints,
     resolve_market_constraints,
     validate_market_order,
 )
@@ -47,7 +46,9 @@ class InstrumentMetadataLookup(Protocol):
     ) -> InstrumentMetadataRecord | None: ...
 
 
-def dataset_revision_reference(dataset_id: DatasetId, revision_id: object) -> str:
+def dataset_revision_reference(
+    dataset_id: DatasetId, revision_id: DatasetRevisionId
+) -> str:
     return f"{dataset_id}:{revision_id}"
 
 
