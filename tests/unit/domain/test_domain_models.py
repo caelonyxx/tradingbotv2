@@ -63,6 +63,10 @@ from momentum_research_lab.domain.signals import (
     TargetPortfolio,
     TargetWeight,
 )
+from momentum_research_lab.execution.costs import (
+    ExecutionCostScenario,
+    ExecutionCostScenarioName,
+)
 
 USD = Currency("USD")
 USDT = Currency("USDT")
@@ -476,4 +480,57 @@ def test_daily_bar_rejects_invalid_provenance_and_taker_volume() -> None:
             SOURCE,
             "r1",
             taker_buy_base_volume=Decimal("101"),
+        )
+
+
+def test_experiment_manifest_records_exact_execution_cost_scenario_parameters() -> None:
+    scenario = ExecutionCostScenario.named(ExecutionCostScenarioName.STRESS)
+    manifest = ExperimentManifest(
+        ExperimentId("exp-cost"),
+        RunId("run-cost"),
+        STRATEGY,
+        "1.0",
+        DatasetId("dataset1"),
+        DatasetRevisionId("rev1"),
+        (IID,),
+        TimestampNs(1),
+        TimestampNs(2),
+        ExecutionModel.NEXT_BAR_OPEN,
+        "b" * 64,
+        "deadbeef",
+        TimestampNs(3),
+        configuration_parameters=scenario.manifest_parameters,
+    )
+    assert manifest.configuration_parameters == scenario.manifest_parameters
+    assert dict(manifest.configuration_parameters)["commission_bps_per_side"] == "30"
+    assert dict(manifest.configuration_parameters)["slippage_bps_per_side"] == "20"
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        (("", "10"),),
+        (("commission_bps", ""),),
+        (("commission_bps", "10"), ("commission_bps", "20")),
+    ],
+)
+def test_experiment_manifest_rejects_invalid_configuration_parameters(
+    parameters: tuple[tuple[str, str], ...],
+) -> None:
+    with pytest.raises(ValueError):
+        ExperimentManifest(
+            ExperimentId("exp-cost-invalid"),
+            RunId("run-cost-invalid"),
+            STRATEGY,
+            "1.0",
+            DatasetId("dataset1"),
+            DatasetRevisionId("rev1"),
+            (IID,),
+            TimestampNs(1),
+            TimestampNs(2),
+            ExecutionModel.NEXT_BAR_OPEN,
+            "c" * 64,
+            "deadbeef",
+            TimestampNs(3),
+            configuration_parameters=parameters,
         )
