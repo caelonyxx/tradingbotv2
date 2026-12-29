@@ -85,6 +85,7 @@ class ZeroMeanEWMAVolatilityFeature:
 
     feature_id = FeatureId("volatility.ewma_zero_mean.0_94")
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:zero-mean-ewma-v1"
     metadata = FeatureMetadata(
         feature_id=feature_id,
         feature_version="1.0.0",
