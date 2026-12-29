@@ -13,9 +13,16 @@ from hashlib import sha256
 from typing import Protocol
 
 from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
-from momentum_research_lab.domain.identifiers import InstrumentId
+from momentum_research_lab.domain.identifiers import (
+    DatasetId,
+    DatasetRevisionId,
+    InstrumentId,
+    StrategyId,
+    VenueId,
+)
 from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
-from momentum_research_lab.domain.primitives import PortfolioWeight, TimestampNs
+from momentum_research_lab.domain.primitives import Currency, PortfolioWeight, TimestampNs
+from momentum_research_lab.engine.scheduler.barrier import BarrierStatus, SimulationBarrier
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.strategies.context import StrategyContext
 from momentum_research_lab.strategies.momentum_28d.timing import next_daily_open_at_or_after
@@ -158,23 +165,40 @@ class TargetPortfolioProposal:
     """Immutable target proposal; it is not a portfolio/accounting state."""
 
     proposal_id: str
-    strategy_id: str
+    strategy_id: StrategyId
     strategy_version: str
     decision_ts_ns: TimestampNs
     snapshot_cutoff_ns: TimestampNs
     eligible_execution_ts_ns: TimestampNs
-    dataset_id: str
-    dataset_revision_id: str
+    quote_currency: Currency
+    dataset_id: DatasetId
+    dataset_revision_id: DatasetRevisionId
+    dataset_revisions: tuple[tuple[DatasetId, DatasetRevisionId], ...]
     configuration_hash: str
     universe_revision: str
+    completeness_policy: CompletenessPolicy
+    completeness_status: str
+    proposal_validity: str
     weights: tuple[tuple[InstrumentId, PortfolioWeight], ...]
     decision_refs: tuple[tuple[InstrumentId, str, str], ...]
+    feature_lineage_digest: str
     audit: AllocationAudit
     exclusions: tuple[InstrumentExclusion, ...]
+    proposal_reason: str
 
     def __post_init__(self) -> None:
         if self.eligible_execution_ts_ns.value < self.decision_ts_ns.value:
             raise ValueError("proposal execution eligibility cannot precede decision time")
+        if self.quote_currency != Currency("USDT"):
+            raise ValueError("initial Stage 5.4 proposals must be USDT-denominated")
+        if not self.strategy_version.strip() or not self.universe_revision.strip():
+            raise ValueError("proposal strategy and universe revisions must be nonempty")
+        if self.completeness_status not in ("COMPLETE", "VALID_WITH_EXCLUSIONS"):
+            raise ValueError("unsupported proposal completeness status")
+        if self.proposal_validity != "VALID":
+            raise ValueError("a constructed target proposal must be valid")
+        if not self.proposal_reason.strip():
+            raise ValueError("proposal reason must be nonempty")
         if not self.weights:
             raise ValueError("proposal must contain one target entry per configured instrument")
         if len(self.weights) != self.audit.configured_count:
@@ -193,16 +217,27 @@ class TargetPortfolioProposal:
             for value in (decision_id, feature_result_id):
                 if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
                     raise ValueError("proposal decision references must contain SHA-256 identities")
+        exclusion_ids = tuple(item.instrument_id for item in self.exclusions)
+        if exclusion_ids != tuple(sorted(exclusion_ids, key=str)):
+            raise ValueError("proposal exclusions must be canonically ordered")
+        if len(exclusion_ids) != len(set(exclusion_ids)):
+            raise ValueError("proposal exclusions must be unique")
         if any(weight.value < 0 for _, weight in self.weights):
             raise ValueError("proposal weights must be nonnegative")
         if not any(weight.value > 0 for _, weight in self.weights):
             raise ValueError("proposal must contain at least one positive target")
         if sum((weight.value for _, weight in self.weights), Decimal(0)) > Decimal(1):
             raise ValueError("proposal gross target exposure cannot exceed one")
-        if len(self.proposal_id) != 64 or any(
-            char not in "0123456789abcdef" for char in self.proposal_id
-        ):
-            raise ValueError("proposal_id must be lowercase SHA-256")
+        if self.audit.valid_count + self.audit.invalid_count != self.audit.eligible_count:
+            raise ValueError("every eligible instrument must be valid or invalid")
+        if self.audit.excluded_count != len(self.exclusions):
+            raise ValueError("excluded count must match the exclusion ledger")
+        if self.dataset_revisions != ((self.dataset_id, self.dataset_revision_id),):
+            raise ValueError("initial proposal dataset revision manifest is inconsistent")
+        for name in ("configuration_hash", "feature_lineage_digest", "proposal_id"):
+            value = getattr(self, name)
+            if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
+                raise ValueError(f"{name} must be lowercase SHA-256")
         expected = sha256(
             canonical_json_bytes(
                 {
@@ -211,20 +246,26 @@ class TargetPortfolioProposal:
                     "decision_ts_ns": self.decision_ts_ns,
                     "snapshot_cutoff_ns": self.snapshot_cutoff_ns,
                     "eligible_execution_ts_ns": self.eligible_execution_ts_ns,
+                    "quote_currency": self.quote_currency,
                     "dataset_id": self.dataset_id,
                     "dataset_revision_id": self.dataset_revision_id,
+                    "dataset_revisions": self.dataset_revisions,
                     "configuration_hash": self.configuration_hash,
                     "universe_revision": self.universe_revision,
+                    "completeness_policy": self.completeness_policy,
+                    "completeness_status": self.completeness_status,
+                    "proposal_validity": self.proposal_validity,
                     "weights": self.weights,
                     "decision_refs": self.decision_refs,
+                    "feature_lineage_digest": self.feature_lineage_digest,
                     "audit": self.audit,
                     "exclusions": self.exclusions,
+                    "proposal_reason": self.proposal_reason,
                 }
             )
         ).hexdigest()
         if self.proposal_id != expected:
             raise ValueError("proposal content digest mismatch")
-
 
 @dataclass(frozen=True, slots=True)
 class ProposalOutcome:
