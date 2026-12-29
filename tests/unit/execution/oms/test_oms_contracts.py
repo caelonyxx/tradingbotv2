@@ -921,7 +921,7 @@ def test_buy_batch_ready_handler_rounds_cost_overruns_and_respects_minimums() ->
 
     def recoverable_rounding_cost(quantity, price, side, currency):
         terms = base_cost_engine.calculate_fill_terms(quantity, price, side, currency)
-        if quantity.amount == Decimal("1"):
+        if Decimal("0.8") < quantity.amount <= Decimal("1"):
             return replace(
                 terms,
                 commission=replace(terms.commission, amount=Decimal("200")),
@@ -934,7 +934,7 @@ def test_buy_batch_ready_handler_rounds_cost_overruns_and_respects_minimums() ->
         item.payload for item in result.transitions
         if item.transition_type == "APPLY_BUY_AFFORDABILITY"
     )
-    assert accepted.accepted_quantity.amount == Decimal("0.9")
+    assert accepted.accepted_quantity.amount == Decimal("0.8")
 
 
 def test_buy_batch_ready_handler_expires_unfilled_sells_and_checks_payload_time() -> None:
