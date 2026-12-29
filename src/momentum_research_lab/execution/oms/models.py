@@ -234,6 +234,7 @@ class OmsCheckpoint:
     stage4_idempotency_entries: tuple[tuple[str, str | None, str], ...] = ()
     pending_batch_plans: tuple[PendingBatchPlan, ...] = ()
     initial_positions: tuple[PositionState, ...] = ()
+    initial_applied_fill_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
@@ -264,6 +265,8 @@ class OmsCheckpoint:
         initial_ids = tuple(str(item.instrument_id) for item in self.initial_positions)
         if initial_ids != tuple(sorted(set(initial_ids))):
             raise ValueError("OMS checkpoint initial positions must be unique and canonically ordered")
+        if self.initial_applied_fill_ids != tuple(sorted(set(self.initial_applied_fill_ids))):
+            raise ValueError("OMS checkpoint baseline fill IDs must be unique and canonically ordered")
         pending_batch_ids = tuple(
             getattr(getattr(item, "batch", None), "batch_id", "") for item in self.pending_batch_plans
         )
