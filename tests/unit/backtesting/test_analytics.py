@@ -390,15 +390,25 @@ def test_trade_aggregation_combines_multiple_entries_in_one_open_episode() -> No
 def test_metrics_reject_inconsistent_equity_curve_inputs() -> None:
     base = build_equity_curve((snapshot(0, "100", 1), snapshot(DAY, "110", 2)))
     with pytest.raises(ValueError, match="initial equity point"):
-        calculate_performance_metrics((replace(base[0], period_return=Decimal(0)), base[1]), (), (), CONFIG)
+        calculate_performance_metrics(
+            (replace(base[0], period_return=Decimal(0)), base[1]), (), (), CONFIG
+        )
     with pytest.raises(ValueError, match="initial NAV"):
-        calculate_performance_metrics((replace(base[0], nav=Decimal(0)), base[1]), (), (), CONFIG)
+        calculate_performance_metrics(
+            (replace(base[0], nav=Decimal(0)), base[1]), (), (), CONFIG
+        )
     with pytest.raises(ValueError, match="post-initial equity points"):
-        calculate_performance_metrics((base[0], replace(base[1], period_return=None)), (), (), CONFIG)
+        calculate_performance_metrics(
+            (base[0], replace(base[1], period_return=None)), (), (), CONFIG
+        )
     with pytest.raises(ValueError, match="strictly increasing"):
-        calculate_performance_metrics((base[0], replace(base[1], timestamp_ns=0)), (), (), CONFIG)
+        calculate_performance_metrics(
+            (base[0], replace(base[1], timestamp_ns=0)), (), (), CONFIG
+        )
     with pytest.raises(ValueError, match="does not reconcile"):
-        calculate_performance_metrics((base[0], replace(base[1], period_return=Decimal("0.5"))), (), (), CONFIG)
+        calculate_performance_metrics(
+            (base[0], replace(base[1], period_return=Decimal("0.5"))), (), (), CONFIG
+        )
 
 
 def test_metrics_handle_bankruptcy_constant_returns_and_no_downside() -> None:
