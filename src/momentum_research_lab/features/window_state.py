@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import math
 from collections import deque
+from decimal import Decimal
 from dataclasses import dataclass
 from typing import Any
 
@@ -121,6 +123,13 @@ class PriceWindowState:
             raise ValueError("price window availability timestamps must be nonnegative")
         if any(not value for value in self.source_record_ids):
             raise ValueError("price window source record IDs must be nonempty")
+        if any(not math.isfinite(value) or value <= 0 for value in self.buffer.to_tuple()):
+            raise ValueError("price window float64 values must be positive and finite")
+        if any(
+            not Decimal(value).is_finite() or Decimal(value) <= 0
+            for value in self.decimal_values
+        ):
+            raise ValueError("price window Decimal values must be positive and finite")
 
     def append(
         self,
