@@ -329,7 +329,12 @@ def make_lineage_evidence(*, risk_decision: RiskDecision = RiskDecision.APPROVED
         dataset_revision_id=DATASET_REVISION,
         weights=((INSTRUMENT, PortfolioWeight(Decimal("1"))),),
     )
-    intent = SimpleNamespace(proposal_id=PROPOSAL_ID)
+    intent = SimpleNamespace(
+        proposal_id=PROPOSAL_ID,
+        decision_ts_ns=TimestampNs(10),
+        eligible_execution_timestamp_ns=TimestampNs(20),
+        dataset_revision_id=DATASET_REVISION,
+    )
     plan = SimpleNamespace(
         proposal_id=PROPOSAL_ID,
         decision_ts_ns=TimestampNs(10),
