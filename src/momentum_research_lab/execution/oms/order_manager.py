@@ -743,6 +743,7 @@ class OrderManager:
         source_priority: int,
         source_sequence: int,
         causation_id: EventId | None = None,
+        correlation_id: EventId | None = None,
         derived: bool = False,
     ) -> tuple[EventEnvelope, ...]:
         if record.state not in (
@@ -821,7 +822,7 @@ class OrderManager:
                     barrier_ts_ns=execution_price.timestamp_ns,
                     idempotency_key=f"oms-fill:{fill_id}",
                     causation_id=causation_id,
-                    correlation_id=EventId(str(record.intent.order_id)),
+                    correlation_id=correlation_id or EventId(str(record.intent.order_id)),
                     producer_category="oms",
                 )
             )
@@ -962,6 +963,8 @@ class OrderManager:
             raise ValueError("execution batch account does not match OMS ledger account")
         if batch.execution_timestamp_ns <= batch.decision_timestamp_ns:
             raise ValueError("batch execution boundary must follow its decision boundary")
+        if batch.decision_timestamp_ns < self.scheduler.clock.current_timestamp_ns.value:
+            raise ValueError("batch decision boundary precedes the scheduler clock")
         current_clock_time = self.scheduler.clock.current_time_ns
         if current_clock_time is not None and current_clock_time.value > batch.execution_timestamp_ns:
             raise ValueError("batch execution boundary precedes the scheduler clock")
@@ -1165,6 +1168,7 @@ class OrderManager:
         source_priority: int,
         source_sequence: int,
         causation_id: EventId,
+        correlation_id: EventId | None = None,
     ) -> EventEnvelope:
         digest = sha256(
             canonical_json_bytes(
@@ -1187,7 +1191,7 @@ class OrderManager:
             barrier_ts_ns=timestamp_ns,
             idempotency_key=payload.idempotency_key,
             causation_id=causation_id,
-            correlation_id=EventId(payload.order_id),
+            correlation_id=correlation_id or EventId(payload.order_id),
             producer_category="oms",
         )
 
@@ -1228,6 +1232,8 @@ class OrderManager:
             raise ValueError("buy-batch event timestamp differs from its execution boundary")
         if payload.execution_timestamp_ns != timestamp.value:
             raise ValueError("buy-batch payload timestamp differs from its event boundary")
+        if payload.idempotency_key != f"oms-buy-batch:{payload.batch_id}":
+            raise ValueError("buy-batch idempotency key differs from batch identity")
 
         transitions: list[StateTransitionProposal] = [
             StateTransitionProposal(
@@ -1256,6 +1262,7 @@ class OrderManager:
                         source_priority=3,
                         source_sequence=index,
                         causation_id=event.event_id,
+                        correlation_id=event.correlation_id or event.event_id,
                     )
                 )
 
@@ -1415,6 +1422,7 @@ class OrderManager:
                 source_priority=2,
                 source_sequence=index,
                 causation_id=event.event_id,
+                correlation_id=event.correlation_id or event.event_id,
                 derived=True,
             )
             derived_events.extend(fills)
@@ -1999,7 +2007,10 @@ class OrderManager:
             IdempotencySnapshot(1, checkpoint.stage4_idempotency_entries),
             max_entries=manager.scheduler.event_bus.ledger.max_entries,
         )
-        manager._assert_reconciled()
+        try:
+            manager._assert_reconciled()
+        except RuntimeError as exc:
+            raise ValueError("OMS checkpoint does not reconcile with portfolio ledger") from exc
         return manager
 
     def _commit_order_transition(
