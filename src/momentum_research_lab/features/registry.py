@@ -21,6 +21,10 @@ class FeatureRegistrySnapshot:
         if self.registrations != tuple(sorted(self.registrations)):
             raise ValueError("feature registry snapshot must be canonically ordered")
 
+    @property
+    def digest(self) -> str:
+        return sha256(canonical_json_bytes(self)).hexdigest()
+
 
 @dataclass(frozen=True, slots=True)
 class FeatureRegistration:
