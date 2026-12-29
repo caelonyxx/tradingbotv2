@@ -10,7 +10,7 @@
 
 ## 1. Executive decision
 
-The integrated Stage 8 verification implementation passed the complete Python 3.11/3.12/3.13 quality matrix. This validates the independent checks that can be performed against the repository's existing Stage 1–7 surfaces. It does **not** establish full platform readiness. A mandatory Stage 4 historical backtest and performance-calculation subsystem is absent, so a required verification target cannot be evaluated. The release therefore remains BLOCKED and must not be represented as CERTIFIED.
+The integrated Stage 8 verification implementation passed the complete Python 3.11/3.12/3.13 quality matrix. This validates the independent checks that can be performed against the repository's existing Stage 1–7 surfaces. It does **not** establish full platform readiness. Stage 4 is accepted and does not own the portfolio backtest runner. The required Stage 6.5 historical backtest and performance-calculation layer was absent from the validated Stage 8 code commit, so a required verification target cannot be evaluated. The release therefore remains BLOCKED and must not be represented as CERTIFIED.
 
 ## 2. Final CI evidence
 
