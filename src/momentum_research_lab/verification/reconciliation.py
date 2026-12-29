@@ -443,13 +443,8 @@ class CrossStageReconciliationEngine:
         expected: dict[str, Decimal] = {}
         for item in evidence.journal.transactions:
             if item.instrument_id is not None:
-                expected[item.instrument_id] = (
-                    expected.get(item.instrument_id, Decimal(0)) + item.quantity_delta
-                )
-        actual = dict(
-            (str(item.instrument_id), item.quantity)
-            for item in evidence.ledger_state.positions
-        )
+                expected[item.instrument_id] = expected.get(item.instrument_id, Decimal(0)) + item.quantity_delta
+        actual = {str(item.instrument_id): item.quantity for item in evidence.ledger_state.positions}
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
@@ -475,16 +470,11 @@ class CrossStageReconciliationEngine:
                 expected[item.instrument_id] = (
                     expected.get(item.instrument_id, Decimal(0)) + item.cost_basis_delta
                 )
-        actual = dict(
-            (str(item.instrument_id), item.cost_basis)
-            for item in evidence.ledger_state.positions
-        )
+        actual = {str(item.instrument_id): item.cost_basis for item in evidence.ledger_state.positions}
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
-            InvariantStatus.PASS
-            if residual <= definition.tolerance
-            else InvariantStatus.FAIL,
+            InvariantStatus.PASS if residual <= definition.tolerance else InvariantStatus.FAIL,
             definition.severity,
             str(tuple(sorted(expected.items()))),
             str(tuple(sorted(actual.items()))),
@@ -523,10 +513,7 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(
                 definition, "ledger state or journal snapshot is missing"
             )
-        realized_deltas = (
-            item.realized_pnl_delta for item in evidence.journal.transactions
-        )
-        expected = sum(realized_deltas, Decimal(0))
+        expected = sum((item.realized_pnl_delta for item in evidence.journal.transactions), Decimal(0))
         return self._numeric(
             definition,
             expected,
@@ -560,12 +547,7 @@ class CrossStageReconciliationEngine:
             (item.market_value or Decimal(0) for item in snapshot.positions),
             Decimal(0),
         )
-        return self._numeric(
-            definition,
-            expected,
-            snapshot.inventory_value,
-            "snapshot inventory value equals the sum of marked positions",
-        )
+        return self._numeric(definition, expected, snapshot.inventory_value, "snapshot inventory value equals the sum of marked positions")
 
     def _snapshot_ledger(
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
