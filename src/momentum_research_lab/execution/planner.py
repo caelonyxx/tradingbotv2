@@ -33,6 +33,7 @@ from momentum_research_lab.execution.target_resolver import (
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.account import AccountStatus, PortfolioAccount
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
+from momentum_research_lab.strategies.momentum_28d.timing import next_daily_open_at_or_after
 from momentum_research_lab.strategies.multi_instrument import TargetPortfolioProposal
 
 
@@ -306,8 +307,12 @@ class RebalancePlanner:
             raise InconsistentDecisionBoundaryError("snapshot NAV currency differs from account")
         if snapshot.timestamp_ns != proposal.decision_ts_ns:
             raise InconsistentDecisionBoundaryError("snapshot and proposal decision timestamps differ")
-        if proposal.eligible_execution_ts_ns.value <= proposal.decision_ts_ns.value:
-            raise InconsistentDecisionBoundaryError("proposal is not eligible at a future execution boundary")
+        if proposal.eligible_execution_ts_ns != next_daily_open_at_or_after(
+            proposal.decision_ts_ns
+        ):
+            raise InconsistentDecisionBoundaryError(
+                "proposal is not eligible at the first UTC daily open after decision"
+            )
         if snapshot.valuation_status != "VALID":
             raise InconsistentDecisionBoundaryError("rebalance requires strict decision-time valuation")
         expected_revision = dataset_revision_reference(
