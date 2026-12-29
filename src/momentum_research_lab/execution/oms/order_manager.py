@@ -1,0 +1,484 @@
+"""Scheduler-coordinated deterministic OMS with ledger-owned financial state."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from decimal import Decimal
+from hashlib import sha256
+from typing import cast
+
+from momentum_research_lab.domain.enums import EventType
+from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, EventEnvelope
+from momentum_research_lab.domain.identifiers import EventId, OrderId, SourceId
+from momentum_research_lab.domain.instruments import InstrumentIdentity
+from momentum_research_lab.domain.orders import OrderIntent
+from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.engine.events.dispatcher import EventBus
+from momentum_research_lab.engine.events.handlers import HandlerRegistration
+from momentum_research_lab.engine.events.registry import build_default_event_registry
+from momentum_research_lab.engine.events.results import (
+    DispatchResult,
+    HandlerResult,
+    StateTransitionProposal,
+)
+from momentum_research_lab.engine.scheduler.event_queue import EventQueue
+from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
+from momentum_research_lab.execution.oms.events import OmsEventPayload
+from momentum_research_lab.execution.oms.fills import SimulatedFill
+from momentum_research_lab.execution.oms.history import OrderHistory
+from momentum_research_lab.execution.oms.idempotency import FillIdempotency
+from momentum_research_lab.execution.oms.order_records import (
+    OmsAction,
+    OrderManagerSnapshot,
+    OrderRecord,
+    OrderState,
+    OrderTransition,
+    ReplaceRequest,
+    TERMINAL_STATES,
+)
+from momentum_research_lab.execution.oms.reconciliation import OmsReconciliation, reconcile_orders
+from momentum_research_lab.execution.oms.state_machine import transition_order
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.portfolio.ledger import PortfolioLedger
+
+
+@dataclass(frozen=True, slots=True)
+class OmsCommitProposal:
+    order: OrderRecord
+    transition: OrderTransition | None
+    fill: SimulatedFill | None = None
+    identity: InstrumentIdentity | None = None
+    duplicate_fill: bool = False
+
+
+def build_oms_scheduler() -> EventScheduler:
+    """Build the canonical Stage 4 scheduler with the registered OMS payload."""
+    registry = build_default_event_registry()
+    bus = EventBus(registry)
+    queue = EventQueue(registry)
+    return EventScheduler(bus, queue)
+
+
+class OrderManager:
+    """Single-writer OMS; every mutation is committed by a Stage 4 scheduled event."""
+
+    HANDLER_ID = "stage-6-oms-order-manager"
+
+    def __init__(
+        self,
+        ledger: PortfolioLedger,
+        scheduler: EventScheduler,
+        snapshot: OrderManagerSnapshot | None = None,
+    ) -> None:
+        self.ledger = ledger
+        self.scheduler = scheduler
+        self._orders: dict[OrderId, OrderRecord] = {}
+        self._fills: dict[str, SimulatedFill] = {}
+        self._fill_idempotency = FillIdempotency()
+        self._history = OrderHistory()
+        if snapshot is not None:
+            if snapshot.schema_version != 1:
+                raise ValueError("unsupported OMS snapshot schema")
+            self._orders = {item.order_id: item for item in snapshot.orders}
+            self._history = OrderHistory(snapshot.transitions)
+            self._fill_idempotency = FillIdempotency(snapshot.fill_digests)
+            for item in snapshot.fill_records:
+                if not isinstance(item, SimulatedFill):
+                    raise TypeError("OMS snapshot contains an invalid simulated fill")
+                self._fills[str(item.fill.fill_id)] = item
+            result = reconcile_orders(
+                tuple(self._orders.values()), tuple(self._fills.values())
+            )
+            if not result.passed:
+                raise ValueError("OMS snapshot does not reconcile to its fill records")
+        self.scheduler.event_bus.register_handler(
+            HandlerRegistration(
+                self.HANDLER_ID,
+                frozenset({EventType.OMS_EVENT}),
+                0,
+                self._handle_event,
+            )
+        )
+
+    @property
+    def orders(self) -> tuple[OrderRecord, ...]:
+        return tuple(sorted(self._orders.values(), key=lambda item: str(item.order_id)))
+
+    @property
+    def fills(self) -> tuple[SimulatedFill, ...]:
+        return tuple(self._fills[key] for key in sorted(self._fills))
+
+    @property
+    def history(self) -> tuple[OrderTransition, ...]:
+        return self._history.transitions
+
+    def order(self, order_id: OrderId) -> OrderRecord:
+        try:
+            return self._orders[order_id]
+        except KeyError as exc:
+            raise KeyError(f"unknown OMS order: {order_id}") from exc
+
+    def snapshot(self) -> OrderManagerSnapshot:
+        return OrderManagerSnapshot(
+            1,
+            self.orders,
+            self.history,
+            self._fill_idempotency.snapshot(),
+            self.fills,
+        )
+
+    def schedule(
+        self,
+        action: OmsAction,
+        timestamp_ns: TimestampNs,
+        *,
+        order_intent: OrderIntent | None = None,
+        order_id: OrderId | None = None,
+        reason: str | None = None,
+        simulated_fill: SimulatedFill | None = None,
+        instrument_identity: InstrumentIdentity | None = None,
+        replace_request: ReplaceRequest | None = None,
+    ) -> EventId:
+        payload = OmsEventPayload(
+            action,
+            timestamp_ns,
+            order_intent,
+            order_id,
+            reason,
+            simulated_fill,
+            instrument_identity,
+            replace_request,
+        )
+        digest = sha256(canonical_json_bytes(payload)).hexdigest()
+        event_id = EventId(digest)
+        event = EventEnvelope(
+            event_id=event_id,
+            event_type=EventType.OMS_EVENT,
+            source_id=SourceId("momentum-research-lab"),
+            ingest_ts_ns=timestamp_ns,
+            schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+            payload=payload,
+            available_at_ns=timestamp_ns,
+            barrier_ts_ns=timestamp_ns,
+            idempotency_key=f"oms:{digest}",
+            producer_category="oms",
+        )
+        self.scheduler.schedule(event)
+        return event_id
+
+    def submit(self, intent: OrderIntent, timestamp_ns: TimestampNs) -> EventId:
+        return self.schedule(OmsAction.NEW, timestamp_ns, order_intent=intent)
+
+    def validate(self, order_id: OrderId, timestamp_ns: TimestampNs) -> EventId:
+        return self.schedule(OmsAction.VALIDATED, timestamp_ns, order_id=order_id)
+
+    def reject(self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str) -> EventId:
+        return self.schedule(OmsAction.REJECT, timestamp_ns, order_id=order_id, reason=reason)
+
+    def schedule_fill(
+        self,
+        simulated_fill: SimulatedFill,
+        identity: InstrumentIdentity,
+    ) -> EventId:
+        return self.schedule(
+            OmsAction.FILL,
+            simulated_fill.fill.execution_ts_ns,
+            order_id=simulated_fill.fill.order_id,
+            simulated_fill=simulated_fill,
+            instrument_identity=identity,
+        )
+
+    def request_cancel(self, order_id: OrderId, timestamp_ns: TimestampNs) -> EventId:
+        return self.schedule(OmsAction.CANCEL_REQUEST, timestamp_ns, order_id=order_id)
+
+    def acknowledge_cancel(self, order_id: OrderId, timestamp_ns: TimestampNs) -> EventId:
+        return self.schedule(OmsAction.CANCEL_ACK, timestamp_ns, order_id=order_id)
+
+    def reject_cancel(self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str) -> EventId:
+        return self.schedule(
+            OmsAction.CANCEL_REJECT, timestamp_ns, order_id=order_id, reason=reason
+        )
+
+    def request_replace(
+        self, order_id: OrderId, timestamp_ns: TimestampNs, request: ReplaceRequest
+    ) -> EventId:
+        return self.schedule(
+            OmsAction.REPLACE_REQUEST,
+            timestamp_ns,
+            order_id=order_id,
+            replace_request=request,
+        )
+
+    def acknowledge_replace(
+        self, order_id: OrderId, timestamp_ns: TimestampNs, request: ReplaceRequest
+    ) -> EventId:
+        return self.schedule(
+            OmsAction.REPLACE_ACK,
+            timestamp_ns,
+            order_id=order_id,
+            replace_request=request,
+        )
+
+    def reject_replace(
+        self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str
+    ) -> EventId:
+        return self.schedule(
+            OmsAction.REPLACE_REJECT, timestamp_ns, order_id=order_id, reason=reason
+        )
+
+    def expire(self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str) -> EventId:
+        return self.schedule(OmsAction.EXPIRE, timestamp_ns, order_id=order_id, reason=reason)
+
+    def mark_orphaned(self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str) -> EventId:
+        return self.schedule(
+            OmsAction.MARK_ORPHANED, timestamp_ns, order_id=order_id, reason=reason
+        )
+
+    def require_reconciliation(
+        self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str
+    ) -> EventId:
+        return self.schedule(
+            OmsAction.REQUIRE_RECONCILIATION,
+            timestamp_ns,
+            order_id=order_id,
+            reason=reason,
+        )
+
+    def process_next(self, through: TimestampNs | None = None):
+        return self.scheduler.process_next(self._commit, through=through)
+
+    def process_all(self, through: TimestampNs | None = None) -> tuple[object, ...]:
+        steps: list[object] = []
+        while True:
+            step = self.process_next(through)
+            if step is None:
+                return tuple(steps)
+            steps.append(step)
+
+    def reconcile(self) -> OmsReconciliation:
+        result = reconcile_orders(self.orders, self.fills)
+        if not result.passed:
+            raise ValueError("OMS cumulative fills do not reconcile to unique fill records")
+        ledger_fill_ids = {fill_id for fill_id, _ in self.ledger.state.applied_fills}
+        oms_fill_ids = set(self._fills)
+        if ledger_fill_ids.intersection(oms_fill_ids) != oms_fill_ids:
+            raise ValueError("OMS fill records do not reconcile to ledger-applied fills")
+        return result
+
+    def _handle_event(self, event: EventEnvelope) -> HandlerResult:
+        payload = cast(OmsEventPayload, event.payload)
+        proposal = self._prepare(payload, str(event.event_id))
+        transition_id = sha256(
+            canonical_json_bytes({"event_id": str(event.event_id), "action": payload.action})
+        ).hexdigest()
+        return HandlerResult(
+            self.HANDLER_ID,
+            (
+                StateTransitionProposal(
+                    transition_id,
+                    "oms-state-commit",
+                    proposal,
+                ),
+            ),
+        )
+
+    def _prepare(self, payload: OmsEventPayload, event_id: str) -> OmsCommitProposal:
+        action = payload.action
+        if action is OmsAction.NEW:
+            assert payload.order_intent is not None
+            intent = payload.order_intent
+            if intent.order_id in self._orders:
+                raise ValueError("order ID already exists in OMS")
+            client_id = f"client-{intent.order_id}"
+            order = OrderRecord(
+                intent.order_id,
+                client_id,
+                None,
+                intent.instrument_id,
+                intent.side,
+                intent.strategy_id,
+                intent.run_id,
+                intent.proposal_id or str(intent.order_id),
+                intent.idempotency_key or str(intent.order_id),
+                payload.timestamp_ns,
+                intent.eligible_execution_timestamp_ns or intent.decision_ts_ns,
+                intent.execution_model_id or "NEXT_OPEN_ASSUMED_FULL_FILL",
+                intent,
+                OrderState.NEW_PENDING,
+                intent.requested_quantity,
+                type(intent.requested_quantity)(Decimal(0)),
+                intent.requested_quantity,
+            )
+            return OmsCommitProposal(
+                order,
+                self._transition(None, order, action, event_id, payload.timestamp_ns, "order created"),
+            )
+
+        assert payload.order_id is not None
+        current = self.order(payload.order_id)
+        if action is OmsAction.FILL:
+            assert payload.simulated_fill is not None
+            assert payload.instrument_identity is not None
+            simulated = payload.simulated_fill
+            fill = simulated.fill
+            duplicate = self._fill_idempotency.check(fill)
+            if duplicate:
+                return OmsCommitProposal(current, None, simulated, payload.instrument_identity, True)
+            if current.state not in {
+                OrderState.ACKED,
+                OrderState.PARTIALLY_FILLED,
+                OrderState.CANCEL_PENDING,
+                OrderState.REPLACE_PENDING,
+            }:
+                raise ValueError("fill received for an order that is not fill-eligible")
+            if fill.order_id != current.order_id or fill.instrument_id != current.intent.instrument_id:
+                raise ValueError("fill identity differs from accepted order")
+            if fill.side is not current.side or fill.fill_quantity.amount > current.leaves_quantity.amount:
+                raise ValueError("fill side or quantity violates accepted leaves")
+            if fill.execution_ts_ns.value != current.eligible_at_ns.value:
+                raise ValueError("fill timestamp differs from eligible execution boundary")
+            if simulated.dataset_revision_id != current.intent.dataset_revision_id:
+                raise ValueError("fill dataset revision differs from accepted order")
+            if payload.instrument_identity.instrument_id != current.intent.instrument_id:
+                raise ValueError("fill instrument metadata identity mismatch")
+            new_cum = current.cumulative_filled_quantity.amount + fill.fill_quantity.amount
+            new_leaves = current.leaves_quantity.amount - fill.fill_quantity.amount
+            new_state = OrderState.FILLED if new_leaves == 0 else OrderState.PARTIALLY_FILLED
+            updated = replace(
+                current,
+                cumulative_filled_quantity=type(current.cumulative_filled_quantity)(new_cum),
+                leaves_quantity=type(current.leaves_quantity)(new_leaves),
+                state=new_state,
+            )
+            transition = self._transition(
+                current, updated, action, event_id, payload.timestamp_ns, "unique simulated fill"
+            )
+            return OmsCommitProposal(updated, transition, simulated, payload.instrument_identity)
+
+        if action is OmsAction.CANCEL_ACK and current.state is OrderState.FILLED:
+            return OmsCommitProposal(current, None)
+        if action is OmsAction.REPLACE_ACK:
+            request = payload.replace_request
+            if request is None or current.pending_replace != request:
+                return OmsCommitProposal(current, None)
+            if request.replacement_sequence <= current.replacement_sequence:
+                return OmsCommitProposal(current, None)
+            if request.requested_leaves_quantity.amount > current.leaves_quantity.amount:
+                raise ValueError("replacement cannot increase accepted leaves quantity")
+            new_requested = current.cumulative_filled_quantity.amount + request.requested_leaves_quantity.amount
+            updated = replace(
+                current,
+                client_order_id=request.new_client_order_id,
+                original_client_order_id=current.original_client_order_id or current.client_order_id,
+                replacement_sequence=request.replacement_sequence,
+                requested_quantity=type(current.requested_quantity)(new_requested),
+                leaves_quantity=request.requested_leaves_quantity,
+                state=(
+                    OrderState.PARTIALLY_FILLED
+                    if current.cumulative_filled_quantity.amount > 0
+                    else OrderState.ACKED
+                ),
+                prior_state=None,
+                pending_replace=None,
+            )
+            transition = self._transition(
+                current, updated, action, event_id, payload.timestamp_ns, "replacement acknowledged"
+            )
+            return OmsCommitProposal(updated, transition)
+
+        if action is OmsAction.REPLACE_REQUEST:
+            request = payload.replace_request
+            assert request is not None
+            if current.state not in (OrderState.ACKED, OrderState.PARTIALLY_FILLED):
+                raise ValueError("replace request requires a working order")
+            if request.original_client_order_id != current.client_order_id:
+                raise ValueError("replace chain original client order ID mismatch")
+            if request.replacement_sequence <= current.replacement_sequence:
+                raise ValueError("replacement sequence must advance")
+            if request.requested_leaves_quantity.amount > current.leaves_quantity.amount:
+                raise ValueError("replacement cannot increase accepted leaves quantity")
+            updated = replace(
+                current,
+                state=OrderState.REPLACE_PENDING,
+                prior_state=current.state,
+                pending_replace=request,
+            )
+        elif action is OmsAction.CANCEL_REQUEST:
+            updated = transition_order(current, action)
+        elif action in (OmsAction.VALIDATED, OmsAction.REJECT, OmsAction.CANCEL_REJECT, OmsAction.REPLACE_REJECT, OmsAction.EXPIRE):
+            updated = transition_order(current, action, reason=payload.reason)
+        elif action is OmsAction.CANCEL_ACK:
+            updated = transition_order(current, action)
+        elif action is OmsAction.MARK_ORPHANED:
+            updated = replace(current, state=OrderState.ORPHANED, rejection_reason=payload.reason)
+        elif action is OmsAction.REQUIRE_RECONCILIATION:
+            updated = replace(current, state=OrderState.UNKNOWN_RECONCILE, rejection_reason=payload.reason)
+        else:
+            raise ValueError(f"unsupported OMS action: {action.value}")
+        transition = self._transition(
+            current, updated, action, event_id, payload.timestamp_ns, payload.reason or action.value
+        )
+        return OmsCommitProposal(updated, transition)
+
+    def _commit(self, dispatch: DispatchResult) -> None:
+        for handler_result in dispatch.handler_results:
+            for item in handler_result.transitions:
+                proposal = cast(OmsCommitProposal, item.payload)
+                if proposal.fill is not None and not proposal.duplicate_fill:
+                    assert proposal.identity is not None
+                    self.ledger.apply_fill(
+                        proposal.fill.fill,
+                        proposal.identity,
+                        source_reference=f"oms:{proposal.fill.execution_model_id}",
+                        event_id=str(dispatch.event_id),
+                    )
+                    self._fill_idempotency.commit(proposal.fill.fill)
+                    self._fills[str(proposal.fill.fill.fill_id)] = proposal.fill
+                if proposal.transition is not None:
+                    self._history = self._history.append(proposal.transition)
+                self._orders[proposal.order.order_id] = proposal.order
+
+    @staticmethod
+    def _transition(
+        previous: OrderRecord | None,
+        updated: OrderRecord,
+        action: OmsAction,
+        event_id: str,
+        timestamp_ns: TimestampNs,
+        reason: str,
+    ) -> OrderTransition:
+        before_filled = Decimal(0) if previous is None else previous.cumulative_filled_quantity.amount
+        before_leaves = Decimal(0) if previous is None else previous.leaves_quantity.amount
+        transition_id = sha256(
+            canonical_json_bytes(
+                {"event_id": event_id, "order_id": str(updated.order_id), "action": action}
+            )
+        ).hexdigest()
+        return OrderTransition(
+            transition_id,
+            updated.order_id,
+            OrderState.NEW_PENDING if previous is None else previous.state,
+            action,
+            updated.state,
+            event_id,
+            timestamp_ns,
+            before_filled,
+            updated.cumulative_filled_quantity.amount,
+            before_leaves,
+            updated.leaves_quantity.amount,
+            reason,
+        )
+
+    @staticmethod
+    def validate_no_self_cross(
+        intents: tuple[OrderIntent, ...],
+    ) -> None:
+        seen: dict[tuple[str, int], set[str]] = {}
+        for intent in intents:
+            if intent.eligible_execution_timestamp_ns is None:
+                raise ValueError("self-cross guard requires execution eligibility")
+            key = (str(intent.instrument_id), intent.eligible_execution_timestamp_ns.value)
+            sides = seen.setdefault(key, set())
+            sides.add(intent.side.value)
+            if len(sides) > 1:
+                raise ValueError("opposing intents for one instrument and execution boundary")
