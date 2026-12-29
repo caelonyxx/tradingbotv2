@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
+from hashlib import sha256
 
 from momentum_research_lab.execution.config import ExecutionConfig
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +20,17 @@ class CostScenario:
         for value in (self.commission_bps_per_side, self.slippage_bps_per_side):
             if not value.is_finite() or value < 0:
                 raise ValueError("cost scenario basis points must be finite and nonnegative")
+
+    def to_manifest_record(self) -> dict[str, str]:
+        return {
+            "cost_scenario_id": self.scenario_id,
+            "commission_bps_per_side": str(self.commission_bps_per_side),
+            "slippage_bps_per_side": str(self.slippage_bps_per_side),
+        }
+
+    @property
+    def configuration_hash(self) -> str:
+        return sha256(canonical_json_bytes(self.to_manifest_record())).hexdigest()
 
     def to_execution_config(self) -> ExecutionConfig:
         return ExecutionConfig(
