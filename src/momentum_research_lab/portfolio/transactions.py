@@ -50,8 +50,11 @@ class LedgerTransaction:
         if self.ledger_sequence < 1:
             raise ValueError("ledger_sequence must be positive")
         decimal_fields = (
-            "quantity_delta", "cash_delta", "fee_amount",
-            "cost_basis_delta", "realized_pnl_delta",
+            "quantity_delta",
+            "cash_delta",
+            "fee_amount",
+            "cost_basis_delta",
+            "realized_pnl_delta",
         )
         for name in decimal_fields:
             if not getattr(self, name).is_finite():
@@ -64,8 +67,11 @@ class LedgerTransaction:
         elif self.correction_of_transaction_id is not None or self.correction_reason is not None:
             raise ValueError("correction metadata is only valid for correction transactions")
         digest_fields = (
-            "transaction_id", "previous_state_digest", "resulting_state_digest",
-            "previous_record_hash", "record_hash",
+            "transaction_id",
+            "previous_state_digest",
+            "resulting_state_digest",
+            "previous_record_hash",
+            "record_hash",
         )
         for name in digest_fields:
             value = getattr(self, name)
