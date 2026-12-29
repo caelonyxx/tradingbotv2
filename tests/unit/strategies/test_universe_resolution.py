@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -17,6 +17,8 @@ from momentum_research_lab.domain.instruments import (
 )
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
 from momentum_research_lab.strategies.universe import (
+    UniverseInstrument,
+    UniverseSnapshot,
     UniverseStatus,
     make_universe_snapshot,
     resolve_configured_universe,
@@ -32,7 +34,7 @@ def _identity(symbol: str, quote: str = "USDT") -> InstrumentIdentity:
         InstrumentId(symbol),
         VenueId("binance_spot"),
         symbol,
-        Currency("BTC"),
+        Currency("ETH" if quote == "BTC" else "BTC"),
         Currency(quote),
         symbol,
     )
@@ -169,7 +171,7 @@ def test_configured_universe_resolves_only_through_stage3_pit_query(
 
     monkeypatch.setattr(history, "lookup_metadata_as_of", lookup)
     snapshot = resolve_configured_universe(
-        object(),
+        cast(Any, object()),
         identities,
         revision="pit-universe-r1",
         decision_ts_ns=DECISION,
@@ -185,8 +187,6 @@ def test_configured_universe_resolves_only_through_stage3_pit_query(
 
 
 def test_snapshot_rejects_future_member_claimed_active() -> None:
-    from momentum_research_lab.strategies.universe import UniverseInstrument
-
     member = UniverseInstrument(
         InstrumentId("FUTUREUSDT"),
         VenueId("binance_spot"),
@@ -197,6 +197,4 @@ def test_snapshot_rejects_future_member_claimed_active() -> None:
         listing_at_ns=TimestampNs(200),
     )
     with pytest.raises(ValueError, match="NOT_YET_LISTED"):
-        from momentum_research_lab.strategies.universe import UniverseSnapshot
-
         UniverseSnapshot("r1", DECISION, Currency("USDT"), (member,))
