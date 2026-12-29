@@ -113,8 +113,6 @@ class BatchExecutionResult:
             raise ValueError("planned and actual post-sell cash currencies must match")
         if self.post_execution_snapshot.timestamp_ns != self.execution_timestamp_ns:
             raise ValueError("post-execution snapshot timestamp differs from batch boundary")
-        if self.post_execution_snapshot.account_id != self.post_execution_snapshot.ledger_state.account_id:
-            raise ValueError("post-execution snapshot account identity is inconsistent")
         if len({str(item.event_id) for item in self.events}) != len(self.events):
             raise ValueError("batch execution result events must be unique")
         if len({item.order_id for item in self.order_reports}) != len(self.order_reports):
