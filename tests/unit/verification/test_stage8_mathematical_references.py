@@ -19,8 +19,11 @@ from momentum_research_lab.computation import (
     WelfordAccumulator,
 )
 from momentum_research_lab.domain.enums import MarketDataInterval
-from momentum_research_lab.domain.identifiers import InstrumentId, VenueId
-from momentum_research_lab.domain.primitives import Currency, Price, TimestampNs
+from momentum_research_lab.domain.enums import MarketDataInterval, OrderSide
+from momentum_research_lab.domain.identifiers import FillId, InstrumentId, OrderId, VenueId
+from momentum_research_lab.domain.instruments import InstrumentIdentity
+from momentum_research_lab.domain.orders import Fill
+from momentum_research_lab.domain.primitives import Currency, Money, Price, Quantity, TimestampNs
 from momentum_research_lab.features.references import (
     price_reference,
     regime_reference,
@@ -36,10 +39,15 @@ from momentum_research_lab.optimization.covariance import (
 )
 from momentum_research_lab.optimization.returns import ReturnConvention
 from momentum_research_lab.optimization.risk import portfolio_risk_metrics
+from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.cash import CashState
 from momentum_research_lab.portfolio.cost_basis import purchase_cost_basis, sale_cost_basis
+from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.nav import calculate_nav
 from momentum_research_lab.portfolio.positions import PositionState
+from momentum_research_lab.portfolio.reconciliation import reconcile
+from momentum_research_lab.portfolio.snapshots import build_snapshot
+from momentum_research_lab.portfolio.valuation import ValuationMark
 from momentum_research_lab.verification import references as ref
 
 
@@ -338,3 +346,113 @@ def test_independent_reference_models_cover_degenerate_and_nonfinite_boundaries(
         ref.sale_cost_basis(
             Decimal("1"), Decimal("1"), Decimal("1"), Decimal("0"), Decimal("0")
         )
+
+
+def test_stage6_fill_to_ledger_reconciliation_matches_independent_decimal_model() -> None:
+    usdt, btc = Currency("USDT"), Currency("BTC")
+    instrument_id = InstrumentId("BINANCE:BTCUSDT")
+    identity = InstrumentIdentity(
+        instrument_id, VenueId("binance_spot"), "BTC/USDT", btc, usdt, "BTCUSDT"
+    )
+    account = PortfolioAccount(
+        "stage8-reference-account",
+        usdt,
+        Money(Decimal("10000"), usdt),
+        TimestampNs(1),
+        "a" * 64,
+    )
+    ledger = PortfolioLedger(account)
+
+    def apply(fill_id: str, side: OrderSide, quantity: str, price: str, fee: str, ts: int) -> None:
+        ledger.apply_fill(
+            Fill(
+                FillId(fill_id),
+                OrderId("stage8-reference-order"),
+                instrument_id,
+                side,
+                Quantity(Decimal(quantity)),
+                Price(Decimal(price)),
+                Decimal(fee),
+                usdt,
+                TimestampNs(ts),
+            ),
+            identity,
+            source_reference=f"stage8:{fill_id}",
+        )
+
+    expected_quantity, expected_basis, _ = ref.purchase_cost_basis(
+        Decimal("0"), Decimal("0"), Decimal("2"), Decimal("100"), Decimal("2")
+    )
+    apply("stage8-buy", OrderSide.BUY, "2", "100", "2", 10)
+    position = ledger.position(instrument_id)
+    assert position is not None
+    assert (position.quantity, position.cost_basis) == (expected_quantity, expected_basis)
+    assert ledger.available_cash.amount == Decimal("9798")
+
+    expected_quantity, expected_basis, expected_realized = ref.sale_cost_basis(
+        expected_quantity, expected_basis, Decimal("1"), Decimal("120"), Decimal("1.2")
+    )
+    apply("stage8-partial-sale", OrderSide.SELL, "1", "120", "1.2", 11)
+    position = ledger.position(instrument_id)
+    assert position is not None
+    assert (position.quantity, position.cost_basis) == (expected_quantity, expected_basis)
+    assert ledger.state.realized_pnl == expected_realized == Decimal("17.8")
+    assert ledger.available_cash.amount == Decimal("9916.8")
+
+    expected_quantity, expected_basis, final_realized = ref.sale_cost_basis(
+        expected_quantity, expected_basis, Decimal("1"), Decimal("90"), Decimal("0.9")
+    )
+    apply("stage8-final-sale", OrderSide.SELL, "1", "90", "0.9", 12)
+    assert expected_quantity == expected_basis == Decimal("0")
+    assert ledger.state.realized_pnl == expected_realized + final_realized == Decimal("5.9")
+    assert ledger.state.total_fees == Decimal("4.1")
+    assert ledger.available_cash.amount == Decimal("10005.9")
+
+    snapshot = build_snapshot(account, ledger.state, TimestampNs(13), {})
+    assert snapshot.nav.amount == ref.net_asset_value(Decimal("10005.9"), ())
+    assert reconcile(account, ledger.state, snapshot, ledger.journal).passed
+
+
+def test_stage8_numerical_stress_small_large_cancellation_and_singular_inputs() -> None:
+    tiny_values = (1e-150, 2e-150, 3e-150)
+    tiny_operator = RollingVariance(3, ddof=1)
+    for value in tiny_values:
+        result = tiny_operator.update(value)
+    assert result.value == pytest.approx(1e-300, rel=1e-12, abs=1e-315)
+
+    large_offset = WelfordAccumulator()
+    for value in (1e12 + 1.0, 1e12 + 2.0, 1e12 + 3.0):
+        large_offset.update(value)
+    assert large_offset.sample_variance == pytest.approx(1.0, abs=1e-12)
+
+    cancellation = RollingMean(3)
+    for value in (1e12 + 1.0, 1e12 + 2.0, 1e12 + 3.0):
+        result = cancellation.update(value)
+    assert result.value == pytest.approx(1e12 + 2.0, rel=1e-15)
+
+    unstable = RollingVariance(2, ddof=1)
+    unstable.update(1e308)
+    assert unstable.update(-1e308).status.value == "NUMERICALLY_UNSTABLE"
+
+    assert ref.log_return(1e-308, 1e308) == pytest.approx(
+        math.log(1e308) - math.log(1e-308)
+    )
+    with pytest.raises(ValueError, match="finite float64"):
+        ref.simple_return(1e-308, 1e308)
+    with pytest.raises(ValueError, match="finite float64"):
+        ref.close_momentum((1e-308, 1e308))
+
+    singular = ref.sample_covariance(((1.0, 2.0), (2.0, 4.0), (3.0, 6.0)))
+    variance, volatility, marginal, component = ref.portfolio_risk((1.0, -0.5), singular)
+    assert variance == pytest.approx(0.0, abs=1e-15)
+    assert volatility == 0.0
+    assert marginal is None and component is None
+
+    ill_conditioned = ((1e-12, 0.0), (0.0, 1.0))
+    _, ill_volatility, _, ill_component = ref.portfolio_risk((1.0, 1e-6), ill_conditioned)
+    assert math.isfinite(ill_volatility)
+    assert ill_component is not None
+    with pytest.raises(ValueError, match="not finite"):
+        ref.sample_covariance(((1e308,), (-1e308,)))
+    with pytest.raises(ValueError, match="not finite"):
+        ref.portfolio_risk((1e308,), ((1e308,),))
