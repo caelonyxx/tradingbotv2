@@ -50,7 +50,7 @@ The manifest binds project/stage identity, release-candidate ID, repository comm
 ## 6. Mandatory carried-forward gaps
 
 The registry and policy must preserve, not suppress:
-- Stage 8.1's INDETERMINATE / HIGH Stage 4 historical backtest, equity-curve, trade-aggregation and performance-metrics gap.
+- Stage 8.1's INDETERMINATE / HIGH Stage 6.5 integration gap: the backtest/equity-curve/trade-aggregation/performance-metrics implementation is independently validated in draft PR #38 but is not present in this Stage 8 release candidate.
 - Stage 8.2's unavailable multi-timeframe surface.
 - Stage 8.4's unavailable research experiment registry, multiple-testing correction and walk-forward selection services.
 
@@ -69,4 +69,4 @@ A passing Stage 8.6 test suite validates the certification implementation only. 
 
 ## 8. Explicit exclusions
 
-This chunk does not implement the missing Stage 4 backtest/performance analytics, add multi-timeframe market data, build a research-selection service, alter strategy/accounting behavior, connect to a live venue or authorize deployment. Those are separately scoped work items.
+This chunk does not implement backtest/performance analytics (separately delivered by Stage 6.5 in draft PR #38), add multi-timeframe market data, build a research-selection service, alter strategy/accounting behavior, connect to a live venue or authorize deployment. Integration of Stage 6.5 and fresh Stage 8 verification remain required.
