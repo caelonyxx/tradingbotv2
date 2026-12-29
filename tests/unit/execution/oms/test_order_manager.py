@@ -33,6 +33,7 @@ from momentum_research_lab.execution.oms import (
 )
 from momentum_research_lab.execution.oms.idempotency import FillIdempotency
 from momentum_research_lab.execution.oms.order_records import OrderRecord
+from momentum_research_lab.execution.oms.rejection import RejectionCode
 from momentum_research_lab.execution.oms.state_machine import transition_order
 from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.portfolio.account import PortfolioAccount
@@ -361,3 +362,85 @@ def test_process_open_rejects_wrong_timestamp_without_fallback() -> None:
     with pytest.raises(ValueError, match="eligibility"):
         oms.process_open(accepted.order_id, wrong, identity())
     assert oms.fills == ()
+
+
+def test_unsupported_order_type_is_rejected_with_structured_reason() -> None:
+    oms, ledger = manager()
+    limit = replace(intent(), order_type=OrderType.LIMIT, price_limit=Price(Decimal("100")))
+    oms.submit(limit, DECISION)
+    oms.process_all()
+    order = oms.order(limit.order_id)
+    assert order.state is OrderState.REJECTED
+    assert oms.rejections[-1].code is RejectionCode.UNSUPPORTED_ORDER_TYPE
+    assert ledger.state.ledger_sequence == 1
+
+
+def test_insufficient_cash_fill_is_rejected_without_ledger_mutation() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    expensive = ExecutionPrice(
+        Price(Decimal("10000")), OPEN, REVISION, "market-open-expensive"
+    )
+    oms.process_open(accepted.order_id, expensive, identity())
+    oms.process_all()
+    order = oms.order(accepted.order_id)
+    assert order.state is OrderState.REJECTED
+    assert oms.rejections[-1].code is RejectionCode.INSUFFICIENT_CASH
+    assert ledger.state.ledger_sequence == 1
+    assert ledger.position(BTC) is None
+    assert oms.fills == ()
+
+
+def test_insufficient_inventory_sell_is_rejected_without_ledger_mutation() -> None:
+    oms, ledger = manager()
+    sell = intent("order-sell", OrderSide.SELL)
+    accepted = accept_order(oms, sell)
+    oms.process_open(accepted.order_id, price(), identity())
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.REJECTED
+    assert oms.rejections[-1].code is RejectionCode.INSUFFICIENT_INVENTORY
+    assert ledger.state.ledger_sequence == 1
+
+
+def test_explicit_rejection_retains_original_request_and_reason() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    oms.reject(
+        accepted.order_id,
+        TimestampNs(120),
+        "historical metadata became invalid",
+        RejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS,
+    )
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.REJECTED
+    assert oms.rejections[-1].code is RejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
+    assert oms.rejections[-1].original_request_digest == sha256(
+        __import__("momentum_research_lab.infrastructure.serialization", fromlist=["canonical_json_bytes"])
+        .canonical_json_bytes(accepted.intent)
+    ).hexdigest()
+
+
+def test_execution_report_contains_weighted_average_fill_price() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    fill = make_fill(accepted)
+    oms.schedule_fill(fill, identity())
+    oms.process_all()
+    report = oms.execution_report(accepted.order_id)
+    assert report.state is OrderState.FILLED
+    assert report.average_fill_price == Price(Decimal("100.05"))
+    assert report.leaves_quantity.amount == 0
+
+
+def test_late_cancel_ack_is_audited_without_terminal_regression() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    fill = make_fill(accepted)
+    oms.schedule_fill(fill, identity())
+    oms.process_all()
+    history_before = len(oms.history)
+    oms.acknowledge_cancel(accepted.order_id, OPEN)
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.FILLED
+    assert len(oms.history) == history_before + 1
+    assert "late cancel acknowledgment" in oms.history[-1].reason
