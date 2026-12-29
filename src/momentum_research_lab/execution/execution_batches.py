@@ -62,6 +62,7 @@ def _validate_sell_intents(
         ctx.prec = 34
         slippage = config.slippage_bps / Decimal("10000")
         for intent in plan.sell_intents:
+            reason: str | None
             if intent.quantity_step is None:
                 reason = "sell intent lacks validated quantity step"
             else:
