@@ -1099,7 +1099,7 @@ class OrderManager:
 
         return self._finalize_batch(batch.batch_id)
 
-def schedule_lifecycle_event(
+    def schedule_lifecycle_event(
         self,
         event_type: EventType,
         payload: OrderLifecyclePayload,
