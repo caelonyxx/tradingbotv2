@@ -228,8 +228,14 @@ def test_accounting_and_oms_invariants_reconcile_independent_ledger_evidence() -
         assert by_id[invariant_id].status is InvariantStatus.PASS
 
     assert report.status is InvariantStatus.INDETERMINATE
-    assert by_id[AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK].status is InvariantStatus.INDETERMINATE
-    assert by_id[AccountingInvariantId.TARGET_ACTUAL_HOLDINGS].status is InvariantStatus.INDETERMINATE
+    assert (
+        by_id[AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK].status
+        is InvariantStatus.INDETERMINATE
+    )
+    assert (
+        by_id[AccountingInvariantId.TARGET_ACTUAL_HOLDINGS].status
+        is InvariantStatus.INDETERMINATE
+    )
     assert report.report_id == CrossStageReconciliationEngine().reconcile(evidence).report_id
 
 
@@ -261,10 +267,15 @@ def test_oms_duplicate_missing_and_mismatched_fill_evidence_fails_closed() -> No
     evidence = make_accounting_evidence()
     engine = CrossStageReconciliationEngine()
 
-    duplicate = engine.reconcile(replace(evidence, oms_fills=(evidence.oms_fills[0], evidence.oms_fills[0])))
+    duplicate = engine.reconcile(
+        replace(evidence, oms_fills=(evidence.oms_fills[0], evidence.oms_fills[0]))
+    )
     duplicate_results = {item.invariant_id: item for item in duplicate.results}
     assert duplicate_results[AccountingInvariantId.OMS_FILL_LEDGER].status is InvariantStatus.FAIL
-    assert duplicate_results[AccountingInvariantId.OMS_ORDER_QUANTITY].status is InvariantStatus.FAIL
+    assert (
+        duplicate_results[AccountingInvariantId.OMS_ORDER_QUANTITY].status
+        is InvariantStatus.FAIL
+    )
     assert duplicate_results[AccountingInvariantId.OMS_INVENTORY].status is InvariantStatus.FAIL
 
     missing = engine.reconcile(replace(evidence, oms_fills=()))
@@ -283,7 +294,9 @@ def test_oms_duplicate_missing_and_mismatched_fill_evidence_fails_closed() -> No
     assert mismatch_results[AccountingInvariantId.OMS_ORDER_QUANTITY].status is InvariantStatus.FAIL
 
 
-def make_lineage_evidence(*, risk_decision: RiskDecision = RiskDecision.APPROVED) -> ReconciliationEvidence:
+def make_lineage_evidence(
+    *, risk_decision: RiskDecision = RiskDecision.APPROVED
+) -> ReconciliationEvidence:
     decision_id = "d" * 64
     feature_id = "e" * 64
     snapshot_id = "f" * 64
@@ -353,14 +366,27 @@ def make_lineage_evidence(*, risk_decision: RiskDecision = RiskDecision.APPROVED
     )
 
 
-def test_stage5_stage7_and_stage5_stage6_lineage_reconcile_but_stage7_execution_link_is_indeterminate() -> None:
+def test_stage5_stage7_and_stage5_stage6_lineage_reconcile_but_stage7_execution_link_is_indeterminate(
+) -> None:
     report = CrossStageReconciliationEngine().reconcile(make_lineage_evidence())
     by_id = {item.invariant_id: item for item in report.results}
-    assert by_id[AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE].status is InvariantStatus.PASS
+    assert (
+        by_id[AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE].status
+        is InvariantStatus.PASS
+    )
     assert by_id[AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE].status is InvariantStatus.PASS
-    assert by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status is InvariantStatus.PASS
-    assert by_id[AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE].status is InvariantStatus.PASS
-    assert by_id[AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK].status is InvariantStatus.INDETERMINATE
+    assert (
+        by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status
+        is InvariantStatus.PASS
+    )
+    assert (
+        by_id[AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE].status
+        is InvariantStatus.PASS
+    )
+    assert (
+        by_id[AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK].status
+        is InvariantStatus.INDETERMINATE
+    )
 
 
 def test_lineage_mismatches_and_rejected_risk_execution_are_failures() -> None:
@@ -406,12 +432,21 @@ def test_lineage_mismatches_and_rejected_risk_execution_are_failures() -> None:
     )
     by_id = {item.invariant_id: item for item in report.results}
     assert by_id[AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE].status is InvariantStatus.FAIL
-    assert by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status is InvariantStatus.FAIL
-    assert by_id[AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE].status is InvariantStatus.FAIL
+    assert (
+        by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status
+        is InvariantStatus.FAIL
+    )
+    assert (
+        by_id[AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE].status
+        is InvariantStatus.FAIL
+    )
 
     rejected = engine.reconcile(make_lineage_evidence(risk_decision=RiskDecision.REJECTED))
     rejected_results = {item.invariant_id: item for item in rejected.results}
-    assert rejected_results[AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK].status is InvariantStatus.FAIL
+    assert (
+        rejected_results[AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK].status
+        is InvariantStatus.FAIL
+    )
 
 
 def test_missing_accounting_evidence_is_indeterminate_not_zero_or_pass() -> None:
