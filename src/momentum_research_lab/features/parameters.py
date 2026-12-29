@@ -32,7 +32,6 @@ class ParameterField:
             raise ValueError("parameter minimum must not exceed maximum")
 
 
-@dataclass(frozen=True, slots=True)
 class ParameterRelation(StrEnum):
     LESS_THAN = "LESS_THAN"
     LESS_THAN_OR_EQUAL = "LESS_THAN_OR_EQUAL"
