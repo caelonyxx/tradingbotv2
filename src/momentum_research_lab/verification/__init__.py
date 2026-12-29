@@ -35,6 +35,11 @@ from momentum_research_lab.verification.references import (
     volatility_regime,
     zero_mean_ewma_volatility,
 )
+from momentum_research_lab.verification.reproducibility import (
+    ArtifactDigest,
+    ReproducibilityManifest,
+    build_reproducibility_manifest,
+)
 from momentum_research_lab.verification.temporal import (
     TemporalAuditReport,
     TemporalAuditStatus,
@@ -45,10 +50,12 @@ from momentum_research_lab.verification.temporal import (
 )
 
 __all__ = [
+    "ArtifactDigest",
     "ReferenceFill",
     "ReferenceLedger",
     "ReferencePosition",
     "ReferenceValuation",
+    "ReproducibilityManifest",
     "TemporalAuditReport",
     "TemporalAuditStatus",
     "TemporalFinding",
@@ -56,6 +63,7 @@ __all__ = [
     "TemporalIntegrityAuditor",
     "TemporalSeverity",
     "annualized_volatility",
+    "build_reproducibility_manifest",
     "close_drawdown",
     "close_momentum",
     "combined_market_state",
