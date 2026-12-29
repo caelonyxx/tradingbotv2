@@ -692,4 +692,8 @@ class PortfolioConstraintEvaluator:
             inputs.decision_timestamp,
             "measured value exceeds or fails the configured constraint",
         )
-\n\ndef serialize_constraint_report(report: ConstraintEvaluationReport) -> bytes:\n    """Serialize an immutable evaluation report using the Stage 2 canonical format."""\n    return canonical_json_bytes(report)\n
+
+
+def serialize_constraint_report(report: ConstraintEvaluationReport) -> bytes:
+    """Serialize an immutable evaluation report using the Stage 2 canonical format."""
+    return canonical_json_bytes(report)
