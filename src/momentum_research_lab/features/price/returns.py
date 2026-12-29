@@ -7,14 +7,12 @@ from collections import deque
 from decimal import Decimal
 
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
-from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.features.base import (
     FeatureComputation,
     FeatureState,
     FeatureStateSnapshot,
 )
 from momentum_research_lab.features.execution_context import FeatureObservation
-from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
@@ -24,6 +22,7 @@ from momentum_research_lab.features.metadata import (
     MissingDataPolicy,
     WindowSemantics,
 )
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 from momentum_research_lab.features.window_state import PriceWindowState
 

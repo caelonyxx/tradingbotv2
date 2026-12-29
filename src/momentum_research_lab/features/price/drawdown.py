@@ -55,9 +55,7 @@ class RollingDrawdownFeature:
         category=FeatureCategory.DRAWDOWN,
         output_type=FeatureValueType.NUMERIC,
         output_unit="decimal_drawdown",
-        dependencies=(
-            FeatureDependency(FeatureId("price.high.rolling_max.90d"), "1.0.0"),
-        ),
+        dependencies=(FeatureDependency(FeatureId("price.high.rolling_max.90d"), "1.0.0"),),
         required_market_fields=("close",),
         lookback_count=90,
         warmup_count=90,

@@ -15,7 +15,6 @@ from momentum_research_lab.computation.buffers.ring_buffer import (
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.features.base import (
-    FeatureState,
     FeatureComputation,
     FeatureState,
     FeatureStateSnapshot,
@@ -376,14 +375,13 @@ class MomentumWindowFeature:
     ) -> FeatureComputation:
         if dependencies:
             raise ValueError("momentum window feature has no feature dependencies")
-        if (
-            not isinstance(state, PriceWindowState)
-            or state.buffer.capacity != self.required_closes
-        ):
+        if not isinstance(state, PriceWindowState) or state.buffer.capacity != self.required_closes:
             raise ValueError("momentum window state is incompatible with its configured period")
         close = observation.bar.close.amount
         if not isinstance(close, Decimal) or not close.is_finite() or close <= 0:
-            return self._invalid(state, "CLOSE_NOT_POSITIVE_FINITE", "close must be positive and finite")
+            return self._invalid(
+                state, "CLOSE_NOT_POSITIVE_FINITE", "close must be positive and finite"
+            )
         close_float = float(close)
         if not math.isfinite(close_float) or close_float <= 0:
             return self._invalid(

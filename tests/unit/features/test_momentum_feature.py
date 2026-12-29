@@ -1,9 +1,9 @@
 """Golden, state and differential tests for the 28-day momentum feature."""
 
+import math
 from collections import deque
 from dataclasses import replace
 from decimal import Decimal
-import math
 
 import pytest
 
@@ -22,12 +22,12 @@ from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
-from momentum_research_lab.features.price.returns import DailyCloseReturnFeature
 from momentum_research_lab.features.price.momentum import (
     REQUIRED_CLOSES,
     Momentum28Feature,
     Momentum28State,
 )
+from momentum_research_lab.features.price.returns import DailyCloseReturnFeature
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
 DAY_NS = 86_400_000_000_000
@@ -352,8 +352,8 @@ def test_parameterized_momentum_rejects_reference_window_and_bad_snapshot() -> N
 
 
 def test_stage5_rolling_sma_and_even_median_use_stage4_operators() -> None:
-    from momentum_research_lab.features.operator_features import RollingMarketFieldFeature
     from momentum_research_lab.features.metadata import FeatureCategory
+    from momentum_research_lab.features.operator_features import RollingMarketFieldFeature
 
     sma = RollingMarketFieldFeature(
         feature_id="trend.sma.close.20d",
@@ -466,7 +466,9 @@ def test_causal_quote_volume_zscore_excludes_current_volume_from_reference() -> 
     current = replace(current, bar=replace(current.bar, quote_volume=current_volume))
     result = feature.update(current, (), state)
     prior_logs = [math.log1p(float(value)) for value in prior]
-    expected = (math.log1p(float(current_volume)) - statistics.mean(prior_logs)) / statistics.stdev(prior_logs)
+    expected = (math.log1p(float(current_volume)) - statistics.mean(prior_logs)) / statistics.stdev(
+        prior_logs
+    )
     assert result.validity.status is FeatureValidityStatus.VALID
     assert result.value == pytest.approx(expected, rel=1e-12)
     assert result.input_count == 31
@@ -476,8 +478,8 @@ def test_causal_quote_volume_zscore_excludes_current_volume_from_reference() -> 
 def test_volatility_regime_uses_previous_252_rv20_values_only() -> None:
     from momentum_research_lab.features.identifiers import FeatureId
     from momentum_research_lab.features.metadata import FeatureValueType
-    from momentum_research_lab.features.results import FeatureResult
     from momentum_research_lab.features.regime.combined import VolatilityRegimeFeature
+    from momentum_research_lab.features.results import FeatureResult
 
     feature = VolatilityRegimeFeature()
     state = feature.initialize(observation(21, "100"))
@@ -702,7 +704,9 @@ def test_quote_log_volume_uses_quote_currency_volume_only() -> None:
 
 
 def test_annualized_realized_volatility_scales_daily_value_once() -> None:
-    from momentum_research_lab.features.volatility.realized import AnnualizedRealizedVolatilityFeature
+    from momentum_research_lab.features.volatility.realized import (
+        AnnualizedRealizedVolatilityFeature,
+    )
 
     feature = AnnualizedRealizedVolatilityFeature(20)
     item = observation(30, "100")
@@ -718,7 +722,10 @@ def test_annualized_realized_volatility_scales_daily_value_once() -> None:
 
 
 def test_trend_spread_and_trend_regime_use_strict_sign_rules() -> None:
-    from momentum_research_lab.features.trend.moving_averages import TrendRegimeFeature, TrendSpreadFeature
+    from momentum_research_lab.features.trend.moving_averages import (
+        TrendRegimeFeature,
+        TrendSpreadFeature,
+    )
 
     item = observation(60, "100")
     fast = make_feature_result(item, "trend.sma.close.20d", 110.0)
@@ -726,9 +733,7 @@ def test_trend_spread_and_trend_regime_use_strict_sign_rules() -> None:
     spread_feature = TrendSpreadFeature()
     spread = spread_feature.update(item, (fast, slow), None)
     assert spread.value == pytest.approx(0.1)
-    spread_result = make_feature_result(
-        item, "trend.sma_spread.20_50", spread.value
-    )
+    spread_result = make_feature_result(item, "trend.sma_spread.20_50", spread.value)
     regime = TrendRegimeFeature().update(item, (spread_result,), None)
     assert regime.value == "UP"
     flat = make_feature_result(item, "trend.sma_spread.20_50", 0.0)
@@ -738,12 +743,12 @@ def test_trend_spread_and_trend_regime_use_strict_sign_rules() -> None:
 
 
 def test_drawdown_and_combined_descriptive_state() -> None:
+    from momentum_research_lab.features.metadata import FeatureValueType
     from momentum_research_lab.features.price.drawdown import RollingDrawdownFeature
     from momentum_research_lab.features.regime.combined import (
         CombinedMarketStateFeature,
         MomentumRegimeFeature,
     )
-    from momentum_research_lab.features.metadata import FeatureValueType
 
     item = observation(100, "100")
     high = make_feature_result(item, "price.high.rolling_max.90d", 110.0)

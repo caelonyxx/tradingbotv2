@@ -109,9 +109,7 @@ class RollingMarketFieldFeature:
             raise ValueError("rolling market field state is incompatible")
         raw = getattr(observation.bar, self.field)
         if raw is None:
-            return self._invalid(
-                state, "MARKET_FIELD_MISSING", f"{self.field} is required"
-            )
+            return self._invalid(state, "MARKET_FIELD_MISSING", f"{self.field} is required")
         decimal_value = raw if isinstance(raw, Decimal) else raw.amount
         if (
             not isinstance(decimal_value, Decimal)
@@ -134,9 +132,7 @@ class RollingMarketFieldFeature:
         operator_result = state.operator.update(
             numeric, observation.context.observation_ts_ns.value
         )
-        state.append_lineage(
-            observation.context.available_at_ns, observation.source_record_id
-        )
+        state.append_lineage(observation.context.available_at_ns, observation.source_record_id)
         status = operator_result.status
         if status is OperatorStatus.WARMING_UP:
             return FeatureComputation(

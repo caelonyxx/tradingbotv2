@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
+from momentum_research_lab.features.base import (
+    FeatureComputation,
+    FeatureState,
+    FeatureStateSnapshot,
+)
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
-from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
     FeatureCategory,
@@ -16,6 +19,7 @@ from momentum_research_lab.features.metadata import (
     WindowSemantics,
 )
 from momentum_research_lab.features.operator_features import RollingMarketFieldFeature
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
 
@@ -78,9 +82,8 @@ class TrendSpreadFeature:
         if state is not None or len(dependencies) != 2:
             raise ValueError("trend spread requires exactly two stateless dependencies")
         fast, slow = dependencies
-        if (
-            fast.feature_id != FeatureId("trend.sma.close.20d")
-            or slow.feature_id != FeatureId("trend.sma.close.50d")
+        if fast.feature_id != FeatureId("trend.sma.close.20d") or slow.feature_id != FeatureId(
+            "trend.sma.close.50d"
         ):
             raise ValueError("trend spread dependency identifiers do not match SMA20/SMA50")
         if fast.value is None or slow.value is None:

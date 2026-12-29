@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import math
 from collections import deque
-from decimal import Decimal
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from momentum_research_lab.computation.base import BaseOperator
@@ -56,8 +56,14 @@ class OperatorWindowState:
             operator_snapshots=(self.operator.snapshot(),),
             scalar_state=(
                 ("window_size", self.window_size),
-                ("available_at_ns_json", json.dumps(list(self.available_at_ns), separators=(",", ":"))),
-                ("source_record_ids_json", json.dumps(list(self.source_record_ids), separators=(",", ":"))),
+                (
+                    "available_at_ns_json",
+                    json.dumps(list(self.available_at_ns), separators=(",", ":")),
+                ),
+                (
+                    "source_record_ids_json",
+                    json.dumps(list(self.source_record_ids), separators=(",", ":")),
+                ),
             ),
         )
 
@@ -126,8 +132,7 @@ class PriceWindowState:
         if any(not math.isfinite(value) or value <= 0 for value in self.buffer.to_tuple()):
             raise ValueError("price window float64 values must be positive and finite")
         if any(
-            not Decimal(value).is_finite() or Decimal(value) <= 0
-            for value in self.decimal_values
+            not Decimal(value).is_finite() or Decimal(value) <= 0 for value in self.decimal_values
         ):
             raise ValueError("price window Decimal values must be positive and finite")
 
@@ -164,9 +169,18 @@ class PriceWindowState:
             schema_version=1,
             operator_snapshots=(operator,),
             scalar_state=(
-                ("decimal_values_json", json.dumps(list(self.decimal_values), separators=(",", ":"))),
-                ("available_at_ns_json", json.dumps(list(self.available_at_ns), separators=(",", ":"))),
-                ("source_record_ids_json", json.dumps(list(self.source_record_ids), separators=(",", ":"))),
+                (
+                    "decimal_values_json",
+                    json.dumps(list(self.decimal_values), separators=(",", ":")),
+                ),
+                (
+                    "available_at_ns_json",
+                    json.dumps(list(self.available_at_ns), separators=(",", ":")),
+                ),
+                (
+                    "source_record_ids_json",
+                    json.dumps(list(self.source_record_ids), separators=(",", ":")),
+                ),
             ),
         )
 

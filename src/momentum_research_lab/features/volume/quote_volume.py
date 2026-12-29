@@ -12,20 +12,23 @@ from momentum_research_lab.computation.operators.rolling_mean import RollingMean
 from momentum_research_lab.computation.operators.rolling_variance import RollingVariance
 from momentum_research_lab.computation.states import OperatorStatus
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
+from momentum_research_lab.features.base import (
+    FeatureComputation,
+    FeatureState,
+    FeatureStateSnapshot,
+)
 from momentum_research_lab.features.execution_context import FeatureObservation
-from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
     FeatureCategory,
-    FeatureDependency,
     FeatureMetadata,
     FeatureValueType,
     MissingDataPolicy,
     WindowSemantics,
 )
 from momentum_research_lab.features.operator_features import RollingMarketFieldFeature
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
 
@@ -163,8 +166,14 @@ class VolumeAnomalyState:
             1,
             (self.mean.snapshot(), self.variance.snapshot()),
             (
-                ("available_at_ns_json", json.dumps(list(self.available_at_ns), separators=(",", ":"))),
-                ("source_record_ids_json", json.dumps(list(self.source_record_ids), separators=(",", ":"))),
+                (
+                    "available_at_ns_json",
+                    json.dumps(list(self.available_at_ns), separators=(",", ":")),
+                ),
+                (
+                    "source_record_ids_json",
+                    json.dumps(list(self.source_record_ids), separators=(",", ":")),
+                ),
             ),
         )
 
@@ -211,7 +220,9 @@ class QuoteVolumeAnomalyFeature:
             raise ValueError("quote-volume anomaly requires its own initialized state")
         volume = observation.bar.quote_volume
         if not isinstance(volume, Decimal) or not volume.is_finite() or volume < 0:
-            return self._invalid(state, "QUOTE_VOLUME_INVALID", "quote volume must be finite and nonnegative")
+            return self._invalid(
+                state, "QUOTE_VOLUME_INVALID", "quote volume must be finite and nonnegative"
+            )
         current = math.log1p(float(volume))
         if not math.isfinite(current):
             return self._invalid(
@@ -295,7 +306,9 @@ class QuoteVolumeAnomalyFeature:
         state.variance.reset()
         state.available_at_ns.clear()
         state.source_record_ids.clear()
-        return FeatureComputation(None, FeatureValidity(status, reason_code, reason), 0, 31, 0, state)
+        return FeatureComputation(
+            None, FeatureValidity(status, reason_code, reason), 0, 31, 0, state
+        )
 
     def restore_state(self, snapshot: FeatureStateSnapshot) -> VolumeAnomalyState:
         if len(snapshot.operator_snapshots) != 2:

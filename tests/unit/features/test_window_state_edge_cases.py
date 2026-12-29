@@ -45,10 +45,31 @@ def test_operator_window_state_rejects_each_alignment_violation() -> None:
 @pytest.mark.parametrize(
     ("scalar_state", "message"),
     [
-        ((("window_size", True), ("available_at_ns_json", "[]"), ("source_record_ids_json", "[]")), "window size"),
+        (
+            (
+                ("window_size", True),
+                ("available_at_ns_json", "[]"),
+                ("source_record_ids_json", "[]"),
+            ),
+            "window size",
+        ),
         ((("window_size", 2),), "missing lineage"),
-        ((("window_size", 2), ("available_at_ns_json", "[true]"), ("source_record_ids_json", '["r"]')), "availability snapshot"),
-        ((("window_size", 2), ("available_at_ns_json", "[1]"), ("source_record_ids_json", '[""]')), "source lineage snapshot"),
+        (
+            (
+                ("window_size", 2),
+                ("available_at_ns_json", "[true]"),
+                ("source_record_ids_json", '["r"]'),
+            ),
+            "availability snapshot",
+        ),
+        (
+            (
+                ("window_size", 2),
+                ("available_at_ns_json", "[1]"),
+                ("source_record_ids_json", '[""]'),
+            ),
+            "source lineage snapshot",
+        ),
     ],
 )
 def test_operator_window_restore_rejects_malformed_scalar_state(scalar_state, message) -> None:

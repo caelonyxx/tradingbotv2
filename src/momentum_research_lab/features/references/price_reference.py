@@ -35,7 +35,12 @@ def rolling_high(highs: Sequence[float], window: int = 90) -> float:
 
 
 def drawdown(close: float, rolling_high_value: float) -> float:
-    if not math.isfinite(close) or close <= 0 or not math.isfinite(rolling_high_value) or rolling_high_value <= 0:
+    if (
+        not math.isfinite(close)
+        or close <= 0
+        or not math.isfinite(rolling_high_value)
+        or rolling_high_value <= 0
+    ):
         raise ValueError("drawdown reference inputs must be positive finite values")
     result = close / rolling_high_value - 1.0
     if result > 0:

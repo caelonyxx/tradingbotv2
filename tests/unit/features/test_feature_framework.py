@@ -1909,9 +1909,13 @@ def test_orchestrator_propagates_dependency_warmup_without_flattening_to_invalid
     register(registry, upstream)
     register(registry, downstream)
     item = make_observation(event="dependency-warmup")
-    results = FeatureOrchestrator(registry).process(
-        item, computed_at_ns=item.context.available_at_ns
-    ).results
-    downstream_result = next(item for item in results if item.feature_id == FeatureId("f.downstream-warmup"))
+    results = (
+        FeatureOrchestrator(registry)
+        .process(item, computed_at_ns=item.context.available_at_ns)
+        .results
+    )
+    downstream_result = next(
+        item for item in results if item.feature_id == FeatureId("f.downstream-warmup")
+    )
     assert downstream_result.validity.status is FeatureValidityStatus.WARMING_UP
     assert downstream_result.value is None

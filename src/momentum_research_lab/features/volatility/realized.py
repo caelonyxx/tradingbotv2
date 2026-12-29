@@ -13,9 +13,12 @@ from momentum_research_lab.computation.operators.rolling_variance import Rolling
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.computation.states import OperatorStatus
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
+from momentum_research_lab.features.base import (
+    FeatureComputation,
+    FeatureState,
+    FeatureStateSnapshot,
+)
 from momentum_research_lab.features.execution_context import FeatureObservation
-from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
@@ -26,6 +29,7 @@ from momentum_research_lab.features.metadata import (
     MissingDataPolicy,
     WindowSemantics,
 )
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
 
@@ -66,8 +70,14 @@ class RealizedVolatilityState:
             (self.variance.snapshot(), ring_snapshot),
             (
                 ("window", self.window),
-                ("available_at_ns_json", json.dumps(list(self.available_at_ns), separators=(",", ":"))),
-                ("source_record_ids_json", json.dumps(list(self.source_record_ids), separators=(",", ":"))),
+                (
+                    "available_at_ns_json",
+                    json.dumps(list(self.available_at_ns), separators=(",", ":")),
+                ),
+                (
+                    "source_record_ids_json",
+                    json.dumps(list(self.source_record_ids), separators=(",", ":")),
+                ),
             ),
         )
 
@@ -211,7 +221,9 @@ class RealizedVolatilityFeature:
         state.last_close.clear()
         state.available_at_ns.clear()
         state.source_record_ids.clear()
-        return FeatureComputation(None, FeatureValidity(status, reason_code, reason), 0, self.required_closes, 0, state)
+        return FeatureComputation(
+            None, FeatureValidity(status, reason_code, reason), 0, self.required_closes, 0, state
+        )
 
     def restore_state(self, snapshot: FeatureStateSnapshot) -> RealizedVolatilityState:
         values = dict(snapshot.scalar_state)
@@ -220,7 +232,10 @@ class RealizedVolatilityFeature:
             raise ValueError("realized volatility snapshot window mismatch")
         variance = RollingVariance.from_snapshot(snapshot.operator_snapshots[0])
         ring_snapshot = snapshot.operator_snapshots[1]
-        if ring_snapshot.operator_type != "ring_buffer" or ring_snapshot.operator_version != "1.0.0":
+        if (
+            ring_snapshot.operator_type != "ring_buffer"
+            or ring_snapshot.operator_version != "1.0.0"
+        ):
             raise ValueError("realized volatility close-buffer snapshot is incompatible")
         params = dict(ring_snapshot.parameters)
         state = dict(ring_snapshot.state)

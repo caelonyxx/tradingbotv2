@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from decimal import Decimal
-import math
 
 import pytest
 
@@ -100,9 +100,7 @@ def dep(item: FeatureObservation, feature_id: str, value, *, exact_sign=None) ->
         computed_at_ns=item.context.available_at_ns,
         value=value,
         value_type=(
-            FeatureValueType.CATEGORICAL
-            if isinstance(value, str)
-            else FeatureValueType.NUMERIC
+            FeatureValueType.CATEGORICAL if isinstance(value, str) else FeatureValueType.NUMERIC
         ),
         unit="test",
         validity=FeatureValidity(FeatureValidityStatus.VALID),
@@ -324,6 +322,7 @@ def test_operator_window_state_rejects_bad_lineage_snapshot() -> None:
     with pytest.raises(ValueError):
         OperatorWindowState.restore(broken, RollingMean)
 
+
 def test_feature_computation_rejects_invalid_counts_values_and_lineage() -> None:
     from momentum_research_lab.features.base import FeatureComputation
 
@@ -387,7 +386,10 @@ def test_operator_window_feature_rejects_dependencies_state_missing_and_float_ov
     assert feature.update(missing, (), state).validity.status is FeatureValidityStatus.INVALID_INPUT
     huge = obs(1)
     object.__setattr__(huge.bar, "quote_volume", Decimal("1e10000"))
-    assert feature.update(huge, (), state).validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+    assert (
+        feature.update(huge, (), state).validity.status
+        is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+    )
 
 
 def test_operator_window_feature_rejects_unsupported_operator_kind_and_window_restore() -> None:
@@ -438,8 +440,13 @@ def test_derived_features_reject_wrong_dependency_identifiers() -> None:
         MomentumRegimeFeature,
         VolatilityRegimeFeature,
     )
-    from momentum_research_lab.features.trend.moving_averages import TrendRegimeFeature, TrendSpreadFeature
-    from momentum_research_lab.features.volatility.realized import AnnualizedRealizedVolatilityFeature
+    from momentum_research_lab.features.trend.moving_averages import (
+        TrendRegimeFeature,
+        TrendSpreadFeature,
+    )
+    from momentum_research_lab.features.volatility.realized import (
+        AnnualizedRealizedVolatilityFeature,
+    )
 
     item = obs(300)
     wrong = dep(item, "f.wrong", 1.0)
@@ -524,7 +531,7 @@ def test_ewma_feature_rejects_dependency_and_unrepresentable_close() -> None:
 
 def test_ewma_restore_rejects_non_ring_close_snapshot() -> None:
     from momentum_research_lab.computation.operators.ewma import EWMAMeanTreatment, EWMAVariance
-    
+
     feature = ZeroMeanEWMAVolatilityFeature()
     variance = EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN).snapshot()
     wrong = OperatorSnapshot.create("wrong", "1.0.0", {}, {})
@@ -582,12 +589,15 @@ def test_realized_volatility_rejects_dependency_and_snapshot_mismatch() -> None:
         feature.update(item, (dep(item, "f.unexpected", 0.1),), None)
     wrong_window = FeatureStateSnapshot(
         1,
-        (RollingVariance(30, ddof=1).snapshot(), OperatorSnapshot.create(
-            "ring_buffer",
-            "1.0.0",
-            {"capacity": 2},
-            {"schema_version": 1, "values": [], "timestamps_ns": []},
-        )),
+        (
+            RollingVariance(30, ddof=1).snapshot(),
+            OperatorSnapshot.create(
+                "ring_buffer",
+                "1.0.0",
+                {"capacity": 2},
+                {"schema_version": 1, "values": [], "timestamps_ns": []},
+            ),
+        ),
         (("window", 30), ("available_at_ns_json", "[]"), ("source_record_ids_json", "[]")),
     )
     with pytest.raises(ValueError, match="window mismatch"):
@@ -745,38 +755,61 @@ def test_stateful_feature_state_invariants_reject_incompatible_operators() -> No
     with pytest.raises(ValueError, match="decay"):
         EWMAVolatilityState(
             EWMAVariance(0.9, EWMAMeanTreatment.ZERO_MEAN),
-            RingBuffer(1), [], False, None, [],
+            RingBuffer(1),
+            [],
+            False,
+            None,
+            [],
         )
     with pytest.raises(ValueError, match="zero-mean"):
         EWMAVolatilityState(
             EWMAVariance(0.94, EWMAMeanTreatment.RECURSIVE_MEAN),
-            RingBuffer(1), [], False, None, [],
+            RingBuffer(1),
+            [],
+            False,
+            None,
+            [],
         )
     with pytest.raises(ValueError, match="one prior close"):
         EWMAVolatilityState(
             EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN),
-            RingBuffer(2), [], False, None, [],
+            RingBuffer(2),
+            [],
+            False,
+            None,
+            [],
         )
     with pytest.raises(ValueError, match="sample variance"):
         RealizedVolatilityState(
-            20, RollingVariance(20, ddof=0), RingBuffer(2),
-            deque(maxlen=21), deque(maxlen=21),
+            20,
+            RollingVariance(20, ddof=0),
+            RingBuffer(2),
+            deque(maxlen=21),
+            deque(maxlen=21),
         )
     with pytest.raises(ValueError, match="two-close bridge"):
         RealizedVolatilityState(
-            20, RollingVariance(20, ddof=1), RingBuffer(1),
-            deque(maxlen=21), deque(maxlen=21),
+            20,
+            RollingVariance(20, ddof=1),
+            RingBuffer(1),
+            deque(maxlen=21),
+            deque(maxlen=21),
         )
     with pytest.raises(ValueError, match="window"):
         VolumeAnomalyState(
-            RollingMean(20), RollingVariance(30, ddof=1),
-            deque(maxlen=30), deque(maxlen=30),
+            RollingMean(20),
+            RollingVariance(30, ddof=1),
+            deque(maxlen=30),
+            deque(maxlen=30),
         )
 
 
 def test_stateless_feature_contracts_reject_state_and_bad_dependencies() -> None:
     from momentum_research_lab.features.price.drawdown import RollingDrawdownFeature
-    from momentum_research_lab.features.trend.moving_averages import TrendRegimeFeature, TrendSpreadFeature
+    from momentum_research_lab.features.trend.moving_averages import (
+        TrendRegimeFeature,
+        TrendSpreadFeature,
+    )
     from momentum_research_lab.features.volume.quote_volume import QuoteLogVolumeFeature
 
     item = obs(100)
@@ -814,8 +847,13 @@ def replace_quote_volume(item: FeatureObservation, value: Decimal | None) -> Fea
 
 
 def test_derived_features_propagate_invalid_dependencies_and_reject_degenerate_inputs() -> None:
-    from momentum_research_lab.features.trend.moving_averages import TrendRegimeFeature, TrendSpreadFeature
-    from momentum_research_lab.features.volatility.realized import AnnualizedRealizedVolatilityFeature
+    from momentum_research_lab.features.trend.moving_averages import (
+        TrendRegimeFeature,
+        TrendSpreadFeature,
+    )
+    from momentum_research_lab.features.volatility.realized import (
+        AnnualizedRealizedVolatilityFeature,
+    )
 
     item = obs(100)
     invalid = FeatureResult.create(
@@ -873,7 +911,10 @@ def test_derived_features_propagate_invalid_dependencies_and_reject_degenerate_i
         warmup_required=1,
         warmup_observed=0,
     )
-    assert TrendRegimeFeature().update(item, (bad_spread,), None).validity.status is FeatureValidityStatus.DEPENDENCY_INVALID
+    assert (
+        TrendRegimeFeature().update(item, (bad_spread,), None).validity.status
+        is FeatureValidityStatus.DEPENDENCY_INVALID
+    )
     wrong = dep(item, "f.wrong", 0.1)
     with pytest.raises(ValueError, match="dependency identifier mismatch"):
         AnnualizedRealizedVolatilityFeature(20).update(item, (wrong,), None)

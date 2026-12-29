@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import math
-from collections import deque
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -12,9 +11,12 @@ from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer, Ri
 from momentum_research_lab.computation.operators.ewma import EWMAMeanTreatment, EWMAVariance
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
+from momentum_research_lab.features.base import (
+    FeatureComputation,
+    FeatureState,
+    FeatureStateSnapshot,
+)
 from momentum_research_lab.features.execution_context import FeatureObservation
-from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
@@ -24,6 +26,7 @@ from momentum_research_lab.features.metadata import (
     MissingDataPolicy,
     WindowSemantics,
 )
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
 INITIALIZATION_RETURNS = 30
@@ -76,7 +79,10 @@ class EWMAVolatilityState:
                 ("seed_squares_json", json.dumps(self.seed_squares, separators=(",", ":"))),
                 ("seeded", self.seeded),
                 ("max_available_at_ns", self.max_available_at_ns),
-                ("source_record_ids_json", json.dumps(self.source_record_ids, separators=(",", ":"))),
+                (
+                    "source_record_ids_json",
+                    json.dumps(self.source_record_ids, separators=(",", ":")),
+                ),
             ),
         )
 
@@ -167,9 +173,7 @@ class ZeroMeanEWMAVolatilityFeature:
             state.seeded = True
             variance = seeded.value
         else:
-            updated = state.operator.update(
-                log_return, observation.context.observation_ts_ns.value
-            )
+            updated = state.operator.update(log_return, observation.context.observation_ts_ns.value)
             variance = updated.value
         if variance is None or not math.isfinite(float(variance)) or float(variance) < 0:
             return self._invalid(
@@ -224,7 +228,9 @@ class ZeroMeanEWMAVolatilityFeature:
         state.seeded = False
         state.max_available_at_ns = None
         state.source_record_ids.clear()
-        return FeatureComputation(None, FeatureValidity(status, reason_code, reason), 0, 31, 0, state)
+        return FeatureComputation(
+            None, FeatureValidity(status, reason_code, reason), 0, 31, 0, state
+        )
 
     def restore_state(self, snapshot: FeatureStateSnapshot) -> EWMAVolatilityState:
         if len(snapshot.operator_snapshots) != 2:

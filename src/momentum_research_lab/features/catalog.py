@@ -57,9 +57,7 @@ def register_initial_feature_library(
         DailyCloseReturnFeature(logarithmic=True),
     ]
     for window in settings.momentum_windows:
-        features.append(
-            Momentum28Feature() if window == 28 else MomentumWindowFeature(window)
-        )
+        features.append(Momentum28Feature() if window == 28 else MomentumWindowFeature(window))
     for window in settings.realized_volatility_windows:
         features.append(RealizedVolatilityFeature(window))
         features.append(AnnualizedRealizedVolatilityFeature(window))

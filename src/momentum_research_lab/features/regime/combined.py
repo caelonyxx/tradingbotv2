@@ -8,7 +8,11 @@ from dataclasses import dataclass
 
 from momentum_research_lab.computation.operators.rolling_quantile import RollingQuantile
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
+from momentum_research_lab.features.base import (
+    FeatureComputation,
+    FeatureState,
+    FeatureStateSnapshot,
+)
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
@@ -113,8 +117,14 @@ class VolatilityRegimeState:
             1,
             (self.quantile.snapshot(),),
             (
-                ("available_at_ns_json", json.dumps(list(self.available_at_ns), separators=(",", ":"))),
-                ("prior_result_ids_json", json.dumps(list(self.prior_result_ids), separators=(",", ":"))),
+                (
+                    "available_at_ns_json",
+                    json.dumps(list(self.available_at_ns), separators=(",", ":")),
+                ),
+                (
+                    "prior_result_ids_json",
+                    json.dumps(list(self.prior_result_ids), separators=(",", ":")),
+                ),
             ),
         )
 
@@ -133,9 +143,7 @@ class VolatilityRegimeFeature:
         category=FeatureCategory.REGIME,
         output_type=FeatureValueType.CATEGORICAL,
         output_unit="category",
-        dependencies=(
-            FeatureDependency(FeatureId("volatility.realized_log_return.20d"), "1.0.0"),
-        ),
+        dependencies=(FeatureDependency(FeatureId("volatility.realized_log_return.20d"), "1.0.0"),),
         required_market_fields=(),
         lookback_count=273,
         warmup_count=273,
