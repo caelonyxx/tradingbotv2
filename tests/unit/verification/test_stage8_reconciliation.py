@@ -112,7 +112,7 @@ def make_accounting_evidence() -> ReconciliationEvidence:
         venue_id=VENUE,
         eligible_execution_timestamp_ns=TimestampNs(100),
         dataset_revision_id=DATASET_REVISION,
-        idempotency_key="stage8-order-key",
+        idempotency_key="c" * 64,
     )
     order = OrderRecord(
         intent,
