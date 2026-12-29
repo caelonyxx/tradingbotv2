@@ -8,6 +8,7 @@ from enum import StrEnum
 
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
+from momentum_research_lab.engine.events.idempotency import IdempotencySnapshot
 from momentum_research_lab.execution.costs.attribution import ExecutionCostReport
 
 
@@ -251,3 +252,4 @@ class OmsCheckpoint:
                 or any(character not in "0123456789abcdef" for character in digest)
             ):
                 raise ValueError("OMS checkpoint event digest is invalid")
+        IdempotencySnapshot(1, self.stage4_idempotency_entries)
