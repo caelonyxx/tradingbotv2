@@ -51,9 +51,7 @@ def terms(commission_amount: str, *, unavailable_spread: bool = False) -> Execut
 
 
 def test_stage_six_cost_terms_aggregate_by_instrument_and_reconcile() -> None:
-    estimate = transition_cost_estimate_from_stage6_terms(
-        ((B, terms("1.5")), (A, terms("0.5")))
-    )
+    estimate = transition_cost_estimate_from_stage6_terms(((B, terms("1.5")), (A, terms("0.5"))))
     assert estimate.amount.amount == Decimal("4")
     assert tuple(item.instrument_id for item in estimate.instrument_costs) == (A, B)
     assert estimate.instrument_costs[0].amount.amount == Decimal("1.5")
