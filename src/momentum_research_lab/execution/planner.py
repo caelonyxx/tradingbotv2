@@ -53,9 +53,7 @@ class InstrumentMetadataLookup(Protocol):
     ) -> InstrumentMetadataRecord | None: ...
 
 
-def dataset_revision_reference(
-    dataset_id: DatasetId, revision_id: DatasetRevisionId
-) -> str:
+def dataset_revision_reference(dataset_id: DatasetId, revision_id: DatasetRevisionId) -> str:
     return f"{dataset_id}:{revision_id}"
 
 
@@ -299,7 +297,8 @@ class RebalancePlanner:
         snapshot: AccountSnapshot,
     ) -> None:
         if proposal.proposal_validity != "VALID" or proposal.completeness_status not in (
-            "COMPLETE", "VALID_WITH_EXCLUSIONS"
+            "COMPLETE",
+            "VALID_WITH_EXCLUSIONS",
         ):
             raise InvalidProposalError("proposal is invalid or incomplete")
         if account.status is not AccountStatus.ACTIVE:
