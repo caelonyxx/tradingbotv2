@@ -1,9 +1,14 @@
 """Cost-report and component reconciliation invariants."""
 
-from decimal import Decimal
+from __future__ import annotations
 
-from momentum_research_lab.execution.costs.attribution import ExecutionCostReport
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
 from momentum_research_lab.execution.costs.base import CostStatus
+
+if TYPE_CHECKING:
+    from momentum_research_lab.execution.costs.attribution import ExecutionCostReport
 
 
 def _validate_optional_component(status: CostStatus, amount: Decimal | None) -> None:
@@ -65,7 +70,14 @@ def validate_execution_cost_report(report: ExecutionCostReport) -> None:
         raise ValueError("implementation shortfall decomposition does not reconcile")
     if report.total_attributed_cost != report.implementation_shortfall + report.commission_amount:
         raise ValueError("total attributed cost must include commission exactly once")
-    _validate_optional_component(report.opportunity_cost_status, report.opportunity_cost)
+    if report.opportunity_cost_status in (CostStatus.ZERO, CostStatus.NOT_APPLICABLE):
+        if report.opportunity_cost != 0:
+            raise ValueError("zero or not-applicable opportunity cost must be zero")
+    elif report.opportunity_cost_status in (CostStatus.UNAVAILABLE, CostStatus.UNMODELED):
+        if report.opportunity_cost is not None:
+            raise ValueError("unavailable opportunity cost cannot have an amount")
+    elif report.opportunity_cost is None or not report.opportunity_cost.is_finite():
+        raise ValueError("estimated opportunity cost must be finite")
     if report.funding_status is not CostStatus.NOT_APPLICABLE or report.funding_cost != 0:
         raise ValueError("funding is not applicable to the initial spot account")
     if report.borrow_status is not CostStatus.NOT_APPLICABLE or report.borrow_cost != 0:
