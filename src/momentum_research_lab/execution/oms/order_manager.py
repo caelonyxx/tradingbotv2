@@ -63,6 +63,7 @@ from momentum_research_lab.execution.oms.state_machine import OrderStateMachine,
 from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
+from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.snapshots import build_snapshot
 from momentum_research_lab.portfolio.valuation import ValuationError, ValuationMark, ValuationMode
 
@@ -1714,7 +1715,7 @@ class OrderManager:
         return self._initial_applied_fill_ids
 
     @property
-    def initial_positions(self):
+    def initial_positions(self) -> tuple[PositionState, ...]:
         return self._initial_positions
 
     @property
@@ -1994,7 +1995,7 @@ class OrderManager:
             tuple(sorted(self._event_digests.items())),
             self.scheduler.event_bus.ledger.snapshot().entries,
             tuple(self._pending_batch_plans[key] for key in sorted(self._pending_batch_plans)),
-            self._initial_positions,
+            tuple(sorted(self._initial_positions, key=lambda item: str(item.instrument_id))),
             self._initial_applied_fill_ids,
         )
 
