@@ -15,10 +15,11 @@ Live exchange trading, private account access and live order submission are excl
 | 3 | Market-data ingestion, quality validation, Binance Spot historical adapter, immutable Parquet/PIT storage and instrument metadata registry | PASS_WITH_DOCUMENTED_LIMITATIONS — 3.1–3.5 integrated; full CI matrix passed |
 | 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **PASS_WITH_DOCUMENTED_LIMITATIONS — 4.1–4.5 merged; post-merge main Python 3.11/3.12/3.13 CI passed on 2026-12-29** |
 | 5 | Quantitative research and alpha engine: feature registry/library, 28-day momentum strategy and multi-instrument target proposals | **COMPLETE WITH DOCUMENTED LIMITATIONS — 5.1–5.4 accepted; final release audit passed** |
+| 6 | Portfolio accounting and deterministic historical execution simulation | **IN PROGRESS — 6.1 ledger/accounting implemented; Python 3.11/3.12/3.13 CI matrix passed; 6.2–6.4 pending** |
 
 The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. The owner has now supplied the authoritative Stage 5 specification; its readiness audit is recorded in `docs/stage-5/00_STAGE_READINESS_AUDIT.md`. Stage 5 extends the existing Stage 2–4 contracts and does not authorize Stage 6 behavior.
 
-Stage 5.1 (feature registry/orchestration), 5.2 (28-day momentum migration) and 5.3 (quantitative feature library) have passed the complete Python 3.11, 3.12 and 3.13 quality matrix on 2026-12-29, including the full test suite, the Stage 5 feature coverage gate (96%), Stage 4 coverage gates, Ruff, formatting and strict mypy. Stage 5.4 was accepted and merged as PR #21. The final Stage 5 release audit is recorded in `docs/stage-5/STAGE_5_COMPLETION_REPORT.md`. Post-merge main CI run `52441966481` completed successfully on Python 3.11, 3.12 and 3.13; all jobs passed, including the full test suite, Stage 5 feature and multi-instrument coverage gates, Stage 4 coverage gates, Ruff lint/format and strict mypy. Stage 1 invalid-instrument semantics govern allocation; STRICT_ALL_ELIGIBLE applies only to historical universe-membership evidence. Stage 5 is complete with documented research-data and legacy-source limitations. Stage 6 remains not started and requires its authoritative specification before implementation.
+Stage 5.1 (feature registry/orchestration), 5.2 (28-day momentum migration) and 5.3 (quantitative feature library) have passed the complete Python 3.11, 3.12 and 3.13 quality matrix on 2026-12-29, including the full test suite, the Stage 5 feature coverage gate (96%), Stage 4 coverage gates, Ruff, formatting and strict mypy. Stage 5.4 was accepted and merged as PR #21. The final Stage 5 release audit is recorded in `docs/stage-5/STAGE_5_COMPLETION_REPORT.md`. Post-merge main CI run `52441966481` completed successfully on Python 3.11, 3.12 and 3.13; all jobs passed, including the full test suite, Stage 5 feature and multi-instrument coverage gates, Stage 4 coverage gates, Ruff lint/format and strict mypy. Stage 1 invalid-instrument semantics govern allocation; STRICT_ALL_ELIGIBLE applies only to historical universe-membership evidence. Stage 5 is complete with documented research-data and legacy-source limitations. The owner supplied the authoritative Stage 6 specification on 2026-12-29. Stage 6 is historical deterministic simulation only and explicitly excludes live trading. The Stage 6 readiness audit is recorded in `docs/stage-6/00_STAGE_READINESS_AUDIT.md`; chunk 6.1 is recorded in `docs/stage-6/01_PORTFOLIO_LEDGER_AND_ACCOUNTING.md`.
 
 ## Stage 1 baseline
 
@@ -59,6 +60,15 @@ Stage 3 must reuse Stage 2 identifiers, timestamp and Decimal primitives, domain
 
 Stage 4's authoritative state-transition path remains single-threaded. Event order, event-time/processing-time semantics, idempotency, checkpoint boundaries and numerical tolerances must be explicit. Accepted Stage 4 limitations are recorded in `docs/stage-4/STAGE_4_COMPLETION_REPORT.md`.
 
+## Stage 6 implementation plan
+
+1. 6.1 Portfolio ledger and financial accounting: Decimal cash/inventory, weighted-average cost, PnL, NAV, append-only journal, snapshots and reconciliation.
+2. 6.2 Rebalancing and execution timing: Stage 5 target proposals to deterministic next-open order intents, historical constraints, sell-first ordering and cash scaling.
+3. 6.3 Transaction-cost framework: per-fill commission, adverse slippage, explicit spread/impact status and implementation-shortfall attribution.
+4. 6.4 Order lifecycle and fill simulation: deterministic OMS state machine, next-open fill model, partial-fill fixtures, cancel/replace races, idempotency and ledger reconciliation.
+
+Stage 6 must reuse accepted Stage 2 domain types, Stage 3 point-in-time market data/metadata, Stage 4 event/replay infrastructure and Stage 5 target proposals. It remains an offline simulation; no private exchange connectivity, credentials or real order routing are permitted. The Stage 6.1 ledger has a dedicated 98% coverage gate. The complete stage requires the full Python 3.11/3.12/3.13 quality matrix and end-to-end deterministic replay/accounting reconciliation.
+
 ## Stage 5 entry requirements
 
 Before implementation begins, Stage 5 must have an approved specification that defines:
@@ -71,7 +81,7 @@ Before implementation begins, Stage 5 must have an approved specification that d
 - Supported Python matrix, quality/coverage thresholds, integration tests and reproducibility evidence.
 - Explicit confirmation that the project remains offline research/simulation unless a separate mandate changes that boundary.
 
-The owner-approved Stage 5 specification is authoritative. Chunks 5.1–5.4 are accepted and merged; see `docs/stage-5/STAGE_5_COMPLETION_REPORT.md` for final evidence and limitations. Stage 6 has not started because no authoritative Stage 6 chunk specification or acceptance criteria are present in the repository or retrieved project context.
+The owner-approved Stage 5 specification is authoritative. Chunks 5.1–5.4 are accepted and merged; see `docs/stage-5/STAGE_5_COMPLETION_REPORT.md` for final evidence and limitations.
 
 ## Global release rules
 
