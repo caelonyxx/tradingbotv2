@@ -20,6 +20,12 @@ from momentum_research_lab.features.metadata import FeatureValueType
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 from momentum_research_lab.strategies.context import StrategyContext
+from momentum_research_lab.strategies.momentum_28d.reference import (
+    calculate_momentum_28d_reference,
+)
+from momentum_research_lab.strategies.momentum_28d.timing import (
+    next_daily_open_at_or_after,
+)
 from momentum_research_lab.strategies.momentum_28d.strategy import (
     MOMENTUM_FEATURE_ID,
     MOMENTUM_FEATURE_VERSION,
@@ -171,3 +177,39 @@ def test_strategy_context_rejects_future_or_unavailable_feature() -> None:
     )
     with pytest.raises(ValueError, match="future observation"):
         context(future)
+
+
+def test_independent_decimal_reference_golden_and_warmup() -> None:
+    warming = calculate_momentum_28d_reference([Decimal("100")] * 28)
+    assert warming.validity_status is FeatureValidityStatus.WARMING_UP
+    assert warming.momentum is None
+    positive = calculate_momentum_28d_reference(
+        [Decimal("100")] * 28 + [Decimal("110")]
+    )
+    assert positive.validity_status is FeatureValidityStatus.VALID
+    assert positive.momentum == Decimal("0.1")
+    assert positive.exact_sign == 1
+    zero = calculate_momentum_28d_reference(
+        [Decimal("100")] * 29
+    )
+    assert zero.momentum == Decimal("0")
+    assert zero.exact_sign == 0
+
+
+def test_independent_reference_rejects_gap_and_invalid_prices() -> None:
+    gap = calculate_momentum_28d_reference(
+        [Decimal("100")] * 28 + [None]
+    )
+    assert gap.validity_status is FeatureValidityStatus.MISSING_OBSERVATION
+    invalid = calculate_momentum_28d_reference(
+        [Decimal("100")] * 28 + [Decimal("-1")]
+    )
+    assert invalid.validity_status is FeatureValidityStatus.INVALID_INPUT
+
+
+def test_next_daily_open_boundary_is_causal_and_deterministic() -> None:
+    boundary = TimestampNs(30 * DAY_NS)
+    assert next_daily_open_at_or_after(boundary) == boundary
+    assert next_daily_open_at_or_after(TimestampNs(boundary.value + 1)) == TimestampNs(
+        boundary.value + DAY_NS
+    )
