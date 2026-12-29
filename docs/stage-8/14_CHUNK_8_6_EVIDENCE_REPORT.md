@@ -34,12 +34,12 @@ The same integrated run passed the dedicated Stage 8.3 cross-stage reconciliatio
 ## Carried-forward release blockers
 
 The certification policy retains unresolved project capabilities as evidence rather than promoting them to PASS:
-- Stage 6.5 historical backtest/equity-curve/trade-aggregation/performance-metrics subsystem was absent from the validated Stage 8 commit: **INDETERMINATE / HIGH**. Stage 4 itself is accepted.
+- Stage 6.5 historical backtest/equity-curve/trade-aggregation/performance-metrics implementation is independently validated in draft PR #38 (commit `88ac01a29ae53fb4bfa4a8934a088a20db583341`, Actions run `52546019072`; 1,319 full-suite tests, 105 dedicated tests per version, 98.62% coverage), but is not integrated into this Stage 8 release-candidate branch: **INDETERMINATE / HIGH for this release candidate**. Stage 4 itself is accepted.
 - Stage 8.2 multi-timeframe behavior: unavailable / INDETERMINATE; accepted verification covers daily UTC contracts only.
 - Stage 8.4 research experiment registry, multiple-testing correction and walk-forward research-selection services: unavailable / INDETERMINATE.
 - Stage 7 optimizer-to-Stage 6 execution integration: INDETERMINATE; the existing RebalancePlanner contract is preserved.
 
-The Stage 4 HIGH finding prevents full platform certification. Passing Stage 8.6 implementation tests validates the certification machinery, not the missing research capabilities.
+The unintegrated Stage 6.5 HIGH finding prevents full platform certification for this release candidate. Passing Stage 8.6 implementation tests validates the certification machinery, not the presence of Stage 6.5 in the release candidate or the remaining research capabilities.
 
 ## Release decision
 
