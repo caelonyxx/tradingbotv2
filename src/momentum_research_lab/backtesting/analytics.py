@@ -376,14 +376,13 @@ def calculate_performance_metrics(
                 sum((value * value for value in downside), Decimal(0)) / Decimal(len(downside))
             ).sqrt()
             if downside_deviation > 0:
-                daily_risk_free = (Decimal(1) + config.risk_free_rate_annual) ** (
-                    Decimal(1) / Decimal(config.periods_per_year)
-                ) - Decimal(1)
-                excess_mean = sum(
-                    (value - daily_risk_free for value in returns), Decimal(0)
+                target_adjusted_mean = sum(
+                    (value - daily_target for value in returns), Decimal(0)
                 ) / Decimal(len(returns))
                 sortino = (
-                    excess_mean / downside_deviation * Decimal(config.periods_per_year).sqrt()
+                    target_adjusted_mean
+                    / downside_deviation
+                    * Decimal(config.periods_per_year).sqrt()
                 )
 
         maximum_drawdown = min((point.drawdown for point in curve), default=Decimal(0))
