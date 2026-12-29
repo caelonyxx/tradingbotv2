@@ -5,6 +5,7 @@ on:
     branches:
       - "stage-3/**"
       - "stage-4/**"
+      - "stage-5/**"
     paths:
       - "pyproject.toml"
       - ".github/workflows/refresh-uv-lock.yml"

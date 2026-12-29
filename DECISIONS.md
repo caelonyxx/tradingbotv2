@@ -189,3 +189,86 @@ Timer creation accepts a pre-commit callback after the deterministic timer event
 **Alternatives considered:** append after scheduling (crash can lose an accepted timer); append before constructing the deterministic event (journal cannot record its exact identity/order key); serialize timer creation only in periodic checkpoints (loses timers scheduled since the last checkpoint).
 
 **Consequences:** timer admission has the same write-ahead durability boundary as external events. The callback is optional, so existing direct scheduler users retain the original behavior.
+
+
+## D-028 — Explicit versioned feature registration
+
+Stage 5 features register explicitly by `(feature_id, feature_version)`. Importing a module never mutates a registry. Every registration validates a typed parameter schema and records its canonical SHA-256 parameter hash, implementation version and independent reference identifier. Feature dependencies pin both identifier and version. The registry snapshot is canonically ordered and captures parameter, implementation, reference and metadata identity.
+
+**Alternatives considered:** implicit registration during imports; resolving "latest" dependency versions; process-random Python hashes. These approaches make run identity dependent on import order, mutable registry state or process environment.
+
+**Consequences:** feature catalog changes are explicit and auditable. A feature implementation or mathematical semantic change requires a version or identity change.
+
+## D-029 — Feature state isolation and strict daily continuity
+
+Feature state is owned by `(feature_id, feature_version, parameter_hash, instrument_id, dataset_revision_id)`. Stage 5 daily rolling features require consecutive UTC daily observation boundaries. A skipped daily interval or missing required canonical field invalidates the current output, resets the affected state and restarts warm-up; no forward-fill or synthetic observation is permitted. Stage 4 operators remain generic count-window primitives and are not redefined as calendar windows.
+
+**Alternatives considered:** sharing state by feature name only; treating the N most recent rows as consecutive days; skipping missing observations without resetting state. These would permit cross-instrument contamination or silently bridge gaps.
+
+**Consequences:** warm-up is restarted independently per instrument and immutable dataset revision. The first observation at a gap boundary is explicitly invalidated; subsequent contiguous observations rebuild state.
+
+## D-030 — Causal feature lineage and content-addressed cache
+
+Every feature result retains source dataset/revision, source event, dependency result identities, parameter/configuration identity, logical availability, processing time, implementation and numerical policy. Cache keys include feature/version, parameter hash, configuration hash, instrument, observation timestamp, dataset/revision, dependency lineage, numerical policy and implementation version. Only valid stateless results are currently short-circuited from cache; stateful features still advance their owned operator state in order.
+
+**Alternatives considered:** caching by feature name and timestamp; caching invalid or warming-up outputs as valid; bypassing PIT validation on cache hit. These allow stale or incompatible results to leak across revisions and runs.
+
+**Consequences:** cache hits cannot change values or bypass causality/validity checks. Revision invalidation is explicit. Stateful cache acceleration remains deferred until an operator-state digest is part of the cache identity.
+
+## D-031 — Typed Stage 5 feature events
+
+Stage 4's FEATURE_UPDATED and FEATURE_INVALIDATED enum values remain stable, but their default Stage 4 registry definitions use generic entity references. Stage 5 builds an explicit event-registry extension with typed feature payloads and deterministic derived-event identity, preserving parent causation and correlation. The Stage 4 default registry is not silently reinterpreted.
+
+**Alternatives considered:** overloading generic entity references with hidden JSON fields; mutating Stage 4 payload meaning; introducing new duplicate event-type names. Typed Stage 5 payloads preserve the existing event taxonomy while making the new contract explicit.
+
+**Consequences:** consumers of Stage 5 feature events must use the Stage 5 event registry. All derived events are validated through the existing EventEnvelope, idempotency and scheduler contracts.
+
+## D-032 — Numerical parity comparator and tolerance profile
+
+Stage 4.5's independent test references did not expose a general reusable public comparator. Stage 5 adds a small binary64 comparator to the Stage 4 computation package. It reports absolute error, relative error with a documented denominator floor, allowed error and equivalence. Nonfinite values always fail. The baseline relative target remains (10^{-12}), with a separate absolute tolerance near zero.
+
+**Alternatives considered:** duplicating approximate comparisons in every feature test; relying on one global pytest approximation; raising tolerances globally. A shared explicit comparator gives consistent reports without sharing incremental operator calculations.
+
+**Consequences:** independent feature references remain independent; only comparison policy is shared. Feature-specific tolerance exceptions require mathematical justification.
+
+## D-033 — Defer SciPy until a locked numerical reference requires it
+
+Stage 5's quantitative specification names NumPy and SciPy. Stage 5.1's typed registry, orchestration and comparator require only the existing NumPy/runtime and Python standard library. The SciPy dependency was briefly added, but the automated lock-refresh workflow resolved it and could not push the generated uv.lock commit. To keep every Stage 5 commit reproducible, SciPy is deferred until the first 5.3 reference that materially uses it; at that point it must be added with a regenerated committed lock and a passing Python 3.11–3.13 matrix. Do not merge an unlocked dependency.
+
+**Consequences:** 5.1 can proceed without an unused dependency. Stage 5.3 cannot claim full completion if SciPy is required by an implemented reference but is absent from the locked environment.
+
+
+## D-034 — Exact zero covariance for a constant rolling coordinate
+
+A rolling covariance window must return exactly zero when every value in either coordinate is identical. Reversible Welford updates can accumulate small co-moment error through floating-point subtraction. The Stage 4 operator now uses its compensated two-pass recomputation on every update for windows of at most 16 observations, on the existing periodic rebase for larger windows, and whenever a larger window has an exactly constant coordinate. These are bounded mathematical recomputations, not tolerance clipping: no epsilon threshold or relaxed parity tolerance is introduced.
+
+**Alternatives considered:** widen the reference test's absolute tolerance; clamp all small covariance values to zero; leave the negative residual. Widening/clipping could conceal real small covariance, and leaving it violates the exact constant-coordinate invariant.
+
+**Consequences:** windows of at most 16 observations use a bounded O(window) update; larger windows retain the incremental O(1) update with periodic and exact-degeneracy rebases. Deterministic regression fixtures preserve both discovered edge cases.
+
+
+## D-035 — Atomic per-event feature state transitions
+
+A BAR_CLOSE event is applied as one feature-graph transaction. Before evaluating the graph, the orchestrator captures versioned snapshots only for the affected instrument and dataset revision, plus their per-state timestamp/event/validity ledgers. This keeps rollback work proportional to the number of registered features rather than the total number of instruments. If any feature fails, it restores the prior state map and ledgers and leaves the event uncommitted so the same event can be retried. The event result ledger is committed only after every registered feature completes. A restored state also rejects redelivery of its last processed event ID before any state update; durable derived-event idempotency remains the Stage 4 event journal's responsibility.
+
+**Alternatives considered:** committing each feature independently; marking the event processed before all features finish; retrying after partial mutation. These approaches can leave upstream feature state advanced while downstream features are missing, or make retries impossible.
+
+**Consequences:** stateful feature snapshots must be restorable. Valid stateless cache entries created before a later failure may remain because they are content-addressed and deterministic; they do not advance mutable state and cannot alter retry results.
+
+
+## D-036 — Feature snapshot compatibility identity
+
+A stateful feature snapshot records the feature implementation version, canonical run configuration hash and numerical-policy version in addition to the feature/version/parameter/instrument/dataset identity. Restore rejects an implementation-version mismatch. The first event after restore must match the snapshot's configuration and numerical-policy identity before state can advance.
+
+**Alternatives considered:** trusting feature version alone; restoring state and silently continuing under a different numerical policy or run configuration.
+
+**Consequences:** a research run cannot reuse state across incompatible implementation or numerical settings. A new run with a different configuration must start from a compatible checkpoint or rebuild warm-up state.
+
+
+## D-037 — Preserve rolling covariance parity without widening tolerances
+
+The Stage 5 readiness/integration matrix exposed an adversarial Stage 4 rolling-covariance window whose reversible online updates exceeded the existing independent two-pass reference tolerance by a very small amount. Keep the mathematical contract unchanged (sample/population covariance according to the configured `ddof`). For small windows, recompute from the bounded ring-buffer contents after each update; for larger windows, retain periodic rebasing and recompute on exact constant-coordinate boundaries so covariance remains exactly zero where mathematically required.
+
+**Alternatives considered:** widening the global tolerance, clipping small nonzero values to zero, or duplicating covariance calculations in Stage 5.
+
+**Consequences:** Stage 4's public numerical semantics remain unchanged; only the stability of the implementation improves. Adversarial reference tests cover the previously failing eviction and constant-coordinate cases.

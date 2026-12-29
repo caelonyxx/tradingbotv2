@@ -13,10 +13,10 @@ Live exchange trading, private account access and live order submission are excl
 | 1 | Product scope, quantitative specification, architecture decisions, contracts and invariants | Complete with documented research-data and execution-model limitations |
 | 2 | Python package, typed configuration, domain models, infrastructure utilities and integration validation | PASS_WITH_DOCUMENTED_LIMITATIONS — final cross-module CI passed on 2026-12-28 |
 | 3 | Market-data ingestion, quality validation, Binance Spot historical adapter, immutable Parquet/PIT storage and instrument metadata registry | PASS_WITH_DOCUMENTED_LIMITATIONS — 3.1–3.5 integrated; full CI matrix passed |
-| 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **PASS_WITH_DOCUMENTED_LIMITATIONS — 4.1–4.5 merged; pre-merge Python 3.11/3.12/3.13 matrix passed; post-merge main validation pending** |
-| 5 | Not yet specified | **NOT_STARTED — requires an owner-approved scope, architecture, contracts, dependencies and acceptance gates** |
+| 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **PASS_WITH_DOCUMENTED_LIMITATIONS — 4.1–4.5 merged; post-merge main Python 3.11/3.12/3.13 CI passed on 2026-12-29** |
+| 5 | Quantitative research and alpha engine: feature registry/library, 28-day momentum strategy and multi-instrument target proposals | **IN_PROGRESS — owner specification received; readiness audit complete; Chunk 5.1 implementation and CI validation underway** |
 
-The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. They take precedence over any earlier high-level roadmap description where more specific. Stage 5 must not be inferred from the existence of the Stage 4 engine; its scope requires a separate approved specification.
+The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. The owner has now supplied the authoritative Stage 5 specification; its readiness audit is recorded in `docs/stage-5/00_STAGE_READINESS_AUDIT.md`. Stage 5 extends the existing Stage 2–4 contracts and does not authorize Stage 6 behavior.
 
 ## Stage 1 baseline
 
@@ -69,7 +69,7 @@ Before implementation begins, Stage 5 must have an approved specification that d
 - Supported Python matrix, quality/coverage thresholds, integration tests and reproducibility evidence.
 - Explicit confirmation that the project remains offline research/simulation unless a separate mandate changes that boundary.
 
-No Stage 5 implementation or capability is implied by this planning placeholder.
+Stage 5 implementation is active on `stage-5/chunk-5.1-feature-framework`. Chunk 5.1 implementation is complete and all pre-merge gates passed on Python 3.11–3.13 (667 tests; 98.74% Stage 5 feature-framework coverage; strict mypy, Ruff lint and formatting passed). It remains unaccepted pending pull-request merge and post-merge `main` validation. Chunks 5.2–5.4 remain sequenced and are not released. Stage 6 is not started.
 
 ## Global release rules
 

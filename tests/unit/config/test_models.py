@@ -5,8 +5,17 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
+from momentum_research_lab.config.hashing import research_configuration_hash
 from momentum_research_lab.config.loader import ConfigurationLoadError, load_config
-from momentum_research_lab.config.models import AppConfig, ExecutionConfig, PortfolioConfig
+from momentum_research_lab.config.models import (
+    AppConfig,
+    ExecutionConfig,
+    FeatureEngineConfig,
+    FeatureLibraryConfig,
+    MomentumStrategyConfig,
+    PortfolioConfig,
+    StrategyEngineConfig,
+)
 
 BASE = "configs/base.yaml"
 
@@ -123,3 +132,35 @@ def test_scheduler_configuration_is_typed_and_immutable() -> None:
 def test_invalid_scheduler_configuration_is_rejected(overrides: dict[str, object]) -> None:
     with pytest.raises(ConfigurationLoadError):
         load_config(BASE, environment={}, overrides=overrides)
+
+
+def test_stage5_configuration_defaults_and_hash_coverage() -> None:
+    config = load_config(BASE, environment={})
+    assert config.feature_engine.strict_pit is True
+    assert config.feature_engine.cache_enabled is True
+    assert config.feature_library.ewma_decay == Decimal("0.94")
+    assert config.momentum_strategy.lookback_period == 28
+    assert config.strategy_engine.quote_currency == "USDT"
+    changed = config.model_copy(
+        update={"feature_engine": config.feature_engine.model_copy(update={"cache_enabled": False})}
+    )
+    assert research_configuration_hash(config) != research_configuration_hash(changed)
+
+
+def test_stage5_configuration_rejects_invalid_parameters() -> None:
+    with pytest.raises(ValidationError):
+        FeatureEngineConfig(enabled_features=("f.one", "f.one"))
+    with pytest.raises(ValidationError):
+        FeatureEngineConfig(cache_enabled=1)
+    with pytest.raises(ValidationError):
+        FeatureLibraryConfig(momentum_windows=(7, 7))
+    with pytest.raises(ValidationError):
+        FeatureLibraryConfig(ewma_decay=Decimal("1"))
+    with pytest.raises(ValidationError):
+        MomentumStrategyConfig(lookback_period=0)
+    with pytest.raises(ValidationError):
+        MomentumStrategyConfig(long_threshold=0.1)
+    with pytest.raises(ValidationError):
+        StrategyEngineConfig(instrument_universe=("BTCUSDT", "BTCUSDT"))
+    with pytest.raises(ValidationError):
+        StrategyEngineConfig(quote_currency="BTC")

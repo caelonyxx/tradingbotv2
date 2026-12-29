@@ -5,6 +5,11 @@ from momentum_research_lab.computation.buffers import (
     RingBufferSnapshot,
     TimeDurationWindowSpec,
 )
+from momentum_research_lab.computation.comparator import (
+    NumericalComparison,
+    NumericalTolerance,
+    compare_float64,
+)
 from momentum_research_lab.computation.operators import (
     EmaSeedPolicy,
     EWMACovariance,
@@ -30,6 +35,9 @@ from momentum_research_lab.computation.states import (
 )
 
 __all__ = [
+    "NumericalComparison",
+    "NumericalTolerance",
+    "compare_float64",
     "EmaSeedPolicy",
     "EWMACovariance",
     "EWMAMeanTreatment",
