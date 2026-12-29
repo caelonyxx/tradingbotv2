@@ -15,6 +15,7 @@ from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import Currency, Money, Price, Quantity, TimestampNs
 from momentum_research_lab.engine.events.dispatcher import EventBus
+from momentum_research_lab.engine.events.payloads import OrderLifecyclePayload
 from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.engine.scheduler.event_queue import EventQueue
 from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
@@ -491,6 +492,26 @@ def test_order_submission_rejects_invalid_contracts(intent, created_at, expected
     assert record.rejection_code is expected
     assert record.intent == intent
 
+
+
+def test_lifecycle_acknowledgment_is_applied_through_stage4_scheduler() -> None:
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    event = manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_ACKNOWLEDGED,
+        OrderLifecyclePayload(
+            str(record.intent.order_id),
+            record.intent.idempotency_key or "",
+            accepted_quantity="1.5",
+        ),
+        TimestampNs(12),
+    )
+    step = manager.process_next(through=TimestampNs(12))
+    assert step is not None
+    acknowledged = manager.get_order(record.intent.order_id)
+    assert acknowledged.state is OrderState.ACKED
+    assert acknowledged.accepted_quantity == Quantity(Decimal("1.5"))
+    assert manager.transitions[-1].event_id == str(event.event_id)
 
 def test_order_submission_rejects_unresolvable_or_mismatched_instrument() -> None:
     wrong_identity = InstrumentIdentity(
