@@ -3,7 +3,7 @@
 **Project:** Momentum Research Lab / TradingBotV2  
 **Repository:** caelonyxx/tradingbotv2  
 **Baseline commit:** 859e9f75ea3f593f45098dd11a56ff6d1184f35f  
-**Status:** Reconnaissance complete; Stage 7.1 is accepted; Stage 7.2 is the next authorized chunk.
+**Status:** Stage 7.1 and Stage 7.2 are accepted; Stage 7.3 is the next authorized chunk.
 
 ## 1. Repository state
 
@@ -18,7 +18,7 @@ The current Python compatibility range is 3.11–3.13. The locked CI workflow ru
 | Stage 2 | InstrumentId, PortfolioWeight, Money, Currency, TimestampNs, canonical serialization | Exact identity, weight, money, time and serialization contracts |
 | Stage 3 | InstrumentRegistry / InstrumentMetadataRecord and point-in-time lookup | Historical instrument identity, status and constraints; enforce knowledge and ingestion cutoffs |
 | Stage 4 | Deterministic event/snapshot and replay infrastructure | Decision ordering, causality, replay identity and deterministic orchestration |
-| Stage 5 | StrategyDecision and TargetPortfolioProposal | Alpha/decision validity, LONG/FLAT direction, proposal weights, dataset and feature lineage |
+| Stage 5 | StrategyDecision and TargetPortfolioProposal | Alpha/decision validity, LONG/FLAT direction, proposal weights, dataset and feature lineage. No calibrated expected-return forecast is currently emitted; Stage 7.2 must require explicit AlphaEstimate input. |
 | Stage 6.1 | PortfolioAccount, AccountSnapshot, CashState, PositionState, LedgerState | Current NAV, available/reserved cash, holdings, inventory and immutable account state |
 | Stage 6.2 | RebalancePlanner, target/current quantity resolution and execution constraints | Downstream proposal-to-intent boundary; do not duplicate actual quantity sizing |
 | Stage 6.3 | ExecutionCostEngine, ExecutionCostTerms and ExecutionCostReport | Reuse cost assumptions/model identity; preserve estimated versus realized cost distinction |
@@ -45,6 +45,7 @@ The Stage 7.1 implementation currently uses Stage 2 financial/time primitives an
 - Stage 6's assumed full-fill and fixture-only partial-fill models do not provide an opening-depth or queue-position estimate. Stage 7 liquidity controls therefore require an explicit upstream capacity estimate and cannot manufacture one from candles.
 - Stage 6.3 realized per-fill accounting and a Stage 7 transition-cost estimate are distinct. Stage 7 must retain estimate provenance and must not rewrite realized ledger costs.
 - Cash feasibility at portfolio-proposal time is an estimate. Stage 6.2/6.4 remains authoritative at the execution boundary, including sell-first cash barriers, buy scaling and fill affordability.
+- The current Stage 5 strategy does not emit calibrated expected-return estimates. Stage 7.2 will expose a typed AlphaEstimate input and fail closed when absent; no expected-return conversion or new Stage 5 strategy will be invented.
 - The supplied Stage 8 specification is recorded as future scope only. No Stage 8 code, verification registry or release certifier is implemented in this stage.
 
 ## 6. Validation baseline and implementation sequence
@@ -54,7 +55,7 @@ The main-branch Stage 6 completion report records the accepted 6.1–6.4 gates a
 Implementation remains strictly sequential:
 
 1. Stage 7.1 passed its acceptance gate and is recorded in 02_CHUNK_7_1_ACCEPTANCE_REPORT.md.
-2. Implement and independently verify 7.2.
-3. Only after 7.2 passes, implement and independently verify 7.3.
+2. Stage 7.2 is implemented and accepted in 04_CHUNK_7_2_ACCEPTANCE_REPORT.md.
+3. Implement and independently verify Stage 7.3.
 4. Integrate, run full regression and produce the formal Stage 7 acceptance report.
 5. Leave Stage 8 untouched until the Stage 7 acceptance gate is formally satisfied.

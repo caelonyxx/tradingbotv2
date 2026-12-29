@@ -1,5 +1,11 @@
 """Portfolio optimization and risk-control interfaces."""
 
+from momentum_research_lab.optimization.alpha import (
+    AlphaEstimate,
+    AlphaInputError,
+    AlphaInputFailureCode,
+    validate_alpha_estimates,
+)
 from momentum_research_lab.optimization.constraints import (
     AllocationWeight,
     ConstraintCategory,
@@ -20,12 +26,63 @@ from momentum_research_lab.optimization.constraints import (
     TransitionCostEstimate,
     TurnoverConvention,
 )
-from momentum_research_lab.optimization.costs import transition_cost_estimate_from_stage6_terms
+from momentum_research_lab.optimization.costs import (
+    InstrumentReferencePrice,
+    Stage6TransitionCostModel,
+    transition_cost_estimate_from_stage6_terms,
+)
+from momentum_research_lab.optimization.covariance import (
+    CovarianceConfig,
+    CovarianceDiagnostics,
+    CovarianceEstimate,
+    CovarianceEstimationError,
+    CovarianceFailureCode,
+    CovarianceRegularization,
+    MissingDataPolicy,
+    SampleCovarianceEstimator,
+)
 from momentum_research_lab.optimization.eligibility import build_instrument_eligibility
+from momentum_research_lab.optimization.engine import OptimizationEngine
+from momentum_research_lab.optimization.portfolio_state import PortfolioState
+from momentum_research_lab.optimization.problem import OptimizationProblem
+from momentum_research_lab.optimization.results import (
+    CovarianceMetadata,
+    OptimizationFailure,
+    OptimizationFailureCode,
+    OptimizationNoAllocation,
+    OptimizationResult,
+)
+from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
+from momentum_research_lab.optimization.risk import (
+    PortfolioRiskMetrics,
+    RiskCalculationError,
+    component_contributions_to_risk,
+    marginal_contributions_to_risk,
+    portfolio_risk_metrics,
+    portfolio_variance,
+    portfolio_volatility,
+)
+from momentum_research_lab.optimization.solver import (
+    ScipySLSQPSolver,
+    SolverConfiguration,
+    SolverResult,
+    SolverStatus,
+)
 
 __all__ = [
+    "AlphaEstimate",
+    "AlphaInputError",
+    "AlphaInputFailureCode",
     "AllocationWeight",
+    "CovarianceConfig",
+    "CovarianceDiagnostics",
+    "CovarianceEstimate",
+    "CovarianceEstimationError",
+    "CovarianceFailureCode",
+    "CovarianceRegularization",
+    "CovarianceMetadata",
     "build_instrument_eligibility",
+    "component_contributions_to_risk",
     "ConstraintCategory",
     "ConstraintConfiguration",
     "ConstraintEvaluationInput",
@@ -38,10 +95,34 @@ __all__ = [
     "InfeasibilityIssue",
     "InfeasibilityReport",
     "InstrumentEligibility",
+    "InstrumentReferencePrice",
     "InstrumentTransitionCost",
     "LiquidityCapacity",
+    "MissingDataPolicy",
+    "OptimizationEngine",
+    "OptimizationFailure",
+    "OptimizationFailureCode",
+    "OptimizationNoAllocation",
+    "OptimizationProblem",
+    "OptimizationResult",
+    "PortfolioRiskMetrics",
+    "PortfolioState",
+    "RiskCalculationError",
+    "ReturnConvention",
+    "ReturnObservation",
+    "SampleCovarianceEstimator",
+    "ScipySLSQPSolver",
+    "SolverConfiguration",
+    "SolverResult",
+    "SolverStatus",
+    "Stage6TransitionCostModel",
     "PortfolioConstraintEvaluator",
     "TransitionCostEstimate",
     "TurnoverConvention",
+    "marginal_contributions_to_risk",
+    "portfolio_risk_metrics",
+    "portfolio_variance",
+    "portfolio_volatility",
     "transition_cost_estimate_from_stage6_terms",
+    "validate_alpha_estimates",
 ]
