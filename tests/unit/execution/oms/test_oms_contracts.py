@@ -24,6 +24,9 @@ from momentum_research_lab.execution.costs.cost_models import (
     ExecutionCostEngine, ExecutionCostScenario, ExecutionCostScenarioName
 )
 from momentum_research_lab.execution.execution_batches import ExecutionBatch
+from momentum_research_lab.execution.oms.batch import (
+    BatchCashSnapshot, BuyAffordabilityDecision, PendingBatchPlan, PostExecutionAccountSnapshot
+)
 from momentum_research_lab.execution.oms.execution_reports import OrderExecutionReport
 from momentum_research_lab.execution.oms.fill_models import (
     DeterministicPartialFillModel, FillModelContext, FillSlice, NextOpenAssumedFullFill
@@ -509,6 +512,105 @@ def test_oms_lifecycle_and_batch_events_round_trip_through_journal_decoder() -> 
     registry = manager.scheduler.event_bus.registry
     assert event_from_primitive(event_to_primitive(lifecycle), registry) == lifecycle
     assert event_from_primitive(event_to_primitive(batch_ready), registry) == batch_ready
+
+
+def test_batch_contract_records_reject_invalid_identities_and_quantities() -> None:
+    with pytest.raises(ValueError, match="identity must be nonempty"):
+        BuyAffordabilityDecision("", TimestampNs(20), Quantity(Decimal("1")), None, None, "decision")
+    with pytest.raises(ValueError, match="either accept a quantity or reject"):
+        BuyAffordabilityDecision("order", TimestampNs(20), None, None, None, "decision")
+    with pytest.raises(ValueError, match="accepted buy quantity must be positive"):
+        BuyAffordabilityDecision("order", TimestampNs(20), Quantity(Decimal("0")), None, None, "decision")
+    with pytest.raises(ValueError, match="requires a reason"):
+        BuyAffordabilityDecision(
+            "order", TimestampNs(20), None, OrderRejectionCode.INSUFFICIENT_CASH, None, "decision"
+        )
+    with pytest.raises(ValueError, match="batch ID"):
+        BatchCashSnapshot("", Money(Decimal("1"), Currency("USDT")))
+
+    batch = _execution_batch((), (), ())
+    with pytest.raises(ValueError, match="execution timestamp is invalid"):
+        PendingBatchPlan(batch, TimestampNs(21), (), (), (), (), ())
+    with pytest.raises(ValueError, match="event IDs must be unique"):
+        PendingBatchPlan(batch, TimestampNs(20), (), (), (), (), ("same", "same"))
+    with pytest.raises(ValueError, match="order IDs must be unique"):
+        PendingBatchPlan(batch, TimestampNs(20), (), (), ("same", "same"), (), ())
+
+    manager = _new_manager()
+    with pytest.raises(ValueError, match="account ID"):
+        PostExecutionAccountSnapshot(
+            "", TimestampNs(20), manager.ledger.state,
+            PortfolioLedger.state_digest(manager.ledger.state), None, None
+        )
+    with pytest.raises(ValueError, match="digest must be SHA-256"):
+        PostExecutionAccountSnapshot(
+            "account", TimestampNs(20), manager.ledger.state, "short", None, None
+        )
+
+
+def test_batch_result_rejects_inconsistent_provenance_and_currency() -> None:
+    manager = _new_manager()
+    result = manager.schedule_batch(_execution_batch((), (), ()))
+    with pytest.raises(ValueError, match="requires batch and execution provenance"):
+        replace(result, batch_id="")
+    with pytest.raises(ValueError, match="currencies must match"):
+        replace(
+            result,
+            actual_post_sell_cash=Money(Decimal("10000"), Currency("BTC")),
+        )
+    with pytest.raises(ValueError, match="snapshot timestamp"):
+        replace(
+            result,
+            post_execution_snapshot=replace(
+                result.post_execution_snapshot, timestamp_ns=TimestampNs(19)
+            ),
+        )
+
+
+def test_oms_record_and_checkpoint_reject_corrupt_invariants() -> None:
+    manager, record = _active_manager()
+    negative = object.__new__(Quantity)
+    object.__setattr__(negative, "amount", Decimal("-1"))
+    with pytest.raises(ValueError, match="nonnegative"):
+        replace(
+            record,
+            accepted_quantity=Quantity(Decimal("1")),
+            cumulative_filled_quantity=negative,
+            leaves_quantity=Quantity(Decimal("2")),
+        )
+    with pytest.raises(ValueError, match="pending cancel flag"):
+        replace(record, pending_cancel=True)
+
+    manager_with_fill, _ = _manager_with_fill()
+    checkpoint = manager_with_fill.checkpoint()
+    fill_record = checkpoint.fills[0]
+    with pytest.raises(ValueError, match="fill price mismatch"):
+        replace(
+            fill_record,
+            cost_report=replace(fill_record.cost_report, fill_price=Price(Decimal("99"))),
+        )
+    with pytest.raises(ValueError, match="commission mismatch"):
+        replace(
+            fill_record,
+            cost_report=replace(
+                fill_record.cost_report, commission_amount=Decimal("999")
+            ),
+        )
+    with pytest.raises(ValueError, match="transition IDs must be unique"):
+        replace(checkpoint, transitions=(checkpoint.transitions[0], checkpoint.transitions[0]))
+    position = manager_with_fill.ledger.position(InstrumentId("BTC-USDT"))
+    assert position is not None
+    with pytest.raises(ValueError, match="initial positions"):
+        replace(checkpoint, initial_positions=(position, position))
+    with pytest.raises(ValueError, match="baseline fill IDs"):
+        replace(checkpoint, initial_applied_fill_ids=("same", "same"))
+    empty_manager = _new_manager()
+    result = empty_manager.schedule_batch(_execution_batch((), (), ()))
+    with pytest.raises(ValueError, match="completed batch results"):
+        replace(checkpoint, completed_batch_results=(result, result))
+    pending = SimpleNamespace(batch=SimpleNamespace(batch_id="pending-batch"))
+    with pytest.raises(ValueError, match="pending batch plans"):
+        replace(checkpoint, pending_batch_plans=(pending, pending))
 
 def test_lifecycle_acknowledgment_is_applied_through_stage4_scheduler() -> None:
     manager = _new_manager()
