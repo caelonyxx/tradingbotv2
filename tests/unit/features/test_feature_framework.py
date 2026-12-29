@@ -1573,7 +1573,7 @@ def test_pinned_resolver_rejects_unknown_instrument_and_non_daily_dataset() -> N
     class IntradayManifest(FakeMarketDataQuery):
         def manifest(self, query):
             manifest = FakeDatasetManifest(self.bar)
-            manifest.interval = MarketDataInterval.FOUR_HOURS
+            manifest.interval = "1h"
             return manifest
 
     with pytest.raises(ValueError, match="daily bars only"):
