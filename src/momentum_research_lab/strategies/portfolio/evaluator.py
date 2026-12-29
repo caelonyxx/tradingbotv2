@@ -71,6 +71,7 @@ def evaluate_universe(
             or context.quote_currency != member.quote_currency
             or context.decision_ts_ns != universe.decision_ts_ns
             or context.universe_revision != universe.revision
+            or context.instrument_metadata_revision != (member.metadata_revision or "")
         ):
             from momentum_research_lab.strategies.portfolio.completeness import (
                 InstrumentEvaluationStatus,
