@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
+from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.domain.identifiers import InstrumentId
-from momentum_research_lab.domain.primitives import Money
+from momentum_research_lab.domain.primitives import Money, Price, Quantity, TimestampNs
 from momentum_research_lab.execution.costs.base import CostStatus
-from momentum_research_lab.execution.costs.cost_models import ExecutionCostTerms
+from momentum_research_lab.execution.costs.cost_models import (
+    ExecutionCostEngine,
+    ExecutionCostTerms,
+)
 from momentum_research_lab.optimization.constraints import (
     InstrumentTransitionCost,
     TransitionCostEstimate,
@@ -63,3 +67,97 @@ def transition_cost_estimate_from_stage6_terms(
         identity[3],
         tuple(costs),
     )
+
+
+
+@dataclass(frozen=True, slots=True)
+class InstrumentReferencePrice:
+    """Point-in-time reference price used only to estimate a simulated transition cost."""
+
+    instrument_id: InstrumentId
+    price: Price
+    quote_currency: object
+    observed_at: TimestampNs
+    available_at: TimestampNs
+    source_reference: str
+
+    def __post_init__(self) -> None:
+        if self.price.amount <= 0:
+            raise ValueError("transition reference price must be positive")
+        if self.available_at.value < self.observed_at.value:
+            raise ValueError("reference price availability cannot precede observation")
+        if not self.source_reference.strip():
+            raise ValueError("reference price requires source provenance")
+
+
+class Stage6TransitionCostModel:
+    """Candidate-dependent transition cost estimator backed by Stage 6.3."""
+
+    def __init__(
+        self,
+        engine: ExecutionCostEngine,
+        reference_prices: tuple[InstrumentReferencePrice, ...],
+    ) -> None:
+        instrument_ids = tuple(item.instrument_id for item in reference_prices)
+        if len(instrument_ids) != len(set(instrument_ids)):
+            raise ValueError("transition reference prices must have unique instruments")
+        self._engine = engine
+        self._reference_prices = {
+            item.instrument_id: item for item in reference_prices
+        }
+
+    def estimate(
+        self,
+        target_weights: tuple[AllocationWeight, ...],
+        current_weights: tuple[AllocationWeight, ...],
+        nav: Money,
+        *,
+        decision_timestamp: TimestampNs,
+    ) -> TransitionCostEstimate:
+        """Estimate costs for this candidate allocation without creating simulated fills."""
+        if nav.amount <= 0:
+            raise ValueError("transition cost estimation requires positive NAV")
+        target = {item.instrument_id: item.weight for item in target_weights}
+        current = {item.instrument_id: item.weight for item in current_weights}
+        if len(target) != len(target_weights) or len(current) != len(current_weights):
+            raise ValueError("transition weight vectors must have unique instruments")
+        terms_by_instrument: list[tuple[InstrumentId, ExecutionCostTerms]] = []
+        for instrument_id in sorted(set(target) | set(current), key=str):
+            delta = target.get(instrument_id, Decimal(0)) - current.get(
+                instrument_id, Decimal(0)
+            )
+            if delta == 0:
+                continue
+            reference = self._reference_prices.get(instrument_id)
+            if reference is None:
+                raise ValueError(f"reference price is missing for traded instrument {instrument_id}")
+            if (
+                reference.observed_at.value > decision_timestamp.value
+                or reference.available_at.value > decision_timestamp.value
+            ):
+                raise ValueError("transition reference price is unavailable at decision time")
+            if reference.quote_currency != nav.currency:
+                raise ValueError("transition reference price currency differs from NAV currency")
+            with localcontext() as context:
+                context.prec = 34
+                notional = abs(delta) * nav.amount
+                quantity = notional / reference.price.amount
+            if not quantity.is_finite() or quantity <= 0:
+                raise ValueError("candidate transition quantity must be finite and positive")
+            side = OrderSide.BUY if delta > 0 else OrderSide.SELL
+            terms = self._engine.calculate_fill_terms(
+                side=side,
+                quantity=Quantity(quantity),
+                reference_price=reference.price,
+                currency=nav.currency,
+            )
+            terms_by_instrument.append((instrument_id, terms))
+        if not terms_by_instrument:
+            return TransitionCostEstimate(
+                Money(Decimal(0), nav.currency),
+                self._engine.model_id,
+                self._engine.model_version,
+                self._engine.scenario_id,
+                self._engine.scenario_configuration_hash,
+            )
+        return transition_cost_estimate_from_stage6_terms(tuple(terms_by_instrument))
