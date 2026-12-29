@@ -65,32 +65,35 @@ class FeatureOrchestrator:
 
         instrument_key = str(observation.context.instrument_id)
         revision_key = str(observation.context.dataset_revision_id)
-
-        def in_event_scope(key: FeatureStateKey) -> bool:
-            return (
-                key.instrument_id == instrument_key
-                and key.dataset_revision_id == revision_key
-            )
-
+        scoped_registrations = {
+            FeatureStateKey(
+                str(registration.metadata.feature_id),
+                registration.metadata.feature_version,
+                registration.parameter_hash,
+                instrument_key,
+                revision_key,
+            ): registration
+            for registration in self._graph.ordered
+        }
         state_backup = {
-            key: (
-                self.registry.get(FeatureId(key.feature_id), key.feature_version).feature,
-                state.snapshot(),
-            )
-            for key, state in self._states.items()
-            if in_event_scope(key)
+            key: (scoped_registrations[key].feature, self._states[key].snapshot())
+            for key in scoped_registrations
+            if key in self._states
         }
         last_observation_backup = {
-            key: value for key, value in self._last_observation.items()
-            if in_event_scope(key)
+            key: self._last_observation[key]
+            for key in scoped_registrations
+            if key in self._last_observation
         }
         last_event_backup = {
-            key: value for key, value in self._last_event_ids.items()
-            if in_event_scope(key)
+            key: self._last_event_ids[key]
+            for key in scoped_registrations
+            if key in self._last_event_ids
         }
         last_validity_backup = {
-            key: value for key, value in self._last_validity.items()
-            if in_event_scope(key)
+            key: self._last_validity[key]
+            for key in scoped_registrations
+            if key in self._last_validity
         }
         results_by_key: dict[tuple[str, str], FeatureResult] = {}
         output: list[FeatureResult] = []
@@ -102,15 +105,11 @@ class FeatureOrchestrator:
                 results_by_key[(str(result.feature_id), result.feature_version)] = result
                 output.append(result)
         except Exception:
-            for mapping in (
-                self._states,
-                self._last_observation,
-                self._last_event_ids,
-                self._last_validity,
-            ):
-                for key in tuple(mapping):
-                    if in_event_scope(key):
-                        mapping.pop(key)
+            for key in scoped_registrations:
+                self._states.pop(key, None)
+                self._last_observation.pop(key, None)
+                self._last_event_ids.pop(key, None)
+                self._last_validity.pop(key, None)
             self._states.update({
                 key: feature.restore_state(snapshot)
                 for key, (feature, snapshot) in state_backup.items()
