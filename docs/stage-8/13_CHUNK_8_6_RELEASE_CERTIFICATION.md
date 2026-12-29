@@ -62,7 +62,7 @@ A passing Stage 8.6 test suite validates the certification implementation only. 
 3. Snapshot order and digest are stable and verifiable.
 4. Certification deterministically evaluates category completeness, severity and freshness.
 5. Missing, stale, future, failed, indeterminate and not-run evidence cannot be silently accepted.
-6. Low-severity findings remain visible without independently blocking certification; medium and higher unresolved findings block.
+6. CRITICAL failures reject; other CRITICAL/HIGH findings block; MEDIUM findings yield CONDITIONAL only when evidence and release metadata are otherwise complete; LOW findings remain visible without independently blocking.
 7. Release manifest bytes/hash and final report are deterministic for identical inputs.
 8. Full Python 3.11/3.12/3.13 tests, dedicated Stage 8.6 coverage, existing coverage gates, Ruff, formatting and strict mypy pass.
 
