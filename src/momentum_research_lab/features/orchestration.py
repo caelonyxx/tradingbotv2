@@ -63,16 +63,35 @@ class FeatureOrchestrator:
                 raise ValueError("event ID was reused with different feature input content")
             return prior[1]
 
+        instrument_key = str(observation.context.instrument_id)
+        revision_key = str(observation.context.dataset_revision_id)
+
+        def in_event_scope(key: FeatureStateKey) -> bool:
+            return (
+                key.instrument_id == instrument_key
+                and key.dataset_revision_id == revision_key
+            )
+
         state_backup = {
             key: (
                 self.registry.get(FeatureId(key.feature_id), key.feature_version).feature,
                 state.snapshot(),
             )
             for key, state in self._states.items()
+            if in_event_scope(key)
         }
-        last_observation_backup = self._last_observation.copy()
-        last_event_backup = self._last_event_ids.copy()
-        last_validity_backup = self._last_validity.copy()
+        last_observation_backup = {
+            key: value for key, value in self._last_observation.items()
+            if in_event_scope(key)
+        }
+        last_event_backup = {
+            key: value for key, value in self._last_event_ids.items()
+            if in_event_scope(key)
+        }
+        last_validity_backup = {
+            key: value for key, value in self._last_validity.items()
+            if in_event_scope(key)
+        }
         results_by_key: dict[tuple[str, str], FeatureResult] = {}
         output: list[FeatureResult] = []
         try:
@@ -83,13 +102,22 @@ class FeatureOrchestrator:
                 results_by_key[(str(result.feature_id), result.feature_version)] = result
                 output.append(result)
         except Exception:
-            self._states = {
+            for mapping in (
+                self._states,
+                self._last_observation,
+                self._last_event_ids,
+                self._last_validity,
+            ):
+                for key in tuple(mapping):
+                    if in_event_scope(key):
+                        mapping.pop(key)
+            self._states.update({
                 key: feature.restore_state(snapshot)
                 for key, (feature, snapshot) in state_backup.items()
-            }
-            self._last_observation = last_observation_backup
-            self._last_event_ids = last_event_backup
-            self._last_validity = last_validity_backup
+            })
+            self._last_observation.update(last_observation_backup)
+            self._last_event_ids.update(last_event_backup)
+            self._last_validity.update(last_validity_backup)
             raise
         batch = FeatureBatch(event_id, tuple(output))
         self._processed[event_id] = (event_digest, batch)
