@@ -915,7 +915,7 @@ def test_batch_buy_affordability_is_proportional_and_cash_safe() -> None:
     )
     second = replace(
         _intent(), order_id=OrderId("batch-buy-2"),
-        requested_quantity=Quantity(Decimal("80")),
+        requested_quantity=Quantity(Decimal("80")), idempotency_key="d" * 64,
         idempotency_key="2" * 64,
     )
     price = ExecutionPrice(
@@ -943,7 +943,7 @@ def test_batch_buy_sizing_uses_original_targets_not_stale_planned_scaling() -> N
     )
     second = replace(
         _intent(), order_id=OrderId("batch-original-2"),
-        requested_quantity=Quantity(Decimal("80")),
+        requested_quantity=Quantity(Decimal("80")), idempotency_key="d" * 64,
     )
     price = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "btc-open"
