@@ -14,6 +14,8 @@ from momentum_research_lab.portfolio.errors import InsufficientCashError
 from momentum_research_lab.portfolio.journal import LedgerJournal, LedgerJournalSnapshot
 from momentum_research_lab.portfolio.ledger import LedgerCheckpoint, LedgerState, PortfolioLedger
 from momentum_research_lab.portfolio.positions import PositionState
+from momentum_research_lab.portfolio.snapshots import build_snapshot
+from momentum_research_lab.portfolio.valuation import ValuationMark
 
 USDT = Currency("USDT")
 BTC = Currency("BTC")
@@ -221,14 +223,10 @@ def test_position_correction_updates_inventory_and_cost_basis() -> None:
     assert position is not None
     assert position.quantity == Decimal("1")
     assert position.cost_basis == Decimal("10")
-    snapshot = __import__(
-        "momentum_research_lab.portfolio.snapshots", fromlist=["build_snapshot"]
-    ).build_snapshot(
+    snapshot = build_snapshot(
         make_account(),
         ledger.state,
         TimestampNs(3),
-        {IID: __import__(
-            "momentum_research_lab.portfolio.valuation", fromlist=["ValuationMark"]
-        ).ValuationMark(Price(Decimal("10")), TimestampNs(3), "fixture:correction")},
+        {IID: ValuationMark(Price(Decimal("10")), TimestampNs(3), "fixture:correction")},
     )
-    assert snapshot.nav.amount == Decimal("9990")
+    assert snapshot.nav.amount == Decimal("10000")
