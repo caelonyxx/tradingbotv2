@@ -112,6 +112,11 @@ class ConstraintRule:
         if self.category is ConstraintCategory.INSTRUMENT_WEIGHT:
             if len(self.scope) != 1 or self.minimum is None and self.maximum is None:
                 raise ValueError("instrument-weight rule requires one instrument and a bound")
+            if self.threshold is not None:
+                raise ValueError("instrument-weight rules use minimum/maximum, not threshold")
+        elif self.category is ConstraintCategory.LONG_ONLY:
+            if self.threshold is not None or self.minimum is not None or self.maximum is not None:
+                raise ValueError("long-only rule does not accept numeric bounds")
         elif self.category in (
             ConstraintCategory.GROSS_EXPOSURE,
             ConstraintCategory.NET_EXPOSURE,
