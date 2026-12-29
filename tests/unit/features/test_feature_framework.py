@@ -1,0 +1,289 @@
+"""Unit tests for the Stage 5 feature framework contracts."""
+
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+
+from momentum_research_lab.computation import NumericalTolerance, compare_float64
+from momentum_research_lab.config.models import FeatureLibraryConfig, MomentumStrategyConfig
+from momentum_research_lab.domain.enums import EventType, MarketDataInterval
+from momentum_research_lab.domain.events import EventEnvelope
+from momentum_research_lab.domain.identifiers import (
+    DatasetId, DatasetRevisionId, EventId, InstrumentId, RunId, SourceId, VenueId,
+)
+from momentum_research_lab.domain.market_data import DailyBar
+from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
+from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
+from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
+from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
+from momentum_research_lab.features.events import (
+    FeatureInvalidatedPayload, FeatureUpdatedPayload, build_stage5_event_registry,
+)
+from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
+from momentum_research_lab.features.identifiers import FeatureId
+from momentum_research_lab.features.lineage import FeatureLineage
+from momentum_research_lab.features.metadata import (
+    AvailabilityPolicy, FeatureCategory, FeatureDependency, FeatureMetadata,
+    FeatureValueType, MissingDataPolicy, WindowSemantics,
+)
+from momentum_research_lab.features.orchestration import FeatureOrchestrator
+from momentum_research_lab.features.parameters import (
+    FeatureParameterSchema, ParameterConstraint, ParameterField, ParameterRelation, ParameterType,
+)
+from momentum_research_lab.features.registry import FeatureRegistry
+from momentum_research_lab.features.snapshots import FeatureSnapshot
+from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
+
+
+DAY_NS = 86_400_000_000_000
+
+
+class CounterState:
+    def __init__(self, count: int) -> None:
+        self.count = count
+
+    def snapshot(self) -> FeatureStateSnapshot:
+        return FeatureStateSnapshot(1, (), (("count", self.count),))
+
+
+class DummyFeature:
+    implementation_version = "test-implementation-1"
+
+    def __init__(
+        self, feature_id: str, *, dependencies: tuple[FeatureDependency, ...] = (),
+        stateful: bool = False, valid: bool = True,
+    ) -> None:
+        self.metadata = FeatureMetadata(
+            FeatureId(feature_id), "1.0.0", feature_id, "test feature",
+            FeatureCategory.PRICE, FeatureValueType.NUMERIC, "USDT",
+            dependencies, ("close",), 0, 1,
+            WindowSemantics.CONSECUTIVE_DAILY_OBSERVATIONS, stateful, "1d",
+            MissingDataPolicy.REQUIRE_CONTIGUOUS_DAILY_OBSERVATIONS,
+            AvailabilityPolicy.MAXIMUM_INPUT_AVAILABILITY, "float64", "default",
+            "tests.unit.features.test_feature_framework.DummyFeature", "test formula",
+        )
+        self.valid = valid
+
+    def compute(self, observation, dependencies, state):
+        count = 1 if state is None else state.count + 1
+        if not self.valid:
+            return FeatureComputation(
+                None, FeatureValidity(FeatureValidityStatus.INVALID_INPUT, "BAD_BAR", "bad bar"),
+                1, 1, 1, CounterState(count) if self.metadata.stateful else None,
+            )
+        return FeatureComputation(
+            float(observation.bar.close.amount),
+            FeatureValidity(FeatureValidityStatus.VALID), 1, 1, 1,
+            CounterState(count) if self.metadata.stateful else None,
+        )
+
+    def restore_state(self, snapshot: FeatureStateSnapshot) -> CounterState:
+        values = dict(snapshot.scalar_state)
+        return CounterState(int(values["count"]))
+
+
+def make_observation(
+    instrument: str = "BTCUSDT", *, day: int = 1, event: str = "bar-1",
+) -> FeatureObservation:
+    start = (day - 1) * DAY_NS
+    end = day * DAY_NS
+    available = end + 1
+    bar = DailyBar(
+        InstrumentId(instrument), VenueId("binance_spot"), MarketDataInterval.ONE_DAY,
+        TimestampNs(start), TimestampNs(end), TimestampNs(available),
+        Price(Decimal("100")), Price(Decimal("105")), Price(Decimal("95")),
+        Price(Decimal("100")), Quantity(Decimal("10")), SourceId("binance"),
+        f"revision-{day}", quote_volume=Decimal("1000"),
+    )
+    context = FeatureContext(
+        InstrumentId(instrument), VenueId("binance_spot"), MarketDataInterval.ONE_DAY,
+        TimestampNs(end), TimestampNs(available), DatasetId("daily-bars"),
+        DatasetRevisionId("revision-a"), RunId("run-1"), EventId(event),
+        "a" * 64, "1.0.0", "b" * 64, "numeric-v1", True,
+    )
+    return FeatureObservation(bar, context, f"source-record-{day}")
+
+
+def register(registry: FeatureRegistry, feature: DummyFeature):
+    return registry.register(feature, FeatureParameterSchema())
+
+
+def test_validity_status_requires_reason_for_invalid_and_none_for_valid() -> None:
+    assert FeatureValidity(FeatureValidityStatus.VALID).is_valid
+    with pytest.raises(ValueError):
+        FeatureValidity(FeatureValidityStatus.MISSING_OBSERVATION)
+    with pytest.raises(ValueError):
+        FeatureValidity(FeatureValidityStatus.VALID, "NO", "reason")
+
+
+def test_metadata_rejects_incomplete_and_duplicate_dependencies() -> None:
+    feature = DummyFeature("f.one")
+    with pytest.raises(ValueError):
+        replace(feature.metadata, feature_name=" ")
+    dep = FeatureDependency(FeatureId("f.base"), "1.0.0")
+    with pytest.raises(ValueError):
+        replace(feature.metadata, dependencies=(dep, dep))
+    with pytest.raises(ValueError):
+        replace(feature.metadata, warmup_count=0)
+
+
+def test_parameter_validation_hash_and_cross_parameter_constraints() -> None:
+    schema = FeatureParameterSchema(
+        (
+            ParameterField("fast", ParameterType.INTEGER, 5, minimum=1),
+            ParameterField("slow", ParameterType.INTEGER, 20, minimum=2),
+        ),
+        (ParameterConstraint("fast", ParameterRelation.LESS_THAN, "slow"),),
+    )
+    assert schema.parameter_hash({"slow": 20, "fast": 5}) == schema.parameter_hash(
+        {"fast": 5, "slow": 20}
+    )
+    with pytest.raises(ValueError):
+        schema.validate({"fast": 20, "slow": 10})
+    with pytest.raises(ValueError):
+        schema.validate({"fast": 1, "slow": 2, "extra": 3})
+    with pytest.raises(ValueError):
+        FeatureParameterSchema((ParameterField("x", ParameterType.INTEGER, True),)).validate()
+
+
+def test_registry_rejects_duplicate_and_orders_categories() -> None:
+    registry = FeatureRegistry()
+    one = DummyFeature("f.one")
+    two = DummyFeature("f.two")
+    register(registry, two)
+    register(registry, one)
+    assert [str(item.feature_id) for item in registry.all()] == ["f.one", "f.two"]
+    assert registry.versions(FeatureId("f.one")) == ("1.0.0",)
+    assert registry.by_category(FeatureCategory.PRICE) == registry.all()
+    with pytest.raises(ValueError):
+        register(registry, one)
+    with pytest.raises(LookupError):
+        registry.get(FeatureId("missing"), "1.0.0")
+
+
+def test_dependency_graph_is_deterministic_and_rejects_missing_or_cycle() -> None:
+    base = DummyFeature("f.base")
+    child = DummyFeature("f.child", dependencies=(FeatureDependency(FeatureId("f.base"), "1.0.0"),))
+    registry = FeatureRegistry()
+    register(registry, child)
+    register(registry, base)
+    graph = FeatureDependencyGraph(registry.all())
+    assert [str(item.feature_id) for item in graph.ordered] == ["f.base", "f.child"]
+    with pytest.raises(ValueError, match="missing feature dependency"):
+        FeatureDependencyGraph((registry.get(FeatureId("f.child"), "1.0.0"),))
+    cycle_registry = FeatureRegistry()
+    register(cycle_registry, DummyFeature("f.a", dependencies=(FeatureDependency(FeatureId("f.b"), "1.0.0"),)))
+    register(cycle_registry, DummyFeature("f.b", dependencies=(FeatureDependency(FeatureId("f.a"), "1.0.0"),)))
+    with pytest.raises(ValueError, match="cycle"):
+        FeatureDependencyGraph(cycle_registry.all())
+
+
+def test_orchestrator_state_isolated_by_instrument_and_duplicate_event_is_idempotent() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.counter", stateful=True))
+    engine = FeatureOrchestrator(registry)
+    first = make_observation("BTCUSDT", event="btc-1")
+    result = engine.process(first, computed_at_ns=first.context.available_at_ns)
+    assert result.results[0].value == 100.0
+    assert engine.process(first, computed_at_ns=first.context.available_at_ns) == result
+    second = make_observation("ETHUSDT", event="eth-1")
+    engine.process(second, computed_at_ns=second.context.available_at_ns)
+    assert len(engine.state_keys) == 2
+    with pytest.raises(ValueError, match="reused"):
+        changed = replace(first, source_record_id="different-record")
+        engine.process(changed, computed_at_ns=first.context.available_at_ns)
+
+
+def test_orchestrator_enforces_availability_and_dependency_validity() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.bad", valid=False))
+    register(registry, DummyFeature(
+        "f.child", dependencies=(FeatureDependency(FeatureId("f.bad"), "1.0.0"),)
+    ))
+    engine = FeatureOrchestrator(registry)
+    observation = make_observation()
+    with pytest.raises(ValueError, match="precedes"):
+        engine.process(observation, computed_at_ns=TimestampNs(DAY_NS))
+    batch = engine.process(observation, computed_at_ns=observation.context.available_at_ns)
+    assert batch.results[0].validity.status is FeatureValidityStatus.INVALID_INPUT
+    assert batch.results[1].validity.status is FeatureValidityStatus.DEPENDENCY_INVALID
+    assert batch.results[1].value is None
+
+
+def test_state_snapshot_round_trip_and_tamper_detection() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.counter", stateful=True))
+    engine = FeatureOrchestrator(registry)
+    observation = make_observation()
+    engine.process(observation, computed_at_ns=observation.context.available_at_ns)
+    key = engine.state_keys[0]
+    snapshot = engine.snapshot(
+        key, last_event_id=str(observation.context.event_id),
+        validity_status=FeatureValidityStatus.VALID,
+    )
+    restored = FeatureOrchestrator(registry)
+    restored.restore(snapshot)
+    assert restored.state_keys == (key,)
+    with pytest.raises(ValueError, match="digest"):
+        replace(snapshot, last_processed_event_id="tampered")
+
+
+def test_cache_identity_and_revision_invalidation() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.value"))
+    engine = FeatureOrchestrator(registry)
+    observation = make_observation()
+    result = engine.process(observation, computed_at_ns=observation.context.available_at_ns).results[0]
+    lineage = FeatureLineage(
+        str(observation.context.event_id), str(observation.context.dataset_id),
+        str(observation.context.dataset_revision_id), observation.source_record_id, (),
+    )
+    key = FeatureCacheKey(
+        result.feature_id, result.feature_version, result.parameter_hash,
+        str(result.instrument_id), result.observation_ts_ns.value, str(result.dataset_id),
+        str(result.dataset_revision_id), lineage.digest, "numeric-v1", result.implementation_version,
+    )
+    cache = FeatureCache()
+    cache.put(key, result)
+    assert cache.get(key) == result
+    assert cache.invalidate_revision(str(result.dataset_revision_id)) == 1
+    assert cache.get(key) is None
+
+
+def test_feature_events_use_typed_stage5_payloads() -> None:
+    registry = build_stage5_event_registry()
+    parent = EventId("parent-event")
+    timestamp = TimestampNs(DAY_NS + 1)
+    payload = FeatureUpdatedPayload(
+        "result-id", FeatureId("price.close"), "1.0.0", InstrumentId("BTCUSDT"),
+        TimestampNs(DAY_NS), timestamp, FeatureValidityStatus.VALID, "c" * 64, parent,
+    )
+    event = EventEnvelope(
+        EventId("feature-event"), EventType.FEATURE_UPDATED, SourceId("feature-engine"),
+        timestamp, 3, payload, available_at_ns=timestamp, barrier_ts_ns=timestamp,
+        causation_id=parent, producer_category="feature-engine",
+    )
+    assert registry.validate(event).payload_type is FeatureUpdatedPayload
+    invalidation = FeatureInvalidatedPayload(
+        FeatureId("price.close"), InstrumentId("BTCUSDT"), TimestampNs(DAY_NS),
+        "source gap", parent, "price.close@1.0.0",
+    )
+    assert invalidation.invalidation_reason == "source gap"
+
+
+def test_stage5_configs_are_typed_and_validate_ranges() -> None:
+    assert FeatureLibraryConfig().ewma_decay == Decimal("0.94")
+    assert MomentumStrategyConfig().lookback_period == 28
+    with pytest.raises(ValueError):
+        FeatureLibraryConfig(ewma_decay=Decimal("1"))
+    with pytest.raises(ValueError):
+        MomentumStrategyConfig(lookback_period=0)
+
+
+def test_numerical_comparator_has_explicit_zero_and_nonfinite_behavior() -> None:
+    assert compare_float64(0.0, 1e-15).equivalent
+    assert not compare_float64(1.0, 1.0001).equivalent
+    assert not compare_float64(float("nan"), 1.0).equivalent
+    with pytest.raises(ValueError):
+        NumericalTolerance(relative=-1)
