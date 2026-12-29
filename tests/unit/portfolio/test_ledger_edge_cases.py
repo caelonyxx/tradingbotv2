@@ -84,7 +84,7 @@ def test_restore_rejects_invalid_checkpoint_contracts() -> None:
     account = make_account()
     ledger = PortfolioLedger(account)
     checkpoint = ledger.checkpoint()
-    with pytest.raises(ValueError, match="schema version"):
+    with pytest.raises(ValueError, match="checkpoint version"):
         PortfolioLedger.restore(account, replace(checkpoint, schema_version=2))
     with pytest.raises(ValueError, match="account/configuration"):
         PortfolioLedger.restore(make_account("other"), checkpoint)
