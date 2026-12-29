@@ -56,8 +56,10 @@ def completeness_report(
         flat_count=flat_count,
         ineligible_count=ineligible_count,
         exclusions=tuple(
-            x for x in evaluations
-            if x.status in (InstrumentEvaluationStatus.INVALID, InstrumentEvaluationStatus.NOT_ELIGIBLE)
+            x
+            for x in evaluations
+            if x.status
+            in (InstrumentEvaluationStatus.INVALID, InstrumentEvaluationStatus.NOT_ELIGIBLE)
         ),
     )
 
