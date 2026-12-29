@@ -286,7 +286,8 @@ def test_cache_identity_and_revision_invalidation() -> None:
     )
     key = FeatureCacheKey(
         result.feature_id, result.feature_version, result.parameter_hash,
-        result.configuration_hash, str(result.instrument_id), result.observation_ts_ns.value, str(result.dataset_id),
+        result.configuration_hash, str(result.instrument_id),
+        result.observation_ts_ns.value, str(result.dataset_id),
         str(result.dataset_revision_id), lineage.digest, "numeric-v1",
         result.implementation_version,
     )
