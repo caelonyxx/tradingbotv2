@@ -51,6 +51,7 @@ class CounterState:
 
 class DummyFeature:
     implementation_version = "test-implementation-1"
+    reference_id = "test-independent-reference-1"
 
     def __init__(
         self, feature_id: str, *, dependencies: tuple[FeatureDependency, ...] = (),
@@ -67,7 +68,10 @@ class DummyFeature:
         )
         self.valid = valid
 
-    def compute(self, observation, dependencies, state):
+    def initialize(self, observation):
+        return CounterState(0) if self.metadata.stateful else None
+
+    def update(self, observation, dependencies, state):
         count = 1 if state is None else state.count + 1
         if not self.valid:
             return FeatureComputation(
@@ -414,7 +418,7 @@ def test_feature_metadata_and_parameter_schema_reject_invalid_definitions() -> N
 
 def test_feature_orchestrator_requires_state_for_stateful_feature() -> None:
     class MissingStateFeature(DummyFeature):
-        def compute(self, observation, dependencies, state):
+        def update(self, observation, dependencies, state):
             return FeatureComputation(
                 1.0, FeatureValidity(FeatureValidityStatus.VALID), 1, 1, 1, None
             )
