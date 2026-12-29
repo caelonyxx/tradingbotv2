@@ -257,14 +257,14 @@ def test_daily_bar_audit_distinguishes_source_modeled_and_unknown_availability()
     ).status is TemporalAuditStatus.PASS
 
     unknown = auditor.audit_daily_bar(
-        make_bar(basis=AvailabilityBasis.UNKNOWN), decision_ts_ns=TimestampNs(120)
+        make_bar(basis=AvailabilityBasis.UNKNOWN), decision_ts_ns=TimestampNs(DAY_NS + 20)
     )
     assert unknown.status is TemporalAuditStatus.INDETERMINATE
     assert unknown.findings[0].code is TemporalFindingCode.UNKNOWN_AVAILABILITY_BASIS
 
     future = auditor.audit_daily_bar(
         make_bar(basis=AvailabilityBasis.SOURCE, bar_end=DAY_NS + 30, available=DAY_NS + 40),
-        decision_ts_ns=TimestampNs(120),
+        decision_ts_ns=TimestampNs(DAY_NS + 20),
     )
     assert future.status is TemporalAuditStatus.FAIL
     assert {item.code for item in future.findings} == {
@@ -278,38 +278,38 @@ def test_pit_candidate_audit_checks_validity_knowledge_and_snapshot_cutoff() -> 
     auditor = TemporalIntegrityAuditor()
     assert auditor.audit_pit_candidate(
         make_pit_candidate(),
-        decision_ts_ns=TimestampNs(120),
-        snapshot_cutoff_ns=TimestampNs(120),
+        decision_ts_ns=TimestampNs(DAY_NS + 20),
+        snapshot_cutoff_ns=TimestampNs(DAY_NS + 20),
     ).status is TemporalAuditStatus.PASS
 
     future_knowledge = auditor.audit_pit_candidate(
         make_pit_candidate(knowledge=DAY_NS + 30),
-        decision_ts_ns=TimestampNs(120),
-        snapshot_cutoff_ns=TimestampNs(120),
+        decision_ts_ns=TimestampNs(DAY_NS + 20),
+        snapshot_cutoff_ns=TimestampNs(DAY_NS + 20),
     )
     assert future_knowledge.status is TemporalAuditStatus.FAIL
     assert future_knowledge.findings[0].code is TemporalFindingCode.KNOWLEDGE_AFTER_DECISION
 
     late_ingestion = auditor.audit_pit_candidate(
         make_pit_candidate(as_of_ingest=DAY_NS + 30),
-        decision_ts_ns=TimestampNs(120),
-        snapshot_cutoff_ns=TimestampNs(120),
+        decision_ts_ns=TimestampNs(DAY_NS + 20),
+        snapshot_cutoff_ns=TimestampNs(DAY_NS + 20),
     )
     assert late_ingestion.status is TemporalAuditStatus.FAIL
     assert late_ingestion.findings[0].code is TemporalFindingCode.INGESTION_AFTER_SNAPSHOT
 
     unknown = auditor.audit_pit_candidate(
         make_pit_candidate(knowledge=None),
-        decision_ts_ns=TimestampNs(120),
-        snapshot_cutoff_ns=TimestampNs(120),
+        decision_ts_ns=TimestampNs(DAY_NS + 20),
+        snapshot_cutoff_ns=TimestampNs(DAY_NS + 20),
     )
     assert unknown.status is TemporalAuditStatus.INDETERMINATE
     assert unknown.findings[0].code is TemporalFindingCode.UNKNOWN_KNOWLEDGE_TIME
 
     invalid_interval = auditor.audit_pit_candidate(
         make_pit_candidate(valid_from=DAY_NS + 30),
-        decision_ts_ns=TimestampNs(120),
-        snapshot_cutoff_ns=TimestampNs(120),
+        decision_ts_ns=TimestampNs(DAY_NS + 20),
+        snapshot_cutoff_ns=TimestampNs(DAY_NS + 20),
     )
     assert invalid_interval.status is TemporalAuditStatus.FAIL
     assert invalid_interval.findings[0].code is TemporalFindingCode.RECORD_NOT_VALID_AT_DECISION
@@ -318,11 +318,11 @@ def test_pit_candidate_audit_checks_validity_knowledge_and_snapshot_cutoff() -> 
 def test_event_audit_checks_logical_availability_and_scheduler_barrier() -> None:
     auditor = TemporalIntegrityAuditor()
     assert auditor.audit_event(
-        make_event(), decision_ts_ns=TimestampNs(120)
+        make_event(), decision_ts_ns=TimestampNs(DAY_NS + 20)
     ).status is TemporalAuditStatus.PASS
 
     future = auditor.audit_event(
-        make_event(available=DAY_NS + 30, barrier=DAY_NS + 35), decision_ts_ns=TimestampNs(120)
+        make_event(available=DAY_NS + 30, barrier=DAY_NS + 35), decision_ts_ns=TimestampNs(DAY_NS + 20)
     )
     assert future.status is TemporalAuditStatus.FAIL
     assert {item.code for item in future.findings} == {
@@ -331,7 +331,7 @@ def test_event_audit_checks_logical_availability_and_scheduler_barrier() -> None
     }
 
     unknown = auditor.audit_event(
-        make_event(available=None, barrier=None), decision_ts_ns=TimestampNs(120)
+        make_event(available=None, barrier=None), decision_ts_ns=TimestampNs(DAY_NS + 20)
     )
     assert unknown.status is TemporalAuditStatus.INDETERMINATE
     assert {item.code for item in unknown.findings} == {
