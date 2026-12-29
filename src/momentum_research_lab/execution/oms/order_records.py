@@ -10,6 +10,7 @@ from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.domain.identifiers import InstrumentId, OrderId, RunId, StrategyId
 from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import Quantity, TimestampNs
+from momentum_research_lab.execution.oms.rejection import OrderRejection
 
 
 class OrderState(StrEnum):
@@ -148,6 +149,7 @@ class OrderManagerSnapshot:
     transitions: tuple[OrderTransition, ...]
     fill_digests: tuple[tuple[str, str], ...]
     fill_records: tuple[object, ...]
+    rejections: tuple[OrderRejection, ...] = ()
 
     def __post_init__(self) -> None:
         if self.schema_version != 1:
