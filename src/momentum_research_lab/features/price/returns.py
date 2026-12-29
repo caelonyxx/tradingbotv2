@@ -8,7 +8,11 @@ from decimal import Decimal
 
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
+from momentum_research_lab.features.base import (
+    FeatureComputation,
+    FeatureState,
+    FeatureStateSnapshot,
+)
 from momentum_research_lab.features.execution_context import FeatureObservation
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
@@ -82,7 +86,11 @@ class DailyCloseReturnFeature:
             raise ValueError("daily close return state must be initialized")
         close = observation.bar.close.amount
         if not isinstance(close, Decimal) or not close.is_finite() or close <= 0:
-            return self._invalid(state, "CLOSE_NOT_POSITIVE_FINITE", "close must be positive and finite")
+            return self._invalid(
+                state,
+                "CLOSE_NOT_POSITIVE_FINITE",
+                "close must be positive and finite",
+            )
         close_float = float(close)
         if not math.isfinite(close_float) or close_float <= 0:
             return self._invalid(
