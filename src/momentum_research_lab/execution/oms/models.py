@@ -27,6 +27,7 @@ class OrderState(StrEnum):
 
 
 class LifecycleEvent(StrEnum):
+    CREATED = "CREATED"
     VALIDATED = "VALIDATED"
     REJECT = "REJECT"
     PARTIAL_FILL = "PARTIAL_FILL"
@@ -155,8 +156,9 @@ class OrderTransition:
             raise ValueError("transition quantities must be finite and nonnegative")
         if self.filled_quantity_after < self.filled_quantity_before:
             raise ValueError("cumulative filled quantity cannot decrease")
-        if self.leaves_quantity_after > self.leaves_quantity_before and (
-            self.event_type is not LifecycleEvent.REPLACE_ACK
+        if self.leaves_quantity_after > self.leaves_quantity_before and self.event_type not in (
+            LifecycleEvent.REPLACE_ACK,
+            LifecycleEvent.VALIDATED,
         ):
             raise ValueError("leaves quantity cannot increase outside a replacement")
 
