@@ -46,6 +46,10 @@ class FeatureResult:
     warmup_observed: int
 
     def __post_init__(self) -> None:
+        if len(self.feature_result_id) != 64 or any(
+            char not in "0123456789abcdef" for char in self.feature_result_id
+        ):
+            raise ValueError("feature_result_id must be a lowercase SHA-256 digest")
         if self.available_at_ns.value < self.observation_ts_ns.value:
             raise ValueError("feature availability cannot precede its observation")
         if self.computed_at_ns.value < self.available_at_ns.value:
