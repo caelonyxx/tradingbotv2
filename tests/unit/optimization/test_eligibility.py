@@ -27,7 +27,6 @@ from momentum_research_lab.optimization.eligibility import build_instrument_elig
 from momentum_research_lab.strategies.multi_instrument import InstrumentExclusion
 from momentum_research_lab.strategies.results import StrategyDecision
 
-
 USDT = Currency("USDT")
 NOW = TimestampNs(1_000)
 A = InstrumentId("BTCUSDT")
