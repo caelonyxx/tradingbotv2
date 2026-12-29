@@ -224,8 +224,7 @@ def test_outstanding_defects_block_even_a_scoped_certification() -> None:
     )
     assert decision.status is ReleaseStatus.BLOCKED
     assert any(
-        item.code == "UNRESOLVED_OUTSTANDING_DEFECTS"
-        and item.severity is EvidenceSeverity.HIGH
+        item.code == "UNRESOLVED_OUTSTANDING_DEFECTS" and item.severity is EvidenceSeverity.HIGH
         for item in decision.findings
     )
 
