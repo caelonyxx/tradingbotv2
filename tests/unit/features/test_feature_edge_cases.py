@@ -861,3 +861,64 @@ def test_ewma_and_realized_features_reject_uninitialized_or_extra_dependencies()
     state = realized.initialize(item)
     with pytest.raises(ValueError, match="initialized state"):
         realized.update(item, (dep(item, "f.extra", 1.0),), state)
+
+
+def test_ewma_state_rejects_negative_availability_and_empty_record_id() -> None:
+    from momentum_research_lab.computation.operators.ewma import EWMAMeanTreatment, EWMAVariance
+    from momentum_research_lab.features.volatility.ewma import EWMAVolatilityState
+
+    with pytest.raises(ValueError, match="availability must be nonnegative"):
+        EWMAVolatilityState(
+            EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN),
+            RingBuffer(1),
+            [],
+            False,
+            -1,
+            [],
+        )
+    with pytest.raises(ValueError, match="record IDs must be nonempty"):
+        EWMAVolatilityState(
+            EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN),
+            RingBuffer(1),
+            [],
+            False,
+            None,
+            [""],
+        )
+
+
+def test_ewma_restore_rejects_malformed_seed_and_wrong_ring_version() -> None:
+    from momentum_research_lab.computation.operators.ewma import EWMAMeanTreatment, EWMAVariance
+
+    feature = ZeroMeanEWMAVolatilityFeature()
+    variance = EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN).snapshot()
+    ring = OperatorSnapshot.create(
+        "ring_buffer",
+        "0.9",
+        {"capacity": 1},
+        {"schema_version": 1, "values": [], "timestamps_ns": []},
+    )
+    malformed_seed = FeatureStateSnapshot(
+        1,
+        (variance, ring),
+        (
+            ("seed_squares_json", "null"),
+            ("seeded", False),
+            ("max_available_at_ns", None),
+            ("source_record_ids_json", "[]"),
+        ),
+    )
+    with pytest.raises(ValueError, match="history must be JSON lists"):
+        feature.restore_state(malformed_seed)
+    valid_seed_bad_ring = FeatureStateSnapshot(
+        1,
+        (variance, ring),
+        (
+            ("seed_squares_json", "[]"),
+            ("seeded", False),
+            ("max_available_at_ns", None),
+            ("source_record_ids_json", "[]"),
+        ),
+    )
+    with pytest.raises(ValueError, match="close buffer snapshot type"):
+        feature.restore_state(valid_seed_bad_ring)
