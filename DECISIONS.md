@@ -240,8 +240,8 @@ Stage 5's quantitative specification names NumPy and SciPy. Stage 5.1's typed re
 
 ## D-034 — Exact zero covariance for a constant rolling coordinate
 
-A rolling covariance window must return exactly zero when every value in either coordinate is identical. Reversible Welford updates can accumulate a tiny nonzero co-moment through floating-point subtraction even though the mathematical covariance is exactly zero. The Stage 4 operator now detects this exact degeneracy and recomputes the bounded window with the existing compensated two-pass routine. This is a mathematical invariant check, not tolerance clipping: no epsilon threshold or relaxed parity tolerance is introduced.
+A rolling covariance window must return exactly zero when every value in either coordinate is identical. Reversible Welford updates can accumulate small co-moment error through floating-point subtraction. The Stage 4 operator now uses its compensated two-pass recomputation on every update for windows of at most 16 observations, on the existing periodic rebase for larger windows, and whenever a larger window has an exactly constant coordinate. These are bounded mathematical recomputations, not tolerance clipping: no epsilon threshold or relaxed parity tolerance is introduced.
 
 **Alternatives considered:** widen the reference test's absolute tolerance; clamp all small covariance values to zero; leave the negative residual. Widening/clipping could conceal real small covariance, and leaving it violates the exact constant-coordinate invariant.
 
-**Consequences:** the common incremental path remains O(1); only windows with an exactly constant coordinate trigger a bounded O(window) recomputation. A deterministic regression fixture preserves the discovered edge case.
+**Consequences:** windows of at most 16 observations use a bounded O(window) update; larger windows retain the incremental O(1) update with periodic and exact-degeneracy rebases. Deterministic regression fixtures preserve both discovered edge cases.
