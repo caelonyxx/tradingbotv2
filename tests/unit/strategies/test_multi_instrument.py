@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
+from momentum_research_lab.engine.scheduler.barrier import BarrierStatus, SimulationBarrier
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
@@ -171,6 +172,13 @@ def test_one_invalid_instrument_does_not_invalidate_valid_long_instruments() -> 
         ],
     )
     assert outcome.proposal is not None
+    assert outcome.proposal.quote_currency == Currency("USDT")
+    assert outcome.proposal.completeness_policy is CompletenessPolicy.STRICT_ALL_ELIGIBLE
+    assert outcome.proposal.completeness_status == "VALID_WITH_EXCLUSIONS"
+    assert outcome.proposal.proposal_validity == "VALID"
+    assert outcome.proposal.dataset_revisions == ((DATASET, REVISION),)
+    assert len(outcome.proposal.feature_lineage_digest) == 64
+    assert outcome.proposal.proposal_reason == "EQUAL_WEIGHT_VALID_LONG_ONLY"
     assert outcome.audit.valid_count == 2
     assert outcome.audit.invalid_count == 1
     assert outcome.audit.long_count == 1
@@ -515,3 +523,68 @@ def test_strategy_evaluation_failure_isolated_per_instrument() -> None:
     assert outcome.audit.invalid_count == 1
     assert outcome.audit.long_count == 1
     assert outcome.exclusions[0].instrument_id == InstrumentId("BTCUSDT")
+
+
+
+def test_strategy_evaluation_requires_completed_stage4_barrier() -> None:
+    class Registry:
+        def get(self, strategy_id, strategy_version):
+            return SimpleNamespace(parameter_hash="c" * 64)
+
+        def evaluate(self, context):
+            return decision(str(context.instrument_id))
+
+    contexts = (SimpleNamespace(
+        strategy_id=STRATEGY,
+        strategy_version="1.0.0",
+        instrument_id=InstrumentId("BTCUSDT"),
+        venue_id=VENUE,
+        decision_ts_ns=DECISION,
+        eligible_execution_ts_ns=EXECUTION,
+        dataset_id=DATASET,
+        dataset_revision_id=REVISION,
+        configuration_hash=CONFIG_HASH,
+        instrument_metadata_revision="metadata-BTCUSDT",
+        universe_revision=UNIVERSE_REVISION,
+        causation_event_id="event-BTCUSDT",
+    ),)
+    strategy_engine = MultiInstrumentStrategyEngine(Registry())
+    with pytest.raises(ValueError, match="completed scheduler barrier"):
+        strategy_engine.evaluate_after_barrier(
+            SimulationBarrier("daily-1", DECISION),
+            contexts,
+        )
+    completed = SimulationBarrier(
+        "daily-1", DECISION, BarrierStatus.COMPLETED, processed_event_count=1
+    )
+    results = strategy_engine.evaluate_after_barrier(completed, contexts)
+    assert len(results.decisions) == 1
+
+
+def test_strategy_evaluation_rejects_mixed_strategy_boundaries() -> None:
+    class Registry:
+        def get(self, strategy_id, strategy_version):
+            return SimpleNamespace(parameter_hash="c" * 64)
+
+        def evaluate(self, context):
+            return decision(str(context.instrument_id))
+
+    base = SimpleNamespace(
+        strategy_id=STRATEGY,
+        strategy_version="1.0.0",
+        instrument_id=InstrumentId("BTCUSDT"),
+        venue_id=VENUE,
+        decision_ts_ns=DECISION,
+        eligible_execution_ts_ns=EXECUTION,
+        dataset_id=DATASET,
+        dataset_revision_id=REVISION,
+        configuration_hash=CONFIG_HASH,
+        instrument_metadata_revision="metadata-BTCUSDT",
+        universe_revision=UNIVERSE_REVISION,
+        causation_event_id="event-BTCUSDT",
+    )
+    changed = SimpleNamespace(
+        **{**base.__dict__, "decision_ts_ns": TimestampNs(999), "instrument_id": InstrumentId("ETHUSDT")}
+    )
+    with pytest.raises(ValueError, match="share strategy and decision boundary"):
+        MultiInstrumentStrategyEngine(Registry()).evaluate((base, changed))
