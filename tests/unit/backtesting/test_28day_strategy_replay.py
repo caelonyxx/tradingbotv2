@@ -69,8 +69,8 @@ CONFIG_HASH = "c" * 64
 
 
 class MetadataRegistry:
-    def __init__(self, record: InstrumentMetadataRecord) -> None:
-        self.record = record
+    def __init__(self, records: tuple[InstrumentMetadataRecord, ...]) -> None:
+        self.records = {record.instrument_id: record for record in records}
 
     def lookup(
         self,
@@ -81,7 +81,7 @@ class MetadataRegistry:
         snapshot_cutoff_ns: TimestampNs,
     ) -> InstrumentMetadataRecord | None:
         del valid_at_ns, decision_ts_ns, snapshot_cutoff_ns
-        return self.record if instrument_id == self.record.instrument_id else None
+        return self.records.get(instrument_id)
 
 
 def make_feature(
@@ -259,9 +259,8 @@ def test_original_momentum_28d_long_flat_strategy_replays_as_one_closed_trade() 
     )
     btc, = items_1
     btc_2, eth = items_2
-    registry_1 = MetadataRegistry(metadata_1[0])
-    registry_2 = MetadataRegistry(metadata_2[0])
-    registry_2.records = {item.instrument_id: record for item, record in zip(items_2, metadata_2, strict=True)}
+    registry_1 = MetadataRegistry(metadata_1)
+    registry_2 = MetadataRegistry(metadata_2)
 
     config = ExecutionConfig()
     day_long = BacktestDay(
