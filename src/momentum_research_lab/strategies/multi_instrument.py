@@ -164,6 +164,8 @@ class AllocationAudit:
             raise ValueError("allocation counts must be nonnegative")
         if self.valid_count + self.invalid_count > self.eligible_count:
             raise ValueError("valid and invalid counts cannot exceed eligible count")
+        if self.excluded_count != self.configured_count - self.valid_count:
+            raise ValueError("excluded count must reconcile with configured and valid counts")
         if self.long_count + self.flat_count != self.valid_count:
             raise ValueError("valid decisions must partition into LONG and FLAT")
 
