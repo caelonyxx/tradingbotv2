@@ -962,3 +962,16 @@ def test_order_manager_snapshot_restore_rejects_invalid_fill_record_type() -> No
     snapshot = replace(oms.snapshot(), fill_records=("not-a-fill",))
     with pytest.raises(TypeError, match="invalid simulated fill"):
         OrderManager(ledger, build_oms_scheduler(), snapshot)
+
+
+def test_identical_event_streams_produce_identical_oms_ledger_and_scheduler_snapshots() -> None:
+    first, first_ledger = manager()
+    second, second_ledger = manager()
+    for oms in (first, second):
+        accepted = accept_order(oms)
+        oms.process_open(accepted.order_id, price(), identity())
+        oms.process_all()
+    assert first.snapshot() == second.snapshot()
+    assert first_ledger.state == second_ledger.state
+    assert first.scheduler.snapshot() == second.scheduler.snapshot()
+    assert first.checkpoint() == second.checkpoint()
