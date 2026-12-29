@@ -82,8 +82,7 @@ def reconcile_orders(
     if ledger is not None:
         ledger_digests = dict(ledger.state.applied_fills)
         oms_digests = {
-            fill_id: FillIdempotency.digest(item.fill)
-            for fill_id, item in fill_by_id.items()
+            fill_id: FillIdempotency.digest(item.fill) for fill_id, item in fill_by_id.items()
         }
         for fill_id in sorted(set(ledger_digests) | set(oms_digests)):
             if ledger_digests.get(fill_id) != oms_digests.get(fill_id):
