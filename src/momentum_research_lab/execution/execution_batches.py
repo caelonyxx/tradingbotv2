@@ -1,16 +1,17 @@
 """Deterministic execution-batch construction after sell processing."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from enum import StrEnum
 from hashlib import sha256
 
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.orders import OrderIntent
-from momentum_research_lab.domain.primitives import Money
+from momentum_research_lab.domain.primitives import Money, Price
 from momentum_research_lab.execution.cash_constraints import CashScalingResult, scale_buy_intents
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.errors import MissingExecutionPriceError
+from momentum_research_lab.execution.precision import MarketOrderConstraints, validate_market_order
 from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.execution.rebalance import PlanningRejection, RebalancePlan
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
@@ -29,6 +30,8 @@ class ExecutionBatch:
     execution_timestamp_ns: int
     dataset_revision_id: str
     ordered_sell_intents: tuple[OrderIntent, ...]
+    eligible_sell_intents: tuple[OrderIntent, ...]
+    sell_rejections: tuple[PlanningRejection, ...]
     original_buy_intents: tuple[OrderIntent, ...]
     scaled_buy_intents: tuple[OrderIntent, ...]
     buy_rejections: tuple[PlanningRejection, ...]
@@ -42,6 +45,54 @@ class ExecutionBatch:
     attempted_scaled_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     discarded_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     status: ExecutionBatchStatus = ExecutionBatchStatus.READY
+
+
+def _validate_sell_intents(
+    plan: RebalancePlan,
+    execution_prices: dict[InstrumentId, ExecutionPrice],
+    config: ExecutionConfig,
+) -> tuple[tuple[OrderIntent, ...], tuple[PlanningRejection, ...]]:
+    eligible: list[OrderIntent] = []
+    rejected: list[PlanningRejection] = []
+    with localcontext() as ctx:
+        ctx.prec = 34
+        slippage = config.slippage_bps / Decimal("10000")
+        for intent in plan.sell_intents:
+            if intent.quantity_step is None:
+                reason = "sell intent lacks validated quantity step"
+            else:
+                reference = execution_prices[intent.instrument_id].price
+                fill_price = reference.amount * (Decimal(1) - slippage)
+                constraints = MarketOrderConstraints(
+                    intent.quantity_step.amount,
+                    None if intent.minimum_quantity is None else intent.minimum_quantity.amount,
+                    None if intent.maximum_quantity is None else intent.maximum_quantity.amount,
+                    intent.minimum_notional,
+                    intent.maximum_notional,
+                )
+                reason = validate_market_order(
+                    intent.requested_quantity.amount, Price(fill_price), constraints
+                )
+            if reason is None:
+                eligible.append(intent)
+                continue
+            lowered = reason.lower()
+            if "minimum quantity" in lowered:
+                code = PlanningRejectionCode.BELOW_MINIMUM_QUANTITY
+            elif "minimum notional" in lowered:
+                code = PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL
+            elif "maximum quantity" in lowered:
+                code = PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY
+            elif "maximum notional" in lowered:
+                code = PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL
+            else:
+                code = PlanningRejectionCode.INVALID_QUANTITY_STEP
+            rejected.append(
+                PlanningRejection(
+                    intent.instrument_id, code, reason, intent.metadata_revision_id
+                )
+            )
+    return tuple(eligible), tuple(sorted(rejected, key=lambda item: str(item.instrument_id)))
 
 
 def build_execution_batch(
@@ -72,6 +123,9 @@ def build_execution_batch(
             raise MissingExecutionPriceError(
                 f"execution price dataset revision mismatch for {instrument_id}"
             )
+    eligible_sells, sell_rejections = _validate_sell_intents(
+        plan, execution_prices, config
+    )
     scaling = scale_buy_intents(
         plan.buy_intents, post_sell_available_cash, execution_prices, config
     )
@@ -83,6 +137,8 @@ def build_execution_batch(
     )
     payload = {
         "plan_id": plan.plan_id,
+        "eligible_sell_intents": eligible_sells,
+        "sell_rejections": sell_rejections,
         "post_sell_available_cash": post_sell_available_cash,
         "execution_price_references": ordered_price_refs,
         "cash_scaling_factor": scaling.scaling_factor,
@@ -103,6 +159,8 @@ def build_execution_batch(
         plan.eligible_execution_ts_ns.value,
         plan.dataset_revision_id,
         plan.sell_intents,
+        eligible_sells,
+        sell_rejections,
         scaling.original_buy_intents,
         scaling.scaled_buy_intents,
         scaling.rejected_buys,
