@@ -71,7 +71,6 @@ def transition_cost_estimate_from_stage6_terms(
     )
 
 
-
 @dataclass(frozen=True, slots=True)
 class InstrumentReferencePrice:
     """Point-in-time reference price used only to estimate a simulated transition cost."""
@@ -133,9 +132,7 @@ class Stage6TransitionCostModel:
         current = {item.instrument_id: item.weight for item in current_weights}
         if len(target) != len(target_weights) or len(current) != len(current_weights):
             raise ValueError("transition weight vectors must have unique instruments")
-        reference_by_id = {
-            item.instrument_id: item for item in self.reference_prices
-        }
+        reference_by_id = {item.instrument_id: item for item in self.reference_prices}
         terms_by_instrument: list[tuple[InstrumentId, ExecutionCostTerms]] = []
         zero_costs: list[InstrumentTransitionCost] = []
         for instrument_id in sorted(set(target) | set(current), key=str):
