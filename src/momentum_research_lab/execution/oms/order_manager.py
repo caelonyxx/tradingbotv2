@@ -519,7 +519,7 @@ class OrderManager:
         return updated
 
     def schedule_fills(
-        self, order_id: OrderId | str, execution_price: ExecutionPrice
+        self, order_id: OrderId | str, execution_price: ExecutionPrice, *, source_priority: int = 0
     ) -> tuple[EventEnvelope, ...]:
         """Create immutable fill events at the exact eligible open; caller runs the scheduler."""
         record = self.get_order(order_id)
@@ -595,10 +595,54 @@ class OrderManager:
                     idempotency_key=f"oms-fill:{fill_id}",
                     correlation_id=EventId(str(record.intent.order_id)),
                     producer_category="oms",
+                    source_priority=source_priority,
                 )
             )
         for event in events:
             self.scheduler.schedule(event)
+        return tuple(events)
+
+    def schedule_batch(self, batch: object) -> tuple[EventEnvelope, ...]:
+        """Schedule sells before buys in canonical instrument order at one execution boundary."""
+        execution_timestamp = getattr(batch, "execution_timestamp_ns")
+        references = dict(getattr(batch, "execution_price_references"))
+        sells = tuple(
+            sorted(
+                getattr(batch, "eligible_sell_intents"),
+                key=lambda item: (str(item.instrument_id), str(item.order_id)),
+            )
+        )
+        buys = tuple(
+            sorted(
+                getattr(batch, "scaled_buy_intents"),
+                key=lambda item: (str(item.instrument_id), str(item.order_id)),
+            )
+        )
+        events: list[EventEnvelope] = []
+        for priority, intents in ((0, sells), (1, buys)):
+            for intent in intents:
+                if intent.eligible_execution_timestamp_ns is None or (
+                    intent.eligible_execution_timestamp_ns.value != execution_timestamp
+                ):
+                    raise ValueError("execution batch contains an intent at another boundary")
+                price = references.get(intent.instrument_id)
+                if price is None or price.timestamp_ns.value != execution_timestamp:
+                    raise ValueError("execution batch is missing an exact eligible open reference")
+                if intent.dataset_revision_id != price.dataset_revision_id:
+                    raise ValueError("execution batch price revision differs from order intent")
+                record = self._orders.get(str(intent.order_id))
+                if record is None:
+                    record = self.submit(intent, intent.decision_ts_ns)
+                if record.state is OrderState.NEW_PENDING:
+                    record = self.acknowledge(intent.order_id, intent.decision_ts_ns)
+                if record.state not in (
+                    OrderState.ACKED,
+                    OrderState.PARTIALLY_FILLED,
+                ):
+                    raise ValueError("execution batch contains an order that is not accepted")
+                events.extend(
+                    self.schedule_fills(intent.order_id, price, source_priority=priority)
+                )
         return tuple(events)
 
     def _handle_fill_event(self, event: EventEnvelope) -> HandlerResult:
