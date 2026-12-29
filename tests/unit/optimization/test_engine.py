@@ -734,9 +734,8 @@ def test_independent_risk_validation_reports_unavailable_cost_as_indeterminate_e
     result = make_optimization_result(original_problem)
     unavailable_problem = make_problem(unavailable_spread=True)
     report = IndependentRiskValidationEngine().validate(unavailable_problem, result)
-    assert report.decision is RiskDecision.REJECTED
-    assert RiskValidationCode.INPUT_SNAPSHOT_MISMATCH in report.failure_codes
-    assert RiskValidationCode.COST_RECOMPUTATION_FAILURE in report.failure_codes
+    assert report.decision is RiskDecision.INDETERMINATE
+    assert report.failure_codes == (RiskValidationCode.COST_RECOMPUTATION_FAILURE,)
 
 
 def test_independent_risk_validation_requires_original_covariance_input() -> None:
