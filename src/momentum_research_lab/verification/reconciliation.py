@@ -919,7 +919,7 @@ class CrossStageReconciliationEngine:
             str(tuple(sorted(actual.items()))),
             residual,
             definition.tolerance,
-            "target-to-actual differences are execution shortfall context, not a forced equality",
+            "target-to-actual differences are execution shortfall context when fills are partial or incomplete",
         )
 
     def _journal_hash_chain(
