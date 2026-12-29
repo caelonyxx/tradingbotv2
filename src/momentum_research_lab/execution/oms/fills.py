@@ -1,7 +1,6 @@
 """Immutable simulated fills with complete execution provenance."""
 
 from dataclasses import dataclass
-from decimal import Decimal
 
 from momentum_research_lab.domain.enums import LiquidityFlag
 from momentum_research_lab.domain.identifiers import DatasetRevisionId, EventId
