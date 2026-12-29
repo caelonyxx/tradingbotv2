@@ -9,7 +9,7 @@
 - Immutable evidence records with canonical SHA-256 identity and explicit chunk, subsystem, category, test/audit, execution timestamp, repository commit, input snapshot, result, severity, diagnostic and artifact location.
 - Deterministic append-only registry with canonical ordering, idempotent duplicate handling and content-addressed immutable snapshots.
 - Deterministic release policy requiring fresh PASS evidence for each required category, rejecting future/stale evidence and preserving unresolved results.
-- Explicit severity policy: CRITICAL/HIGH/MEDIUM unresolved findings block; LOW findings remain visible and are non-blocking by themselves.
+- Explicit severity policy: CRITICAL failures produce REJECTED; other CRITICAL/HIGH unresolved findings produce BLOCKED; MEDIUM unresolved findings produce CONDITIONAL only when required evidence and release metadata are complete; LOW findings remain visible and do not block by themselves. Nonempty outstanding-defect entries are promoted to HIGH-severity blockers.
 - Immutable release manifest bound to the exact evidence snapshot, repository commit, policy inputs, decision and ordered findings.
 - Deterministic Markdown technical report rendered from the release manifest.
 
