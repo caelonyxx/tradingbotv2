@@ -706,13 +706,8 @@ class OrderManager:
                 )
                 return OmsCommitProposal(current, transition)
             if request.requested_leaves_quantity.amount > current.leaves_quantity.amount:
-                raise ValueError(
-                    "replacement cannot increase accepted leaves quantity"
-                )
-            new_requested = (
-                current.cumulative_filled_quantity.amount
-                + request.requested_leaves_quantity.amount
-            )
+                raise ValueError("replacement cannot increase accepted leaves quantity")
+            new_requested = current.cumulative_filled_quantity.amount + request.requested_leaves_quantity.amount
             updated = replace(
                 current,
                 client_order_id=request.new_client_order_id,
@@ -865,9 +860,7 @@ class OrderManager:
         reason: str,
     ) -> OrderTransition:
         before_filled = (
-            Decimal(0)
-            if previous is None
-            else previous.cumulative_filled_quantity.amount
+            Decimal(0) if previous is None else previous.cumulative_filled_quantity.amount
         )
         before_leaves = Decimal(0) if previous is None else previous.leaves_quantity.amount
         transition_id = sha256(
