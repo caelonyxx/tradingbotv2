@@ -346,12 +346,14 @@ def test_strategy_decision_and_order_intent_match_independent_next_open_boundary
     assert auditor.audit_strategy_decision(decision).status is TemporalAuditStatus.PASS
     exact_boundary = make_strategy_decision(DAY_NS, DAY_NS)
     assert auditor.audit_strategy_decision(exact_boundary).status is TemporalAuditStatus.PASS
+    wrong_strategy_boundary = make_strategy_decision(DAY_NS + 100, 3 * DAY_NS)
+    assert auditor.audit_strategy_decision(wrong_strategy_boundary).status is TemporalAuditStatus.FAIL
     assert auditor.next_utc_daily_open(TimestampNs(DAY_NS + 1)).value == 2 * DAY_NS
 
     intent = make_order_intent()
     assert auditor.audit_order_intent(intent).status is TemporalAuditStatus.PASS
     wrong_boundary = auditor.audit_order_intent(
-        make_order_intent(eligible=2 * DAY_NS)
+        make_order_intent(eligible=3 * DAY_NS)
     )
     assert wrong_boundary.status is TemporalAuditStatus.FAIL
     assert wrong_boundary.findings[0].code is TemporalFindingCode.EXECUTION_BOUNDARY_MISMATCH
