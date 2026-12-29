@@ -212,14 +212,18 @@ class AllocationWeight:
 class LiquidityCapacity:
     instrument_id: InstrumentId
     maximum_trade_notional: Money
+    participation_limit: Decimal
+    observation_window: str
     observed_at: TimestampNs
     source_reference: str
 
     def __post_init__(self) -> None:
         if self.maximum_trade_notional.amount < 0:
             raise ValueError("liquidity capacity must be nonnegative")
-        if not self.source_reference.strip():
-            raise ValueError("liquidity capacity requires source provenance")
+        if not self.participation_limit.is_finite() or not 0 <= self.participation_limit <= 1:
+            raise ValueError("liquidity participation limit must be between zero and one")
+        if not self.observation_window.strip() or not self.source_reference.strip():
+            raise ValueError("liquidity capacity requires observation-window and source provenance")
 
 
 @dataclass(frozen=True, slots=True)
