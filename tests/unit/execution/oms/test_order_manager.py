@@ -1005,3 +1005,200 @@ def test_terminal_order_cannot_be_regressed_by_recovery_marker() -> None:
     oms.process_all()
     assert oms.order(accepted.order_id).state is OrderState.FILLED
     assert "ignored for terminal" in oms.history[-1].reason
+
+
+def test_checkpoint_provenance_mismatches_fail_closed() -> None:
+    oms, _ = manager()
+    checkpoint = oms.checkpoint()
+    with pytest.raises(ValueError, match="execution model provenance"):
+        replace(checkpoint, execution_model_ids=("OTHER",))
+    with pytest.raises(ValueError, match="dataset revision provenance"):
+        replace(checkpoint, dataset_revision_ids=("other",))
+    with pytest.raises(ValueError, match="configuration provenance"):
+        replace(checkpoint, configuration_hashes=("other",))
+
+
+def test_capacity_fill_model_rejects_unsupported_type_and_zero_leaves() -> None:
+    accepted = accept_order(manager()[0])
+    model = CapacityLimitedFillModel(Quantity(Decimal("2")))
+    limit_intent = replace(
+        accepted.intent, order_type=OrderType.LIMIT, price_limit=Price(Decimal("100"))
+    )
+    with pytest.raises(ValueError, match="does not support"):
+        model.allocate(replace(accepted, intent=limit_intent))
+    empty = replace(
+        accepted,
+        leaves_quantity=Quantity(Decimal(0)),
+        requested_quantity=accepted.cumulative_filled_quantity,
+    )
+    with pytest.raises(ValueError, match="no leaves"):
+        model.allocate(empty)
+
+
+def test_fill_processing_rejects_blank_model_identity() -> None:
+    accepted = accept_order(manager()[0])
+    with pytest.raises(ValueError, match="model identity"):
+        build_simulated_fill(
+            accepted,
+            FillAllocation(Quantity(Decimal("1")), True),
+            price(),
+            identity(),
+            ExecutionCostEngine.from_execution_config(ExecutionConfig()),
+            fill_sequence=1,
+            model_id=" ",
+            model_version="1",
+        )
+
+
+def test_fill_idempotency_commit_rejects_conflicting_reuse() -> None:
+    accepted = accept_order(manager()[0])
+    fill = make_fill(accepted).fill
+    idempotency = FillIdempotency()
+    idempotency.commit(fill)
+    changed = replace(fill, fee=fill.fee + Decimal("0.01"))
+    with pytest.raises(ValueError, match="conflicting content"):
+        idempotency.commit(changed)
+
+
+def test_restore_rejects_account_mismatch_and_inconsistent_oms_snapshot() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    checkpoint = oms.checkpoint()
+    other_account = PortfolioAccount(
+        "other-account", USDT, Money(Decimal("10000"), USDT), TimestampNs(1), CONFIG_HASH
+    )
+    with pytest.raises(ValueError, match="account identity mismatch"):
+        OrderManager.restore(other_account, checkpoint)
+    inconsistent = replace(
+        oms.snapshot(),
+        orders=(
+            replace(
+                accepted,
+                cumulative_filled_quantity=Quantity(Decimal("0.1")),
+                leaves_quantity=Quantity(Decimal("0.9")),
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="does not reconcile"):
+        OrderManager(ledger, build_oms_scheduler(), inconsistent)
+
+
+def test_submit_batch_rejects_duplicate_order_ids() -> None:
+    oms, _ = manager()
+    item = intent("duplicate-order")
+    with pytest.raises(ValueError, match="duplicate order IDs"):
+        oms.submit_batch((item, item), DECISION)
+    assert oms.orders == ()
+
+
+def test_new_order_requires_pinned_dataset_revision() -> None:
+    oms, _ = manager()
+    missing_revision = replace(intent(), dataset_revision_id=None)
+    oms.submit(missing_revision, DECISION)
+    with pytest.raises(HandlerExecutionError):
+        oms.process_all()
+
+
+def test_fill_rejects_wrong_identity_timestamp_revision_and_order_state() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    simulated = make_fill(accepted)
+
+    wrong_instrument = replace(
+        simulated,
+        fill=replace(simulated.fill, instrument_id=InstrumentId("ETHUSDT")),
+    )
+    oms.schedule_fill(wrong_instrument, identity(), delivery_id="wrong-instrument")
+    with pytest.raises(HandlerExecutionError):
+        oms.process_all()
+
+    oms2, _ = manager()
+    accepted2 = accept_order(oms2)
+    simulated2 = make_fill(accepted2)
+    wrong_timestamp = replace(
+        simulated2,
+        fill=replace(simulated2.fill, execution_ts_ns=TimestampNs(201)),
+    )
+    oms2.schedule_fill(wrong_timestamp, identity(), delivery_id="wrong-time")
+    with pytest.raises(HandlerExecutionError):
+        oms2.process_all()
+
+    oms3, _ = manager()
+    accepted3 = accept_order(oms3)
+    simulated3 = make_fill(accepted3)
+    wrong_revision = replace(
+        simulated3, dataset_revision_id=DatasetRevisionId("wrong-revision")
+    )
+    oms3.schedule_fill(wrong_revision, identity(), delivery_id="wrong-revision")
+    with pytest.raises(HandlerExecutionError):
+        oms3.process_all()
+
+
+def test_fill_rejects_wrong_side_and_excess_leaves() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    simulated = make_fill(accepted)
+    wrong_side = replace(
+        simulated,
+        fill=replace(simulated.fill, side=OrderSide.SELL),
+    )
+    oms.schedule_fill(wrong_side, identity(), delivery_id="wrong-side")
+    with pytest.raises(HandlerExecutionError):
+        oms.process_all()
+
+    oms2, _ = manager()
+    accepted2 = accept_order(oms2)
+    partial = make_fill(
+        accepted2,
+        Decimal("0.4"),
+        1,
+        CapacityLimitedFillModel(Quantity(Decimal("0.4"))),
+    )
+    oms2.schedule_fill(partial, identity())
+    oms2.process_all()
+    oversized = make_fill(accepted2, Decimal("1"), 2)
+    oms2.schedule_fill(oversized, identity())
+    with pytest.raises(HandlerExecutionError):
+        oms2.process_all()
+
+
+def test_fill_rejects_wrong_quote_currency() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    simulated = make_fill(accepted)
+    wrong_quote = replace(identity(), quote_currency=Currency("USD"))
+    oms.schedule_fill(simulated, wrong_quote, delivery_id="wrong-quote")
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.REJECTED
+    assert oms.rejections[-1].code is RejectionCode.INVALID_ACCOUNT_CURRENCY
+    assert ledger.position(BTC) is None
+
+
+def test_conflicting_ledger_fill_id_is_an_integrity_failure() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    original = make_fill(accepted)
+    ledger.apply_fill(
+        original.fill,
+        identity(),
+        source_reference="test-precommit",
+        event_id="precommit-event",
+    )
+    changed_price = Price(Decimal("101"))
+    conflicting_fill = replace(original.fill, fill_price=changed_price)
+    conflicting_report = replace(original.cost_report, fill_price=changed_price)
+    conflicting = replace(
+        original, fill=conflicting_fill, cost_report=conflicting_report
+    )
+    oms.schedule_fill(conflicting, identity(), delivery_id="conflicting-replay")
+    with pytest.raises(HandlerExecutionError):
+        oms.process_all()
+
+
+def test_transition_reject_recovery_and_terminal_reject_branches() -> None:
+    assert next_state(
+        OrderState.CANCEL_PENDING, OmsAction.CANCEL_REJECT, fully_filled=True
+    ) is OrderState.FILLED
+    assert next_state(
+        OrderState.REPLACE_PENDING, OmsAction.REPLACE_REJECT, fully_filled=True
+    ) is OrderState.FILLED
