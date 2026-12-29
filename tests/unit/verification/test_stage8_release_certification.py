@@ -26,6 +26,7 @@ def _record(
     executed_at_ns: int = 100,
     test_id: str = "audit-1",
     diagnostic: str = "Independent reference comparison passed.",
+    severity_justification: str = "Severity is low because no material impact was observed.",
 ):
     return create_evidence_record(
         chunk="8.1",
@@ -37,6 +38,7 @@ def _record(
         input_snapshot_id=SNAPSHOT,
         result=result,
         severity=severity,
+        severity_justification=severity_justification,
         diagnostic=diagnostic,
         artifact_location="docs/evidence/report.md",
     )
@@ -65,6 +67,7 @@ def test_evidence_record_rejects_tampered_identity_and_invalid_fields() -> None:
             input_snapshot_id=SNAPSHOT,
             result=EvidenceResult.PASS,
             severity=EvidenceSeverity.LOW,
+            severity_justification="No material impact was observed.",
             diagnostic="ok",
             artifact_location="report.md",
         )
