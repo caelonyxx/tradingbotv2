@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import math
 import statistics
-from decimal import Decimal, ROUND_DOWN, localcontext
-from typing import Sequence
+from collections.abc import Sequence
+from decimal import ROUND_DOWN, Decimal, localcontext
 
 
 def _finite(values: Sequence[float]) -> bool:
