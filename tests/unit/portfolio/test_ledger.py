@@ -264,3 +264,46 @@ def test_zero_nav_does_not_report_exposure_percentages() -> None:
     assert snapshot.gross_exposure is None
     assert snapshot.net_exposure is None
     assert snapshot.cash_exposure is None
+
+ 
+def test_correction_is_append_only_and_reconciles() -> None:
+    ledger = PortfolioLedger(account())
+    original = ledger.journal.transactions[0]
+    correction = ledger.apply_correction(
+        original.transaction_id,
+        reason="reverse erroneous cash credit",
+        operator_source="research-test-operator",
+        timestamp_ns=TimestampNs(2),
+        idempotency_key="correction-1",
+        cash_delta=Decimal("-10"),
+        realized_pnl_delta=Decimal("-10"),
+    )
+    assert correction.transaction_type.value == "CORRECTION"
+    assert correction.correction_of_transaction_id == original.transaction_id
+    assert correction.correction_reason == "reverse erroneous cash credit"
+    assert ledger.available_cash.amount == Decimal("9990")
+    snapshot = build_snapshot(account(), ledger.state, TimestampNs(3), {})
+    assert reconcile(account(), ledger.state, snapshot, ledger.journal).passed
+
+
+def test_correction_rejects_unknown_reference_and_negative_cash() -> None:
+    ledger = PortfolioLedger(account())
+    with pytest.raises(ValueError, match="unknown original"):
+        ledger.apply_correction(
+            "f" * 64,
+            reason="unknown original",
+            operator_source="test",
+            timestamp_ns=TimestampNs(2),
+            idempotency_key="correction-missing",
+        )
+    original = ledger.journal.transactions[0]
+    with pytest.raises(InsufficientCashError):
+        ledger.apply_correction(
+            original.transaction_id,
+            reason="invalid cash correction",
+            operator_source="test",
+            timestamp_ns=TimestampNs(2),
+            idempotency_key="correction-negative",
+            cash_delta=Decimal("-10001"),
+        )
+    assert ledger.state.ledger_sequence == 1
