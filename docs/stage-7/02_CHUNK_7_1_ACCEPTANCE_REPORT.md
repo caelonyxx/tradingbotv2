@@ -7,6 +7,8 @@
 **CI run:** 52475915932 — successful on Python 3.11, 3.12 and 3.13  
 **Decision:** ACCEPTED
 
+> **Acceptance-scope clarification:** This report records acceptance of the original Stage 7.1 implementation commit listed above. Subsequent foundational-integrity hardening changes to threshold dimensionality, currency compatibility and liquidity information-availability provenance require a fresh full acceptance matrix. The original run is not evidence for code added after that accepted commit. See [the current Master Plan](../../MASTER_PLAN.md) and [Stage 7 readiness audit](00_STAGE_READINESS_AUDIT.md).
+
 ## 1. Scope delivered
 
 - Typed immutable constraint rules, configuration, allocation, eligibility, liquidity and cost records.
