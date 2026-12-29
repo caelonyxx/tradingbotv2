@@ -2,7 +2,8 @@
 
 from decimal import Decimal
 
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
 
 from momentum_research_lab.domain.enums import SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
@@ -21,8 +22,20 @@ USDT = Currency("USDT")
 
 
 @given(
-    target=st.decimals(min_value=Decimal("0"), max_value=Decimal("1"), places=6, allow_nan=False, allow_infinity=False),
-    current=st.decimals(min_value=Decimal("0"), max_value=Decimal("1"), places=6, allow_nan=False, allow_infinity=False),
+    target=st.decimals(
+        min_value=Decimal("0"),
+        max_value=Decimal("1"),
+        places=6,
+        allow_nan=False,
+        allow_infinity=False,
+    ),
+    current=st.decimals(
+        min_value=Decimal("0"),
+        max_value=Decimal("1"),
+        places=6,
+        allow_nan=False,
+        allow_infinity=False,
+    ),
 )
 def test_gross_l1_turnover_equals_absolute_weight_delta(
     target: Decimal, current: Decimal
