@@ -1,6 +1,6 @@
 # Stage 7.1 — Portfolio Constraints
 
-**Status:** ACCEPTED — see 02_CHUNK_7_1_ACCEPTANCE_REPORT.md.  
+**Status:** ACCEPTED — original acceptance and subsequent foundational integrity hardening are recorded in 02_CHUNK_7_1_ACCEPTANCE_REPORT.md.  
 **Authority:** Stage 7 Portfolio Optimization & Risk Management specification  
 **Scope:** Declarative allocation constraints, eligibility, preflight infeasibility and deterministic evaluation.
 
@@ -8,7 +8,7 @@
 
 The Stage 7.1 evaluator is a pure portfolio-proposal validator. It consumes immutable allocation and account inputs and returns immutable diagnostic records. It does not mutate the Stage 6 ledger, positions, cash, orders, fills or historical state. Stage 6 remains authoritative for realized execution and accounting.
 
-Financial amounts use the existing Stage 2 Decimal, Money, Currency, InstrumentId and TimestampNs types. Liquidity capacity carries its participation limit, observation window, observation timestamp and source reference and must be available by the decision timestamp. Estimated transition costs are adapted from the accepted Stage 6.3 ExecutionCostTerms interface; unavailable/unmodeled components fail closed. Aggregate and per-instrument amounts must reconcile and retain model ID/version, scenario ID and configuration hash. These are supplied inputs; this chunk does not infer opening depth or execution capacity from daily OHLCV.
+Financial amounts use the existing Stage 2 Decimal, Money, Currency, InstrumentId and TimestampNs types. Every numeric constraint threshold and instrument bound declares a dimension: portfolio weight, currency amount, or count. Currency-denominated rules must declare the same currency as account NAV; dimensionless and count rules must not declare a currency. Liquidity capacity carries its participation limit, observation window, market observation timestamp, logical availability timestamp, source reference and lowercase SHA-256-formatted source revision ID. Logical availability must not precede observation and must be no later than the decision timestamp. This chunk validates the revision identifier's format but does not independently hash or verify external source bytes. Estimated transition costs are adapted from the accepted Stage 6.3 ExecutionCostTerms interface; unavailable/unmodeled components fail closed. Aggregate and per-instrument amounts must reconcile and retain model ID/version, scenario ID and configuration hash. These are supplied inputs; this chunk does not infer opening depth or execution capacity from daily OHLCV.
 
 ## Eligibility precedence
 
@@ -64,4 +64,4 @@ Every rule includes its mathematical definition, unique ID/category, scope, seve
 
 ## Acceptance gate
 
-The chunk remains unaccepted until the full repository Python 3.11/3.12/3.13 CI matrix, existing Stage 1–6 regression gates, Ruff lint/format and strict mypy pass. No Stage 7.2 work is integrated until 7.1 has passed its gate.
+The revised chunk passed the full repository Python 3.11/3.12/3.13 CI matrix, existing Stage 4–6 regression/coverage gates, the dedicated Stage 7.1 integrity-contract coverage gate, Ruff lint/format and strict mypy in CI run 52636836975 on commit 5204df74f89bc39fef9db8d99dce251dd09a213d. Stage 7.1 is accepted. Stage 7.2 may proceed as a separate chunk.

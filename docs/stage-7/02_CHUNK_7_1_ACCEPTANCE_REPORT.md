@@ -7,6 +7,8 @@
 **CI run:** 52475915932 — successful on Python 3.11, 3.12 and 3.13  
 **Decision:** ACCEPTED
 
+> **Acceptance-scope clarification:** The original acceptance above applies to commit `c6f0a2881daccbd73632a9567ee396b0b0d3bc91`. Subsequent foundational-integrity hardening was separately validated and accepted on commit `5204df74f89bc39fef9db8d99dce251dd09a213d` by CI run `52636836975`, which passed the complete Python 3.11/3.12/3.13 matrix, full test suite, all Stage 4–6 coverage gates, the dedicated Stage 7.1 integrity-contract coverage gate, Ruff lint/format and strict mypy. See the [current Master Plan](../../MASTER_PLAN.md) and [Stage 7 readiness audit](00_STAGE_READINESS_AUDIT.md).
+
 ## 1. Scope delivered
 
 - Typed immutable constraint rules, configuration, allocation, eligibility, liquidity and cost records.
@@ -54,3 +56,13 @@ Stage 7.1 does not submit orders, connect to live venues, mutate cash/inventory,
 ## 5. Decision and next permitted work
 
 Stage 7.1 satisfies its acceptance criteria and is accepted. Stage 7.2 — Covariance & Optimization Engine — may now begin as a separate chunk. Stage 7.3 and Stage 8 remain unimplemented. Stage 8 must not begin until all Stage 7 chunks and combined Stage 7 acceptance have passed.
+
+## 6. Foundational integrity hardening acceptance
+
+The follow-up hardening added explicit constraint dimensions and currency compatibility, separated liquidity observation time from logical availability time, required a lowercase SHA-256-formatted source revision identifier, and added adversarial coverage for invalid units, currencies, timestamps and revision identifiers. The identifier's format is validated; external source bytes are not independently hashed or verified by Stage 7.1.
+
+**Accepted hardening commit:** `5204df74f89bc39fef9db8d99dce251dd09a213d`  
+**CI run:** `52636836975`  
+**Result:** PASS on Python 3.11, 3.12 and 3.13. All jobs passed, including the full test suite, Stage 4–6 coverage gates, dedicated Stage 7.1 integrity-contract coverage, Ruff lint/format and strict mypy.
+
+**Final Stage 7.1 decision:** ACCEPTED, including foundational integrity hardening. Stage 7.2 may proceed as a separate chunk.

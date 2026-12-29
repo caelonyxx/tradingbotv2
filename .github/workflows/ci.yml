@@ -9,12 +9,16 @@ on:
       - "stage-4/**"
       - "stage-5/**"
       - "stage-6/**"
+      - "stage-7/**"
   pull_request:
     branches:
       - "main"
       - "stage-2/**"
       - "stage-3/**"
       - "stage-4/**"
+      - "stage-5/**"
+      - "stage-6/**"
+      - "stage-7/**"
   workflow_dispatch:
 
 permissions:
@@ -46,6 +50,14 @@ jobs:
         run: uv run --locked python -m pytest
       - name: Check Stage 5 feature-framework coverage
         run: uv run --locked pytest tests/unit/features --cov=momentum_research_lab.features --cov-report=term-missing --cov-fail-under=95
+
+      - name: Check Stage 7.1 integrity-contract coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.optimization.contracts
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/optimization/test_contracts.py
 
       - name: Check Stage 6.1 portfolio accounting coverage
         run: >-

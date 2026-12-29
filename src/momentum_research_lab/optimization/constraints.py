@@ -8,8 +8,13 @@ from enum import StrEnum
 
 from momentum_research_lab.domain.enums import SignalDirection
 from momentum_research_lab.domain.identifiers import InstrumentId
-from momentum_research_lab.domain.primitives import Money, TimestampNs
+from momentum_research_lab.domain.primitives import Currency, Money, TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+from momentum_research_lab.optimization.contracts import (
+    ConstraintUnit,
+    validate_constraint_dimensions,
+    validate_liquidity_provenance,
+)
 
 
 class ConstraintCategory(StrEnum):
@@ -71,10 +76,13 @@ class ConstraintRule:
     severity: ConstraintSeverity = ConstraintSeverity.HARD
     enabled: bool = True
     definition: str = ""
+    unit: ConstraintUnit | None = None
+    currency: Currency | None = None
 
     def __post_init__(self) -> None:
         if not self.constraint_id.strip():
             raise ValueError("constraint_id must be nonempty")
+        validate_constraint_dimensions(self.category.value, self.unit, self.currency)
         if not self.definition.strip():
             definitions = {
                 ConstraintCategory.INSTRUMENT_WEIGHT: "minimum_i <= abs(w_i) <= maximum_i",
@@ -226,6 +234,8 @@ class LiquidityCapacity:
     observation_window: str
     observed_at: TimestampNs
     source_reference: str
+    available_at: TimestampNs
+    source_revision_id: str
 
     def __post_init__(self) -> None:
         if self.maximum_trade_notional.amount < 0:
@@ -234,6 +244,7 @@ class LiquidityCapacity:
             raise ValueError("liquidity participation limit must be between zero and one")
         if not self.observation_window.strip() or not self.source_reference.strip():
             raise ValueError("liquidity capacity requires observation-window and source provenance")
+        validate_liquidity_provenance(self.observed_at, self.available_at, self.source_revision_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -322,10 +333,12 @@ class ConstraintEvaluationInput:
         ):
             raise ValueError("liquidity capacities and NAV currencies must match")
         if any(
-            item.observed_at.value > self.decision_timestamp.value
+            item.available_at.value > self.decision_timestamp.value
             for item in self.liquidity_capacities
         ):
-            raise ValueError("liquidity capacity cannot be observed after the decision timestamp")
+            raise ValueError(
+                "liquidity capacity is not logically available by the decision timestamp"
+            )
         if (
             self.estimated_transition_cost is not None
             and self.estimated_transition_cost.amount.currency != self.nav.currency
@@ -504,6 +517,11 @@ class PortfolioConstraintEvaluator:
         return InfeasibilityReport(evaluated_at, tuple(issues))
 
     def evaluate(self, inputs: ConstraintEvaluationInput) -> ConstraintEvaluationReport:
+        for rule in self.configuration.rules:
+            if rule.unit is ConstraintUnit.CURRENCY_AMOUNT and rule.currency != inputs.nav.currency:
+                raise ValueError(
+                    f"constraint {rule.constraint_id!r} currency does not match NAV currency"
+                )
         inputs = replace(
             inputs,
             target_weights=tuple(

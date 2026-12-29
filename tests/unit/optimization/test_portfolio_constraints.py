@@ -16,6 +16,7 @@ from momentum_research_lab.optimization.constraints import (
     ConstraintRule,
     ConstraintSeverity,
     ConstraintStatus,
+    ConstraintUnit,
     InstrumentEligibility,
     InstrumentTransitionCost,
     LiquidityCapacity,
@@ -77,6 +78,21 @@ def rule(
     severity: ConstraintSeverity = ConstraintSeverity.HARD,
     enabled: bool = True,
 ) -> ConstraintRule:
+    unit_by_category = {
+        ConstraintCategory.INSTRUMENT_WEIGHT: ConstraintUnit.PORTFOLIO_WEIGHT,
+        ConstraintCategory.GROSS_EXPOSURE: ConstraintUnit.PORTFOLIO_WEIGHT,
+        ConstraintCategory.NET_EXPOSURE: ConstraintUnit.PORTFOLIO_WEIGHT,
+        ConstraintCategory.GROUP_EXPOSURE: ConstraintUnit.PORTFOLIO_WEIGHT,
+        ConstraintCategory.TURNOVER: ConstraintUnit.PORTFOLIO_WEIGHT,
+        ConstraintCategory.FULLY_INVESTED: ConstraintUnit.PORTFOLIO_WEIGHT,
+        ConstraintCategory.TRANSACTION_COST: ConstraintUnit.CURRENCY_AMOUNT,
+        ConstraintCategory.INSTRUMENT_TRANSACTION_COST: ConstraintUnit.CURRENCY_AMOUNT,
+        ConstraintCategory.LIQUIDITY: ConstraintUnit.CURRENCY_AMOUNT,
+        ConstraintCategory.CASH_BALANCE: ConstraintUnit.CURRENCY_AMOUNT,
+        ConstraintCategory.CASH_FEASIBILITY: ConstraintUnit.CURRENCY_AMOUNT,
+        ConstraintCategory.MIN_POSITIONS: ConstraintUnit.COUNT,
+    }
+    unit = unit_by_category.get(category)
     return ConstraintRule(
         constraint_id,
         category,
@@ -86,6 +102,8 @@ def rule(
         None if maximum is None else Decimal(maximum),
         severity,
         enabled,
+        unit=unit,
+        currency=USDT if unit is ConstraintUnit.CURRENCY_AMOUNT else None,
     )
 
 
@@ -190,7 +208,14 @@ def test_liquidity_uses_explicit_capacity_and_trade_notional() -> None:
             (long(A),),
             capacities=(
                 LiquidityCapacity(
-                    A, money("250"), Decimal("0.1"), "20d", NOW, "daily-liquidity-fixture"
+                    A,
+                    money("250"),
+                    Decimal("0.1"),
+                    "20d",
+                    NOW,
+                    "daily-liquidity-fixture",
+                    NOW,
+                    "a" * 64,
                 ),
             ),
         )
@@ -357,16 +382,120 @@ def test_minimum_diversification_is_not_applicable_when_no_valid_long_exists() -
 
 
 def test_liquidity_capacity_cannot_use_future_observations() -> None:
-    with pytest.raises(ValueError, match="after the decision timestamp"):
+    with pytest.raises(ValueError, match="not logically available"):
         inputs(
             (weight(A, "0.2"),),
             (long(A),),
             capacities=(
                 LiquidityCapacity(
-                    A, money("500"), Decimal("0.1"), "20d", TimestampNs(1_001), "future"
+                    A,
+                    money("500"),
+                    Decimal("0.1"),
+                    "20d",
+                    TimestampNs(1_001),
+                    "future",
+                    TimestampNs(1_001),
+                    "b" * 64,
                 ),
             ),
         )
+
+
+def test_liquidity_capacity_must_be_logically_available_by_decision_time() -> None:
+    with pytest.raises(ValueError, match="not logically available"):
+        inputs(
+            (weight(A, "0.2"),),
+            (long(A),),
+            capacities=(
+                LiquidityCapacity(
+                    A,
+                    money("250"),
+                    Decimal("0.1"),
+                    "20d",
+                    NOW,
+                    "late-arriving-source",
+                    TimestampNs(1_001),
+                    "c" * 64,
+                ),
+            ),
+        )
+
+
+def test_liquidity_capacity_requires_availability_not_before_observation() -> None:
+    with pytest.raises(ValueError, match="cannot precede its observation"):
+        LiquidityCapacity(
+            A,
+            money("250"),
+            Decimal("0.1"),
+            "20d",
+            TimestampNs(1_001),
+            "invalid-time-order",
+            NOW,
+            "d" * 64,
+        )
+
+
+def test_liquidity_capacity_requires_sha256_formatted_source_revision() -> None:
+    with pytest.raises(ValueError, match="lowercase SHA-256"):
+        LiquidityCapacity(
+            A,
+            money("250"),
+            Decimal("0.1"),
+            "20d",
+            NOW,
+            "missing-revision-integrity",
+            NOW,
+            "not-a-revision-hash",
+        )
+
+
+def test_constraint_rules_reject_wrong_dimensions() -> None:
+    with pytest.raises(ValueError, match="requires unit PORTFOLIO_WEIGHT"):
+        ConstraintRule(
+            "wrong-unit-weight",
+            ConstraintCategory.GROSS_EXPOSURE,
+            threshold=Decimal("1"),
+            unit=ConstraintUnit.COUNT,
+        )
+
+
+def test_constraint_rules_reject_missing_dimensions() -> None:
+    with pytest.raises(ValueError, match="requires unit PORTFOLIO_WEIGHT"):
+        ConstraintRule(
+            "untyped-weight",
+            ConstraintCategory.GROSS_EXPOSURE,
+            threshold=Decimal("1"),
+        )
+
+
+def test_constraint_rules_reject_missing_currency() -> None:
+    with pytest.raises(ValueError, match="requires an explicit currency"):
+        ConstraintRule(
+            "untyped-cash",
+            ConstraintCategory.CASH_BALANCE,
+            threshold=Decimal("100"),
+            unit=ConstraintUnit.CURRENCY_AMOUNT,
+        )
+    with pytest.raises(ValueError, match="must not specify a currency"):
+        ConstraintRule(
+            "weight-with-currency",
+            ConstraintCategory.GROSS_EXPOSURE,
+            threshold=Decimal("1"),
+            unit=ConstraintUnit.PORTFOLIO_WEIGHT,
+            currency=USDT,
+        )
+
+
+def test_monetary_constraint_currency_must_match_account_nav() -> None:
+    usd_rule = ConstraintRule(
+        "usd-cash",
+        ConstraintCategory.CASH_BALANCE,
+        threshold=Decimal("100"),
+        unit=ConstraintUnit.CURRENCY_AMOUNT,
+        currency=Currency("USD"),
+    )
+    with pytest.raises(ValueError, match="currency does not match NAV currency"):
+        evaluator(usd_rule).evaluate(inputs((weight(A, "0.2"),), (long(A),)))
 
 
 def test_preflight_detects_conflicting_bounds_across_separate_rules() -> None:
