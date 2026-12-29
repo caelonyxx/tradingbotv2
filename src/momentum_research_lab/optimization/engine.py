@@ -336,6 +336,7 @@ class OptimizationEngine:
             if report.outcome is not ConstraintOutcome.SATISFIED:
                 continue
             expected_return = float(alpha_values @ vector)
+            risk_metrics = portfolio_risk_metrics(solver_result.weights, covariance)
             cost_ratio = float(cost.amount.amount / problem.portfolio_state.nav.amount)
             variance = risk_metrics.variance
             objective_value = (
