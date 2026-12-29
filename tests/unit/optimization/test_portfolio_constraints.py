@@ -392,7 +392,7 @@ def test_liquidity_capacity_cannot_use_future_observations() -> None:
                     money("500"),
                     Decimal("0.1"),
                     "20d",
-                    NOW,
+                    TimestampNs(1_001),
                     "future",
                     TimestampNs(1_001),
                     "b" * 64,
@@ -451,6 +451,12 @@ def test_liquidity_capacity_requires_content_addressed_source_revision() -> None
 
 def test_constraint_rules_reject_missing_or_incompatible_dimensions() -> None:
     with pytest.raises(ValueError, match="requires unit PORTFOLIO_WEIGHT"):
+        ConstraintRule(
+            "wrong-unit-weight",
+            ConstraintCategory.GROSS_EXPOSURE,
+            threshold=Decimal("1"),
+            unit=ConstraintUnit.COUNT,
+        )
         ConstraintRule(
             "untyped-weight",
             ConstraintCategory.GROSS_EXPOSURE,
