@@ -13,7 +13,9 @@ class SlippageModel(Protocol):
     model_id: str
     model_version: str
 
-    def adjust(self, quantity: Quantity, reference_price: Price, side: OrderSide) -> PriceAdjustmentResult: ...
+    def adjust(
+        self, quantity: Quantity, reference_price: Price, side: OrderSide
+    ) -> PriceAdjustmentResult: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +30,9 @@ class FixedAdverseSlippageModel:
         if not self.model_id.strip() or not self.model_version.strip():
             raise ValueError("slippage model identity must be nonempty")
 
-    def adjust(self, quantity: Quantity, reference_price: Price, side: OrderSide) -> PriceAdjustmentResult:
+    def adjust(
+        self, quantity: Quantity, reference_price: Price, side: OrderSide
+    ) -> PriceAdjustmentResult:
         with localcontext() as ctx:
             ctx.prec = 34
             rate = self.rate_bps / Decimal("10000")
