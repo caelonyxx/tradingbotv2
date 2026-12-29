@@ -18,7 +18,7 @@ from momentum_research_lab.portfolio.errors import (
     InsufficientCashError,
     InsufficientInventoryError,
 )
-from momentum_research_lab.portfolio.journal import LedgerJournal
+from momentum_research_lab.portfolio.journal import LedgerJournal, LedgerJournalSnapshot
 from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.transactions import LedgerTransaction, TransactionType
 
@@ -31,6 +31,27 @@ class LedgerState:
     total_fees: Decimal
     ledger_sequence: int
     applied_fills: tuple[tuple[str, str], ...]
+
+    def __post_init__(self) -> None:
+        if not self.realized_pnl.is_finite() or not self.total_fees.is_finite():
+            raise ValueError("ledger PnL and fees must be finite")
+        if self.total_fees < 0 or self.ledger_sequence < 0:
+            raise ValueError("ledger fees and sequence must be nonnegative")
+        ids = tuple(str(item.instrument_id) for item in self.positions)
+        if ids != tuple(sorted(set(ids))):
+            raise ValueError("ledger positions must be unique and canonically ordered")
+        fill_ids = tuple(item[0] for item in self.applied_fills)
+        if len(fill_ids) != len(set(fill_ids)):
+            raise ValueError("applied fill IDs must be unique")
+
+
+@dataclass(frozen=True, slots=True)
+class LedgerCheckpoint:
+    schema_version: int
+    account_id: str
+    configuration_hash: str
+    state: LedgerState
+    journal: LedgerJournalSnapshot
 
 
 class PortfolioLedger:
@@ -65,6 +86,32 @@ class PortfolioLedger:
             next_state=initial_state,
         )
         self._state = initial_state
+
+    @classmethod
+    def restore(cls, account: PortfolioAccount, checkpoint: LedgerCheckpoint) -> PortfolioLedger:
+        if checkpoint.schema_version != 1:
+            raise ValueError("unsupported portfolio ledger checkpoint version")
+        if checkpoint.account_id != account.account_id or checkpoint.configuration_hash != account.configuration_hash:
+            raise ValueError("portfolio ledger checkpoint account/configuration mismatch")
+        journal = LedgerJournal.restore(checkpoint.journal)
+        if checkpoint.state.ledger_sequence != len(journal.transactions):
+            raise ValueError("ledger checkpoint sequence does not match journal")
+        if not journal.transactions or journal.transactions[-1].resulting_state_digest != cls.state_digest(checkpoint.state):
+            raise ValueError("ledger checkpoint state digest does not match journal")
+        if any(item.account_id != account.account_id for item in journal.transactions):
+            raise ValueError("ledger journal contains another account")
+        instance = cls.__new__(cls)
+        instance.account = account
+        instance.journal = journal
+        instance._state = checkpoint.state
+        instance._fill_digests = dict(checkpoint.state.applied_fills)
+        return instance
+
+    def checkpoint(self) -> LedgerCheckpoint:
+        return LedgerCheckpoint(
+            1, self.account.account_id, self.account.configuration_hash,
+            self._state, self.journal.snapshot(),
+        )
 
     @property
     def state(self) -> LedgerState:
