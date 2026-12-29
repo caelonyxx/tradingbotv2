@@ -283,6 +283,9 @@ class AnnualizedRealizedVolatilityFeature:
         if state is not None or len(dependencies) != 1:
             raise ValueError("annualized realized volatility requires one dependency")
         dependency = dependencies[0]
+        expected_id = FeatureId(f"volatility.realized_log_return.{self.window}d")
+        if dependency.feature_id != expected_id:
+            raise ValueError("annualized volatility dependency identifier mismatch")
         if not dependency.validity.is_valid or dependency.value is None:
             return FeatureComputation(
                 None,
