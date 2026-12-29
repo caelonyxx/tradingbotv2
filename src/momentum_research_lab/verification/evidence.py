@@ -15,8 +15,9 @@ _CHUNKS = frozenset({"8.1", "8.2", "8.3", "8.4", "8.5", "8.6"})
 
 
 class EvidenceCategory(str, Enum):
-    """Mandatory evidence dimensions consumed by release certification."""
+    """Evidence dimensions required by the Stage 8 release contract."""
 
+    ARCHITECTURE = "architecture"
     MATHEMATICAL = "mathematical"
     TEMPORAL = "temporal"
     ACCOUNTING = "accounting"
@@ -24,6 +25,9 @@ class EvidenceCategory(str, Enum):
     REPRODUCIBILITY = "reproducibility"
     REGRESSION = "regression"
     STATIC_ANALYSIS = "static-analysis"
+    PERFORMANCE = "performance"
+    DOCUMENTATION = "documentation"
+    AUDITABILITY = "auditability"
     OPERATIONAL = "operational"
 
 
@@ -55,6 +59,7 @@ def _identity_payload(
     input_snapshot_id: str,
     result: EvidenceResult,
     severity: EvidenceSeverity,
+    severity_justification: str,
     diagnostic: str,
     artifact_location: str,
 ) -> dict[str, str]:
@@ -67,6 +72,7 @@ def _identity_payload(
         "input_snapshot_id": input_snapshot_id,
         "result": result.value,
         "severity": severity.value,
+        "severity_justification": severity_justification,
         "diagnostic": diagnostic,
         "artifact_location": artifact_location,
     }
@@ -86,6 +92,7 @@ class EvidenceRecord:
     input_snapshot_id: str
     result: EvidenceResult
     severity: EvidenceSeverity
+    severity_justification: str
     diagnostic: str
     artifact_location: str
 
@@ -104,11 +111,14 @@ class EvidenceRecord:
                 self.subsystem,
                 self.test_or_audit_id,
                 self.input_snapshot_id,
+                self.severity_justification,
                 self.diagnostic,
                 self.artifact_location,
             )
         ):
-            raise ValueError("evidence identity, snapshot, diagnostic and artifact must be nonempty")
+            raise ValueError(
+                "evidence identity, snapshot, severity justification, diagnostic and artifact must be nonempty"
+            )
         if isinstance(self.executed_at_ns, bool) or not isinstance(self.executed_at_ns, int):
             raise ValueError("evidence execution timestamp must be an integer")
         if self.executed_at_ns < 0:
@@ -132,6 +142,7 @@ class EvidenceRecord:
             input_snapshot_id=self.input_snapshot_id,
             result=self.result,
             severity=self.severity,
+            severity_justification=self.severity_justification,
             diagnostic=self.diagnostic,
             artifact_location=self.artifact_location,
         )
@@ -156,6 +167,7 @@ def create_evidence_record(
     input_snapshot_id: str,
     result: EvidenceResult,
     severity: EvidenceSeverity,
+    severity_justification: str,
     diagnostic: str,
     artifact_location: str,
 ) -> EvidenceRecord:
@@ -169,6 +181,7 @@ def create_evidence_record(
         input_snapshot_id=input_snapshot_id,
         result=result,
         severity=severity,
+        severity_justification=severity_justification,
         diagnostic=diagnostic,
         artifact_location=artifact_location,
     )
@@ -184,6 +197,7 @@ def create_evidence_record(
         input_snapshot_id=input_snapshot_id,
         result=result,
         severity=severity,
+        severity_justification=severity_justification,
         diagnostic=diagnostic,
         artifact_location=artifact_location,
     )
