@@ -638,6 +638,7 @@ def test_execution_cost_report_rejects_empty_model_identity() -> None:
     with pytest.raises(ValueError, match="model identity"):
         replace(make_report(), cost_model_id=" ")
 
+
 def test_execution_cost_report_uses_canonical_domain_serialization() -> None:
     import json
 
@@ -732,8 +733,6 @@ def test_execution_cost_report_rejects_invalid_identity_quantity_and_hash() -> N
         replace(report, scenario_id=" ")
     with pytest.raises(ValueError, match="SHA-256"):
         replace(report, scenario_configuration_hash="bad")
-
-
 
 
 def _raw_report_with(**changes: object) -> ExecutionCostReport:
