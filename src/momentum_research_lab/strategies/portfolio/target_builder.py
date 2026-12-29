@@ -100,7 +100,11 @@ def build_target_proposal(
             ProposalStatus.NO_ELIGIBLE_INSTRUMENTS, None, "NO_ACTIVE_CONFIGURED_INSTRUMENTS"
         )
     if not valid_long:
-        reason = "ALL_ACTIVE_INSTRUMENTS_INVALID" if invalid and not valid_flat else "NO_VALID_LONG_SIGNALS"
+        reason = (
+            "ALL_ACTIVE_INSTRUMENTS_INVALID"
+            if invalid and not valid_flat
+            else "NO_VALID_LONG_SIGNALS"
+        )
         return ProposalBuildResult(ProposalStatus.NO_VALID_LONG_SIGNALS, None, reason)
 
     n = len(valid_long)
@@ -136,7 +140,10 @@ def build_target_proposal(
             )
             datasets.add((decision.dataset_id, decision.dataset_revision_id))
             lineage.append((str(item.instrument_id), decision.feature_result_id))
-        if item.status in (InstrumentEvaluationStatus.INVALID, InstrumentEvaluationStatus.NOT_ELIGIBLE):
+        if item.status in (
+            InstrumentEvaluationStatus.INVALID,
+            InstrumentEvaluationStatus.NOT_ELIGIBLE,
+        ):
             exclusions.append(
                 InstrumentExclusion(
                     item.instrument_id,
