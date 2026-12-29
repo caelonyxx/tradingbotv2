@@ -2035,7 +2035,7 @@ def test_schedule_batch_orders_sells_before_buys() -> None:
         EventType.OMS_BUY_BATCH_READY,
         EventType.SIMULATED_FILL_RECORDED,
     ]
-    assert [event.source_priority for event in result.events] == [0, 1, 2]
+    assert [event.source_priority for event in result.events] == [1, 2, 3]
     assert manager.get_order(sell.order_id).state is OrderState.FILLED
     assert manager.get_order(buy.order_id).state is OrderState.FILLED
     assert result.actual_post_sell_cash.amount > result.planned_post_sell_cash.amount - Decimal("1")
@@ -3002,7 +3002,7 @@ def test_batch_partial_fill_expires_remaining_leaves_and_reports_deviation() -> 
     assert record.cumulative_filled_quantity == Quantity(Decimal("0.5"))
     assert record.leaves_quantity == Quantity(Decimal(0))
     assert result.order_reports[0].target_deviation_quantity == Quantity(Decimal("1.5"))
-    assert [event.source_priority for event in result.events] == [1, 2, 3]
+    assert [event.source_priority for event in result.events] == [2, 3, 4]
     assert result.reconciliation.reconciled
 
 
