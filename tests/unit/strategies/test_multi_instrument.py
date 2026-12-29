@@ -46,10 +46,15 @@ UNIVERSE_REVISION = "universe-r1"
 ZERO_TS = TimestampNs(0)
 
 
-def member(symbol: str, *, status: InstrumentStatus = InstrumentStatus.ACTIVE,
-           quote: str = "USDT", historical: bool = True,
-           listing: TimestampNs | None = ZERO_TS,
-           delisted: TimestampNs | None = None) -> UniverseInstrument:
+def member(
+    symbol: str,
+    *,
+    status: InstrumentStatus = InstrumentStatus.ACTIVE,
+    quote: str = "USDT",
+    historical: bool = True,
+    listing: TimestampNs | None = ZERO_TS,
+    delisted: TimestampNs | None = None,
+) -> UniverseInstrument:
     instrument_id = InstrumentId(symbol)
     identity = InstrumentIdentity(
         instrument_id=instrument_id,
@@ -77,8 +82,13 @@ def member(symbol: str, *, status: InstrumentStatus = InstrumentStatus.ACTIVE,
     return UniverseInstrument(identity, metadata)
 
 
-def decision(symbol: str, *, direction: SignalDirection = SignalDirection.LONG,
-             valid: bool = True, reason: str = "MISSING_OBSERVATION") -> StrategyDecision:
+def decision(
+    symbol: str,
+    *,
+    direction: SignalDirection = SignalDirection.LONG,
+    valid: bool = True,
+    reason: str = "MISSING_OBSERVATION",
+) -> StrategyDecision:
     instrument_id = InstrumentId(symbol)
     signal = (
         StrategySignal(
@@ -102,12 +112,10 @@ def decision(symbol: str, *, direction: SignalDirection = SignalDirection.LONG,
         decision_ts_ns=DECISION,
         eligible_execution_ts_ns=EXECUTION,
         signal=signal,
-        momentum_value=0.1 if valid and direction is SignalDirection.LONG else (
-            0.0 if valid else None
-        ),
-        exact_sign=1 if valid and direction is SignalDirection.LONG else (
-            0 if valid else None
-        ),
+        momentum_value=0.1
+        if valid and direction is SignalDirection.LONG
+        else (0.0 if valid else None),
+        exact_sign=1 if valid and direction is SignalDirection.LONG else (0 if valid else None),
         validity_status=(
             FeatureValidityStatus.VALID if valid else FeatureValidityStatus.INVALID_INPUT
         ),
@@ -155,9 +163,11 @@ def propose(
 def test_one_invalid_instrument_does_not_invalidate_valid_long_instruments() -> None:
     outcome = propose(
         [member("BTCUSDT"), member("ETHUSDT"), member("SOLUSDT")],
-        [decision("BTCUSDT"), decision("ETHUSDT", valid=False), decision(
-            "SOLUSDT", direction=SignalDirection.FLAT
-        )],
+        [
+            decision("BTCUSDT"),
+            decision("ETHUSDT", valid=False),
+            decision("SOLUSDT", direction=SignalDirection.FLAT),
+        ],
     )
     assert outcome.proposal is not None
     assert outcome.audit.valid_count == 2
@@ -221,9 +231,7 @@ def test_missing_strategy_decision_is_an_instrument_level_failure() -> None:
     assert outcome.proposal is not None
     assert outcome.audit.invalid_count == 1
     assert outcome.exclusions[0].reason_code == "MISSING_STRATEGY_DECISION"
-    assert dict((str(key), value.value) for key, value in outcome.proposal.weights)[
-        "ETHUSDT"
-    ] == 0
+    assert dict((str(key), value.value) for key, value in outcome.proposal.weights)["ETHUSDT"] == 0
 
 
 def test_unknown_historical_universe_evidence_fails_closed_in_strict_mode() -> None:
@@ -273,14 +281,24 @@ def test_historical_status_is_classified_without_inference(status, expected) -> 
 def test_not_yet_listed_and_delisted_are_point_in_time_classifications() -> None:
     not_listed = member("BTCUSDT", listing=TimestampNs(2_000))
     delisted = member("ETHUSDT", delisted=TimestampNs(999))
-    assert classify_universe_member(
-        not_listed, decision_ts_ns=DECISION, snapshot_cutoff_ns=CUTOFF,
-        quote_currency="USDT",
-    )[0] is UniverseEligibility.NOT_YET_LISTED
-    assert classify_universe_member(
-        delisted, decision_ts_ns=DECISION, snapshot_cutoff_ns=CUTOFF,
-        quote_currency="USDT",
-    )[0] is UniverseEligibility.DELISTED
+    assert (
+        classify_universe_member(
+            not_listed,
+            decision_ts_ns=DECISION,
+            snapshot_cutoff_ns=CUTOFF,
+            quote_currency="USDT",
+        )[0]
+        is UniverseEligibility.NOT_YET_LISTED
+    )
+    assert (
+        classify_universe_member(
+            delisted,
+            decision_ts_ns=DECISION,
+            snapshot_cutoff_ns=CUTOFF,
+            quote_currency="USDT",
+        )[0]
+        is UniverseEligibility.DELISTED
+    )
 
 
 def test_metadata_outside_point_in_time_cutoffs_is_unknown() -> None:
@@ -348,16 +366,28 @@ def test_decision_context_mismatch_isolated_as_invalid_instrument() -> None:
         decision_ts_ns=TimestampNs(999),
         eligible_execution_ts_ns=EXECUTION,
         signal=StrategySignal(
-            strategy_id=STRATEGY, strategy_version="1.0.0",
-            instrument_id=InstrumentId("ETHUSDT"), decision_ts_ns=TimestampNs(999),
-            signal_direction=SignalDirection.LONG, valid=True, signal_value=None,
+            strategy_id=STRATEGY,
+            strategy_version="1.0.0",
+            instrument_id=InstrumentId("ETHUSDT"),
+            decision_ts_ns=TimestampNs(999),
+            signal_direction=SignalDirection.LONG,
+            valid=True,
+            signal_value=None,
             source_feature_refs=("b" * 64,),
         ),
-        momentum_value=0.1, exact_sign=1, validity_status=FeatureValidityStatus.VALID,
-        validity_reason_code=None, validity_reason=None, decision_reason="fixture",
-        feature_result_id="b" * 64, dataset_id=DATASET, dataset_revision_id=REVISION,
-        instrument_metadata_revision="metadata-ETHUSDT", universe_revision=UNIVERSE_REVISION,
-        parameter_hash="c" * 64, configuration_hash=CONFIG_HASH,
+        momentum_value=0.1,
+        exact_sign=1,
+        validity_status=FeatureValidityStatus.VALID,
+        validity_reason_code=None,
+        validity_reason=None,
+        decision_reason="fixture",
+        feature_result_id="b" * 64,
+        dataset_id=DATASET,
+        dataset_revision_id=REVISION,
+        instrument_metadata_revision="metadata-ETHUSDT",
+        universe_revision=UNIVERSE_REVISION,
+        parameter_hash="c" * 64,
+        configuration_hash=CONFIG_HASH,
         causation_event_id="event-ETHUSDT",
     )
     outcome = propose(
@@ -367,7 +397,6 @@ def test_decision_context_mismatch_isolated_as_invalid_instrument() -> None:
     assert outcome.proposal is not None
     assert outcome.audit.invalid_count == 1
     assert any(item.reason_code == "DECISION_CONTEXT_MISMATCH" for item in outcome.exclusions)
-
 
 
 def test_closed_metadata_validity_interval_is_not_treated_as_active() -> None:
