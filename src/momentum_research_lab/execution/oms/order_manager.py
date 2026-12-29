@@ -1020,8 +1020,6 @@ class OrderManager:
         for intent in eligible_intents:
             price = references.get(intent.instrument_id)
             if price is None:
-                if intent.side is OrderSide.BUY:
-                    continue
                 raise ValueError("execution batch is missing a required open-price reference")
             if price.timestamp_ns.value != timestamp.value:
                 raise ValueError("execution price reference is not at the exact batch boundary")
