@@ -53,7 +53,7 @@ A follow-up hardening change is required before Stage 7.2 integration. The origi
 
 - Constraint thresholds and instrument bounds carry an explicit unit: portfolio weight, currency amount, or count. Currency-denominated rules declare the account NAV currency; incompatible or missing dimensions are rejected.
 - Liquidity capacity distinguishes market observation time from logical information-availability time. Availability cannot precede observation and must be no later than the decision timestamp.
-- Liquidity capacity retains a content-addressed source revision identifier in addition to a human-readable source reference.
+- Liquidity capacity retains a lowercase SHA-256-formatted source revision identifier in addition to a human-readable source reference. Stage 7.1 validates the identifier's format and provenance ordering; it does not independently hash or verify the external source bytes, which remain the responsibility of the ingestion/source adapter.
 - CI executes a dedicated Stage 7.1 constraint coverage gate and runs on Stage 7 development branch pushes and pull requests.
 - Historical Stage 5/6 release reports preserve their original acceptance evidence while explicitly identifying stage-progression statements that were superseded later.
 
