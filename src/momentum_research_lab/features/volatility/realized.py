@@ -98,7 +98,9 @@ class RealizedVolatilityFeature:
             feature_id=self.feature_id,
             feature_version="1.0.0",
             feature_name=f"{window}-day realized log-return volatility",
-            description=f"Sample standard deviation (ddof=1) of {window} consecutive daily log returns.",
+            description=(
+                f"Sample standard deviation (ddof=1) of {window} consecutive daily log returns."
+            ),
             category=FeatureCategory.VOLATILITY,
             output_type=FeatureValueType.NUMERIC,
             output_unit="daily_decimal_volatility",
