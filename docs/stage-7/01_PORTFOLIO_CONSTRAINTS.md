@@ -54,7 +54,7 @@ Individual results distinguish SATISFIED, VIOLATED, INFEASIBLE, MISSING_REQUIRED
 
 Preflight checks detect contradictory instrument minimums against gross exposure and fully-invested caps, and minimum diversification beyond the valid LONG universe. The evaluator never relaxes a constraint. Unexpected exceptions are not swallowed; arithmetic or value failures during an individual rule are represented as evaluation failures.
 
-Every rule includes its mathematical definition, unique ID/category, scope, severity, configured threshold/bounds and enabled state. Every evaluation report retains the input snapshot ID. Each result includes its constraint ID/category, severity, measurement, threshold, violation magnitude, evaluation timestamp and diagnostic. Reports are immutable and serialize through the Stage 2 canonical JSON serializer.
+Every rule includes its mathematical definition, unique ID/category, scope, severity, configured threshold/bounds and enabled state. Evaluation reports retain the full immutable evaluation input, input snapshot ID and policy configuration. Stage 5 decision/feature hashes and exclusion references remain attached to eligibility records.  Each result includes its constraint ID/category, severity, measurement, threshold, violation magnitude, evaluation timestamp and diagnostic. Reports are immutable and serialize through the Stage 2 canonical JSON serializer.
 
 ## Tests
 
