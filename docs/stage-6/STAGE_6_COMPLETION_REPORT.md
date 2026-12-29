@@ -1,4 +1,6 @@
 # Stage 6 Completion Report
+> **Historical-scope notice (2026-12-29):** The final paragraph below records the Stage 6 release-time authorization state. Stage 7 was subsequently specified and Stage 7.1 was accepted. The current cross-stage status and remaining Stage 7 work are maintained in [MASTER_PLAN.md](../../MASTER_PLAN.md). This notice preserves the historical Stage 6 decision and validation evidence.
+
 
 **Project:** Momentum Research Lab  
 **Stage:** 06 — Portfolio Accounting and Execution Simulation  
@@ -56,4 +58,4 @@ These limitations are explicit and non-blocking for the approved offline researc
 
 ## Final decision
 
-**PASS_WITH_DOCUMENTED_LIMITATIONS.** Stage 6.1–6.4 are merged, the full post-merge quality matrix is green, and the Stage 6 master plan is complete. No Stage 7 implementation is authorized by the current repository master plan; a separate owner-approved Stage 7 specification is required before further implementation begins.
+**PASS_WITH_DOCUMENTED_LIMITATIONS.** Stage 6.1–6.4 are merged, the full post-merge quality matrix is green, and the Stage 6 master plan is complete. At the time of this Stage 6 release decision, Stage 7 implementation was not yet authorized; a separate owner-approved Stage 7 specification was required before further implementation began. Stage 7 was subsequently specified, and its current status is recorded in the Master Plan.
