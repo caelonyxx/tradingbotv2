@@ -319,3 +319,19 @@ def test_operator_window_state_rejects_bad_lineage_snapshot() -> None:
     )
     with pytest.raises(ValueError):
         OperatorWindowState.restore(broken, RollingMean)
+
+
+def test_operator_window_state_rejects_operator_parameter_mismatch() -> None:
+    from momentum_research_lab.computation.operators.rolling_mean import RollingMean
+
+    snapshot = FeatureStateSnapshot(
+        1,
+        (RollingMean(10).snapshot(),),
+        (
+            ("window_size", 20),
+            ("available_at_ns_json", "[]"),
+            ("source_record_ids_json", "[]"),
+        ),
+    )
+    with pytest.raises(ValueError, match="operator window size"):
+        OperatorWindowState.restore(snapshot, RollingMean)
