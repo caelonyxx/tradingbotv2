@@ -44,7 +44,7 @@ All accounting reconciliation is exact Decimal equality; no unexplained residual
 
 ## Validation coverage added
 
-Unit tests cover initial capital/NAV, multiple purchases and weighted-average cost, entry fees, partial sale, full liquidation, exit fees, realized/unrealized PnL, duplicate and conflicting fill IDs, insufficient cash, insufficient inventory, strict missing-mark rejection, indicative stale marks, reservation/release cash conservation, Stage 2 snapshot adaptation, exact ledger checkpoint restoration, durable journal reopen/corruption detection, and append-only correction transactions.
+Unit and property tests cover initial capital/NAV, multiple purchases and weighted-average cost, entry fees, partial sale, full liquidation, exit fees, realized/unrealized PnL, duplicate and conflicting fill IDs, insufficient cash, insufficient inventory, strict missing-mark rejection, indicative stale marks, reservation/release cash conservation, Stage 2 snapshot adaptation, exact ledger checkpoint restoration, durable journal reopen/corruption detection, append-only cash and inventory corrections, and ledger/journal conservation failures. CI enforces 98% coverage of the authoritative ledger module.
 
 ## Remaining 6.1 release work
 
