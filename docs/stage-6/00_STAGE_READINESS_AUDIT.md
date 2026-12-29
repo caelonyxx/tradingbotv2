@@ -132,4 +132,4 @@ No Stage 1–5 implementation is to be weakened. The Stage 6 implementation may 
 - Chunk 6.1 (portfolio ledger and accounting) was accepted and merged in PR #23.
 - Chunk 6.2 (rebalancing and execution timing) was accepted and merged in PR #24.
 - Post-merge main CI run `52454196519` passed on Python 3.11, 3.12 and 3.13, including the full test suite, all dedicated coverage gates, Ruff lint/format and strict mypy.
-- Chunk 6.3 (transaction-cost framework) has passed its implementation and release gates and is awaiting PR merge. Chunk 6.4 (order lifecycle and fill simulation) remains pending.
+- Chunk 6.3 (transaction-cost framework) was accepted and merged in PR #26. Post-merge main CI run `52458057229` passed on Python 3.11, 3.12 and 3.13. Chunk 6.4 (order lifecycle and fill simulation) remains pending.
