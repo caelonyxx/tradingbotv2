@@ -201,3 +201,34 @@ def test_fill_rejects_unsupported_side() -> None:
     ledger = PortfolioLedger(make_account())
     with pytest.raises(ValueError, match="unsupported order side"):
         ledger.apply_fill(make_fill(side="HOLD"), IDENTITY, source_reference="fixture")
+
+ 
+def test_position_correction_updates_inventory_and_cost_basis() -> None:
+    ledger = PortfolioLedger(make_account())
+    original = ledger.journal.transactions[0].transaction_id
+    ledger.apply_correction(
+        original,
+        reason="restore omitted inventory",
+        operator_source="test-operator",
+        timestamp_ns=TimestampNs(2),
+        idempotency_key="position-correction",
+        cash_delta=Decimal("-10"),
+        identity=IDENTITY,
+        quantity_delta=Decimal("1"),
+        cost_basis_delta=Decimal("10"),
+    )
+    position = ledger.position(IID)
+    assert position is not None
+    assert position.quantity == Decimal("1")
+    assert position.cost_basis == Decimal("10")
+    snapshot = __import__(
+        "momentum_research_lab.portfolio.snapshots", fromlist=["build_snapshot"]
+    ).build_snapshot(
+        make_account(),
+        ledger.state,
+        TimestampNs(3),
+        {IID: __import__(
+            "momentum_research_lab.portfolio.valuation", fromlist=["ValuationMark"]
+        ).ValuationMark(Price(Decimal("10")), TimestampNs(3), "fixture:correction")},
+    )
+    assert snapshot.nav.amount == Decimal("9990")
