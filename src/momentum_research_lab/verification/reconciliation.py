@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 from hashlib import sha256
+from typing import TYPE_CHECKING
 
 from momentum_research_lab.domain.orders import Fill
 from momentum_research_lab.execution.oms.models import OrderRecord, OrderTransition
@@ -16,12 +17,14 @@ from momentum_research_lab.optimization.results import OptimizationResult
 from momentum_research_lab.optimization.validation import RiskDecision, RiskValidationReport
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.journal import LedgerJournalSnapshot
-from momentum_research_lab.portfolio.transactions import LedgerTransaction
 from momentum_research_lab.portfolio.ledger import LedgerState
 from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
 from momentum_research_lab.strategies.multi_instrument import TargetPortfolioProposal
 from momentum_research_lab.strategies.results import StrategyDecision
+
+if TYPE_CHECKING:
+    from momentum_research_lab.portfolio.transactions import LedgerTransaction
 
 
 class InvariantStatus(StrEnum):
