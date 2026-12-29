@@ -49,6 +49,7 @@ class ExecutionBatch:
     attempted_scaled_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     discarded_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     status: ExecutionBatchStatus = ExecutionBatchStatus.READY
+    same_timestamp_phase_ordered: bool = False
 
 
 def _validate_sell_intents(
@@ -138,6 +139,7 @@ def build_execution_batch(
     )
     payload = {
         "plan_id": plan.plan_id,
+        "same_timestamp_phase_ordered": plan.same_timestamp_phase_ordered,
         "eligible_sell_intents": eligible_sells,
         "sell_rejections": sell_rejections,
         "post_sell_available_cash": post_sell_available_cash,
@@ -174,5 +176,6 @@ def build_execution_batch(
         execution_config_hash,
         scaling.attempted_scaled_quantities,
         scaling.discarded_quantities,
+        same_timestamp_phase_ordered=plan.same_timestamp_phase_ordered,
     )
     return batch, scaling
