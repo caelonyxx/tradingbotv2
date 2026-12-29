@@ -478,4 +478,4 @@ def test_target_actual_weight_difference_is_reported_not_mislabeled_as_accountin
     )
     assert result.status is InvariantStatus.INDETERMINATE
     assert result.residual is not None and result.residual > 0
-    assert "partial or incomplete" in result.diagnostic
+    assert "fills may be partial" in result.diagnostic
