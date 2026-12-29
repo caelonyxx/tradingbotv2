@@ -101,6 +101,7 @@ class OrderManager:
         )
         self._orders: dict[str, OrderRecord] = {}
         self._initial_positions = tuple(self.ledger.state.positions)
+        self._initial_applied_fill_ids = tuple(sorted(fill_id for fill_id, _ in self.ledger.state.applied_fills))
         self._fills: dict[str, SimulatedFillRecord] = {}
         self._transitions: list[OrderTransition] = []
         self._event_digests: dict[str, str] = {}
@@ -1656,6 +1657,10 @@ class OrderManager:
         return step
 
     @property
+    def initial_applied_fill_ids(self) -> tuple[str, ...]:
+        return self._initial_applied_fill_ids
+
+    @property
     def initial_positions(self):
         return self._initial_positions
 
@@ -1937,6 +1942,7 @@ class OrderManager:
             self.scheduler.event_bus.ledger.snapshot().entries,
             tuple(self._pending_batch_plans[key] for key in sorted(self._pending_batch_plans)),
             self._initial_positions,
+            self._initial_applied_fill_ids,
         )
 
     @classmethod
