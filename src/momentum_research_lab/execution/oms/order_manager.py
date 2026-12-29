@@ -261,7 +261,7 @@ class OrderManager:
             raise ValueError("OMS cumulative fills do not reconcile to unique fill records")
         ledger_fill_ids = {fill_id for fill_id, _ in self.ledger.state.applied_fills}
         oms_fill_ids = set(self._fills)
-        if ledger_fill_ids.intersection(oms_fill_ids) != oms_fill_ids:
+        if ledger_fill_ids != oms_fill_ids:
             raise ValueError("OMS fill records do not reconcile to ledger-applied fills")
         return result
 
@@ -287,6 +287,10 @@ class OrderManager:
         if action is OmsAction.NEW:
             assert payload.order_intent is not None
             intent = payload.order_intent
+            if intent.eligible_execution_timestamp_ns is None:
+                raise ValueError("accepted order requires an eligible execution timestamp")
+            if intent.dataset_revision_id is None:
+                raise ValueError("accepted order requires a pinned dataset revision")
             if intent.order_id in self._orders:
                 raise ValueError("order ID already exists in OMS")
             client_id = f"client-{intent.order_id}"
@@ -349,6 +353,7 @@ class OrderManager:
                 cumulative_filled_quantity=type(current.cumulative_filled_quantity)(new_cum),
                 leaves_quantity=type(current.leaves_quantity)(new_leaves),
                 state=new_state,
+                cancel_requested=current.cancel_requested or current.state is OrderState.CANCEL_PENDING,
             )
             transition = self._transition(
                 current, updated, action, event_id, payload.timestamp_ns, "unique simulated fill"
