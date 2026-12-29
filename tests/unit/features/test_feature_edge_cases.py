@@ -660,3 +660,86 @@ def test_quote_log_volume_rejects_invalid_values_and_restore() -> None:
     assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
     with pytest.raises(ValueError, match="no restorable state"):
         feature.restore_state(FeatureStateSnapshot(1, (), ()))
+
+
+def test_volatility_regime_state_rejects_median_and_lineage_shape() -> None:
+    from momentum_research_lab.computation.operators.rolling_quantile import RollingQuantile
+    from momentum_research_lab.features.regime.combined import VolatilityRegimeState
+
+    with pytest.raises(ValueError, match="exact 252-observation median"):
+        VolatilityRegimeState(
+            RollingQuantile(20, 0.5),
+            deque(maxlen=252),
+            deque(maxlen=252),
+        )
+    with pytest.raises(ValueError, match="retain 252"):
+        VolatilityRegimeState(
+            RollingQuantile(252, 0.5),
+            deque(maxlen=20),
+            deque(maxlen=20),
+        )
+    with pytest.raises(ValueError, match="histories must align"):
+        VolatilityRegimeState(
+            RollingQuantile(252, 0.5),
+            deque([1], maxlen=252),
+            deque([], maxlen=252),
+        )
+
+
+def test_volatility_regime_rejects_negative_rv_and_invalid_snapshot() -> None:
+    from momentum_research_lab.computation.operators.rolling_quantile import RollingQuantile
+
+    feature = VolatilityRegimeFeature()
+    item = obs(21)
+    state = feature.initialize(item)
+    with pytest.raises(ValueError, match="initialized state"):
+        feature.update(item, (), None)
+    negative = dep(item, "volatility.realized_log_return.20d", -0.1)
+    result = feature.update(item, (negative,), state)
+    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    bad_snapshot = FeatureStateSnapshot(1, (), ())
+    with pytest.raises(ValueError, match="one quantile"):
+        feature.restore_state(bad_snapshot)
+    missing_lineage = FeatureStateSnapshot(
+        1,
+        (RollingQuantile(252, 0.5).snapshot(),),
+        (),
+    )
+    with pytest.raises(KeyError):
+        feature.restore_state(missing_lineage)
+
+
+def test_combined_market_state_rejects_invalid_dependency_and_wrong_count() -> None:
+    feature = CombinedMarketStateFeature()
+    item = obs(300)
+    trend = dep(item, "regime.trend.20_50", "UP")
+    volatility = dep(item, "regime.volatility.rv20_vs_prior252_median", "NORMAL")
+    momentum = dep(item, "regime.momentum.28", "POSITIVE")
+    with pytest.raises(ValueError, match="three stateless dependencies"):
+        feature.update(item, (trend, volatility), None)
+    invalid_momentum = FeatureResult.create(
+        feature_id=FeatureId("regime.momentum.28"),
+        feature_version="1.0.0",
+        instrument_id=item.context.instrument_id,
+        venue_id=item.context.venue_id,
+        interval=item.context.interval,
+        observation_ts_ns=item.context.observation_ts_ns,
+        available_at_ns=item.context.available_at_ns,
+        computed_at_ns=item.context.available_at_ns,
+        value=None,
+        value_type=FeatureValueType.CATEGORICAL,
+        unit="category",
+        validity=FeatureValidity(FeatureValidityStatus.WARMING_UP, "WARMUP", "not ready"),
+        parameter_hash="b" * 64,
+        configuration_hash=item.context.configuration_hash,
+        numerical_policy_version=item.context.numerical_policy_version,
+        implementation_version="1.0.0",
+        dataset_id=item.context.dataset_id,
+        dataset_revision_id=item.context.dataset_revision_id,
+        lineage_digest="c" * 64,
+        input_count=0,
+        warmup_required=29,
+        warmup_observed=0,
+    )
+    result = feature.update(item, (trend, volatility, invalid_momentum), None)
+    assert result.validity.status is FeatureValidityStatus.DEPENDENCY_INVALID
