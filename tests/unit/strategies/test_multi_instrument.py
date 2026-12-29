@@ -297,9 +297,7 @@ def test_historical_status_is_classified_without_inference(status, expected) -> 
 
 def test_not_yet_listed_and_delisted_are_point_in_time_classifications() -> None:
     not_listed = member("BTCUSDT", listing=TimestampNs(2_000))
-    delisted = member(
-        "ETHUSDT", delisted=TimestampNs(999), valid_to=TimestampNs(999)
-    )
+    delisted = member("ETHUSDT", delisted=TimestampNs(999), valid_to=TimestampNs(999))
     assert (
         classify_universe_member(
             not_listed,
