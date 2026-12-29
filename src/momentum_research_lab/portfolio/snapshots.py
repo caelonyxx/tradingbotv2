@@ -1,7 +1,7 @@
 """Immutable account snapshots derived from ledger state and explicit valuation marks."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from momentum_research_lab.domain.primitives import Money, TimestampNs
 from momentum_research_lab.portfolio.account import PortfolioAccount
@@ -41,7 +41,9 @@ def build_snapshot(
 ) -> AccountSnapshot:
     positions = mark_positions(state.positions, marks, timestamp_ns, mode)
     nav_result = calculate_nav(state.cash, positions)
-    unrealized = sum((p.unrealized_pnl or Decimal(0) for p in positions), Decimal(0))
+    with localcontext() as ctx:
+        ctx.prec = 34
+        unrealized = sum((p.unrealized_pnl or Decimal(0) for p in positions), Decimal(0))
     statuses = {p.valuation_status for p in positions if p.quantity > 0}
     valuation_status = "STALE_INDICATIVE" if "STALE_INDICATIVE" in statuses else "VALID"
     return AccountSnapshot(
