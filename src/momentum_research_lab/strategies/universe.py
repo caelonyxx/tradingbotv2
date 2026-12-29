@@ -63,8 +63,6 @@ class UniverseSnapshot:
             raise ValueError("universe contains duplicate instrument identifiers")
         if ids != tuple(sorted(ids, key=str)):
             raise ValueError("universe instruments must be sorted by canonical InstrumentId")
-        if any(item.quote_currency != self.quote_currency for item in self.configured_instruments):
-            raise ValueError("universe quote currency mismatch")
 
     @property
     def active(self) -> tuple[UniverseInstrument, ...]:
