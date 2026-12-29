@@ -1,5 +1,6 @@
 """Portfolio optimization and risk-control interfaces."""
 
+from momentum_research_lab.optimization.costs import transition_cost_estimate_from_stage6_terms
 from momentum_research_lab.optimization.constraints import (
     AllocationWeight,
     ConstraintCategory,
@@ -42,4 +43,5 @@ __all__ = [
     "PortfolioConstraintEvaluator",
     "TransitionCostEstimate",
     "TurnoverConvention",
+    "transition_cost_estimate_from_stage6_terms",
 ]
