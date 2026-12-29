@@ -1,7 +1,7 @@
 """Financial conservation and PnL reconciliation checks."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.ledger import LedgerState
@@ -31,9 +31,11 @@ def reconcile(account: PortfolioAccount, state: LedgerState, snapshot: AccountSn
         (p.quantity > 0 and p.cost_basis >= 0 and p.average_entry_cost is not None)
         for p in state.positions
     )
-    expected_nav = state.cash.total + snapshot.inventory_value
-    nav_residual = snapshot.nav.amount - expected_nav
-    pnl_residual = (snapshot.nav.amount - account.initial_capital.amount) - (snapshot.realized_pnl + snapshot.unrealized_pnl)
+    with localcontext() as ctx:
+        ctx.prec = 34
+        expected_nav = state.cash.total + snapshot.inventory_value
+        nav_residual = snapshot.nav.amount - expected_nav
+        pnl_residual = (snapshot.nav.amount - account.initial_capital.amount) - (snapshot.realized_pnl + snapshot.unrealized_pnl)
     result = ReconciliationResult(cash_ok, inventory_ok, basis_ok, nav_residual == 0, pnl_residual == 0, pnl_residual)
     if not result.passed:
         raise ReconciliationError(f"account reconciliation failed: {result}")
