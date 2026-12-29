@@ -229,6 +229,32 @@ def test_oms_checkpoint_rejects_schema_order_fill_and_event_duplicates() -> None
 
 
 
+
+def test_checkpoint_restores_stage4_lifecycle_event_idempotency() -> None:
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    payload = OrderLifecyclePayload(str(record.intent.order_id), "restart-ack-1")
+    manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_ACKNOWLEDGED, payload, TimestampNs(12)
+    )
+    manager.process_next()
+    checkpoint = manager.checkpoint()
+    assert checkpoint.stage4_idempotency_entries
+    restored = OrderManager.restore(
+        manager.ledger,
+        make_scheduler_for_test(),
+        lambda _: InstrumentIdentity(
+            InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+            Currency("BTC"), Currency("USDT"), "BTCUSDT"
+        ),
+        checkpoint,
+    )
+    restored.schedule_lifecycle_event(
+        EventType.OMS_ORDER_ACKNOWLEDGED, payload, TimestampNs(12)
+    )
+    assert restored.process_next() is None
+    assert restored.get_order(record.intent.order_id).state is OrderState.ACKED
+
 def test_checkpoint_rejects_unsorted_fills_and_malformed_event_digests() -> None:
     manager, record = _active_manager(
         fill_model=DeterministicPartialFillModel((Decimal("0.5"), Decimal("0.5")))
