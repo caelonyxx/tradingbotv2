@@ -11,6 +11,7 @@ from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.engine.events.idempotency import IdempotencySnapshot
 from momentum_research_lab.portfolio.positions import PositionState
+from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.execution.costs.attribution import ExecutionCostReport
 
 if TYPE_CHECKING:
@@ -233,6 +234,7 @@ class OmsCheckpoint:
     event_digests: tuple[tuple[str, str], ...]
     stage4_idempotency_entries: tuple[tuple[str, str | None, str], ...] = ()
     pending_batch_plans: tuple[PendingBatchPlan, ...] = ()
+    initial_positions: tuple[PositionState, ...] = ()
 
     def __post_init__(self) -> None:
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
@@ -260,6 +262,9 @@ class OmsCheckpoint:
             ):
                 raise ValueError("OMS checkpoint event digest is invalid")
         IdempotencySnapshot(1, self.stage4_idempotency_entries)
+        initial_ids = tuple(str(item.instrument_id) for item in self.initial_positions)
+        if initial_ids != tuple(sorted(set(initial_ids))):
+            raise ValueError("OMS checkpoint initial positions must be unique and canonically ordered")
         pending_batch_ids = tuple(
             getattr(getattr(item, "batch", None), "batch_id", "") for item in self.pending_batch_plans
         )
