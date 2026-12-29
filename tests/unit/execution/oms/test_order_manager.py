@@ -38,6 +38,7 @@ from momentum_research_lab.execution.oms.state_machine import transition_order
 from momentum_research_lab.execution.prices import ExecutionPrice
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 USDT = Currency("USDT")
 BTC = InstrumentId("BTCUSDT")
@@ -415,8 +416,7 @@ def test_explicit_rejection_retains_original_request_and_reason() -> None:
     assert oms.order(accepted.order_id).state is OrderState.REJECTED
     assert oms.rejections[-1].code is RejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
     assert oms.rejections[-1].original_request_digest == sha256(
-        __import__("momentum_research_lab.infrastructure.serialization", fromlist=["canonical_json_bytes"])
-        .canonical_json_bytes(accepted.intent)
+        canonical_json_bytes(accepted.intent)
     ).hexdigest()
 
 
@@ -444,3 +444,204 @@ def test_late_cancel_ack_is_audited_without_terminal_regression() -> None:
     assert oms.order(accepted.order_id).state is OrderState.FILLED
     assert len(oms.history) == history_before + 1
     assert "late cancel acknowledgment" in oms.history[-1].reason
+
+
+from momentum_research_lab.engine.events.payloads import OmsEventPayload
+from momentum_research_lab.execution.oms.checkpoint import ExecutionCheckpoint
+from momentum_research_lab.execution.oms.execution_reports import OmsExecutionReport
+from momentum_research_lab.execution.oms.expiration import evaluate_expiration
+from momentum_research_lab.execution.oms.fill_models import FillAllocation, NextOpenAssumedFullFill
+from momentum_research_lab.execution.oms.fill_processing import build_simulated_fill
+from momentum_research_lab.execution.oms.fills import SimulatedFill
+from momentum_research_lab.execution.oms.history import OrderHistory
+from momentum_research_lab.execution.oms.order_records import (
+    OrderManagerSnapshot,
+    OrderTransition,
+)
+from momentum_research_lab.execution.oms.reconciliation import reconcile_orders
+from momentum_research_lab.execution.oms.rejection import OrderRejection
+from momentum_research_lab.execution.oms.state_machine import transition_order
+from momentum_research_lab.execution.oms.transitions import next_state
+
+
+def test_fill_model_metadata_and_invalid_allocations() -> None:
+    accepted = accept_order(manager()[0])
+    model = NextOpenAssumedFullFill()
+    assert model.deterministic
+    assert model.fill_quantity_policy == "FULL_ACCEPTED_LEAVES"
+    assert model.price_reference_policy == "EXACT_NEXT_OPEN"
+    assert model.failure_policy == "EXPIRE_WITHOUT_PRICE_FALLBACK"
+    assert model.allocate(accepted).quantity == accepted.leaves_quantity
+    with pytest.raises(ValueError, match="positive"):
+        FillAllocation(Quantity(Decimal(0)), True)
+    with pytest.raises(ValueError, match="positive"):
+        CapacityLimitedFillModel(Quantity(Decimal(0)))
+    empty = replace(accepted, leaves_quantity=Quantity(Decimal(0)), requested_quantity=accepted.cumulative_filled_quantity)
+    with pytest.raises(ValueError, match="no leaves"):
+        model.allocate(empty)
+
+
+def test_fill_processing_rejects_timestamp_revision_identity_and_quantity_mismatch() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    engine = ExecutionCostEngine.from_execution_config(ExecutionConfig())
+    allocation = FillAllocation(Quantity(Decimal("1")), True)
+    with pytest.raises(ValueError, match="eligible next-open"):
+        build_simulated_fill(
+            accepted, allocation,
+            ExecutionPrice(Price(Decimal("100")), TimestampNs(201), REVISION, "late-open"),
+            identity(), engine, fill_sequence=1, model_id="M", model_version="1",
+        )
+    with pytest.raises(ValueError, match="dataset revision"):
+        build_simulated_fill(
+            accepted, allocation,
+            ExecutionPrice(Price(Decimal("100")), OPEN, DatasetRevisionId("other-r1"), "wrong-rev"),
+            identity(), engine, fill_sequence=1, model_id="M", model_version="1",
+        )
+    wrong_identity = replace(identity(), instrument_id=InstrumentId("ETHUSDT"))
+    with pytest.raises(ValueError, match="instrument identity"):
+        build_simulated_fill(
+            accepted, allocation, price(), wrong_identity, engine,
+            fill_sequence=1, model_id="M", model_version="1",
+        )
+    oversized = FillAllocation(Quantity(Decimal("2")), False)
+    with pytest.raises(ValueError, match="exceeds"):
+        build_simulated_fill(
+            accepted, oversized, price(), identity(), engine,
+            fill_sequence=1, model_id="M", model_version="1",
+        )
+
+
+def test_simulated_fill_rejects_inconsistent_cost_provenance() -> None:
+    accepted = accept_order(manager()[0])
+    fill = make_fill(accepted)
+    with pytest.raises(ValueError, match="identity differ"):
+        replace(fill, fill=replace(fill.fill, order_id=OrderId("other-order")))
+    with pytest.raises(ValueError, match="quantity differ"):
+        replace(fill, fill=replace(fill.fill, fill_quantity=Quantity(Decimal("0.5"))))
+    with pytest.raises(ValueError, match="commission"):
+        replace(fill, fill=replace(fill.fill, fee=fill.fill.fee + Decimal("1")))
+
+
+def test_order_history_is_append_only_and_detects_conflicts() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    transition = oms.history[-1]
+    history = OrderHistory()
+    history = history.append(transition)
+    assert history.append(transition) == history
+    assert history.for_order(str(accepted.order_id)) == (transition,)
+    conflict = replace(transition, reason="different content")
+    with pytest.raises(ValueError, match="conflicting content"):
+        history.append(conflict)
+
+
+def test_expiration_policy_respects_boundary_and_valid_open() -> None:
+    accepted = accept_order(manager()[0])
+    assert not evaluate_expiration(
+        accepted, TimestampNs(199), valid_open_available=False
+    ).expired
+    assert not evaluate_expiration(accepted, OPEN, valid_open_available=True).expired
+    assert evaluate_expiration(accepted, OPEN, valid_open_available=False).expired
+    assert not evaluate_expiration(
+        replace(accepted, state=OrderState.FILLED), OPEN, valid_open_available=False
+    ).expired
+
+
+def test_state_machine_cancel_replace_and_terminal_semantics() -> None:
+    accepted = accept_order(manager()[0])
+    cancel_pending = transition_order(accepted, OmsAction.CANCEL_REQUEST)
+    assert cancel_pending.state is OrderState.CANCEL_PENDING
+    assert cancel_pending.cancel_requested
+    assert transition_order(cancel_pending, OmsAction.CANCEL_ACK).state is OrderState.CANCELED
+    cancel_rejected = transition_order(cancel_pending, OmsAction.CANCEL_REJECT)
+    assert cancel_rejected.state is OrderState.ACKED
+    replace_pending = replace(
+        accepted,
+        state=OrderState.REPLACE_PENDING,
+        prior_state=OrderState.ACKED,
+    )
+    assert transition_order(replace_pending, OmsAction.REPLACE_REJECT).state is OrderState.ACKED
+    with pytest.raises(ValueError, match="fill transitions"):
+        transition_order(accepted, OmsAction.FILL)
+    with pytest.raises(ValueError, match="invalid OMS transition"):
+        transition_order(accepted, OmsAction.CANCEL_ACK)
+
+
+def test_transition_table_handles_full_fill_and_terminal_states() -> None:
+    assert next_state(OrderState.ACKED, OmsAction.FILL, fully_filled=True) is OrderState.FILLED
+    assert next_state(OrderState.FILLED, OmsAction.CANCEL_REQUEST) is OrderState.FILLED
+    assert next_state(OrderState.ACKED, OmsAction.EXPIRE) is OrderState.EXPIRED
+    assert next_state(OrderState.PARTIALLY_FILLED, OmsAction.FILL) is OrderState.PARTIALLY_FILLED
+    assert next_state(OrderState.CANCEL_PENDING, OmsAction.CANCEL_ACK) is OrderState.CANCELED
+    assert next_state(OrderState.REPLACE_PENDING, OmsAction.REPLACE_ACK) is OrderState.ACKED
+    with pytest.raises(ValueError, match="invalid OMS transition"):
+        next_state(OrderState.NEW_PENDING, OmsAction.CANCEL_ACK)
+
+
+def test_rejection_and_execution_report_validation() -> None:
+    accepted = accept_order(manager()[0])
+    with pytest.raises(ValueError, match="reason"):
+        OrderRejection(accepted.order_id, RejectionCode.INVALID_PROPOSAL, " ", 1, "a" * 64)
+    with pytest.raises(ValueError, match="timestamp"):
+        OrderRejection(accepted.order_id, RejectionCode.INVALID_PROPOSAL, "bad", -1, "a" * 64)
+    with pytest.raises(ValueError, match="SHA-256"):
+        OrderRejection(accepted.order_id, RejectionCode.INVALID_PROPOSAL, "bad", 1, "bad")
+    with pytest.raises(ValueError, match="quantity conservation"):
+        OmsExecutionReport(
+            accepted.order_id, OrderState.ACKED, Quantity(Decimal("1")),
+            Quantity(Decimal("0.2")), Quantity(Decimal("0.7")), None,
+            DECISION, TimestampNs(110),
+        )
+    with pytest.raises(ValueError, match="timestamp regressed"):
+        OmsExecutionReport(
+            accepted.order_id, OrderState.ACKED, Quantity(Decimal("1")),
+            Quantity(Decimal(0)), Quantity(Decimal("1")), None,
+            TimestampNs(110), DECISION,
+        )
+
+
+def test_reconciliation_detects_quantity_and_ledger_residuals() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    partial = replace(
+        accepted,
+        cumulative_filled_quantity=Quantity(Decimal("0.1")),
+        leaves_quantity=Quantity(Decimal("0.9")),
+    )
+    result = reconcile_orders((partial,), (), ledger)
+    assert not result.passed
+    assert result.quantity_mismatches == (str(accepted.order_id),)
+    fill = make_fill(accepted)
+    result = reconcile_orders((accepted,), (fill,), ledger)
+    assert not result.passed
+    assert result.ledger_fill_mismatches == (str(fill.fill.fill_id),)
+    assert result.cash_residual != 0
+    assert result.fee_residual != 0
+    assert result.inventory_residuals
+    with pytest.raises(ValueError, match="duplicate fill IDs"):
+        reconcile_orders((accepted,), (fill, fill))
+
+
+def test_oms_payload_and_checkpoint_reject_invalid_contracts() -> None:
+    with pytest.raises(ValueError, match="action"):
+        OmsEventPayload("", DECISION)
+    with pytest.raises(ValueError, match="requires an order intent"):
+        OmsEventPayload("NEW", DECISION)
+    with pytest.raises(ValueError, match="requires order ID"):
+        OmsEventPayload("VALIDATED", DECISION)
+    with pytest.raises(ValueError, match="requires a reason"):
+        OmsEventPayload("REJECT", DECISION, order_id=OrderId("x"))
+    oms, _ = manager()
+    checkpoint = oms.checkpoint()
+    with pytest.raises(ValueError, match="schema"):
+        replace(checkpoint, schema_version=2)
+    with pytest.raises(ValueError, match="account ID"):
+        replace(checkpoint, account_id=" ")
+    with pytest.raises(ValueError, match="unique and sorted"):
+        replace(checkpoint, execution_model_ids=("z", "a"))
+    with pytest.raises(ValueError, match="unique and sorted"):
+        replace(checkpoint, dataset_revision_ids=("z", "a"))
+    snapshot = oms.snapshot()
+    with pytest.raises(ValueError, match="schema"):
+        replace(snapshot, schema_version=2)
