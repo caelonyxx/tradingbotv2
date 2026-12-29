@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from hashlib import sha256
 from typing import cast
 
@@ -12,7 +12,7 @@ from momentum_research_lab.domain.events import EVENT_ENVELOPE_SCHEMA_VERSION, E
 from momentum_research_lab.domain.identifiers import EventId, OrderId, SourceId
 from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import OrderIntent
-from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.domain.primitives import Price, TimestampNs
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.idempotency import IdempotencyLedger
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
@@ -27,6 +27,7 @@ from momentum_research_lab.engine.scheduler.event_queue import EventQueue
 from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
 from momentum_research_lab.execution.oms.checkpoint import ExecutionCheckpoint
 from momentum_research_lab.execution.oms.fills import SimulatedFill
+from momentum_research_lab.execution.oms.execution_reports import OmsExecutionReport
 from momentum_research_lab.execution.oms.history import OrderHistory
 from momentum_research_lab.execution.oms.idempotency import FillIdempotency
 from momentum_research_lab.execution.oms.order_records import (
@@ -311,6 +312,35 @@ class OrderManager:
             if step is None:
                 return tuple(steps)
             steps.append(step)
+
+    def execution_report(self, order_id: OrderId) -> OmsExecutionReport:
+        order = self.order(order_id)
+        average_price = None
+        if order.cumulative_filled_quantity.amount > 0:
+            with localcontext() as ctx:
+                ctx.prec = 34
+                notional = sum(
+                    (
+                        item.fill.fill_quantity.amount * item.fill.fill_price.amount
+                        for item in self.fills
+                        if item.fill.order_id == order_id
+                    ),
+                    Decimal(0),
+                )
+                average_price = Price(notional / order.cumulative_filled_quantity.amount)
+        return OmsExecutionReport(
+            order.order_id,
+            order.state,
+            order.requested_quantity,
+            order.cumulative_filled_quantity,
+            order.leaves_quantity,
+            average_price,
+            order.created_at_ns,
+            self.history[-1].timestamp_ns
+            if self.history and self.history[-1].order_id == order_id
+            else order.created_at_ns,
+            order.rejection_reason,
+        )
 
     def reconcile(self) -> OmsReconciliation:
         result = reconcile_orders(self.orders, self.fills, self.ledger)
