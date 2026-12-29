@@ -379,7 +379,8 @@ class MultiInstrumentProposalEngine:
                     InstrumentExclusion(
                         instrument_id,
                         "DECISION_CONTEXT_MISMATCH",
-                        "Strategy decision identity or point-in-time context does not match proposal.",
+                        "Strategy decision identity or point-in-time context "
+                        "does not match proposal.",
                     )
                 )
                 continue
