@@ -204,8 +204,7 @@ class CovarianceEstimate:
         ):
             raise ValueError("correlation matrix values must be finite or explicitly undefined")
         if any(
-            self.correlation_matrix[row][column]
-            != self.correlation_matrix[column][row]
+            self.correlation_matrix[row][column] != self.correlation_matrix[column][row]
             for row in range(size)
             for column in range(size)
         ):
