@@ -1278,10 +1278,8 @@ class OrderManager:
             step = record.intent.quantity_step
             if step is None:
                 raise ValueError("buy order lacks historical quantity-step constraints")
-            candidate_quantity = min(
-                candidate.requested_quantity.amount,
-                record.intent.requested_quantity.amount,
-            )
+            # Recompute from the original target; Stage 6.2's planned scaling is only provisional.
+            candidate_quantity = record.intent.requested_quantity.amount
             terms = self.cost_engine.calculate_fill_terms(
                 Quantity(candidate_quantity), price.price, OrderSide.BUY, identity.quote_currency
             )
