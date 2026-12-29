@@ -536,9 +536,7 @@ def test_independent_risk_validation_rejects_snapshot_and_lineage_mismatch() -> 
     report = IndependentRiskValidationEngine().validate(problem, tampered)
     assert report.decision is RiskDecision.REJECTED
     assert RiskValidationCode.INPUT_SNAPSHOT_MISMATCH in report.failure_codes
-    assert (
-        RiskValidationCode.REPRODUCIBILITY_METADATA_MISMATCH in report.failure_codes
-    )
+    assert RiskValidationCode.REPRODUCIBILITY_METADATA_MISMATCH in report.failure_codes
 
 
 def test_independent_risk_validation_handles_zero_volatility_explicitly() -> None:
