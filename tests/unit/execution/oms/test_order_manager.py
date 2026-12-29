@@ -613,7 +613,7 @@ def test_reconciliation_detects_quantity_and_ledger_residuals() -> None:
     assert result.cash_residual != 0
     assert result.fee_residual != 0
     assert result.inventory_residuals
-    with pytest.raises(ValueError, match="fill IDs must be unique"):
+    with pytest.raises(ValueError, match="duplicate fill IDs"):
         reconcile_orders((accepted,), (fill, fill))
 
 
