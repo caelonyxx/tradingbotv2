@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 import pytest
@@ -29,13 +30,20 @@ from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureValueType
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
-from momentum_research_lab.optimization.alpha import AlphaEstimate
+from momentum_research_lab.optimization.alpha import (
+    AlphaEstimate,
+    validate_alpha_estimates,
+)
 from momentum_research_lab.optimization.constraints import (
+    AllocationWeight,
     ConstraintCategory,
     ConstraintConfiguration,
+    ConstraintEvaluationInput,
+    ConstraintOutcome,
     ConstraintRule,
     InstrumentEligibility,
     LiquidityCapacity,
+    PortfolioConstraintEvaluator,
 )
 from momentum_research_lab.optimization.costs import (
     InstrumentReferencePrice,
@@ -49,12 +57,21 @@ from momentum_research_lab.optimization.engine import OptimizationEngine
 from momentum_research_lab.optimization.portfolio_state import PortfolioState
 from momentum_research_lab.optimization.problem import OptimizationProblem
 from momentum_research_lab.optimization.results import (
+    CovarianceMetadata,
     OptimizationFailure,
     OptimizationFailureCode,
     OptimizationNoAllocation,
     OptimizationResult,
 )
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
+from momentum_research_lab.optimization.risk import portfolio_risk_metrics
+from momentum_research_lab.optimization.solver import SolverResult, SolverStatus
+from momentum_research_lab.optimization.validation import (
+    IndependentRiskValidationEngine,
+    RiskDecision,
+    RiskValidationCode,
+    RiskValidationConfiguration,
+)
 from momentum_research_lab.portfolio.cash import CashState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
 
@@ -106,7 +123,7 @@ def cost_model(*, unavailable_spread: bool = False) -> Stage6TransitionCostModel
         model_id="STAGE6_COSTS",
         model_version="1.0.0",
         scenario_id="BASELINE",
-        scenario_configuration_hash=HASH_A,
+        scenario_configuration_hash=HASH_D if unavailable_spread else HASH_A,
     )
     if unavailable_spread:
         references = (
@@ -431,3 +448,610 @@ def test_fractional_minimum_positions_are_rejected_at_policy_boundary() -> None:
             ConstraintCategory.MIN_POSITIONS,
             threshold=Decimal("2.5"),
         )
+
+
+def make_optimization_result(problem: OptimizationProblem) -> OptimizationResult:
+    covariance = problem.covariance_estimate
+    assert covariance is not None
+    alpha = validate_alpha_estimates(
+        problem.eligible_long_instrument_ids,
+        problem.alpha_estimates,
+        decision_timestamp=problem.decision_timestamp,
+        return_convention=covariance.return_convention,
+        frequency=covariance.frequency,
+    )
+    target_by_id = {instrument_id: Decimal("0.3") for instrument_id in covariance.instrument_ids}
+    target_weights = tuple(
+        AllocationWeight(
+            item.instrument_id,
+            target_by_id.get(item.instrument_id, Decimal(0)),
+        )
+        for item in problem.eligibility
+    )
+    current_weights = problem.portfolio_state.current_weights
+    transition_cost = problem.cost_model.estimate(
+        target_weights,
+        current_weights,
+        problem.portfolio_state.nav,
+        decision_timestamp=problem.decision_timestamp,
+    )
+    constraint_report = PortfolioConstraintEvaluator(problem.constraint_configuration).evaluate(
+        ConstraintEvaluationInput(
+            problem.decision_timestamp,
+            problem.input_snapshot_id,
+            target_weights,
+            current_weights,
+            problem.eligibility,
+            problem.portfolio_state.nav,
+            problem.portfolio_state.available_cash,
+            problem.liquidity_capacities,
+            transition_cost,
+        )
+    )
+    assert constraint_report.outcome.value == "SATISFIED"
+    weights = tuple(target_by_id[instrument_id] for instrument_id in covariance.instrument_ids)
+    risk_metrics = portfolio_risk_metrics(
+        tuple(float(weight) for weight in weights),
+        covariance,
+    )
+    expected_return = math.fsum(
+        item.expected_return_per_period * float(target_by_id[item.instrument_id])
+        for item in alpha
+        if item.expected_return_per_period is not None
+    )
+    cost_ratio = float(transition_cost.amount.amount / problem.portfolio_state.nav.amount)
+    objective = expected_return - (problem.risk_aversion / 2.0) * risk_metrics.variance - cost_ratio
+    solver_result = SolverResult(
+        SolverStatus.OPTIMAL,
+        tuple(float(weight) for weight in weights),
+        -objective,
+        1,
+        "deterministic test fixture",
+        0.0,
+        0.0,
+        0,
+        "scipy.optimize.SLSQP/test-fixture",
+    )
+    reproducibility = OptimizationEngine._reproducibility_metadata(
+        problem, alpha, solver_result, covariance
+    )
+    return OptimizationResult.create(
+        input_snapshot_id=problem.input_snapshot_id,
+        decision_timestamp=problem.decision_timestamp,
+        portfolio_id=problem.portfolio_state.portfolio_id,
+        target_weights=target_weights,
+        current_weights=current_weights,
+        expected_return_per_period=expected_return,
+        estimated_portfolio_variance=risk_metrics.variance,
+        estimated_portfolio_volatility=risk_metrics.volatility,
+        annualized_volatility=risk_metrics.annualized_volatility,
+        estimated_transition_cost=transition_cost,
+        turnover=constraint_report.turnover,
+        solver_result=solver_result,
+        constraint_report=constraint_report,
+        covariance_metadata=CovarianceMetadata.from_estimate(covariance),
+        risk_metrics=risk_metrics,
+        alpha_estimate_ids=tuple(item.alpha_estimate_id for item in alpha),
+        reproducibility_metadata=reproducibility,
+        objective_value=objective,
+    )
+
+
+def _recreate_result(
+    result: OptimizationResult,
+    **overrides: object,
+) -> OptimizationResult:
+    values: dict[str, object] = {
+        "input_snapshot_id": result.input_snapshot_id,
+        "decision_timestamp": result.decision_timestamp,
+        "portfolio_id": result.portfolio_id,
+        "target_weights": result.target_weights,
+        "current_weights": result.current_weights,
+        "expected_return_per_period": result.expected_return_per_period,
+        "estimated_portfolio_variance": result.estimated_portfolio_variance,
+        "estimated_portfolio_volatility": result.estimated_portfolio_volatility,
+        "annualized_volatility": result.annualized_volatility,
+        "estimated_transition_cost": result.estimated_transition_cost,
+        "turnover": result.turnover,
+        "solver_result": result.solver_result,
+        "constraint_report": result.constraint_report,
+        "covariance_metadata": result.covariance_metadata,
+        "risk_metrics": result.risk_metrics,
+        "alpha_estimate_ids": result.alpha_estimate_ids,
+        "reproducibility_metadata": result.reproducibility_metadata,
+        "objective_value": result.objective_value,
+    }
+    values.update(overrides)
+    return OptimizationResult.create(**values)
+
+
+def test_independent_risk_validation_approves_and_is_deterministic() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    validator = IndependentRiskValidationEngine()
+    first = validator.validate(problem, result)
+    second = validator.validate(problem, result)
+    assert first.decision is RiskDecision.APPROVED
+    assert first.failure_codes == ()
+    assert first.risk_metrics == result.risk_metrics
+    assert first.constraint_report == result.constraint_report
+    assert first.validation_id == second.validation_id
+
+
+def test_independent_risk_validation_rejects_tampered_risk_contributions() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    contributions = result.risk_metrics.marginal_contributions
+    assert contributions is not None
+    tampered_metrics = replace(
+        result.risk_metrics,
+        marginal_contributions=(contributions[0] + 1.0, *contributions[1:]),
+    )
+    tampered = _recreate_result(result, risk_metrics=tampered_metrics)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.RISK_METRIC_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_solver_target_weight_mismatch() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    tampered_weights = tuple(
+        AllocationWeight(
+            item.instrument_id,
+            item.weight + Decimal("0.01") if item.instrument_id == A else item.weight,
+        )
+        for item in result.target_weights
+    )
+    tampered = _recreate_result(result, target_weights=tampered_weights)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.SOLVER_WEIGHT_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_snapshot_and_lineage_mismatch() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    metadata = tuple(
+        sorted(
+            (
+                key,
+                "f" * 64 if key == "covariance_configuration_hash" else value,
+            )
+            for key, value in result.reproducibility_metadata
+        )
+    )
+    tampered = _recreate_result(
+        result,
+        input_snapshot_id="f" * 64,
+        reproducibility_metadata=metadata,
+    )
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.INPUT_SNAPSHOT_MISMATCH in report.failure_codes
+    assert RiskValidationCode.REPRODUCIBILITY_METADATA_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_handles_zero_volatility_explicitly() -> None:
+    covariance = covariance_estimate()
+    metrics = IndependentRiskValidationEngine()._independent_risk_metrics(
+        covariance.covariance_matrix,
+        covariance.instrument_ids,
+        {A: Decimal(0), B: Decimal(0)},
+        covariance.periods_per_year,
+    )
+    assert metrics.zero_volatility
+    assert metrics.variance == 0
+    assert metrics.volatility == 0
+    assert metrics.marginal_contributions is None
+    assert metrics.component_contributions is None
+
+
+def test_risk_validation_configuration_rejects_nonfinite_tolerances() -> None:
+    with pytest.raises(ValueError, match="relative_tolerance"):
+        RiskValidationConfiguration(relative_tolerance=float("nan"))
+    with pytest.raises(ValueError, match="absolute_tolerance"):
+        RiskValidationConfiguration(absolute_tolerance=0)
+
+
+def test_independent_risk_validation_rejects_expected_return_tampering() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    tampered = _recreate_result(
+        result,
+        expected_return_per_period=result.expected_return_per_period + 0.01,
+    )
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.EXPECTED_RETURN_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_transition_cost_tampering() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    tampered_cost = replace(
+        result.estimated_transition_cost,
+        amount=Money(
+            result.estimated_transition_cost.amount.amount + Decimal("1"),
+            USDT,
+        ),
+        instrument_costs=(),
+    )
+    tampered = _recreate_result(result, estimated_transition_cost=tampered_cost)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.TRANSITION_COST_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_nonlong_instrument_allocation() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    tampered_weights = tuple(
+        AllocationWeight(
+            item.instrument_id,
+            Decimal("0.001") if item.instrument_id == C else item.weight,
+        )
+        for item in result.target_weights
+    )
+    tampered = _recreate_result(result, target_weights=tampered_weights)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.INELIGIBLE_ALLOCATION in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_constraint_report_tampering() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    tampered_report = replace(
+        result.constraint_report,
+        evaluated_at=TimestampNs(result.decision_timestamp.value - 1),
+    )
+    tampered = _recreate_result(result, constraint_report=tampered_report)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.CONSTRAINT_REPORT_MISMATCH in report.failure_codes
+
+
+def test_risk_validation_report_rejects_content_tampering() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    report = IndependentRiskValidationEngine().validate(problem, result)
+    with pytest.raises(ValueError, match="ID does not match"):
+        replace(report, diagnostics=("tampered validation diagnostic",))
+
+
+def test_independent_risk_validation_rejects_unavailable_cost_configuration() -> None:
+    original_problem = make_problem()
+    result = make_optimization_result(original_problem)
+    unavailable_problem = make_problem(unavailable_spread=True)
+    report = IndependentRiskValidationEngine().validate(unavailable_problem, result)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.INPUT_SNAPSHOT_MISMATCH in report.failure_codes
+    assert RiskValidationCode.COST_RECOMPUTATION_FAILURE in report.failure_codes
+
+
+def test_independent_risk_validation_requires_original_covariance_input() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    problem_without_covariance = OptimizationProblem.create(
+        decision_timestamp=problem.decision_timestamp,
+        portfolio_state=problem.portfolio_state,
+        eligibility=problem.eligibility,
+        alpha_estimates=problem.alpha_estimates,
+        covariance_estimate=None,
+        constraint_configuration=problem.constraint_configuration,
+        liquidity_capacities=problem.liquidity_capacities,
+        cost_model=problem.cost_model,
+        risk_aversion=problem.risk_aversion,
+        solver_configuration=problem.solver_configuration,
+    )
+    report = IndependentRiskValidationEngine().validate(problem_without_covariance, result)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.MISSING_COVARIANCE in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_objective_tampering() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    tampered = _recreate_result(result, objective_value=result.objective_value + 0.01)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.OBJECTIVE_MISMATCH in report.failure_codes
+
+
+def test_risk_validation_report_enforces_all_immutable_field_invariants() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    report = IndependentRiskValidationEngine().validate(problem, result)
+    assert report.decision is RiskDecision.APPROVED
+    with pytest.raises(ValueError, match="identifiers must be lowercase SHA-256"):
+        replace(report, optimization_id="invalid")
+    with pytest.raises(ValueError, match="portfolio ID must be nonempty"):
+        replace(report, portfolio_id="")
+    with pytest.raises(ValueError, match="failure codes must be unique and ordered"):
+        replace(
+            report,
+            failure_codes=(
+                RiskValidationCode.REPRODUCIBILITY_METADATA_MISMATCH,
+                RiskValidationCode.INPUT_SNAPSHOT_MISMATCH,
+            ),
+        )
+    with pytest.raises(ValueError, match="diagnostics must be unique and ordered"):
+        replace(report, diagnostics=("z-diagnostic", "a-diagnostic"))
+    with pytest.raises(ValueError, match="metadata must be unique and ordered"):
+        replace(report, reproducibility_metadata=(("z", "1"), ("a", "1")))
+    with pytest.raises(ValueError, match="cannot contain failure codes"):
+        replace(report, failure_codes=(RiskValidationCode.INVALID_ALPHA,))
+    with pytest.raises(ValueError, match="requires complete recomputed evidence"):
+        replace(report, risk_metrics=None)
+    with pytest.raises(ValueError, match="requires an explicit failure code"):
+        replace(report, decision=RiskDecision.REJECTED, failure_codes=())
+    with pytest.raises(ValueError, match="expected return must be finite"):
+        replace(report, expected_return_per_period=float("nan"))
+    with pytest.raises(ValueError, match="turnover must be finite and nonnegative"):
+        replace(report, turnover=Decimal("-1"))
+    with pytest.raises(ValueError, match="risk metrics must be finite"):
+        replace(report, risk_metrics=replace(report.risk_metrics, variance=float("nan")))
+    with pytest.raises(ValueError, match="variance and volatility must be nonnegative"):
+        replace(report, risk_metrics=replace(report.risk_metrics, variance=-1.0))
+    with pytest.raises(ValueError, match="annualized volatility must be nonnegative"):
+        replace(
+            report,
+            risk_metrics=replace(report.risk_metrics, annualized_volatility=-1.0),
+        )
+    with pytest.raises(ValueError, match="zero-volatility metrics"):
+        replace(
+            report,
+            risk_metrics=replace(report.risk_metrics, zero_volatility=True),
+        )
+    with pytest.raises(ValueError, match="require risk contributions"):
+        replace(
+            report,
+            risk_metrics=replace(
+                report.risk_metrics,
+                marginal_contributions=None,
+                component_contributions=None,
+                component_contribution_sum=None,
+            ),
+        )
+    with pytest.raises(ValueError, match="dimensions differ"):
+        replace(
+            report,
+            risk_metrics=replace(
+                report.risk_metrics,
+                component_contributions=(0.1,),
+            ),
+        )
+    with pytest.raises(ValueError, match="must reconcile to volatility"):
+        replace(
+            report,
+            risk_metrics=replace(
+                report.risk_metrics,
+                component_contribution_sum=(report.risk_metrics.component_contribution_sum + 1.0),
+            ),
+        )
+    with pytest.raises(ValueError, match="contributions must be finite"):
+        replace(
+            report,
+            risk_metrics=replace(
+                report.risk_metrics,
+                marginal_contributions=(float("nan"), 0.0),
+            ),
+        )
+    non_satisfied = next(
+        outcome for outcome in ConstraintOutcome if outcome is not ConstraintOutcome.SATISFIED
+    )
+    with pytest.raises(ValueError, match="requires a satisfied constraint report"):
+        replace(
+            report,
+            constraint_report=replace(report.constraint_report, outcome=non_satisfied),
+        )
+    with pytest.raises(ValueError, match="policy version must be nonempty"):
+        RiskValidationConfiguration(numerical_policy_version=" ")
+
+
+def test_risk_validation_rejects_timestamp_portfolio_and_state_mismatch() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    validator = IndependentRiskValidationEngine()
+    timestamp_result = _recreate_result(
+        result,
+        decision_timestamp=TimestampNs(result.decision_timestamp.value + 1),
+    )
+    assert (
+        RiskValidationCode.DECISION_TIMESTAMP_MISMATCH
+        in validator.validate(problem, timestamp_result).failure_codes
+    )
+    portfolio_result = _recreate_result(result, portfolio_id="different-portfolio")
+    assert (
+        RiskValidationCode.PORTFOLIO_ID_MISMATCH
+        in validator.validate(problem, portfolio_result).failure_codes
+    )
+    current_result = _recreate_result(
+        result,
+        current_weights=(AllocationWeight(A, Decimal("0.1")),),
+    )
+    assert (
+        RiskValidationCode.CURRENT_WEIGHTS_MISMATCH
+        in validator.validate(problem, current_result).failure_codes
+    )
+
+
+def test_risk_validation_rejects_universe_covariance_and_alpha_mismatch() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    validator = IndependentRiskValidationEngine()
+    missing_instrument = _recreate_result(
+        result,
+        target_weights=tuple(item for item in result.target_weights if item.instrument_id != D),
+    )
+    assert (
+        RiskValidationCode.TARGET_UNIVERSE_MISMATCH
+        in validator.validate(problem, missing_instrument).failure_codes
+    )
+    tampered_covariance = replace(
+        result.covariance_metadata,
+        configuration_hash="f" * 64,
+    )
+    covariance_result = _recreate_result(
+        result,
+        covariance_metadata=tampered_covariance,
+    )
+    assert (
+        RiskValidationCode.COVARIANCE_METADATA_MISMATCH
+        in validator.validate(problem, covariance_result).failure_codes
+    )
+    alpha_result = _recreate_result(result, alpha_estimate_ids=("f" * 64,))
+    assert (
+        RiskValidationCode.ALPHA_REFERENCE_MISMATCH
+        in validator.validate(problem, alpha_result).failure_codes
+    )
+
+
+def test_independent_risk_validation_rejects_turnover_and_solver_objective_mismatch() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    validator = IndependentRiskValidationEngine()
+    turnover_result = _recreate_result(
+        result,
+        turnover=result.turnover + Decimal("0.01"),
+    )
+    assert (
+        RiskValidationCode.TURNOVER_MISMATCH
+        in validator.validate(problem, turnover_result).failure_codes
+    )
+    solver_result = replace(
+        result.solver_result,
+        objective_value=result.solver_result.objective_value + 0.01,
+    )
+    objective_result = _recreate_result(result, solver_result=solver_result)
+    report = validator.validate(problem, objective_result)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.OBJECTIVE_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_marks_missing_alpha_as_indeterminate_evidence() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    missing_alpha_problem = OptimizationProblem.create(
+        decision_timestamp=problem.decision_timestamp,
+        portfolio_state=problem.portfolio_state,
+        eligibility=problem.eligibility,
+        alpha_estimates=(),
+        covariance_estimate=problem.covariance_estimate,
+        constraint_configuration=problem.constraint_configuration,
+        liquidity_capacities=problem.liquidity_capacities,
+        cost_model=problem.cost_model,
+        risk_aversion=problem.risk_aversion,
+        solver_configuration=problem.solver_configuration,
+    )
+    report = IndependentRiskValidationEngine().validate(missing_alpha_problem, result)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.INVALID_ALPHA in report.failure_codes
+    assert RiskValidationCode.INPUT_SNAPSHOT_MISMATCH in report.failure_codes
+
+
+@pytest.mark.parametrize(
+    ("matrix", "weights", "message"),
+    [
+        (((1.0,),), {A: Decimal(1), B: Decimal(1)}, "dimensions or values are invalid"),
+        (
+            ((float("nan"), 0.0), (0.0, 1.0)),
+            {A: Decimal(1), B: Decimal(1)},
+            "dimensions or values are invalid",
+        ),
+        (((1.0, 0.5), (0.0, 1.0)), {A: Decimal(1), B: Decimal(1)}, "not symmetric"),
+        (((1.0, 2.0), (2.0, 1.0)), {A: Decimal(1), B: Decimal(1)}, "not positive semidefinite"),
+        (
+            ((1.0, 0.0), (0.0, 1.0)),
+            {A: Decimal("1e200"), B: Decimal("1e200")},
+            "risk scale is non-finite",
+        ),
+        (((1.0, 0.0), (0.0, 1.0)), {A: Decimal("NaN"), B: Decimal(1)}, "weights must be finite"),
+    ],
+)
+def test_independent_risk_calculation_rejects_invalid_numerical_inputs(
+    matrix: tuple[tuple[float, ...], ...],
+    weights: dict[object, Decimal],
+    message: str,
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        IndependentRiskValidationEngine()._independent_risk_metrics(
+            matrix,
+            (A, B),
+            weights,
+            365,
+        )
+
+
+def test_risk_metric_reconciliation_checks_every_reported_component() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    metrics = result.risk_metrics
+    validator = IndependentRiskValidationEngine()
+    assert not validator._risk_metrics_match(
+        replace(metrics, variance=metrics.variance + 1.0), metrics
+    )
+    assert not validator._risk_metrics_match(
+        replace(metrics, volatility=metrics.volatility + 1.0), metrics
+    )
+    assert not validator._risk_metrics_match(
+        replace(metrics, zero_volatility=not metrics.zero_volatility), metrics
+    )
+    assert not validator._risk_metrics_match(
+        replace(metrics, annualized_volatility=metrics.annualized_volatility + 1.0),
+        metrics,
+    )
+    assert not validator._risk_metrics_match(
+        replace(
+            metrics,
+            marginal_contributions=(
+                metrics.marginal_contributions[0] + 1.0,
+                *metrics.marginal_contributions[1:],
+            ),
+        ),
+        metrics,
+    )
+    assert not validator._risk_metrics_match(
+        replace(
+            metrics,
+            component_contributions=(
+                metrics.component_contributions[0] + 1.0,
+                *metrics.component_contributions[1:],
+            ),
+        ),
+        metrics,
+    )
+    assert not validator._risk_metrics_match(
+        replace(metrics, component_contribution_sum=metrics.component_contribution_sum + 1.0),
+        metrics,
+    )
+    assert validator._optional_close(None, None)
+    assert not validator._optional_close(None, 0.0)
+    assert validator._tuple_close(None, None)
+    assert not validator._tuple_close((1.0,), (1.0, 2.0))
+    assert not validator._tuple_close((1.0,), (2.0,))
+
+
+def test_independent_risk_validation_returns_indeterminate_when_covariance_is_absent() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    problem_without_covariance = OptimizationProblem.create(
+        decision_timestamp=problem.decision_timestamp,
+        portfolio_state=problem.portfolio_state,
+        eligibility=problem.eligibility,
+        alpha_estimates=problem.alpha_estimates,
+        covariance_estimate=None,
+        constraint_configuration=problem.constraint_configuration,
+        liquidity_capacities=problem.liquidity_capacities,
+        cost_model=problem.cost_model,
+        risk_aversion=problem.risk_aversion,
+        solver_configuration=problem.solver_configuration,
+    )
+    matching_result = _recreate_result(
+        result,
+        input_snapshot_id=problem_without_covariance.input_snapshot_id,
+    )
+    report = IndependentRiskValidationEngine().validate(problem_without_covariance, matching_result)
+    assert report.decision is RiskDecision.INDETERMINATE
+    assert report.failure_codes == (RiskValidationCode.MISSING_COVARIANCE,)

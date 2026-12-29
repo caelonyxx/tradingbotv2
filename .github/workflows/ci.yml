@@ -9,12 +9,14 @@ on:
       - "stage-4/**"
       - "stage-5/**"
       - "stage-6/**"
+      - "stage-7/**"
   pull_request:
     branches:
       - "main"
       - "stage-2/**"
       - "stage-3/**"
       - "stage-4/**"
+      - "stage-7/**"
   workflow_dispatch:
 
 permissions:
@@ -97,6 +99,15 @@ jobs:
           --cov-fail-under=95
           tests/unit/strategies/test_multi_instrument.py
           tests/property/strategies/test_multi_instrument_properties.py
+
+      - name: Check Stage 7.3 independent risk-validation coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.optimization.validation
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/optimization/test_engine.py
+          -k "risk_validation or independent_risk_calculation or risk_metric_reconciliation"
 
       - name: Check Stage 4 event-engine coverage
         run: >-

@@ -68,6 +68,13 @@ from momentum_research_lab.optimization.solver import (
     SolverResult,
     SolverStatus,
 )
+from momentum_research_lab.optimization.validation import (
+    IndependentRiskValidationEngine,
+    RiskDecision,
+    RiskValidationCode,
+    RiskValidationConfiguration,
+    RiskValidationReport,
+)
 
 __all__ = [
     "AlphaEstimate",
@@ -105,6 +112,11 @@ __all__ = [
     "OptimizationNoAllocation",
     "OptimizationProblem",
     "OptimizationResult",
+    "IndependentRiskValidationEngine",
+    "RiskDecision",
+    "RiskValidationCode",
+    "RiskValidationConfiguration",
+    "RiskValidationReport",
     "PortfolioRiskMetrics",
     "PortfolioState",
     "RiskCalculationError",
