@@ -5,11 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.engine.events.idempotency import IdempotencySnapshot
 from momentum_research_lab.execution.costs.attribution import ExecutionCostReport
+
+if TYPE_CHECKING:
+    from momentum_research_lab.execution.oms.batch import PendingBatchPlan
 
 
 class OrderState(StrEnum):
@@ -227,7 +231,7 @@ class OmsCheckpoint:
     transitions: tuple[OrderTransition, ...]
     event_digests: tuple[tuple[str, str], ...]
     stage4_idempotency_entries: tuple[tuple[str, str | None, str], ...] = ()
-    pending_batch_plans: tuple[object, ...] = ()
+    pending_batch_plans: tuple[PendingBatchPlan, ...] = ()
 
     def __post_init__(self) -> None:
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
