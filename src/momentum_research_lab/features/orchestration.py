@@ -357,6 +357,7 @@ class FeatureOrchestrator:
                     str(context.dataset_revision_id),
                     observation.source_record_id,
                     tuple(item.feature_result_id for item in dependencies),
+                    computation.input_record_ids or (observation.source_record_id,),
                 ).digest
             ),
             input_count=computation.input_count,
