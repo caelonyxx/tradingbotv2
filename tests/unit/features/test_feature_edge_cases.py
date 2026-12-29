@@ -985,3 +985,36 @@ def test_quote_volume_anomaly_rejects_unrepresentable_current_volume() -> None:
     result = feature.update(huge, (), state)
     assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
     assert result.value is None
+
+
+def test_volatility_regime_rejects_inconsistent_full_window_and_missing_snapshot_fields() -> None:
+    from momentum_research_lab.computation.operators.rolling_quantile import RollingQuantile
+    from momentum_research_lab.features.regime.combined import VolatilityRegimeState
+
+    feature = VolatilityRegimeFeature()
+    item = obs(273)
+    inconsistent = VolatilityRegimeState(
+        RollingQuantile(252, 0.5),
+        deque([1] * 252, maxlen=252),
+        deque([f"rv-{index}" for index in range(252)], maxlen=252),
+    )
+    with pytest.raises(ValueError, match="median unexpectedly unavailable"):
+        feature.update(
+            item,
+            (dep(item, "volatility.realized_log_return.20d", 0.2),),
+            inconsistent,
+        )
+    with pytest.raises(KeyError):
+        feature.restore_state(FeatureStateSnapshot(1, (RollingQuantile(252, 0.5).snapshot(),), ()))
+
+
+def test_stateless_regime_features_reject_state_and_restore_calls() -> None:
+    item = obs(300)
+    with pytest.raises(ValueError, match="one stateless dependency"):
+        MomentumRegimeFeature().update(item, (), object())
+    with pytest.raises(ValueError, match="three stateless dependencies"):
+        CombinedMarketStateFeature().update(item, (), object())
+    with pytest.raises(ValueError, match="no restorable state"):
+        MomentumRegimeFeature().restore_state(FeatureStateSnapshot(1, (), ()))
+    with pytest.raises(ValueError, match="no restorable state"):
+        CombinedMarketStateFeature().restore_state(FeatureStateSnapshot(1, (), ()))
