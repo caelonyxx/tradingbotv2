@@ -49,11 +49,15 @@ def validate_execution_cost_report(report: ExecutionCostReport) -> None:
         raise ValueError("estimated slippage requires a positive rate")
     if report.slippage_status is CostStatus.ZERO and report.slippage_rate_bps != 0:
         raise ValueError("zero slippage requires a zero rate")
-    if report.slippage_status in (
-        CostStatus.UNAVAILABLE,
-        CostStatus.UNMODELED,
-        CostStatus.NOT_APPLICABLE,
-    ) and report.slippage_rate_bps is not None:
+    if (
+        report.slippage_status
+        in (
+            CostStatus.UNAVAILABLE,
+            CostStatus.UNMODELED,
+            CostStatus.NOT_APPLICABLE,
+        )
+        and report.slippage_rate_bps is not None
+    ):
         raise ValueError("unmodeled slippage cannot claim a rate")
     if not all(
         value.is_finite()
