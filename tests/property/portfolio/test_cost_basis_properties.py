@@ -1,7 +1,6 @@
 from decimal import Decimal, localcontext
 
-from hypothesis import given
-from hypothesis import strategies as st
+from hypothesis import given, strategies as st
 
 from momentum_research_lab.portfolio.cost_basis import purchase_cost_basis, sale_cost_basis
 
