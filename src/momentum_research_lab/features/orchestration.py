@@ -197,7 +197,13 @@ class FeatureOrchestrator:
             if cached is not None:
                 return cached
             state = self._states.get(state_key)
-            computation = registration.feature.compute(feature_observation, dependencies, state)
+            if state is None:
+                state = registration.feature.initialize(feature_observation)
+            if metadata.stateful and state is None:
+                raise ValueError("stateful feature initialization must return state")
+            if not metadata.stateful and state is not None:
+                raise ValueError("stateless feature initialization must not return state")
+            computation = registration.feature.update(feature_observation, dependencies, state)
             if metadata.stateful and computation.state is None:
                 raise ValueError("stateful feature computation must return state")
             if not metadata.stateful and computation.state is not None:
