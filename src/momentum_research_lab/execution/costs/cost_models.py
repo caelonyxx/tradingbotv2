@@ -12,6 +12,7 @@ from momentum_research_lab.execution.costs.base import (
     CostComponent,
     CostRateAssumption,
     CostStatus,
+    PriceAdjustmentResult,
 )
 from momentum_research_lab.execution.costs.commission import BpsCommissionModel, CommissionModel
 from momentum_research_lab.execution.costs.market_impact import (
@@ -40,6 +41,8 @@ class ExecutionCostScenario:
     slippage_bps: Decimal
 
     def __post_init__(self) -> None:
+        if not isinstance(self.name, ExecutionCostScenarioName):
+            raise TypeError("scenario name must use ExecutionCostScenarioName")
         if not isinstance(self.commission_bps, Decimal) or not isinstance(
             self.slippage_bps, Decimal
         ):
@@ -213,7 +216,7 @@ class ExecutionCostEngine:
 
     @staticmethod
     def _validate_adjustment(
-        result,
+        result: PriceAdjustmentResult,
         quantity: Quantity,
         reference_price: Price,
         side: OrderSide,
