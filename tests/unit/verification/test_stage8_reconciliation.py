@@ -235,8 +235,7 @@ def test_accounting_and_oms_invariants_reconcile_independent_ledger_evidence() -
         is InvariantStatus.INDETERMINATE
     )
     assert (
-        by_id[AccountingInvariantId.TARGET_ACTUAL_HOLDINGS].status
-        is InvariantStatus.INDETERMINATE
+        by_id[AccountingInvariantId.TARGET_ACTUAL_HOLDINGS].status is InvariantStatus.INDETERMINATE
     )
     assert report.report_id == CrossStageReconciliationEngine().reconcile(evidence).report_id
 
@@ -275,8 +274,7 @@ def test_oms_duplicate_missing_and_mismatched_fill_evidence_fails_closed() -> No
     duplicate_results = {item.invariant_id: item for item in duplicate.results}
     assert duplicate_results[AccountingInvariantId.OMS_FILL_LEDGER].status is InvariantStatus.FAIL
     assert (
-        duplicate_results[AccountingInvariantId.OMS_ORDER_QUANTITY].status
-        is InvariantStatus.FAIL
+        duplicate_results[AccountingInvariantId.OMS_ORDER_QUANTITY].status is InvariantStatus.FAIL
     )
     assert duplicate_results[AccountingInvariantId.OMS_INVENTORY].status is InvariantStatus.FAIL
 
@@ -373,18 +371,15 @@ def make_lineage_evidence(
     )
 
 
-def test_stage5_stage7_and_stage5_stage6_links_reconcile_but_stage7_execution_is_unlinked(
-) -> None:
+def test_stage5_stage7_and_stage5_stage6_links_reconcile_but_stage7_execution_is_unlinked() -> None:
     report = CrossStageReconciliationEngine().reconcile(make_lineage_evidence())
     by_id = {item.invariant_id: item for item in report.results}
     assert (
-        by_id[AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE].status
-        is InvariantStatus.PASS
+        by_id[AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE].status is InvariantStatus.PASS
     )
     assert by_id[AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE].status is InvariantStatus.PASS
     assert (
-        by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status
-        is InvariantStatus.PASS
+        by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status is InvariantStatus.PASS
     )
     assert (
         by_id[AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE].status
@@ -440,8 +435,7 @@ def test_lineage_mismatches_and_rejected_risk_execution_are_failures() -> None:
     by_id = {item.invariant_id: item for item in report.results}
     assert by_id[AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE].status is InvariantStatus.FAIL
     assert (
-        by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status
-        is InvariantStatus.FAIL
+        by_id[AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE].status is InvariantStatus.FAIL
     )
     assert (
         by_id[AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE].status
@@ -475,7 +469,8 @@ def test_target_actual_weight_difference_is_reported_not_mislabeled_as_accountin
         ReconciliationEvidence(target_proposal=proposal, account_snapshot=evidence.account_snapshot)
     )
     result = next(
-        item for item in report.results
+        item
+        for item in report.results
         if item.invariant_id is AccountingInvariantId.TARGET_ACTUAL_HOLDINGS
     )
     assert result.status is InvariantStatus.INDETERMINATE
@@ -521,9 +516,9 @@ def test_registry_and_report_validation_reject_inconsistent_or_unverifiable_defi
         Decimal(0),
         InvariantSeverity.MEDIUM,
     )
-    unknown = CrossStageReconciliationEngine(
-        AccountingInvariantRegistry((custom,))
-    ).reconcile(ReconciliationEvidence())
+    unknown = CrossStageReconciliationEngine(AccountingInvariantRegistry((custom,))).reconcile(
+        ReconciliationEvidence()
+    )
     assert unknown.status is InvariantStatus.INDETERMINATE
     assert "no validator" in unknown.results[0].diagnostic
 
@@ -608,9 +603,7 @@ def test_stage5_to_stage7_lineage_rejects_missing_unresolved_and_mismatched_deci
         ),
     )
     for problem in variants:
-        report = engine.reconcile(
-            replace(evidence, optimization_problem=problem)
-        )
+        report = engine.reconcile(replace(evidence, optimization_problem=problem))
         result = next(
             item for item in report.results
             if item.invariant_id is AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE
@@ -630,11 +623,10 @@ def test_explicit_optimizer_and_risk_ids_allow_stage7_to_stage6_link_pass() -> N
         optimization_id=evidence.optimization_result.optimization_id,
         risk_validation_id=evidence.risk_validation_report.validation_id,
     )
-    report = CrossStageReconciliationEngine().reconcile(
-        replace(evidence, rebalance_plan=plan)
-    )
+    report = CrossStageReconciliationEngine().reconcile(replace(evidence, rebalance_plan=plan))
     result = next(
-        item for item in report.results
+        item
+        for item in report.results
         if item.invariant_id is AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK
     )
     assert result.status is InvariantStatus.PASS
@@ -651,11 +643,10 @@ def test_journal_sequence_tampering_is_detected() -> None:
         evidence.journal.schema_version,
         evidence.journal.transactions[:-1] + (last,),
     )
-    report = CrossStageReconciliationEngine().reconcile(
-        replace(evidence, journal=journal)
-    )
+    report = CrossStageReconciliationEngine().reconcile(replace(evidence, journal=journal))
     result = next(
-        item for item in report.results
+        item
+        for item in report.results
         if item.invariant_id is AccountingInvariantId.JOURNAL_HASH_CHAIN
     )
     assert result.status is InvariantStatus.FAIL
@@ -726,11 +717,10 @@ def test_accounting_invariants_detect_inventory_cost_fee_pnl_and_snapshot_mismat
 def test_fill_cash_flow_rejects_fee_or_notional_mismatch() -> None:
     evidence = make_accounting_evidence()
     bad_fill = replace(evidence.oms_fills[0], fee=Decimal("2"))
-    report = CrossStageReconciliationEngine().reconcile(
-        replace(evidence, oms_fills=(bad_fill,))
-    )
+    report = CrossStageReconciliationEngine().reconcile(replace(evidence, oms_fills=(bad_fill,)))
     result = next(
-        item for item in report.results
+        item
+        for item in report.results
         if item.invariant_id is AccountingInvariantId.FILL_CASH_FLOW
     )
     assert result.status is InvariantStatus.FAIL
@@ -828,9 +818,7 @@ def test_missing_transition_history_and_missing_fill_journal_entry_are_detected(
     evidence = make_accounting_evidence()
     engine = CrossStageReconciliationEngine()
 
-    missing_transitions = engine.reconcile(
-        replace(evidence, oms_transitions=())
-    )
+    missing_transitions = engine.reconcile(replace(evidence, oms_transitions=()))
     transition_result = next(
         item for item in missing_transitions.results
         if item.invariant_id is AccountingInvariantId.OMS_TRANSITION_CHAIN
@@ -841,9 +829,7 @@ def test_missing_transition_history_and_missing_fill_journal_entry_are_detected(
         evidence.journal.schema_version,
         evidence.journal.transactions[:-1],
     )
-    missing_cash_entry = engine.reconcile(
-        replace(evidence, journal=journal_without_fill)
-    )
+    missing_cash_entry = engine.reconcile(replace(evidence, journal=journal_without_fill))
     cash_result = next(
         item for item in missing_cash_entry.results
         if item.invariant_id is AccountingInvariantId.FILL_CASH_FLOW
