@@ -136,8 +136,13 @@ class AllocationAudit:
 
     def __post_init__(self) -> None:
         values = (
-            self.configured_count, self.eligible_count, self.valid_count,
-            self.invalid_count, self.long_count, self.flat_count, self.excluded_count,
+            self.configured_count,
+            self.eligible_count,
+            self.valid_count,
+            self.invalid_count,
+            self.long_count,
+            self.flat_count,
+            self.excluded_count,
         )
         if any(value < 0 for value in values):
             raise ValueError("allocation counts must be nonnegative")
@@ -185,20 +190,24 @@ class TargetPortfolioProposal:
             char not in "0123456789abcdef" for char in self.proposal_id
         ):
             raise ValueError("proposal_id must be lowercase SHA-256")
-        expected = sha256(canonical_json_bytes({
-            "strategy_id": self.strategy_id,
-            "strategy_version": self.strategy_version,
-            "decision_ts_ns": self.decision_ts_ns,
-            "snapshot_cutoff_ns": self.snapshot_cutoff_ns,
-            "eligible_execution_ts_ns": self.eligible_execution_ts_ns,
-            "dataset_id": self.dataset_id,
-            "dataset_revision_id": self.dataset_revision_id,
-            "configuration_hash": self.configuration_hash,
-            "universe_revision": self.universe_revision,
-            "weights": self.weights,
-            "audit": self.audit,
-            "exclusions": self.exclusions,
-        })).hexdigest()
+        expected = sha256(
+            canonical_json_bytes(
+                {
+                    "strategy_id": self.strategy_id,
+                    "strategy_version": self.strategy_version,
+                    "decision_ts_ns": self.decision_ts_ns,
+                    "snapshot_cutoff_ns": self.snapshot_cutoff_ns,
+                    "eligible_execution_ts_ns": self.eligible_execution_ts_ns,
+                    "dataset_id": self.dataset_id,
+                    "dataset_revision_id": self.dataset_revision_id,
+                    "configuration_hash": self.configuration_hash,
+                    "universe_revision": self.universe_revision,
+                    "weights": self.weights,
+                    "audit": self.audit,
+                    "exclusions": self.exclusions,
+                }
+            )
+        ).hexdigest()
         if self.proposal_id != expected:
             raise ValueError("proposal content digest mismatch")
 
@@ -239,8 +248,7 @@ def classify_universe_member(
     if metadata.valid_to_ns is not None and metadata.valid_to_ns.value <= decision_ts_ns.value:
         return UniverseEligibility.UNKNOWN_STATUS, "METADATA_VALIDITY_INTERVAL_CLOSED"
     if metadata.valid_from_ns.value > decision_ts_ns.value or (
-        metadata.listing_at_ns is not None
-        and metadata.listing_at_ns.value > decision_ts_ns.value
+        metadata.listing_at_ns is not None and metadata.listing_at_ns.value > decision_ts_ns.value
     ):
         return UniverseEligibility.NOT_YET_LISTED, "NOT_YET_LISTED_AT_DECISION"
     if (
@@ -316,8 +324,10 @@ class MultiInstrumentProposalEngine:
         unknown: list[InstrumentExclusion] = []
         for member in ordered_universe:
             status, reason = classify_universe_member(
-                member, decision_ts_ns=decision_ts_ns,
-                snapshot_cutoff_ns=snapshot_cutoff_ns, quote_currency=self.quote_currency
+                member,
+                decision_ts_ns=decision_ts_ns,
+                snapshot_cutoff_ns=snapshot_cutoff_ns,
+                quote_currency=self.quote_currency,
             )
             if status is UniverseEligibility.ELIGIBLE:
                 eligible.append(member)
@@ -341,10 +351,13 @@ class MultiInstrumentProposalEngine:
             decision = by_id.get(instrument_id)
             if decision is None:
                 invalid_count += 1
-                exclusions.append(InstrumentExclusion(
-                    instrument_id, "MISSING_STRATEGY_DECISION",
-                    "No strategy decision was supplied for this eligible instrument.",
-                ))
+                exclusions.append(
+                    InstrumentExclusion(
+                        instrument_id,
+                        "MISSING_STRATEGY_DECISION",
+                        "No strategy decision was supplied for this eligible instrument.",
+                    )
+                )
                 continue
             if (
                 decision.decision_ts_ns != decision_ts_ns
@@ -359,18 +372,23 @@ class MultiInstrumentProposalEngine:
                 or decision.universe_revision != universe_revision
             ):
                 invalid_count += 1
-                exclusions.append(InstrumentExclusion(
-                    instrument_id, "DECISION_CONTEXT_MISMATCH",
-                    "Strategy decision identity or point-in-time context does not match proposal.",
-                ))
+                exclusions.append(
+                    InstrumentExclusion(
+                        instrument_id,
+                        "DECISION_CONTEXT_MISMATCH",
+                        "Strategy decision identity or point-in-time context does not match proposal.",
+                    )
+                )
                 continue
             if not decision.is_valid:
                 invalid_count += 1
-                exclusions.append(InstrumentExclusion(
-                    instrument_id,
-                    decision.validity_reason_code or "INVALID_STRATEGY_DECISION",
-                    decision.validity_reason or "Strategy decision is invalid.",
-                ))
+                exclusions.append(
+                    InstrumentExclusion(
+                        instrument_id,
+                        decision.validity_reason_code or "INVALID_STRATEGY_DECISION",
+                        decision.validity_reason or "Strategy decision is invalid.",
+                    )
+                )
                 continue
             valid_count += 1
             if decision.signal_direction is SignalDirection.LONG:
@@ -446,8 +464,13 @@ class MultiInstrumentProposalEngine:
 
     @staticmethod
     def _rejected(
-        configured: int, eligible: int, valid: int, invalid: int,
-        long: int, flat: int, exclusions: tuple[InstrumentExclusion, ...],
+        configured: int,
+        eligible: int,
+        valid: int,
+        invalid: int,
+        long: int,
+        flat: int,
+        exclusions: tuple[InstrumentExclusion, ...],
         reason: str,
     ) -> ProposalOutcome:
         audit = AllocationAudit(configured, eligible, valid, invalid, long, flat, len(exclusions))
