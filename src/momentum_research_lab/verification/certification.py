@@ -288,11 +288,18 @@ def certify_release(
         status = ReleaseStatus.NOT_EVALUATED
     elif any(x.severity is EvidenceSeverity.CRITICAL and x.code == "UNRESOLVED_FAIL" for x in ordered):
         status = ReleaseStatus.REJECTED
-    elif any(x.severity in _BLOCKING_SEVERITIES for x in ordered):
+    elif any(
+        x.severity in _BLOCKING_SEVERITIES
+        and x.code not in {"MISSING_REQUIRED_CATEGORY", "NO_EVIDENCE"}
+        for x in ordered
+    ):
         status = ReleaseStatus.BLOCKED
-    elif missing_categories:
+    elif missing_categories or missing_metadata:
         status = ReleaseStatus.IN_PROGRESS
-    elif any(x.severity is EvidenceSeverity.MEDIUM for x in ordered):
+    elif any(
+        x.severity is EvidenceSeverity.MEDIUM and x.code.startswith("UNRESOLVED_")
+        for x in ordered
+    ):
         status = ReleaseStatus.CONDITIONAL
     else:
         status = ReleaseStatus.CERTIFIED
