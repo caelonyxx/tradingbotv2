@@ -13,7 +13,9 @@ class SlippageModel(Protocol):
     model_id: str
     model_version: str
 
-    def adjust(self, quantity: Quantity, reference_price: Price, side: OrderSide) -> PriceAdjustmentResult: ...
+    def adjust(
+        self, quantity: Quantity, reference_price: Price, side: OrderSide
+    ) -> PriceAdjustmentResult: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,21 +25,36 @@ class FixedAdverseSlippageModel:
     model_version: str = "1.0.0"
 
     def __post_init__(self) -> None:
-        if not self.rate_bps.is_finite() or self.rate_bps < 0 or self.rate_bps >= Decimal("10000"):
-            raise ValueError("slippage rate must be finite and in [0, 10000) bps")
+        if not isinstance(self.rate_bps, Decimal):
+            raise TypeError("slippage rate must use Decimal")
+        if not self.rate_bps.is_finite() or self.rate_bps < 0:
+            raise ValueError("slippage rate must be finite and nonnegative")
+        if self.rate_bps >= Decimal("10000"):
+            raise ValueError("slippage rate must be less than 10000 basis points")
         if not self.model_id.strip() or not self.model_version.strip():
             raise ValueError("slippage model identity must be nonempty")
 
-    def adjust(self, quantity: Quantity, reference_price: Price, side: OrderSide) -> PriceAdjustmentResult:
+    def adjust(
+        self, quantity: Quantity, reference_price: Price, side: OrderSide
+    ) -> PriceAdjustmentResult:
+        if quantity.amount <= 0:
+            raise ValueError("slippage requires positive executed quantity")
         with localcontext() as ctx:
             ctx.prec = 34
             rate = self.rate_bps / Decimal("10000")
-            multiplier = Decimal(1) + rate if side is OrderSide.BUY else Decimal(1) - rate
+            multiplier = (
+                Decimal(1) + rate if side is OrderSide.BUY else Decimal(1) - rate
+            )
             adjusted = reference_price.amount * multiplier
             sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
             cost = quantity.amount * sign * (adjusted - reference_price.amount)
         status = CostStatus.ZERO if self.rate_bps == 0 else CostStatus.ESTIMATED
         return PriceAdjustmentResult(
-            status, reference_price.amount, adjusted, cost, self.rate_bps,
-            self.model_id, self.model_version,
+            status,
+            reference_price.amount,
+            adjusted,
+            cost,
+            self.rate_bps,
+            self.model_id,
+            self.model_version,
         )
