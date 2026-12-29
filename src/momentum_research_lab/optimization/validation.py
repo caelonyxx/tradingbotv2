@@ -168,6 +168,35 @@ class RiskValidationReport:
                 raise ValueError("independent risk metrics must be finite")
             if self.risk_metrics.variance < 0 or self.risk_metrics.volatility < 0:
                 raise ValueError("independent variance and volatility must be nonnegative")
+            if (
+                self.risk_metrics.annualized_volatility is not None
+                and self.risk_metrics.annualized_volatility < 0
+            ):
+                raise ValueError("independent annualized volatility must be nonnegative")
+            if self.risk_metrics.zero_volatility and (
+                self.risk_metrics.marginal_contributions is not None
+                or self.risk_metrics.component_contributions is not None
+                or self.risk_metrics.component_contribution_sum is not None
+            ):
+                raise ValueError("zero-volatility metrics must preserve undefined contributions")
+            if not self.risk_metrics.zero_volatility and (
+                self.risk_metrics.marginal_contributions is None
+                or self.risk_metrics.component_contributions is None
+                or self.risk_metrics.component_contribution_sum is None
+            ):
+                raise ValueError("nonzero-volatility metrics require risk contributions")
+            if self.risk_metrics.component_contributions is not None and (
+                len(self.risk_metrics.component_contributions)
+                != len(self.risk_metrics.marginal_contributions or ())
+            ):
+                raise ValueError("marginal and component risk contribution dimensions differ")
+            if self.risk_metrics.component_contribution_sum is not None and not math.isclose(
+                self.risk_metrics.component_contribution_sum,
+                self.risk_metrics.volatility,
+                rel_tol=1e-10,
+                abs_tol=1e-12,
+            ):
+                raise ValueError("component risk contributions must reconcile to volatility")
             for contributions in (
                 self.risk_metrics.marginal_contributions,
                 self.risk_metrics.component_contributions,
@@ -569,7 +598,7 @@ class IndependentRiskValidationEngine:
                         RiskValidationCode.TURNOVER_MISMATCH,
                         "Stage 7.1 turnover does not reconcile with independent turnover",
                     )
-            except (ArithmeticError, TypeError, ValueError) as exc:
+            except (ArithmeticError, KeyError, TypeError, ValueError) as exc:
                 defer(
                     RiskValidationCode.CONSTRAINT_REJECTION,
                     f"independent Stage 7.1 evaluation could not complete: {exc}",
@@ -684,6 +713,8 @@ class IndependentRiskValidationEngine:
             float(np.linalg.norm(matrix, ord=2)) * float(np.linalg.norm(weights)) ** 2,
             float(np.finfo(np.float64).tiny),
         )
+        if not math.isfinite(variance_scale):
+            raise ValueError("independent portfolio risk scale is non-finite")
         variance_tolerance = self.configuration.relative_tolerance * variance_scale
         if not math.isfinite(variance) or variance < -variance_tolerance:
             raise ValueError("independent portfolio variance is invalid")
@@ -707,6 +738,10 @@ class IndependentRiskValidationEngine:
         annualized = (
             volatility * math.sqrt(periods_per_year) if periods_per_year is not None else None
         )
+        if not math.isfinite(volatility) or (
+            annualized is not None and not math.isfinite(annualized)
+        ):
+            raise ValueError("independent portfolio volatility is non-finite")
         return PortfolioRiskMetrics(
             variance,
             volatility,
