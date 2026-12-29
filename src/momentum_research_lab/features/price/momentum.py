@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections import deque
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ class Momentum28State:
     ring_buffer: RingBuffer
     decimal_closes: deque[str]
     available_at_ns: deque[int]
+    source_record_ids: deque[str]
 
     def __post_init__(self) -> None:
         if self.ring_buffer.capacity != REQUIRED_CLOSES:
@@ -51,10 +53,16 @@ class Momentum28State:
             raise ValueError("momentum Decimal history must have exactly 29 slots")
         if self.available_at_ns.maxlen != REQUIRED_CLOSES:
             raise ValueError("momentum availability history must have exactly 29 slots")
-        if len(self.ring_buffer) != len(self.decimal_closes) or len(self.ring_buffer) != len(
-            self.available_at_ns
+        if self.source_record_ids.maxlen != REQUIRED_CLOSES:
+            raise ValueError("momentum source-record history must have exactly 29 slots")
+        if (
+            len(self.ring_buffer) != len(self.decimal_closes)
+            or len(self.ring_buffer) != len(self.available_at_ns)
+            or len(self.ring_buffer) != len(self.source_record_ids)
         ):
-            raise ValueError("numeric, Decimal and availability histories must align")
+            raise ValueError("numeric, Decimal, availability and lineage histories must align")
+        if any(not value for value in self.source_record_ids):
+            raise ValueError("momentum source record IDs must be nonempty")
         if any(value < 0 for value in self.available_at_ns):
             raise ValueError("momentum input availability timestamps must be nonnegative")
         if any(
@@ -81,6 +89,7 @@ class Momentum28State:
             scalar_state=(
                 ("decimal_closes", "|".join(self.decimal_closes)),
                 ("available_at_ns", "|".join(str(value) for value in self.available_at_ns)),
+                ("source_record_ids_json", json.dumps(list(self.source_record_ids), separators=(",", ":"))),
             ),
         )
 
@@ -122,6 +131,7 @@ class Momentum28Feature:
             ring_buffer=RingBuffer(REQUIRED_CLOSES),
             decimal_closes=deque(maxlen=REQUIRED_CLOSES),
             available_at_ns=deque(maxlen=REQUIRED_CLOSES),
+            source_record_ids=deque(maxlen=REQUIRED_CLOSES),
         )
 
     def update(
@@ -148,6 +158,7 @@ class Momentum28Feature:
                 "source close must be positive and finite",
                 len(state.ring_buffer),
                 TimestampNs(result_availability),
+                tuple(state.source_record_ids) + (observation.source_record_id,),
             )
 
         close_float = float(close)
@@ -165,6 +176,7 @@ class Momentum28Feature:
         )
         state.decimal_closes.append(str(close))
         state.available_at_ns.append(current_availability)
+        state.source_record_ids.append(observation.source_record_id)
 
         observed = len(state.ring_buffer)
         result_availability = max(state.available_at_ns)
@@ -181,6 +193,7 @@ class Momentum28Feature:
                 warmup_observed=observed,
                 state=state,
                 available_at_ns=TimestampNs(result_availability),
+                input_record_ids=tuple(state.source_record_ids),
             )
 
         values = state.ring_buffer.values()
@@ -220,6 +233,7 @@ class Momentum28Feature:
             state=state,
             exact_sign=exact_sign,
             available_at_ns=TimestampNs(result_availability),
+            input_record_ids=tuple(state.source_record_ids),
         )
 
     def restore_state(self, snapshot: FeatureStateSnapshot) -> Momentum28State:
@@ -253,6 +267,9 @@ class Momentum28Feature:
         encoded_availability = scalar_state.get("available_at_ns")
         if not isinstance(encoded_availability, str):
             raise ValueError("momentum snapshot is missing input availability history")
+        encoded_record_ids = scalar_state.get("source_record_ids_json")
+        if not isinstance(encoded_record_ids, str):
+            raise ValueError("momentum snapshot is missing source record lineage")
         decimal_closes = deque(
             encoded_closes.split("|") if encoded_closes else [],
             maxlen=REQUIRED_CLOSES,
@@ -262,8 +279,16 @@ class Momentum28Feature:
             if encoded_availability else [],
             maxlen=REQUIRED_CLOSES,
         )
+        decoded_record_ids = json.loads(encoded_record_ids)
+        if not isinstance(decoded_record_ids, list) or any(
+            not isinstance(value, str) or not value for value in decoded_record_ids
+        ):
+            raise ValueError("momentum snapshot source record lineage is invalid")
+        source_record_ids = deque(decoded_record_ids, maxlen=REQUIRED_CLOSES)
         ring_buffer = RingBuffer.from_snapshot(ring_snapshot)
-        return Momentum28State(ring_buffer, decimal_closes, availability)
+        return Momentum28State(
+            ring_buffer, decimal_closes, availability, source_record_ids
+        )
 
     def _invalid(
         self,
@@ -272,6 +297,7 @@ class Momentum28Feature:
         reason: str,
         observed: int,
         available_at_ns: TimestampNs,
+        input_record_ids: tuple[str, ...] = (),
     ) -> FeatureComputation:
         return FeatureComputation(
             value=None,
@@ -281,6 +307,7 @@ class Momentum28Feature:
             warmup_observed=0,
             state=self.initialize_empty_state(),
             available_at_ns=available_at_ns,
+            input_record_ids=input_record_ids,
         )
 
     @staticmethod
