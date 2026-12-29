@@ -272,7 +272,12 @@ class OrderManager:
         return record
 
     def acknowledge(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs, *, event_id: str | None = None
+        self,
+        order_id: OrderId | str,
+        timestamp_ns: TimestampNs,
+        *,
+        accepted_quantity: Quantity | None = None,
+        event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is not OrderState.NEW_PENDING:
@@ -288,12 +293,26 @@ class OrderManager:
                 )
                 return record
             raise ValueError("only NEW_PENDING orders can be acknowledged")
+        accepted = accepted_quantity or record.intent.requested_quantity
+        if accepted.amount <= 0 or accepted.amount > record.intent.requested_quantity.amount:
+            raise ValueError("accepted quantity must be positive and no greater than requested")
+        step = record.intent.quantity_step
+        if step is None or accepted.amount % step.amount != 0:
+            raise ValueError("accepted quantity violates the instrument quantity step")
+        if record.intent.minimum_quantity is not None and accepted.amount < record.intent.minimum_quantity.amount:
+            raise ValueError("accepted quantity is below the instrument minimum quantity")
+        reference = record.intent.decision_reference_price
+        if reference is None:
+            raise ValueError("accepted quantity requires the pinned decision reference price")
+        accepted_notional = accepted.amount * reference.amount
+        if record.intent.minimum_notional is not None and accepted_notional < record.intent.minimum_notional:
+            raise ValueError("accepted quantity is below the instrument minimum notional")
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.VALIDATED)
         updated = replace(
             record,
             state=next_state,
-            accepted_quantity=record.intent.requested_quantity,
-            leaves_quantity=record.intent.requested_quantity,
+            accepted_quantity=accepted,
+            leaves_quantity=accepted,
             updated_at_ns=timestamp_ns,
         )
         self._commit_order_transition(
