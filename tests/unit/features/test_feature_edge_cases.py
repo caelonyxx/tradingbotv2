@@ -470,3 +470,86 @@ def test_derived_features_reject_wrong_dependency_identifiers() -> None:
         AnnualizedRealizedVolatilityFeature(20).update(item, (wrong,), None)
     with pytest.raises(ValueError, match="dependency identifiers do not match"):
         CombinedMarketStateFeature().update(item, (wrong, wrong, wrong), None)
+
+
+def test_ewma_state_rejects_decay_mean_seed_and_lineage_mismatches() -> None:
+    from momentum_research_lab.computation.operators.ewma import EWMAMeanTreatment, EWMAVariance
+    from momentum_research_lab.features.volatility.ewma import EWMAVolatilityState
+
+    with pytest.raises(ValueError, match="decay"):
+        EWMAVolatilityState(
+            EWMAVariance(0.9, EWMAMeanTreatment.ZERO_MEAN),
+            RingBuffer(1),
+            [],
+            False,
+            None,
+            [],
+        )
+    with pytest.raises(ValueError, match="zero-mean"):
+        EWMAVolatilityState(
+            EWMAVariance(0.94, EWMAMeanTreatment.RECURSIVE_MEAN),
+            RingBuffer(1),
+            [],
+            False,
+            None,
+            [],
+        )
+    with pytest.raises(ValueError, match="one prior close"):
+        EWMAVolatilityState(
+            EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN),
+            RingBuffer(2),
+            [],
+            False,
+            None,
+            [],
+        )
+    with pytest.raises(ValueError, match="too many"):
+        EWMAVolatilityState(
+            EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN),
+            RingBuffer(1),
+            [0.0] * 31,
+            False,
+            None,
+            [],
+        )
+    with pytest.raises(ValueError, match="seeded flag"):
+        EWMAVolatilityState(
+            EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN),
+            RingBuffer(1),
+            [0.0] * 30,
+            False,
+            None,
+            [],
+        )
+
+
+def test_ewma_feature_rejects_dependency_and_unrepresentable_close() -> None:
+    feature = ZeroMeanEWMAVolatilityFeature()
+    item = obs(1)
+    with pytest.raises(ValueError, match="initialized state"):
+        feature.update(item, (), None)
+    state = feature.initialize(item)
+    tiny = obs(1, "1e-10000")
+    result = feature.update(tiny, (), state)
+    assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+    assert result.value is None
+
+
+def test_ewma_restore_rejects_non_ring_close_snapshot() -> None:
+    from momentum_research_lab.computation.operators.ewma import EWMAMeanTreatment, EWMAVariance
+
+    feature = ZeroMeanEWMAVolatilityFeature()
+    variance = EWMAVariance(0.94, EWMAMeanTreatment.ZERO_MEAN).snapshot()
+    wrong = OperatorSnapshot.create("wrong", "1.0.0", {}, {})
+    snapshot = FeatureStateSnapshot(
+        1,
+        (variance, wrong),
+        (
+            ("seed_squares_json", "[]"),
+            ("seeded", False),
+            ("max_available_at_ns", None),
+            ("source_record_ids_json", "[]"),
+        ),
+    )
+    with pytest.raises(ValueError, match="close buffer snapshot type"):
+        feature.restore_state(snapshot)
