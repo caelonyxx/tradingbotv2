@@ -295,3 +295,18 @@ For the baseline portfolio, target weights retain the Stage 1 §3 rule: divide e
 ## D-042 — Stage 5 completeness-policy conflict blocks 5.4
 
 Stage 1 §3 specifies zero target weight for an invalid instrument while valid LONG instruments continue to receive equal weights. Stage 5 §8.6 instead makes any invalid eligible instrument invalidate the entire proposal by default. These policies are not equivalent. Stage 5.4 must not select or implement a default until the project owner resolves the conflict, either by accepting Stage 1 behavior as the baseline default or by explicitly amending the Stage 1 contract through an approved ADR. The alternate policy can remain an explicit research option.
+
+
+## D-043 — Stateful feature availability is the maximum over its full input window
+
+A stateful feature must report the maximum logical `available_at_ns` of every source observation in its active window, not merely the current bar's availability. `FeatureComputation` therefore carries an optional `available_at_ns`; the orchestrator verifies it is no earlier than current/dependency availability and that computation time is not earlier than the resulting maximum. Rolling features maintain availability history in their state and snapshots.
+
+**Reason:** a delayed historical observation can become the limiting information boundary even when the current bar is available earlier. Decision time and next-open eligibility must never precede any input.
+
+## D-044 — Rolling feature lineage hashes every source record in its window
+
+`FeatureLineage` includes the ordered `input_record_ids` for the complete feature window, with the current source record last. Stateful features populate this tuple from their snapshot-compatible state. The lineage digest and therefore feature-result identity change if any source record in the window changes, even when the numerical values happen to be equal.
+
+## D-045 — First valid observation after a daily gap begins the new warm-up
+
+When a daily gap is detected, invalidate the prior feature state, emit the `MISSING_OBSERVATION` invalidation result, reset the operator, and process the current valid bar as observation one of the new contiguous sequence. The current result remains invalid with status `MISSING_OBSERVATION`, but its warm-up count reflects that accepted current bar. This preserves the Stage 1 recovery boundary: after a missing interval, the first valid 28-day momentum output occurs after 29 subsequent consecutive valid closes, not 30.
