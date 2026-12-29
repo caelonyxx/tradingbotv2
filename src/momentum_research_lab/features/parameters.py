@@ -95,13 +95,16 @@ class FeatureParameterSchema:
                 raise ValueError(f"constraint references unknown parameter: {constraint.left}")
             left = result[constraint.left]
             right = result.get(constraint.right, constraint.right) if isinstance(constraint.right, str) else constraint.right
-            valid = {
-                ParameterRelation.LESS_THAN: left < right,
-                ParameterRelation.LESS_THAN_OR_EQUAL: left <= right,
-                ParameterRelation.GREATER_THAN: left > right,
-                ParameterRelation.GREATER_THAN_OR_EQUAL: left >= right,
-                ParameterRelation.NOT_EQUAL: left != right,
-            }[constraint.relation]
+            if constraint.relation is ParameterRelation.LESS_THAN:
+                valid = left < right
+            elif constraint.relation is ParameterRelation.LESS_THAN_OR_EQUAL:
+                valid = left <= right
+            elif constraint.relation is ParameterRelation.GREATER_THAN:
+                valid = left > right
+            elif constraint.relation is ParameterRelation.GREATER_THAN_OR_EQUAL:
+                valid = left >= right
+            else:
+                valid = left != right
             if not valid:
                 raise ValueError(f"cross-parameter constraint failed: {constraint.left} {constraint.relation.value} {constraint.right}")
         return result
