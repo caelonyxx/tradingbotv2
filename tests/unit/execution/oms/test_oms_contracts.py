@@ -21,6 +21,7 @@ from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
 from momentum_research_lab.execution.costs.cost_models import (
     ExecutionCostEngine, ExecutionCostScenario, ExecutionCostScenarioName
 )
+from momentum_research_lab.execution.execution_batches import ExecutionBatch
 from momentum_research_lab.execution.oms.execution_reports import OrderExecutionReport
 from momentum_research_lab.execution.oms.fill_models import (
     DeterministicPartialFillModel, FillModelContext, FillSlice, NextOpenAssumedFullFill
@@ -786,6 +787,38 @@ def test_fill_scheduler_returns_empty_when_no_leaves_remain() -> None:
     assert events == ()
 
 
+
+def _execution_batch(
+    sells: tuple[OrderIntent, ...],
+    buys: tuple[OrderIntent, ...],
+    references: tuple[tuple[InstrumentId, ExecutionPrice], ...],
+) -> ExecutionBatch:
+    return ExecutionBatch(
+        batch_id=sha256(repr((sells, buys, references)).encode()).hexdigest(),
+        account_id="account",
+        proposal_id="a" * 64,
+        decision_timestamp_ns=10,
+        execution_timestamp_ns=20,
+        dataset_revision_id="revision-1",
+        ordered_sell_intents=sells,
+        eligible_sell_intents=sells,
+        sell_rejections=(),
+        original_buy_intents=buys,
+        scaled_buy_intents=buys,
+        buy_rejections=(),
+        execution_price_references=references,
+        post_sell_available_cash=Money(Decimal("10000"), Currency("USDT")),
+        cash_scaling_factor=Decimal(1),
+        original_required_buy_cash=Decimal(0),
+        required_buy_cash=Decimal(0),
+        residual_cash=Decimal(0),
+        execution_config_hash="d" * 64,
+        attempted_scaled_buy_quantities=tuple(
+            (item.instrument_id, item.requested_quantity.amount) for item in buys
+        ),
+        discarded_buy_quantities=(),
+    )
+
 def test_schedule_batch_orders_sells_before_buys() -> None:
     btc = InstrumentIdentity(
         InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
@@ -807,38 +840,32 @@ def test_schedule_batch_orders_sells_before_buys() -> None:
     price_eth = ExecutionPrice(
         Price(Decimal("50")), TimestampNs(20), DatasetRevisionId("revision-1"), "eth-open"
     )
-    batch = SimpleNamespace(
-        execution_timestamp_ns=20,
-        execution_price_references=((InstrumentId("BTC-USDT"), price_btc), (InstrumentId("ETH-USDT"), price_eth)),
-        eligible_sell_intents=(sell,),
-        scaled_buy_intents=(buy,),
+    batch = _execution_batch(
+        (sell,), (buy,),
+        ((InstrumentId("BTC-USDT"), price_btc), (InstrumentId("ETH-USDT"), price_eth)),
     )
     events = manager.schedule_batch(batch)
-    assert [event.source_priority for event in events] == [0, 1]
-    assert [event.payload.side for event in events] == ["SELL", "BUY"]
+    assert [event.event_type for event in events] == [
+        EventType.SIMULATED_FILL_RECORDED, EventType.OMS_BUY_BATCH_READY
+    ]
+    assert events[0].source_priority == 0
+    assert events[1].source_priority == 1
+    assert manager.get_order(buy.order_id).state is OrderState.NEW_PENDING
 
 
 def test_schedule_batch_rejects_missing_and_wrong_boundary_price_references() -> None:
     manager = _new_manager()
     intent = _intent()
-    batch = SimpleNamespace(
-        execution_timestamp_ns=20,
-        execution_price_references=(),
-        eligible_sell_intents=(),
-        scaled_buy_intents=(intent,),
-    )
-    with pytest.raises(ValueError, match="missing an exact"):
+    batch = _execution_batch((), (intent,), ())
+    with pytest.raises(ValueError, match="missing an exact eligible open reference"):
         manager.schedule_batch(batch)
     wrong = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(21), DatasetRevisionId("revision-1"), "wrong-open"
     )
-    batch = SimpleNamespace(
-        execution_timestamp_ns=20,
-        execution_price_references=((InstrumentId("BTC-USDT"), wrong),),
-        eligible_sell_intents=(),
-        scaled_buy_intents=(intent,),
+    batch = _execution_batch(
+        (), (intent,), ((InstrumentId("BTC-USDT"), wrong),)
     )
-    with pytest.raises(ValueError, match="another boundary"):
+    with pytest.raises(ValueError, match="missing an exact eligible open reference"):
         manager.schedule_batch(batch)
 
 
