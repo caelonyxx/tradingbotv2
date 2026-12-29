@@ -95,3 +95,14 @@ Replay uses the Stage 4.2 scheduler as the only ordering authority. Accepted roo
 Checkpoint bundles use explicit typed JSON state snapshots, a versioned manifest, checksums and an immutable COMMITTED marker. Publication uses Stage 3's AtomicFileWriter. Recovery validates the entire journal, snapshot checksum, schema and experiment compatibility before selecting the newest valid checkpoint. Queue contents, processed ordering keys, idempotency ledger, timers, watermarks and clock state are restored together.
 
 The replay callback and the local journal cannot share an arbitrary external state-store transaction. The callback must therefore be atomic and idempotent by event identity; after a crash between state commit and durable journal COMMITTED status, the callback may be retried. The engine does not claim cross-store exactly-once delivery.
+
+
+## 9. Stage 5 quantitative research and alpha engine
+
+Stage 5 consumes completed, validated Stage 3 DailyBar observations through the Stage 4 BAR_CLOSE event stream and strict PIT query service. It extends the canonical domain rather than introducing a second OHLCV model or data loader.
+
+The Stage 5 feature framework is an explicit versioned registry with typed metadata/parameters, deterministic dependency graph, immutable execution context, validity-aware result schema, causal lineage, content-addressed cache and operator-composed snapshots. Feature state is isolated by feature/version/parameter/instrument/dataset revision. Consecutive daily features reset on gaps and on missing required canonical fields. Stage 5 feature events use typed FEATURE_UPDATED and FEATURE_INVALIDATED payloads through a Stage 5 event-registry extension; the Stage 4 default event schema remains unchanged.
+
+The 28-period momentum strategy is a separate feature-driven strategy layer. It consumes the registered 28-day close-return feature, emits immutable LONG/FLAT decisions after the completed close, and records next-daily-open eligibility. The multi-instrument coordinator resolves explicit USDT-quoted Binance Spot membership using Stage 3 point-in-time metadata, applies an explicit completeness policy and emits immutable equal-weight target proposals. It does not create orders, fills, holdings or accounting state.
+
+Stage 5 is research-only. Portfolio accounting, order sizing, execution simulation, transaction costs and live connectivity remain outside its boundary and are not implemented before Stage 6 authorization. Mathematical correctness and reproducibility do not imply predictive profitability.
