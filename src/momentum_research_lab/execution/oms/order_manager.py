@@ -129,6 +129,8 @@ class OrderManager:
     def _validate_intent(self, intent: OrderIntent) -> tuple[OrderRejectionCode, str] | None:
         if intent.account_id is not None and intent.account_id != self.ledger.account.account_id:
             return OrderRejectionCode.INVALID_PROPOSAL, "order account differs from active ledger"
+        if intent.proposal_id is None or intent.idempotency_key is None:
+            return OrderRejectionCode.INVALID_PROPOSAL, "order lacks proposal or idempotency identity"
         if intent.order_type is not OrderType.MARKET:
             return OrderRejectionCode.UNSUPPORTED_ORDER_TYPE, "only simulated market orders are supported"
         if intent.execution_model_id != self.fill_model.model_id:
@@ -182,6 +184,19 @@ class OrderManager:
         if not client_id.strip():
             raise ValueError("client order ID must be nonempty")
         rejection = self._validate_intent(intent)
+        if created_at_ns.value < intent.decision_ts_ns.value:
+            rejection = (
+                OrderRejectionCode.INVALID_PROPOSAL,
+                "order creation timestamp precedes its decision timestamp",
+            )
+        if (
+            intent.eligible_execution_timestamp_ns is not None
+            and created_at_ns.value >= intent.eligible_execution_timestamp_ns.value
+        ):
+            rejection = (
+                OrderRejectionCode.EXPIRED_ORDER,
+                "order was created at or after its eligible execution boundary",
+            )
         if rejection is None:
             for other in self._orders.values():
                 if (
@@ -335,6 +350,15 @@ class OrderManager:
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.REPLACE_REQUEST)
         if new_client_order_id == record.client_order_id:
             raise ValueError("replacement must use a new client order ID")
+        if any(
+            other.client_order_id == new_client_order_id
+            for other in self._orders.values()
+            if str(other.intent.order_id) != str(record.intent.order_id)
+        ):
+            raise ValueError("replacement client order ID is already in use")
+        step = record.intent.quantity_step
+        if step is None or requested_leaves_quantity.amount % step.amount != 0:
+            raise ValueError("replacement quantity violates the accepted quantity step")
         if requested_leaves_quantity.amount > record.leaves_quantity.amount:
             raise ValueError("initial replacement policy permits quantity reductions only")
         sequence = record.replacement_sequence + 1
