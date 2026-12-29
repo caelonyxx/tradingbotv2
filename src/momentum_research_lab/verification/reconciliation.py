@@ -413,16 +413,7 @@ class CrossStageReconciliationEngine:
     def _logical(
         definition: InvariantDefinition, expected: str, actual: str, passed: bool, diagnostic: str
     ) -> InvariantResult:
-        return InvariantResult(
-            definition.invariant_id,
-            InvariantStatus.PASS if passed else InvariantStatus.FAIL,
-            definition.severity,
-            expected,
-            actual,
-            None,
-            definition.tolerance,
-            diagnostic,
-        )
+        return InvariantResult(definition.invariant_id, InvariantStatus.PASS if passed else InvariantStatus.FAIL, definition.severity, expected, actual, None, definition.tolerance, diagnostic)
 
     def _cash_journal(
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
@@ -524,9 +515,7 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(
                 definition, "ledger state or journal snapshot is missing"
             )
-        expected = sum(
-            (item.fee_amount for item in evidence.journal.transactions), Decimal(0)
-        )
+        expected = sum((item.fee_amount for item in evidence.journal.transactions), Decimal(0))
         return self._numeric(
             definition,
             expected,
@@ -541,10 +530,7 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(
                 definition, "ledger state or journal snapshot is missing"
             )
-        expected = sum(
-            (item.realized_pnl_delta for item in evidence.journal.transactions),
-            Decimal(0),
-        )
+        expected = sum((item.realized_pnl_delta for item in evidence.journal.transactions), Decimal(0))
         return self._numeric(
             definition,
             expected,
@@ -580,12 +566,7 @@ class CrossStageReconciliationEngine:
             (item.market_value or Decimal(0) for item in snapshot.positions),
             Decimal(0),
         )
-        return self._numeric(
-            definition,
-            expected,
-            snapshot.inventory_value,
-            "snapshot inventory value equals the sum of marked positions",
-        )
+        return self._numeric(definition, expected, snapshot.inventory_value, "snapshot inventory value equals the sum of marked positions")
 
     def _snapshot_ledger(
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
@@ -1022,9 +1003,7 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(
                 definition, "ledger, fills or initial-position baseline is missing"
             )
-        expected = {
-            str(item.instrument_id): item.quantity for item in initial
-        }
+        expected = {str(item.instrument_id): item.quantity for item in initial}
         for fill in fills:
             key = str(fill.instrument_id)
             signed = (
@@ -1033,9 +1012,7 @@ class CrossStageReconciliationEngine:
                 else -fill.fill_quantity.amount
             )
             expected[key] = expected.get(key, Decimal(0)) + signed
-        actual = {
-            str(item.instrument_id): item.quantity for item in state.positions
-        }
+        actual = {str(item.instrument_id): item.quantity for item in state.positions}
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
