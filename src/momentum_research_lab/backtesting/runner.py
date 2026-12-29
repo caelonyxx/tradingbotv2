@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from hashlib import sha256
-from collections.abc import Sequence
 
 from momentum_research_lab.backtesting.analytics import (
     EquityCurvePoint,
