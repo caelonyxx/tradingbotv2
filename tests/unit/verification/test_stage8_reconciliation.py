@@ -45,9 +45,11 @@ from momentum_research_lab.verification.reconciliation import (
     AccountingInvariantRegistry,
     CrossStageReconciliationEngine,
     InvariantDefinition,
+    InvariantResult,
     InvariantSeverity,
     InvariantStatus,
     ReconciliationEvidence,
+    ReconciliationReport,
 )
 
 ACCOUNT_CURRENCY = Currency("USDT")
@@ -479,3 +481,177 @@ def test_target_actual_weight_difference_is_reported_not_mislabeled_as_accountin
     assert result.status is InvariantStatus.INDETERMINATE
     assert result.residual is not None and result.residual > 0
     assert "fills may be partial" in result.diagnostic
+
+
+def test_registry_and_report_validation_reject_inconsistent_or_unverifiable_definitions() -> None:
+    definition = AccountingInvariantRegistry().definitions[0]
+    with pytest.raises(ValueError, match="must be nonempty"):
+        InvariantDefinition(
+            definition.invariant_id,
+            "",
+            definition.formula,
+            definition.validator_key,
+            Decimal(0),
+            InvariantSeverity.CRITICAL,
+        )
+    with pytest.raises(ValueError, match="requires a diagnostic"):
+        InvariantResult(
+            definition.invariant_id,
+            InvariantStatus.PASS,
+            InvariantSeverity.CRITICAL,
+            "0",
+            "0",
+            Decimal(0),
+            Decimal(0),
+            "",
+        )
+    with pytest.raises(ValueError, match="report ID"):
+        ReconciliationReport(
+            "invalid",
+            AccountingInvariantRegistry.VERSION,
+            InvariantStatus.INDETERMINATE,
+            (),
+        )
+
+    custom = InvariantDefinition(
+        AccountingInvariantId.CASH_JOURNAL,
+        "test",
+        "cash = cash",
+        "_missing_validator",
+        Decimal(0),
+        InvariantSeverity.MEDIUM,
+    )
+    unknown = CrossStageReconciliationEngine(
+        AccountingInvariantRegistry((custom,))
+    ).reconcile(ReconciliationEvidence())
+    assert unknown.status is InvariantStatus.INDETERMINATE
+    assert "no validator" in unknown.results[0].diagnostic
+
+
+def test_oms_transition_chain_rejects_unknown_duplicate_missing_and_discontinuous_events() -> None:
+    evidence = make_accounting_evidence()
+    engine = CrossStageReconciliationEngine()
+    first, second, third = evidence.oms_transitions
+
+    cases = (
+        (replace(first, order_id="unknown-order"),),
+        (first, first),
+        (replace(first, previous_state=OrderState.ACKED), second, third),
+        (first, third, second),
+    )
+    for transitions in cases:
+        report = engine.reconcile(replace(evidence, oms_transitions=transitions))
+        result = next(
+            item for item in report.results
+            if item.invariant_id is AccountingInvariantId.OMS_TRANSITION_CHAIN
+        )
+        assert result.status is InvariantStatus.FAIL
+
+
+def test_fill_referencing_unknown_order_is_not_silently_reconciled() -> None:
+    evidence = make_accounting_evidence()
+    unknown_order_fill = replace(
+        evidence.oms_fills[0],
+        order_id=OrderId("unknown-order"),
+    )
+    report = CrossStageReconciliationEngine().reconcile(
+        replace(evidence, oms_fills=(unknown_order_fill,))
+    )
+    by_id = {item.invariant_id: item for item in report.results}
+    assert by_id[AccountingInvariantId.OMS_ORDER_QUANTITY].status is InvariantStatus.FAIL
+    assert by_id[AccountingInvariantId.OMS_FILL_LEDGER].status is InvariantStatus.FAIL
+
+
+def test_stage5_to_stage7_lineage_rejects_missing_unresolved_and_mismatched_decisions() -> None:
+    evidence = make_lineage_evidence()
+    original = evidence.optimization_problem
+    engine = CrossStageReconciliationEngine()
+    variants = (
+        SimpleNamespace(
+            input_snapshot_id=original.input_snapshot_id,
+            decision_timestamp=original.decision_timestamp,
+            portfolio_state=original.portfolio_state,
+            eligibility=(
+                SimpleNamespace(
+                    instrument_id=INSTRUMENT,
+                    valid=True,
+                    source_decision_id=None,
+                    source_feature_result_id="e" * 64,
+                ),
+            ),
+        ),
+        SimpleNamespace(
+            input_snapshot_id=original.input_snapshot_id,
+            decision_timestamp=original.decision_timestamp,
+            portfolio_state=original.portfolio_state,
+            eligibility=(
+                SimpleNamespace(
+                    instrument_id=INSTRUMENT,
+                    valid=True,
+                    source_decision_id="9" * 64,
+                    source_feature_result_id="e" * 64,
+                ),
+            ),
+        ),
+        SimpleNamespace(
+            input_snapshot_id=original.input_snapshot_id,
+            decision_timestamp=original.decision_timestamp,
+            portfolio_state=original.portfolio_state,
+            eligibility=(
+                SimpleNamespace(
+                    instrument_id=INSTRUMENT,
+                    valid=True,
+                    source_decision_id="d" * 64,
+                    source_feature_result_id="9" * 64,
+                ),
+            ),
+        ),
+    )
+    for problem in variants:
+        report = engine.reconcile(
+            replace(evidence, optimization_problem=problem)
+        )
+        result = next(
+            item for item in report.results
+            if item.invariant_id is AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE
+        )
+        assert result.status is InvariantStatus.FAIL
+
+
+def test_explicit_optimizer_and_risk_ids_allow_stage7_to_stage6_link_pass() -> None:
+    evidence = make_lineage_evidence()
+    plan = SimpleNamespace(
+        proposal_id=evidence.rebalance_plan.proposal_id,
+        decision_ts_ns=evidence.rebalance_plan.decision_ts_ns,
+        eligible_execution_ts_ns=evidence.rebalance_plan.eligible_execution_ts_ns,
+        dataset_revision_id=evidence.rebalance_plan.dataset_revision_id,
+        sell_intents=evidence.rebalance_plan.sell_intents,
+        buy_intents=evidence.rebalance_plan.buy_intents,
+        optimization_id=evidence.optimization_result.optimization_id,
+        risk_validation_id=evidence.risk_validation_report.validation_id,
+    )
+    report = CrossStageReconciliationEngine().reconcile(
+        replace(evidence, rebalance_plan=plan)
+    )
+    result = next(
+        item for item in report.results
+        if item.invariant_id is AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK
+    )
+    assert result.status is InvariantStatus.PASS
+
+
+def test_journal_sequence_tampering_is_detected() -> None:
+    evidence = make_accounting_evidence()
+    last = replace(evidence.journal.transactions[-1], ledger_sequence=3)
+    journal = LedgerJournalSnapshot(
+        evidence.journal.schema_version,
+        evidence.journal.transactions[:-1] + (last,),
+    )
+    report = CrossStageReconciliationEngine().reconcile(
+        replace(evidence, journal=journal)
+    )
+    result = next(
+        item for item in report.results
+        if item.invariant_id is AccountingInvariantId.JOURNAL_HASH_CHAIN
+    )
+    assert result.status is InvariantStatus.FAIL
