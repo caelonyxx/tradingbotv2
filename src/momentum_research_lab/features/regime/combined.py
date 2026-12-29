@@ -251,6 +251,7 @@ class CombinedMarketStateFeature:
 
     feature_id = FeatureId("regime.market_state.daily")
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:combined-market-state-v1"
     metadata = FeatureMetadata(
         feature_id=feature_id,
         feature_version="1.0.0",
