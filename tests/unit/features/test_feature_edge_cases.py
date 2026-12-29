@@ -97,7 +97,11 @@ def dep(item: FeatureObservation, feature_id: str, value, *, exact_sign=None) ->
         available_at_ns=item.context.available_at_ns,
         computed_at_ns=item.context.available_at_ns,
         value=value,
-        value_type=FeatureValueType.NUMERIC,
+        value_type=(
+            FeatureValueType.CATEGORICAL
+            if isinstance(value, str)
+            else FeatureValueType.NUMERIC
+        ),
         unit="test",
         validity=FeatureValidity(FeatureValidityStatus.VALID),
         parameter_hash="b" * 64,
@@ -184,7 +188,8 @@ def test_operator_window_feature_rejects_invalid_profile_and_source_values() -> 
         formula_reference="test",
     )
     state = feature.initialize(obs(1))
-    invalid = obs(1, quote_volume="-1")
+    invalid = obs(1)
+    object.__setattr__(invalid.bar, "quote_volume", Decimal("-1"))
     result = feature.update(invalid, (), state)
     assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
     assert result.value is None
@@ -213,7 +218,7 @@ def test_realized_volatility_rejects_invalid_window_and_input() -> None:
         RealizedVolatilityFeature(1)
     feature = RealizedVolatilityFeature(20)
     state = feature.initialize(obs(1))
-    invalid = obs(1, "0")
+    invalid = obs(1)
     object.__setattr__(invalid.bar.close, "amount", Decimal("0"))
     result = feature.update(invalid, (), state)
     assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
