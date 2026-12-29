@@ -1,5 +1,6 @@
 """Typed Stage 5 feature events and explicit event-registry extension."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from momentum_research_lab.domain.enums import EventType
@@ -14,6 +15,7 @@ from momentum_research_lab.engine.events.registry import (
 )
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.results import FeatureResult
+from momentum_research_lab.features.orchestration import FeatureBatch
 from momentum_research_lab.features.validity import FeatureValidityStatus
 
 
@@ -151,3 +153,44 @@ def feature_invalidated_event(
         causation_id=parent_event.event_id,
         producer_category="feature-engine",
     )
+
+
+
+def publish_feature_batch(
+    batch: FeatureBatch,
+    *,
+    parent_event: EventEnvelope,
+    computed_at_ns: TimestampNs,
+    publish: Callable[[EventEnvelope], None],
+) -> tuple[EventEnvelope, ...]:
+    """Publish result events and explicit invalidations in deterministic order."""
+    if batch.event_id != parent_event.event_id:
+        raise ValueError("feature batch event ID does not match its parent event")
+    emitted: list[EventEnvelope] = []
+    for index, result in enumerate(batch.results):
+        updated = feature_updated_event(
+            result,
+            parent_event=parent_event,
+            computed_at_ns=computed_at_ns,
+            derived_ordinal=2 * index,
+        )
+        publish(updated)
+        emitted.append(updated)
+        if result.validity.status not in (
+            FeatureValidityStatus.VALID,
+            FeatureValidityStatus.WARMING_UP,
+        ):
+            reason = result.validity.reason or result.validity.reason_code or "feature invalidated"
+            invalidated = feature_invalidated_event(
+                feature_id=result.feature_id,
+                instrument_id=result.instrument_id,
+                affected_observation_ts_ns=result.observation_ts_ns,
+                invalidation_reason=reason,
+                dependency_reference=f"{result.feature_id}@{result.feature_version}",
+                parent_event=parent_event,
+                computed_at_ns=computed_at_ns,
+                derived_ordinal=2 * index + 1,
+            )
+            publish(invalidated)
+            emitted.append(invalidated)
+    return tuple(emitted)
