@@ -1,7 +1,7 @@
 """Authoritative internal position state; public snapshots adapt Stage 2 records."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from momentum_research_lab.domain.identifiers import InstrumentId, VenueId
 from momentum_research_lab.domain.primitives import Currency, Price
@@ -38,11 +38,19 @@ class PositionState:
 
     @property
     def average_entry_cost(self) -> Decimal | None:
-        return None if self.quantity == 0 else self.cost_basis / self.quantity
+        if self.quantity == 0:
+            return None
+        with localcontext() as ctx:
+            ctx.prec = 34
+            return self.cost_basis / self.quantity
 
     @property
     def market_value(self) -> Decimal | None:
-        return None if self.market_price is None else self.quantity * self.market_price.amount
+        if self.market_price is None:
+            return None
+        with localcontext() as ctx:
+            ctx.prec = 34
+            return self.quantity * self.market_price.amount
 
     @property
     def unrealized_pnl(self) -> Decimal | None:
