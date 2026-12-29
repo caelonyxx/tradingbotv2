@@ -46,6 +46,15 @@ jobs:
       - name: Check Stage 5 feature-framework coverage
         run: uv run --locked pytest tests/unit/features --cov=momentum_research_lab.features --cov-report=term-missing --cov-fail-under=95
 
+      - name: Check Stage 6.1 portfolio accounting coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.portfolio.ledger
+          --cov-report=term-missing
+          --cov-fail-under=98
+          tests/unit/portfolio
+          tests/property/portfolio
+
       - name: Check Stage 5.4 multi-instrument coverage
         run: >-
           uv run --locked python -m pytest
