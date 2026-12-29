@@ -195,9 +195,13 @@ def test_independent_decimal_reference_golden_and_warmup() -> None:
 
 
 def test_independent_reference_rejects_gap_and_invalid_prices() -> None:
-    gap = calculate_momentum_28d_reference([Decimal("100")] * 28 + [None])
+    gap = calculate_momentum_28d_reference(
+        [Decimal("100")] * 28 + [None]
+    )
     assert gap.validity_status is FeatureValidityStatus.MISSING_OBSERVATION
-    invalid = calculate_momentum_28d_reference([Decimal("100")] * 28 + [Decimal("-1")])
+    invalid = calculate_momentum_28d_reference(
+        [Decimal("100")] * 28 + [Decimal("-1")]
+    )
     assert invalid.validity_status is FeatureValidityStatus.INVALID_INPUT
 
 
