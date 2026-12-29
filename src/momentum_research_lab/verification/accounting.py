@@ -99,9 +99,7 @@ def replay_fills_independently(
                 )
                 remaining_quantity = old.quantity - fill.quantity
                 remaining_basis = (
-                    Decimal(0)
-                    if remaining_quantity == 0
-                    else old.cost_basis - allocated_basis
+                    Decimal(0) if remaining_quantity == 0 else old.cost_basis - allocated_basis
                 )
                 realized = proceeds - allocated_basis
                 updated = ReferencePosition(
@@ -130,9 +128,7 @@ def value_reference_ledger(
     if len(mark_map) != len(marks):
         raise ValueError("duplicate instrument mark")
     open_positions = tuple(
-        (key, position)
-        for key, position in ledger.positions
-        if position.quantity > 0
+        (key, position) for key, position in ledger.positions if position.quantity > 0
     )
     required = {key for key, _ in open_positions}
     if required != set(mark_map):
