@@ -850,9 +850,7 @@ def test_risk_validation_report_enforces_all_immutable_field_invariants() -> Non
         RiskValidationConfiguration(numerical_policy_version=" ")
 
 
-def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_state_mismatch() -> (
-    None
-):
+def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_state_mismatch() -> None:
     problem = make_problem()
     result = make_optimization_result(problem)
     validator = IndependentRiskValidationEngine()
@@ -879,9 +877,7 @@ def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_sta
     )
 
 
-def test_independent_risk_validation_rejects_target_universe_covariance_and_alpha_mismatch() -> (
-    None
-):
+def test_independent_risk_validation_rejects_target_universe_covariance_and_alpha_mismatch() -> None:
     problem = make_problem()
     result = make_optimization_result(problem)
     validator = IndependentRiskValidationEngine()
