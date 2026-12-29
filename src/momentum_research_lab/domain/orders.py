@@ -45,6 +45,7 @@ class OrderIntent:
     maximum_quantity: Quantity | None = None
     minimum_notional: Decimal | None = None
     maximum_notional: Decimal | None = None
+
     def __post_init__(self) -> None:
         if self.requested_quantity.amount <= 0:
             raise ValueError("requested order quantity must be positive")
