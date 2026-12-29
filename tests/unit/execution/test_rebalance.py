@@ -529,3 +529,79 @@ def test_planner_rejects_metadata_not_valid_at_next_open() -> None:
         and item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
         for item in plan.rejections
     )
+
+ 
+def test_no_change_target_creates_no_orders() -> None:
+    proposal, account, _, prices, registry, identities = make_environment()
+    ledger = PortfolioLedger(account)
+    for symbol, quantity, price in (("BTCUSDT", "50", "100"), ("ETHUSDT", "100", "50")):
+        item = identities[InstrumentId(symbol)]
+        ledger.apply_fill(
+            Fill(
+                FillId(f"aligned-{symbol}"),
+                OrderId(f"aligned-order-{symbol}"),
+                item.instrument_id,
+                OrderSide.BUY,
+                Quantity(Decimal(quantity)),
+                Price(Decimal(price)),
+                Decimal(0),
+                USDT,
+                TimestampNs(10),
+            ),
+            item,
+            source_reference=f"fixture:aligned:{symbol}",
+        )
+    snapshot = build_snapshot(
+        account,
+        ledger.state,
+        DECISION,
+        {
+            InstrumentId("BTCUSDT"): ValuationMark(
+                Price(Decimal("100")), DECISION, "close-btc"
+            ),
+            InstrumentId("ETHUSDT"): ValuationMark(
+                Price(Decimal("50")), DECISION, "close-eth"
+            ),
+        },
+        dataset_revision_references=(dataset_revision_reference(DATASET, REVISION),),
+    )
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    assert plan.sell_intents == ()
+    assert plan.buy_intents == ()
+
+
+def test_partial_reduction_creates_sell_and_keeps_other_buy() -> None:
+    proposal, account, _, prices, registry, identities = make_environment()
+    btc = identities[InstrumentId("BTCUSDT")]
+    ledger = PortfolioLedger(account)
+    ledger.apply_fill(
+        Fill(
+            FillId("btc-overweight"),
+            OrderId("btc-overweight-order"),
+            btc.instrument_id,
+            OrderSide.BUY,
+            Quantity(Decimal("60")),
+            Price(Decimal("100")),
+            Decimal(0),
+            USDT,
+            TimestampNs(10),
+        ),
+        btc,
+        source_reference="fixture:btc-overweight",
+    )
+    snapshot = build_snapshot(
+        account,
+        ledger.state,
+        DECISION,
+        {btc.instrument_id: ValuationMark(Price(Decimal("100")), DECISION, "close-btc")},
+        dataset_revision_references=(dataset_revision_reference(DATASET, REVISION),),
+    )
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    assert len(plan.sell_intents) == 1
+    assert plan.sell_intents[0].instrument_id == btc.instrument_id
+    assert plan.sell_intents[0].requested_quantity.amount == Decimal("10")
+    assert tuple(item.instrument_id for item in plan.buy_intents) == (InstrumentId("ETHUSDT"),)
