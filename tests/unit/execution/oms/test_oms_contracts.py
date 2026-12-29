@@ -323,6 +323,8 @@ def test_partial_fill_model_rejects_invalid_configuration_and_capacity() -> None
 
 def test_simulated_fill_record_rejects_missing_provenance_and_mismatched_cost() -> None:
     manager, fill = _manager_with_fill()
+    with pytest.raises(ValueError, match="idempotency key"):
+        replace(fill, idempotency_key="")
     with pytest.raises(ValueError, match="market-data event"):
         replace(fill, market_data_event_id="")
     with pytest.raises(ValueError, match="model identity"):
@@ -948,6 +950,16 @@ def test_fill_event_rejects_conflicting_provenance_and_economics(
         manager._apply_fill_event(bad_event)
     assert manager.fills == ()
 
+
+
+def test_fill_event_must_carry_originating_order_idempotency_key() -> None:
+    manager, _ = _active_manager()
+    event = _pending_fill_event(manager)
+    bad_event = replace(
+        event, payload=replace(event.payload, idempotency_key="different-order-key")
+    )
+    with pytest.raises(ValueError, match="idempotency key differs"):
+        manager._apply_fill_event(bad_event)
 
 def test_fill_event_rejects_ingestion_and_barrier_timestamp_mismatch() -> None:
     manager, _ = _active_manager()
