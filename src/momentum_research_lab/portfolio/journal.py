@@ -47,7 +47,8 @@ class LedgerJournal:
                 if self.path.exists():
                     disk_transactions = LedgerJournal(self.path).transactions
                     disk_last = disk_transactions[-1].record_hash if disk_transactions else "0" * 64
-                    if len(disk_transactions) != len(self._transactions) or disk_last != self.last_hash:
+                    disk_count_changed = len(disk_transactions) != len(self._transactions)
+                    if disk_count_changed or disk_last != self.last_hash:
                         raise ValueError("financial journal changed outside this writer")
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 with self.path.open("ab") as stream:
