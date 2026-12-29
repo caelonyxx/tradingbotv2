@@ -29,6 +29,7 @@ class RollingMarketFieldFeature:
     """Rolling mean, median or maximum over one canonical market field."""
 
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:rolling-market-field-v1"
 
     def __init__(
         self,
