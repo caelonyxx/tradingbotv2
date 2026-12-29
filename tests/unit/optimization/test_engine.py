@@ -113,7 +113,7 @@ def cost_model(*, unavailable_spread: bool = False) -> Stage6TransitionCostModel
         model_id="STAGE6_COSTS",
         model_version="1.0.0",
         scenario_id="BASELINE",
-        scenario_configuration_hash=HASH_A,
+        scenario_configuration_hash=HASH_D if unavailable_spread else HASH_A,
     )
     if unavailable_spread:
         references = (
