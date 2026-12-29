@@ -335,3 +335,43 @@ def test_operator_window_state_rejects_operator_parameter_mismatch() -> None:
     )
     with pytest.raises(ValueError, match="operator window size"):
         OperatorWindowState.restore(snapshot, RollingMean)
+
+
+def test_feature_computation_rejects_invalid_counts_values_and_lineage() -> None:
+    from momentum_research_lab.features.base import FeatureComputation
+
+    warming = FeatureValidity(FeatureValidityStatus.WARMING_UP, "WARMUP", "not ready")
+    valid = FeatureValidity(FeatureValidityStatus.VALID)
+    invalid = FeatureValidity(FeatureValidityStatus.INVALID_INPUT, "BAD", "bad input")
+    with pytest.raises(ValueError, match="counts must be nonnegative"):
+        FeatureComputation(None, warming, -1, 1, 0, None)
+    with pytest.raises(ValueError, match="cannot exceed"):
+        FeatureComputation(None, warming, 1, 1, 2, None)
+    with pytest.raises(ValueError, match="returned no value"):
+        FeatureComputation(None, valid, 1, 1, 1, None)
+    with pytest.raises(ValueError, match="substitute value"):
+        FeatureComputation(0.0, invalid, 1, 1, 0, None)
+    with pytest.raises(ValueError, match="finite"):
+        FeatureComputation(math.inf, valid, 1, 1, 1, None)
+    with pytest.raises(ValueError, match="exact sign"):
+        FeatureComputation(0.1, valid, 1, 1, 1, None, exact_sign=2)
+    with pytest.raises(ValueError, match="unique and nonempty"):
+        FeatureComputation(
+            0.1,
+            valid,
+            1,
+            1,
+            1,
+            None,
+            input_record_ids=("same", "same"),
+        )
+    with pytest.raises(ValueError, match="unique and nonempty"):
+        FeatureComputation(
+            0.1,
+            valid,
+            1,
+            1,
+            1,
+            None,
+            dependency_result_ids=("",),
+        )
