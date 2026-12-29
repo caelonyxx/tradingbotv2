@@ -55,9 +55,7 @@ def engine(*, unavailable_spread: bool = False) -> ExecutionCostEngine:
         commission_model=BpsCommissionModel(Decimal("10")),
         slippage_model=FixedAdverseSlippageModel(Decimal("5")),
         spread_model=(
-            UnavailableSpreadModel()
-            if unavailable_spread
-            else ZeroPriceAdjustment("ZERO_SPREAD")
+            UnavailableSpreadModel() if unavailable_spread else ZeroPriceAdjustment("ZERO_SPREAD")
         ),
         market_impact_model=ZeroPriceAdjustment("ZERO_IMPACT"),
         model_id="TEST_STAGE6_COSTS",
@@ -107,9 +105,7 @@ def test_zero_transition_has_exact_zero_cost_without_fabricated_orders() -> None
         decision_timestamp=NOW,
     )
     assert estimate.amount.amount == 0
-    assert estimate.instrument_costs == (
-        InstrumentTransitionCost(A, Money(Decimal(0), USDT)),
-    )
+    assert estimate.instrument_costs == (InstrumentTransitionCost(A, Money(Decimal(0), USDT)),)
 
 
 def test_missing_or_future_reference_price_fails_closed() -> None:
