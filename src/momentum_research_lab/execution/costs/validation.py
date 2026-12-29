@@ -24,7 +24,9 @@ def validate_cost_terms(terms: ExecutionCostTerms, side: OrderSide, quantity: Qu
         terms.fill_price.amount - terms.reference_price.amount
     )
     if total_modeled != price_friction:
-        raise CostAttributionError("modeled price components do not reconcile to fill-price adjustment")
+        raise CostAttributionError(
+            "modeled price components do not reconcile to fill-price adjustment"
+        )
     if terms.commission.amount is not None and terms.commission.amount < 0:
         raise CostAttributionError("commission cannot be negative")
 
