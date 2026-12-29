@@ -502,6 +502,7 @@ def test_strategy_evaluation_failure_isolated_per_instrument() -> None:
             instrument_metadata_revision=f"metadata-{symbol}",
             universe_revision=UNIVERSE_REVISION,
             causation_event_id=f"event-{symbol}",
+            feature_results=(SimpleNamespace(feature_result_id="e" * 64),),
         )
 
     registry = Registry()
@@ -512,6 +513,7 @@ def test_strategy_evaluation_failure_isolated_per_instrument() -> None:
     assert len(results.failures) == 1
     assert results.failures[0].instrument_id == InstrumentId("BTCUSDT")
     assert results.failures[0].reason_code == "STRATEGY_INPUT_INVALID"
+    assert results.failures[0].feature_result_refs == ("e" * 64,)
     assert registry.evaluated == [InstrumentId("BTCUSDT"), InstrumentId("ETHUSDT")]
 
     outcome = propose(
@@ -523,6 +525,8 @@ def test_strategy_evaluation_failure_isolated_per_instrument() -> None:
     assert outcome.audit.invalid_count == 1
     assert outcome.audit.long_count == 1
     assert outcome.exclusions[0].instrument_id == InstrumentId("BTCUSDT")
+    assert outcome.exclusions[0].feature_result_refs == ("e" * 64,)
+    assert len(outcome.proposal.feature_lineage_digest) == 64
 
 
 
