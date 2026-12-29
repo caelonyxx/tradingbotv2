@@ -48,6 +48,7 @@ def _build(
     random_seed: int | None = 7,
     replay_seed: int | None = 7,
     software_version: str = "0.1.0",
+    metadata_application_version: str | None = None,
     replay_software_version: str | None = None,
     mode: ReplayMode = ReplayMode.VERIFICATION,
     complete: bool = True,
@@ -81,7 +82,7 @@ def _build(
         run_id=run_id_value,
     )
     software = SoftwareMetadata(
-        application_version=software_version,
+        application_version=metadata_application_version or software_version,
         python_version="3.13.1",
         python_implementation="CPython",
         operating_system="Linux",
@@ -225,7 +226,7 @@ def test_reproducibility_requires_complete_verified_replay_and_matching_provenan
         ({"replay_code_revision": "f" * 40}, "code revisions differ"),
         ({"replay_seed": 8}, "random seeds differ"),
         ({"replay_software_version": "0.2.0"}, "software versions differ"),
-        ({"software_version": "0.2.0", "replay_software_version": "0.2.0"}, "source revision"),
+        ({"metadata_application_version": "0.2.0"}, "application version"),
         ({"code_revision": "short", "source_revision": "short"}, "full source commit"),
         ({"operator_versions": ()}, "operator versions"),
         ({"dataset_revision_ids": ()}, "dataset revision identities"),
