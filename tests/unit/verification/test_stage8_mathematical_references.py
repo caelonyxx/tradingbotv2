@@ -210,6 +210,9 @@ def test_stage6_decimal_cost_basis_and_nav_match_independent_conservation_model(
     cash = CashState(usdt, Decimal("9806"))
     nav = calculate_nav(cash, (position,))
     independent_nav = ref.net_asset_value(Decimal("9806"), (Decimal("230"),))
+    independent_unrealized_pnl = Decimal("230") - remaining_basis
+    assert nav.inventory_value == Decimal("230")
+    assert position.market_value - position.cost_basis == independent_unrealized_pnl
     assert nav.nav.amount == independent_nav == Decimal("10036")
 
 
