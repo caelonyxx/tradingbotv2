@@ -20,17 +20,19 @@ from momentum_research_lab.portfolio.valuation import ValuationMark
 USDT = Currency("USDT")
 BTC = Currency("BTC")
 IID = InstrumentId("BINANCE:BTCUSDT")
-IDENTITY = InstrumentIdentity(
-    IID, VenueId("binance_spot"), "BTC/USDT", BTC, USDT, "BTCUSDT"
-)
+IDENTITY = InstrumentIdentity(IID, VenueId("binance_spot"), "BTC/USDT", BTC, USDT, "BTCUSDT")
 
 
 def make_account(
     account_id: str = "edge-paper", status: AccountStatus = AccountStatus.ACTIVE
 ) -> PortfolioAccount:
     return PortfolioAccount(
-        account_id, USDT, Money(Decimal("10000"), USDT), TimestampNs(1),
-        "c" * 64, status=status,
+        account_id,
+        USDT,
+        Money(Decimal("10000"), USDT),
+        TimestampNs(1),
+        "c" * 64,
+        status=status,
     )
 
 
@@ -43,9 +45,15 @@ def make_fill(
     fee_currency: Currency = USDT,
 ) -> Fill:
     return Fill(
-        FillId(fill_id), OrderId("edge-order"), IID, side,
-        Quantity(Decimal(quantity)), Price(Decimal(price)), Decimal(fee),
-        fee_currency, TimestampNs(10),
+        FillId(fill_id),
+        OrderId("edge-order"),
+        IID,
+        side,
+        Quantity(Decimal(quantity)),
+        Price(Decimal(price)),
+        Decimal(fee),
+        fee_currency,
+        TimestampNs(10),
     )
 
 
@@ -108,8 +116,11 @@ def test_restore_rejects_invalid_checkpoint_contracts() -> None:
         PortfolioLedger.restore(account, bad_digest)
     foreign = PortfolioLedger(make_account("foreign"))
     foreign_checkpoint = LedgerCheckpoint(
-        1, account.account_id, account.configuration_hash,
-        foreign.state, foreign.journal.snapshot(),
+        1,
+        account.account_id,
+        account.configuration_hash,
+        foreign.state,
+        foreign.journal.snapshot(),
     )
     with pytest.raises(ValueError, match="another account"):
         PortfolioLedger.restore(account, foreign_checkpoint)
@@ -155,26 +166,36 @@ def test_correction_rejects_invalid_metadata_and_position_deltas() -> None:
         ledger.apply_correction(
             **base, reason="reason", operator_source="test", quantity_delta=Decimal("1")
         )
-    wrong_quote = InstrumentIdentity(
-        IID, IDENTITY.venue_id, "BTC/USDT", USDT, BTC, "BTCUSDT"
-    )
+    wrong_quote = InstrumentIdentity(IID, IDENTITY.venue_id, "BTC/USDT", USDT, BTC, "BTCUSDT")
     with pytest.raises(ValueError, match="quote currency"):
         ledger.apply_correction(
-            **base, reason="reason", operator_source="test", identity=wrong_quote,
+            **base,
+            reason="reason",
+            operator_source="test",
+            identity=wrong_quote,
         )
     with pytest.raises(ValueError, match="negative inventory"):
         ledger.apply_correction(
-            **base, reason="reason", operator_source="test", identity=IDENTITY,
+            **base,
+            reason="reason",
+            operator_source="test",
+            identity=IDENTITY,
             quantity_delta=Decimal("-1"),
         )
     with pytest.raises(ValueError, match="negative inventory"):
         ledger.apply_correction(
-            **base, reason="reason", operator_source="test", identity=IDENTITY,
+            **base,
+            reason="reason",
+            operator_source="test",
+            identity=IDENTITY,
             cost_basis_delta=Decimal("-1"),
         )
     with pytest.raises(ValueError, match="zero corrected inventory"):
         ledger.apply_correction(
-            **base, reason="reason", operator_source="test", identity=IDENTITY,
+            **base,
+            reason="reason",
+            operator_source="test",
+            identity=IDENTITY,
             cost_basis_delta=Decimal("1"),
         )
 
@@ -185,28 +206,26 @@ def test_fill_rejects_closed_account_identity_and_fee_currency() -> None:
         closed.apply_fill(make_fill(), IDENTITY, source_reference="fixture")
     ledger = PortfolioLedger(make_account())
     wrong_instrument = InstrumentIdentity(
-        InstrumentId("BINANCE:ETHUSDT"), VenueId("binance_spot"),
-        "ETH/USDT", Currency("ETH"), USDT, "ETHUSDT",
+        InstrumentId("BINANCE:ETHUSDT"),
+        VenueId("binance_spot"),
+        "ETH/USDT",
+        Currency("ETH"),
+        USDT,
+        "ETHUSDT",
     )
     with pytest.raises(ValueError, match="do not match"):
         ledger.apply_fill(make_fill(), wrong_instrument, source_reference="fixture")
-    wrong_quote = InstrumentIdentity(
-        IID, VenueId("binance_spot"), "BTC/USDT", USDT, BTC, "BTCUSDT"
-    )
+    wrong_quote = InstrumentIdentity(IID, VenueId("binance_spot"), "BTC/USDT", USDT, BTC, "BTCUSDT")
     with pytest.raises(ValueError, match="quote currency"):
         ledger.apply_fill(make_fill(), wrong_quote, source_reference="fixture")
     with pytest.raises(ValueError, match="commission currency"):
-        ledger.apply_fill(
-            make_fill(fee_currency=BTC), IDENTITY, source_reference="fixture"
-        )
+        ledger.apply_fill(make_fill(fee_currency=BTC), IDENTITY, source_reference="fixture")
 
 
 def test_fill_rejects_changed_identity_and_fee_above_sale_proceeds() -> None:
     ledger = PortfolioLedger(make_account())
     ledger.apply_fill(make_fill(), IDENTITY, source_reference="fixture:buy")
-    changed = InstrumentIdentity(
-        IID, VenueId("other-venue"), "BTC/USDT", BTC, USDT, "BTCUSDT"
-    )
+    changed = InstrumentIdentity(IID, VenueId("other-venue"), "BTC/USDT", BTC, USDT, "BTCUSDT")
     with pytest.raises(ValueError, match="identity changed"):
         ledger.apply_fill(make_fill("changed"), changed, source_reference="fixture")
     with pytest.raises(ValueError, match="commission exceeds"):
@@ -222,7 +241,7 @@ def test_fill_rejects_unsupported_side() -> None:
     with pytest.raises(ValueError, match="unsupported order side"):
         ledger.apply_fill(make_fill(side="HOLD"), IDENTITY, source_reference="fixture")
 
- 
+
 def test_position_correction_updates_inventory_and_cost_basis() -> None:
     ledger = PortfolioLedger(make_account())
     original = ledger.journal.transactions[0].transaction_id
