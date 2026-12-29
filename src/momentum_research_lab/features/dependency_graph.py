@@ -22,7 +22,8 @@ class FeatureDependencyGraph:
                 dep_key = (dependency.feature_id, dependency.feature_version)
                 if dep_key not in self._registrations:
                     raise ValueError(
-                        f"missing feature dependency: {dependency.feature_id}@{dependency.feature_version}"
+                        "missing feature dependency: "
+                        f"{dependency.feature_id}@{dependency.feature_version}"
                     )
                 if key not in children[dep_key]:
                     children[dep_key].add(key)
