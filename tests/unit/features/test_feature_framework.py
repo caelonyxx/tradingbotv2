@@ -7,14 +7,20 @@ import pytest
 
 from momentum_research_lab.computation import NumericalTolerance, compare_float64
 from momentum_research_lab.config.models import FeatureLibraryConfig, MomentumStrategyConfig
+from momentum_research_lab.data.storage.query import DatasetQuery
 from momentum_research_lab.domain.enums import DatasetStatus, EventType, MarketDataInterval
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import (
-    DatasetId, DatasetRevisionId, EventId, InstrumentId, RunId, SourceId, VenueId,
+    DatasetId,
+    DatasetRevisionId,
+    EventId,
+    InstrumentId,
+    RunId,
+    SourceId,
+    VenueId,
 )
 from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
-from momentum_research_lab.data.storage.query import DatasetQuery
 from momentum_research_lab.engine.events.dispatcher import EventBus
 from momentum_research_lab.engine.events.identifiers import market_data_event_id
 from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload, SystemPayload
@@ -23,15 +29,24 @@ from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
 from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
 from momentum_research_lab.features.event_handler import FeatureBarCloseHandler, PinnedRevisionBarResolver
 from momentum_research_lab.features.events import (
-    FeatureInvalidatedPayload, FeatureUpdatedPayload, build_stage5_event_registry,
-    feature_invalidated_event, feature_updated_event, publish_feature_batch,
+    FeatureInvalidatedPayload,
+    FeatureUpdatedPayload,
+    build_stage5_event_registry,
+    feature_invalidated_event,
+    feature_updated_event,
+    publish_feature_batch,
 )
 from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.lineage import FeatureLineage
 from momentum_research_lab.features.metadata import (
-    AvailabilityPolicy, FeatureCategory, FeatureDependency, FeatureMetadata,
-    FeatureValueType, MissingDataPolicy, WindowSemantics,
+    AvailabilityPolicy,
+    FeatureCategory,
+    FeatureDependency,
+    FeatureMetadata,
+    FeatureValueType,
+    MissingDataPolicy,
+    WindowSemantics,
 )
 from momentum_research_lab.features.orchestration import (
     FeatureBatch,
@@ -39,9 +54,16 @@ from momentum_research_lab.features.orchestration import (
     FeatureStateKey,
 )
 from momentum_research_lab.features.parameters import (
-    FeatureParameterSchema, ParameterConstraint, ParameterField, ParameterRelation, ParameterType,
+    FeatureParameterSchema,
+    ParameterConstraint,
+    ParameterField,
+    ParameterRelation,
+    ParameterType,
 )
-from momentum_research_lab.features.registry import FeatureRegistry, FeatureRegistrySnapshot
+from momentum_research_lab.features.registry import (
+    FeatureRegistry,
+    FeatureRegistrySnapshot,
+)
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
 
@@ -324,7 +346,9 @@ def test_feature_result_rejects_invalid_value_and_output_type_mismatch() -> None
     registry = FeatureRegistry()
     registration = register(registry, feature)
     engine = FeatureOrchestrator(registry)
-    result = engine.process(observation, computed_at_ns=observation.context.available_at_ns).results[0]
+    result = engine.process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ).results[0]
     with pytest.raises(ValueError, match="substitute"):
         replace(result, validity=FeatureValidity(
             FeatureValidityStatus.INVALID_INPUT, "BAD", "bad input"
