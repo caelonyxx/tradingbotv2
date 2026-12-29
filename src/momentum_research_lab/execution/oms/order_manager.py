@@ -263,6 +263,17 @@ class OrderManager:
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is not OrderState.NEW_PENDING:
+            if record.state in (
+                OrderState.ACKED, OrderState.PARTIALLY_FILLED, OrderState.CANCEL_PENDING,
+                OrderState.REPLACE_PENDING, OrderState.FILLED, OrderState.CANCELED, OrderState.EXPIRED,
+            ):
+                self._append_transition(
+                    record, record.state, LifecycleEvent.VALIDATED, record.state, timestamp_ns,
+                    record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                    record.leaves_quantity.amount, record.leaves_quantity.amount,
+                    "duplicate or stale order acknowledgment", event_id,
+                )
+                return record
             raise ValueError("only NEW_PENDING orders can be acknowledged")
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.VALIDATED)
         updated = replace(
@@ -285,6 +296,16 @@ class OrderManager:
         timestamp_ns: TimestampNs,
     ) -> OrderRecord:
         record = self.get_order(order_id)
+        if record.state is OrderState.REJECTED:
+            if record.rejection_code is code and record.rejection_reason == reason:
+                self._append_transition(
+                    record, record.state, LifecycleEvent.REJECT, record.state, timestamp_ns,
+                    record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                    record.leaves_quantity.amount, record.leaves_quantity.amount,
+                    "duplicate order rejection", None,
+                )
+                return record
+            raise ValueError("rejected order cannot be assigned a conflicting rejection")
         if record.state is not OrderState.NEW_PENDING:
             raise ValueError("only NEW_PENDING orders can be rejected")
         if not reason.strip():
@@ -306,7 +327,13 @@ class OrderManager:
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.pending_cancel:
-            raise ValueError("order already has a pending cancel request")
+            self._append_transition(
+                record, record.state, LifecycleEvent.CANCEL_REQUEST, record.state, timestamp_ns,
+                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount, record.leaves_quantity.amount,
+                "duplicate cancel request",
+            )
+            return record
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.CANCEL_REQUEST)
         updated = replace(
             record, state=next_state, pending_cancel=True, updated_at_ns=timestamp_ns
@@ -348,6 +375,20 @@ class OrderManager:
         timestamp_ns: TimestampNs,
     ) -> OrderRecord:
         record = self.get_order(order_id)
+        if record.pending_replacement is not None:
+            pending = record.pending_replacement
+            if (
+                pending.new_client_order_id == new_client_order_id
+                and pending.requested_leaves_quantity == requested_leaves_quantity
+            ):
+                self._append_transition(
+                    record, record.state, LifecycleEvent.REPLACE_REQUEST, record.state, timestamp_ns,
+                    record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                    record.leaves_quantity.amount, record.leaves_quantity.amount,
+                    "duplicate replacement request",
+                )
+                return record
+            raise ValueError("a different replacement request is already pending")
         if record.pending_cancel:
             raise ValueError("cannot replace an order while cancellation is pending")
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.REPLACE_REQUEST)
@@ -490,6 +531,14 @@ class OrderManager:
         eligible = record.intent.eligible_execution_timestamp_ns
         if eligible is None or timestamp_ns.value < eligible.value:
             raise ValueError("order cannot expire before its eligible execution boundary")
+        if record.state is OrderState.EXPIRED:
+            self._append_transition(
+                record, record.state, LifecycleEvent.EXPIRE, record.state, timestamp_ns,
+                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount, record.leaves_quantity.amount,
+                "duplicate expiry observation",
+            )
+            return record
         if record.state not in (OrderState.ACKED, OrderState.PARTIALLY_FILLED):
             raise ValueError("only active accepted orders can expire")
         if record.pending_cancel or record.pending_replacement is not None:
@@ -507,6 +556,8 @@ class OrderManager:
         self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
     ) -> OrderRecord:
         record = self.get_order(order_id)
+        if record.state is OrderState.ORPHANED:
+            return record
         if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
             raise ValueError("only accepted nonterminal orders can become orphaned")
         updated = replace(
@@ -522,6 +573,8 @@ class OrderManager:
         self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
     ) -> OrderRecord:
         record = self.get_order(order_id)
+        if record.state is OrderState.UNKNOWN_RECONCILE:
+            return record
         if record.state in TERMINAL_STATES or record.state is OrderState.NEW_PENDING:
             raise ValueError("only accepted nonterminal orders can become unknown")
         updated = replace(
@@ -878,9 +931,6 @@ class OrderManager:
         self._fill_idempotency.register(fill)
         self._orders[str(record.intent.order_id)] = updated
         self._fills[str(fill_id)] = fill_record
-        self._event_digests[str(event.event_id)] = sha256(
-            canonical_json_bytes(event)
-        ).hexdigest()
         lifecycle = LifecycleEvent.FULL_FILL if full else LifecycleEvent.PARTIAL_FILL
         self._append_transition(
             updated,
@@ -1018,28 +1068,36 @@ class OrderManager:
             canonical_json_bytes(
                 (
                     str(record.intent.order_id),
+                    None if previous_state is None else previous_state.value,
                     event_type.value,
+                    next_state.value,
                     timestamp_ns.value,
                     filled_before,
                     filled_after,
                     leaves_before,
                     leaves_after,
-                    len(self._transitions),
+                    reason,
                 )
             )
         ).hexdigest()
-        self._transitions.append(
-            OrderTransition(
-                str(record.intent.order_id),
-                previous_state,
-                event_type,
-                next_state,
-                transition_id,
-                timestamp_ns,
-                filled_before,
-                filled_after,
-                leaves_before,
-                leaves_after,
-                reason,
-            )
+        transition = OrderTransition(
+            str(record.intent.order_id),
+            previous_state,
+            event_type,
+            next_state,
+            transition_id,
+            timestamp_ns,
+            filled_before,
+            filled_after,
+            leaves_before,
+            leaves_after,
+            reason,
         )
+        digest = sha256(canonical_json_bytes(transition)).hexdigest()
+        prior = self._event_digests.get(transition_id)
+        if prior is not None:
+            if prior != digest:
+                raise ValueError("order transition event ID was reused with conflicting content")
+            return
+        self._event_digests[transition_id] = digest
+        self._transitions.append(transition)
