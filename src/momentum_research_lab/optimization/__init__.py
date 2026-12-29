@@ -42,7 +42,16 @@ from momentum_research_lab.optimization.covariance import (
     SampleCovarianceEstimator,
 )
 from momentum_research_lab.optimization.eligibility import build_instrument_eligibility
+from momentum_research_lab.optimization.engine import OptimizationEngine
 from momentum_research_lab.optimization.portfolio_state import PortfolioState
+from momentum_research_lab.optimization.problem import OptimizationProblem
+from momentum_research_lab.optimization.results import (
+    CovarianceMetadata,
+    OptimizationFailure,
+    OptimizationFailureCode,
+    OptimizationNoAllocation,
+    OptimizationResult,
+)
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
 from momentum_research_lab.optimization.risk import (
     PortfolioRiskMetrics,
@@ -71,6 +80,7 @@ __all__ = [
     "CovarianceEstimationError",
     "CovarianceFailureCode",
     "CovarianceRegularization",
+    "CovarianceMetadata",
     "build_instrument_eligibility",
     "component_contributions_to_risk",
     "ConstraintCategory",
@@ -89,6 +99,12 @@ __all__ = [
     "InstrumentTransitionCost",
     "LiquidityCapacity",
     "MissingDataPolicy",
+    "OptimizationEngine",
+    "OptimizationFailure",
+    "OptimizationFailureCode",
+    "OptimizationNoAllocation",
+    "OptimizationProblem",
+    "OptimizationResult",
     "PortfolioRiskMetrics",
     "PortfolioState",
     "RiskCalculationError",
