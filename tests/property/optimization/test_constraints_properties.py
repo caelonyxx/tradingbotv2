@@ -37,9 +37,7 @@ USDT = Currency("USDT")
         allow_infinity=False,
     ),
 )
-def test_gross_l1_turnover_equals_absolute_weight_delta(
-    target: Decimal, current: Decimal
-) -> None:
+def test_gross_l1_turnover_equals_absolute_weight_delta(target: Decimal, current: Decimal) -> None:
     evaluator = PortfolioConstraintEvaluator(
         ConstraintConfiguration("property-v1", (), TurnoverConvention.GROSS_L1)
     )
