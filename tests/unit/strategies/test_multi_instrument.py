@@ -465,7 +465,6 @@ def test_universe_resolution_uses_stage3_point_in_time_lookup() -> None:
     assert all(call[1:] == (DECISION, DECISION, CUTOFF) for call in registry.calls)
 
 
-
 def test_strategy_evaluation_failure_isolated_per_instrument() -> None:
     class Registry:
         def __init__(self) -> None:
