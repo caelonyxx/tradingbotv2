@@ -293,6 +293,12 @@ class FeatureOrchestrator:
             if not metadata.stateful and state is not None:
                 raise ValueError("stateless feature initialization must not return state")
             computation = registration.feature.update(feature_observation, dependencies, state)
+            if computation.available_at_ns is not None:
+                if computation.available_at_ns.value < availability:
+                    raise ValueError("feature availability precedes a declared input availability")
+                availability = computation.available_at_ns.value
+            if computed_at_ns.value < availability:
+                raise ValueError("feature computation timestamp precedes all input availability")
             if metadata.stateful and computation.state is None:
                 raise ValueError("stateful feature computation must return state")
             if not metadata.stateful and computation.state is not None:
