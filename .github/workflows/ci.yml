@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   quality:
@@ -79,11 +79,16 @@ jobs:
           tests/unit/computation
       - name: Check lint
         run: uv run --locked python -m ruff check .
-      - name: Temporary Ruff formatting diff preview
+      - name: Temporary apply Ruff formatting
         run: |
           uv run --locked python -m ruff format src tests
-          git diff --stat
-          git diff -- src tests
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src tests
+            git commit -m "style(stage-5): apply canonical Ruff formatting"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Check formatting
         run: uv run --locked python -m ruff format --check .
