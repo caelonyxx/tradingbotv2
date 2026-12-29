@@ -57,7 +57,10 @@ class LedgerTransaction:
             "realized_pnl_delta",
         )
         for name in decimal_fields:
-            if not getattr(self, name).is_finite():
+            value = getattr(self, name)
+            if not isinstance(value, Decimal):
+                raise TypeError(f"{name} must use Decimal")
+            if not value.is_finite():
                 raise ValueError(f"{name} must be finite")
         if self.fee_amount < 0:
             raise ValueError("fee_amount must be nonnegative")
