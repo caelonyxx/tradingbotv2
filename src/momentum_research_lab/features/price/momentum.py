@@ -14,7 +14,6 @@ from momentum_research_lab.computation.buffers.ring_buffer import (
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.base import (
-    Feature,
     FeatureComputation,
     FeatureState,
     FeatureStateSnapshot,
