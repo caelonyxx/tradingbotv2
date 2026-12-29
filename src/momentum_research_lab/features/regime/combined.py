@@ -179,6 +179,9 @@ class VolatilityRegimeFeature:
         if current.feature_id != FeatureId("volatility.realized_log_return.20d"):
             raise ValueError("volatility regime requires the registered RV20 feature")
         if not current.validity.is_valid or current.value is None:
+            state.quantile.reset()
+            state.available_at_ns.clear()
+            state.prior_result_ids.clear()
             return FeatureComputation(
                 None,
                 FeatureValidity(
@@ -192,6 +195,9 @@ class VolatilityRegimeFeature:
                 state,
             )
         if isinstance(current.value, bool) or not isinstance(current.value, (int, float)):
+            state.quantile.reset()
+            state.available_at_ns.clear()
+            state.prior_result_ids.clear()
             return FeatureComputation(
                 None,
                 FeatureValidity(
@@ -206,6 +212,9 @@ class VolatilityRegimeFeature:
             )
         current_value = float(current.value)
         if current_value < 0:
+            state.quantile.reset()
+            state.available_at_ns.clear()
+            state.prior_result_ids.clear()
             return FeatureComputation(
                 None,
                 FeatureValidity(
