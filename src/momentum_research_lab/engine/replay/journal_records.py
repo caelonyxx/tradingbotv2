@@ -21,6 +21,8 @@ from momentum_research_lab.engine.events.payloads import (
     DataQualityPayload,
     EntityReferencePayload,
     MarketDataReferencePayload,
+    OrderBatchReadyPayload,
+    OrderLifecyclePayload,
     SimulatedFillPayload,
     SystemPayload,
     TimerPayload,
@@ -87,6 +89,21 @@ def event_from_primitive(
                 raw["entity_id"],
                 raw["revision_id"],
                 None if raw["effective_at_ns"] is None else TimestampNs(raw["effective_at_ns"]),
+            )
+        elif payload_type is OrderLifecyclePayload:
+            payload = OrderLifecyclePayload(
+                order_id=raw["order_id"],
+                idempotency_key=raw["idempotency_key"],
+                client_order_id=raw["client_order_id"],
+                accepted_quantity=raw["accepted_quantity"],
+                requested_leaves_quantity=raw["requested_leaves_quantity"],
+                replacement_sequence=raw["replacement_sequence"],
+                rejection_code=raw["rejection_code"],
+                reason=raw["reason"],
+            )
+        elif payload_type is OrderBatchReadyPayload:
+            payload = OrderBatchReadyPayload(
+                raw["batch_id"], raw["idempotency_key"], raw["execution_timestamp_ns"]
             )
         elif payload_type is SimulatedFillPayload:
             payload = SimulatedFillPayload(
