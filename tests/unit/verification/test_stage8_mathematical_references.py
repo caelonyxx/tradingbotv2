@@ -418,6 +418,14 @@ def test_stage8_numerical_stress_small_large_cancellation_and_singular_inputs() 
         result = tiny_operator.update(value)
     assert result.value == pytest.approx(1e-300, rel=1e-12, abs=1e-315)
 
+    underflow_operator = RollingVariance(3, ddof=1)
+    for value in (1e-200, 2e-200, 3e-200):
+        underflow_result = underflow_operator.update(value)
+    assert underflow_result.value == 0.0
+    assert math.isfinite(float(underflow_result.value))
+    # The true variance is 1e-400, below float64 representability and far
+    # below the accepted absolute feature tolerance of 1e-14.
+
     large_offset = WelfordAccumulator()
     for value in (1e12 + 1.0, 1e12 + 2.0, 1e12 + 3.0):
         large_offset.update(value)
