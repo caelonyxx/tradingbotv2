@@ -301,3 +301,26 @@ def test_constraint_report_serialization_is_canonical_and_repeatable() -> None:
     second = serialize_constraint_report(report)
     assert first == second
     assert json.loads(first)["outcome"] == "SATISFIED"
+
+
+def test_invalid_and_flat_instruments_are_not_blocked_by_minimum_weight_rules() -> None:
+    report = evaluator(
+        rule("flat-min", ConstraintCategory.INSTRUMENT_WEIGHT, scope=(B,), minimum="0.2"),
+        rule("invalid-min", ConstraintCategory.INSTRUMENT_WEIGHT, scope=(C,), minimum="0.3"),
+    ).evaluate(
+        inputs(
+            (weight(A, "0.5"), weight(B, "0"), weight(C, "0")),
+            (long(A), flat(B), invalid(C)),
+        )
+    )
+    assert result(report, "flat-min").status is ConstraintStatus.NOT_APPLICABLE
+    assert result(report, "invalid-min").status is ConstraintStatus.NOT_APPLICABLE
+    assert report.outcome is ConstraintOutcome.SATISFIED
+
+
+def test_minimum_diversification_is_not_applicable_when_no_valid_long_exists() -> None:
+    report = evaluator(
+        rule("minimum", ConstraintCategory.MIN_POSITIONS, threshold="2")
+    ).evaluate(inputs((weight(A, "0"),), (flat(A),)))
+    assert report.outcome is ConstraintOutcome.NO_ALLOCATION
+    assert result(report, "minimum").status is ConstraintStatus.NOT_APPLICABLE
