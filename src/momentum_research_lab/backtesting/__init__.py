@@ -10,8 +10,18 @@ from momentum_research_lab.backtesting.analytics import (
     build_equity_curve,
     calculate_performance_metrics,
 )
+from momentum_research_lab.backtesting.runner import (
+    BacktestDay,
+    BacktestDayResult,
+    BacktestRunResult,
+    BacktestRunner,
+)
 
 __all__ = [
+    "BacktestDay",
+    "BacktestDayResult",
+    "BacktestRunResult",
+    "BacktestRunner",
     "EquityCurvePoint",
     "PerformanceMetricConfig",
     "PerformanceMetrics",
@@ -20,18 +30,4 @@ __all__ = [
     "aggregate_trades",
     "build_equity_curve",
     "calculate_performance_metrics",
-]
-
-from momentum_research_lab.backtesting.runner import (
-    BacktestDay,
-    BacktestDayResult,
-    BacktestRunResult,
-    BacktestRunner,
-)
-
-__all__ += [
-    "BacktestDay",
-    "BacktestDayResult",
-    "BacktestRunResult",
-    "BacktestRunner",
 ]
