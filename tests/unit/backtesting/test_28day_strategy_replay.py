@@ -189,8 +189,7 @@ def make_proposal(
     )
     outcome = MultiInstrumentProposalEngine().propose(
         tuple(
-            UniverseInstrument(item, record)
-            for item, record in zip(items, records, strict=True)
+            UniverseInstrument(item, record) for item, record in zip(items, records, strict=True)
         ),
         decisions,
         instrument_failures=(),
@@ -250,13 +249,11 @@ def test_original_momentum_28d_long_flat_strategy_replays_as_one_closed_trade() 
     feature_long = make_feature(29 * DAY, decision_1, 1, 0.1)
     btc_flat = make_feature(30 * DAY, decision_2, 0, 0.0)
     eth_long = make_feature(30 * DAY, decision_2, 1, 0.1, "ETHUSDT")
-    items_1, metadata_1, proposal_long = make_proposal(
-        feature_long, decision_1, execution_1
-    )
+    items_1, metadata_1, proposal_long = make_proposal(feature_long, decision_1, execution_1)
     items_2, metadata_2, proposal_rotate = make_proposal(
         btc_flat, decision_2, execution_2, other_feature=eth_long
     )
-    btc, = items_1
+    (btc,) = items_1
     btc_2, eth = items_2
     registry_1 = MetadataRegistry(metadata_1)
     registry_2 = MetadataRegistry(metadata_2)
@@ -278,9 +275,7 @@ def test_original_momentum_28d_long_flat_strategy_replays_as_one_closed_trade() 
             ),
         ),
         (),
-        (
-            (btc.instrument_id, ValuationMark(Price(105), TimestampNs(close_1), "close-30")),
-        ),
+        ((btc.instrument_id, ValuationMark(Price(105), TimestampNs(close_1), "close-30")),),
         ((btc.instrument_id, btc),),
         registry_1,
         RunId("run-28d"),
