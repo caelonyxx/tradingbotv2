@@ -366,9 +366,7 @@ class OrderManager:
             replace_request=request,
         )
 
-    def reject_replace(
-        self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str
-    ) -> EventId:
+    def reject_replace(self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str) -> EventId:
         return self.schedule(
             OmsAction.REPLACE_REJECT, timestamp_ns, order_id=order_id, reason=reason
         )
@@ -474,9 +472,7 @@ class OrderManager:
             client_id = f"client-{intent.order_id}"
             unsupported = intent.order_type is not OrderType.MARKET
             reason = (
-                "initial simulated execution supports market orders only"
-                if unsupported
-                else None
+                "initial simulated execution supports market orders only" if unsupported else None
             )
             order = OrderRecord(
                 intent.order_id,
@@ -564,14 +560,20 @@ class OrderManager:
                 raise ValueError("fill dataset revision differs from accepted order")
             if payload.instrument_identity.instrument_id != current.intent.instrument_id:
                 return self._reject_fill(
-                    current, event_id, payload.timestamp_ns, RejectionCode.INVALID_INSTRUMENT,
+                    current,
+                    event_id,
+                    payload.timestamp_ns,
+                    RejectionCode.INVALID_INSTRUMENT,
                     "fill instrument metadata identity mismatch",
                 )
             if not ledger_already_applied and (
                 payload.instrument_identity.quote_currency != self.ledger.account.account_currency
             ):
                 return self._reject_fill(
-                    current, event_id, payload.timestamp_ns, RejectionCode.INVALID_ACCOUNT_CURRENCY,
+                    current,
+                    event_id,
+                    payload.timestamp_ns,
+                    RejectionCode.INVALID_ACCOUNT_CURRENCY,
                     "fill quote currency differs from account currency",
                 )
             intent = current.intent
@@ -579,7 +581,9 @@ class OrderManager:
             if not ledger_already_applied:
                 if intent.quantity_step is None:
                     return self._reject_fill(
-                        current, event_id, payload.timestamp_ns,
+                        current,
+                        event_id,
+                        payload.timestamp_ns,
                         RejectionCode.INVALID_QUANTITY_STEP,
                         "accepted order lacks validated market quantity step",
                     )
@@ -609,7 +613,10 @@ class OrderManager:
                 required_cash = fill.fill_quantity.amount * fill.fill_price.amount + fill.fee
                 if required_cash > self.ledger.available_cash.amount:
                     return self._reject_fill(
-                        current, event_id, payload.timestamp_ns, RejectionCode.INSUFFICIENT_CASH,
+                        current,
+                        event_id,
+                        payload.timestamp_ns,
+                        RejectionCode.INSUFFICIENT_CASH,
                         "simulated fill exceeds available account cash",
                     )
             elif not ledger_already_applied:
@@ -635,7 +642,12 @@ class OrderManager:
                 ),
             )
             transition = self._transition(
-                current, updated, action, event_id, payload.timestamp_ns, "unique simulated fill"
+                current,
+                updated,
+                action,
+                event_id,
+                payload.timestamp_ns,
+                "unique simulated fill",
             )
             return OmsCommitProposal(
                 updated,
@@ -663,7 +675,11 @@ class OrderManager:
 
         if action is OmsAction.CANCEL_ACK and current.state is OrderState.FILLED:
             transition = self._transition(
-                current, current, action, event_id, payload.timestamp_ns,
+                current,
+                current,
+                action,
+                event_id,
+                payload.timestamp_ns,
                 "late cancel acknowledgment after full fill",
             )
             return OmsCommitProposal(current, transition)
@@ -671,22 +687,27 @@ class OrderManager:
             request = cast(ReplaceRequest | None, payload.replace_request)
             if request is None or current.pending_replace != request:
                 transition = self._transition(
-                    current, current, action, event_id, payload.timestamp_ns,
+                    current,
+                    current,
+                    action,
+                    event_id,
+                    payload.timestamp_ns,
                     "stale or mismatched replacement acknowledgment ignored",
                 )
                 return OmsCommitProposal(current, transition)
             if request.replacement_sequence <= current.replacement_sequence:
                 transition = self._transition(
-                    current, current, action, event_id, payload.timestamp_ns,
+                    current,
+                    current,
+                    action,
+                    event_id,
+                    payload.timestamp_ns,
                     "non-monotonic replacement acknowledgment ignored",
                 )
                 return OmsCommitProposal(current, transition)
             if request.requested_leaves_quantity.amount > current.leaves_quantity.amount:
                 raise ValueError("replacement cannot increase accepted leaves quantity")
-            new_requested = (
-                current.cumulative_filled_quantity.amount
-                + request.requested_leaves_quantity.amount
-            )
+            new_requested = current.cumulative_filled_quantity.amount + request.requested_leaves_quantity.amount
             updated = replace(
                 current,
                 client_order_id=request.new_client_order_id,
@@ -705,7 +726,12 @@ class OrderManager:
                 pending_replace=None,
             )
             transition = self._transition(
-                current, updated, action, event_id, payload.timestamp_ns, "replacement acknowledged"
+                current,
+                updated,
+                action,
+                event_id,
+                payload.timestamp_ns,
+                "replacement acknowledged",
             )
             return OmsCommitProposal(updated, transition)
 
@@ -714,7 +740,11 @@ class OrderManager:
             and current.state in TERMINAL_STATES
         ):
             transition = self._transition(
-                current, current, action, event_id, payload.timestamp_ns,
+                current,
+                current,
+                action,
+                event_id,
+                payload.timestamp_ns,
                 "recovery marker ignored for terminal order",
             )
             return OmsCommitProposal(current, transition)
