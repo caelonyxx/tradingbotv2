@@ -1,7 +1,6 @@
 """Immutable OMS execution and leaves-quantity projections."""
 
 from dataclasses import dataclass
-from decimal import Decimal
 
 from momentum_research_lab.domain.identifiers import OrderId
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
