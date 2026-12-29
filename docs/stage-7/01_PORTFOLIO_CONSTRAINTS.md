@@ -1,6 +1,6 @@
 # Stage 7.1 — Portfolio Constraints
 
-**Status:** Original acceptance recorded in 02_CHUNK_7_1_ACCEPTANCE_REPORT.md; foundational hardening changes are pending a fresh full acceptance matrix.  
+**Status:** ACCEPTED — original acceptance and subsequent foundational integrity hardening are recorded in 02_CHUNK_7_1_ACCEPTANCE_REPORT.md.  
 **Authority:** Stage 7 Portfolio Optimization & Risk Management specification  
 **Scope:** Declarative allocation constraints, eligibility, preflight infeasibility and deterministic evaluation.
 
@@ -64,4 +64,4 @@ Every rule includes its mathematical definition, unique ID/category, scope, seve
 
 ## Acceptance gate
 
-The chunk remains unaccepted until the full repository Python 3.11/3.12/3.13 CI matrix, existing Stage 1–6 regression gates, Ruff lint/format and strict mypy pass. No Stage 7.2 work is integrated until 7.1 has passed its gate.
+The revised chunk passed the full repository Python 3.11/3.12/3.13 CI matrix, existing Stage 4–6 regression/coverage gates, the dedicated Stage 7.1 integrity-contract coverage gate, Ruff lint/format and strict mypy in CI run 52636836975 on commit 5204df74f89bc39fef9db8d99dce251dd09a213d. Stage 7.1 is accepted. Stage 7.2 may proceed as a separate chunk.
