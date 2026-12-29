@@ -170,9 +170,7 @@ class AccountingInvariantRegistry:
             validator: str,
             severity: InvariantSeverity,
         ) -> InvariantDefinition:
-            return InvariantDefinition(
-                invariant_id, subsystem, formula, validator, zero, severity
-            )
+            return InvariantDefinition(invariant_id, subsystem, formula, validator, zero, severity)
 
         return (
             define(
@@ -394,9 +392,7 @@ class CrossStageReconciliationEngine:
     ) -> InvariantResult:
         residual = actual - expected
         status = (
-            InvariantStatus.PASS
-            if abs(residual) <= definition.tolerance
-            else InvariantStatus.FAIL
+            InvariantStatus.PASS if abs(residual) <= definition.tolerance else InvariantStatus.FAIL
         )
         return InvariantResult(
             definition.invariant_id,
@@ -428,12 +424,8 @@ class CrossStageReconciliationEngine:
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
     ) -> InvariantResult:
         if evidence.ledger_state is None or evidence.journal is None:
-            return self._indeterminate(
-                definition, "ledger state or journal snapshot is missing"
-            )
-        expected = sum(
-            (item.cash_delta for item in evidence.journal.transactions), Decimal(0)
-        )
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
+        expected = sum((item.cash_delta for item in evidence.journal.transactions), Decimal(0))
         return self._numeric(
             definition,
             expected,
@@ -454,16 +446,11 @@ class CrossStageReconciliationEngine:
                 expected[item.instrument_id] = (
                     expected.get(item.instrument_id, Decimal(0)) + item.quantity_delta
                 )
-        actual = {
-            str(item.instrument_id): item.quantity
-            for item in evidence.ledger_state.positions
-        }
+        actual = {str(item.instrument_id): item.quantity for item in evidence.ledger_state.positions}
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
-            InvariantStatus.PASS
-            if residual <= definition.tolerance
-            else InvariantStatus.FAIL,
+            InvariantStatus.PASS if residual <= definition.tolerance else InvariantStatus.FAIL,
             definition.severity,
             str(tuple(sorted(expected.items()))),
             str(tuple(sorted(actual.items()))),
@@ -483,13 +470,9 @@ class CrossStageReconciliationEngine:
         for item in evidence.journal.transactions:
             if item.instrument_id is not None:
                 expected[item.instrument_id] = (
-                    expected.get(item.instrument_id, Decimal(0))
-                    + item.cost_basis_delta
+                    expected.get(item.instrument_id, Decimal(0)) + item.cost_basis_delta
                 )
-        actual = {
-            str(item.instrument_id): item.cost_basis
-            for item in evidence.ledger_state.positions
-        }
+        actual = {str(item.instrument_id): item.cost_basis for item in evidence.ledger_state.positions}
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
@@ -505,15 +488,10 @@ class CrossStageReconciliationEngine:
         )
 
     @staticmethod
-    def _mapping_residual(
-        expected: dict[str, Decimal], actual: dict[str, Decimal]
-    ) -> Decimal:
+    def _mapping_residual(expected: dict[str, Decimal], actual: dict[str, Decimal]) -> Decimal:
         keys = set(expected) | set(actual)
         return sum(
-            (
-                abs(expected.get(key, Decimal(0)) - actual.get(key, Decimal(0)))
-                for key in keys
-            ),
+            (abs(expected.get(key, Decimal(0)) - actual.get(key, Decimal(0))) for key in keys),
             Decimal(0),
         )
 
@@ -539,10 +517,7 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(
                 definition, "ledger state or journal snapshot is missing"
             )
-        expected = sum(
-            (item.realized_pnl_delta for item in evidence.journal.transactions),
-            Decimal(0),
-        )
+        expected = sum((item.realized_pnl_delta for item in evidence.journal.transactions), Decimal(0))
         return self._numeric(
             definition,
             expected,
@@ -555,9 +530,7 @@ class CrossStageReconciliationEngine:
     ) -> InvariantResult:
         snapshot = evidence.account_snapshot
         if snapshot is None:
-            return self._indeterminate(
-                definition, "account valuation snapshot is missing"
-            )
+            return self._indeterminate(definition, "account valuation snapshot is missing")
         expected = snapshot.cash.total + snapshot.inventory_value
         return self._numeric(
             definition,
@@ -656,8 +629,7 @@ class CrossStageReconciliationEngine:
         conflicting = sorted(
             str(item.fill_id)
             for item in fills
-            if applied.get(str(item.fill_id))
-            != sha256(canonical_json_bytes(item)).hexdigest()
+            if applied.get(str(item.fill_id)) != sha256(canonical_json_bytes(item)).hexdigest()
         )
         untracked = sorted(set(applied) - set(fill_ids) - set(initial_ids))
         passed = not (duplicates or missing or conflicting or untracked)
@@ -679,25 +651,19 @@ class CrossStageReconciliationEngine:
         orders = evidence.oms_orders
         fills = evidence.oms_fills
         if orders is None or fills is None:
-            return self._indeterminate(
-                definition, "OMS order or fill evidence is missing"
-            )
+            return self._indeterminate(definition, "OMS order or fill evidence is missing")
         fill_quantities: dict[str, Decimal] = {}
         fill_ids: dict[str, set[str]] = {}
         for item in fills:
             order_id = str(item.order_id)
             fill_quantities[order_id] = (
-                fill_quantities.get(order_id, Decimal(0))
-                + item.fill_quantity.amount
+                fill_quantities.get(order_id, Decimal(0)) + item.fill_quantity.amount
             )
             fill_ids.setdefault(order_id, set()).add(str(item.fill_id))
         mismatches: list[str] = []
         for order in orders:
             order_id = str(order.intent.order_id)
-            if (
-                fill_quantities.get(order_id, Decimal(0))
-                != order.cumulative_filled_quantity.amount
-            ):
+            if fill_quantities.get(order_id, Decimal(0)) != order.cumulative_filled_quantity.amount:
                 mismatches.append(f"{order_id}:quantity")
             if fill_ids.get(order_id, set()) != set(order.fill_ids):
                 mismatches.append(f"{order_id}:fill_ids")
@@ -727,33 +693,24 @@ class CrossStageReconciliationEngine:
             decision_id = eligibility.source_decision_id
             if decision_id is None:
                 if eligibility.valid:
-                    mismatches.append(
-                        f"{eligibility.instrument_id}:missing decision ID"
-                    )
+                    mismatches.append(f"{eligibility.instrument_id}:missing decision ID")
                 continue
             decision = by_id.get(decision_id)
             if decision is None:
-                mismatches.append(
-                    f"{eligibility.instrument_id}:unresolved decision ID"
-                )
+                mismatches.append(f"{eligibility.instrument_id}:unresolved decision ID")
                 continue
             if (
                 decision.instrument_id != eligibility.instrument_id
-                or decision.feature_result_id
-                != eligibility.source_feature_result_id
-                or decision.decision_ts_ns.value
-                > problem.decision_timestamp.value
+                or decision.feature_result_id != eligibility.source_feature_result_id
+                or decision.decision_ts_ns.value > problem.decision_timestamp.value
             ):
-                mismatches.append(
-                    f"{eligibility.instrument_id}:decision/feature lineage mismatch"
-                )
+                mismatches.append(f"{eligibility.instrument_id}:decision/feature lineage mismatch")
         return self._logical(
             definition,
             "Stage 5 decisions referenced by Stage 7 eligibility",
             "resolved eligibility source IDs",
             not mismatches,
-            "; ".join(sorted(mismatches))
-            or "Stage 5 decision and feature lineage reconciles",
+            "; ".join(sorted(mismatches)) or "Stage 5 decision and feature lineage reconciles",
         )
 
     def _stage7_problem_result_lineage(
@@ -765,12 +722,8 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(
                 definition, "Stage 7 problem or optimization result is missing"
             )
-        result_universe = tuple(
-            item.instrument_id for item in result.target_weights
-        )
-        problem_universe = tuple(
-            item.instrument_id for item in problem.eligibility
-        )
+        result_universe = tuple(item.instrument_id for item in result.target_weights)
+        problem_universe = tuple(item.instrument_id for item in problem.eligibility)
         passed = (
             result.input_snapshot_id == problem.input_snapshot_id
             and result.decision_timestamp == problem.decision_timestamp
@@ -826,8 +779,7 @@ class CrossStageReconciliationEngine:
             and all(
                 item.proposal_id == proposal.proposal_id
                 and item.decision_ts_ns == proposal.decision_ts_ns
-                and item.eligible_execution_timestamp_ns
-                == proposal.eligible_execution_ts_ns
+                and item.eligible_execution_timestamp_ns == proposal.eligible_execution_ts_ns
                 and item.dataset_revision_id == proposal.dataset_revision_id
                 for item in intents
             )
@@ -890,25 +842,16 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(
                 definition, "nonpositive NAV prevents actual weight calculation"
             )
-        target = {
-            str(instrument_id): weight.value
-            for instrument_id, weight in proposal.weights
-        }
+        target = {str(instrument_id): weight.value for instrument_id, weight in proposal.weights}
         actual = {
-            str(position.instrument_id): (
-                position.market_value or Decimal(0)
-            )
-            / snapshot.nav.amount
+            str(position.instrument_id): (position.market_value or Decimal(0)) / snapshot.nav.amount
             for position in snapshot.positions
         }
         keys = set(target) | set(actual)
         differences = {
-            key: target.get(key, Decimal(0)) - actual.get(key, Decimal(0))
-            for key in keys
+            key: target.get(key, Decimal(0)) - actual.get(key, Decimal(0)) for key in keys
         }
-        residual = sum(
-            (abs(value) for value in differences.values()), Decimal(0)
-        )
+        residual = sum((abs(value) for value in differences.values()), Decimal(0))
         return InvariantResult(
             definition.invariant_id,
             InvariantStatus.INDETERMINATE,
@@ -979,9 +922,7 @@ class CrossStageReconciliationEngine:
         journal = evidence.journal
         fills = evidence.oms_fills
         if journal is None or fills is None:
-            return self._indeterminate(
-                definition, "journal or OMS fill evidence is missing"
-            )
+            return self._indeterminate(definition, "journal or OMS fill evidence is missing")
         transactions_by_fill: dict[str, Decimal] = {}
         for transaction in journal.transactions:
             if transaction.fill_id is not None:
@@ -993,11 +934,7 @@ class CrossStageReconciliationEngine:
         mismatches = sorted(set(transactions_by_fill) - fill_ids)
         for fill in fills:
             gross = fill.fill_quantity.amount * fill.fill_price.amount
-            expected = (
-                -(gross + fill.fee)
-                if fill.side.value == "BUY"
-                else gross - fill.fee
-            )
+            expected = -(gross + fill.fee) if fill.side.value == "BUY" else gross - fill.fee
             actual = transactions_by_fill.get(str(fill.fill_id))
             if actual is None or abs(actual - expected) > definition.tolerance:
                 mismatches.append(str(fill.fill_id))
@@ -1087,10 +1024,7 @@ class CrossStageReconciliationEngine:
             definition,
             "one ordered continuous transition chain per order",
             str(
-                tuple(
-                    (item.order_id, item.event_id, item.next_state.value)
-                    for item in transitions
-                )
+                tuple((item.order_id, item.event_id, item.next_state.value) for item in transitions)
             ),
             not mismatches,
             "; ".join(mismatches)
