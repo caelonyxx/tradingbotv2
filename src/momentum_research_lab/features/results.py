@@ -1,0 +1,70 @@
+"""Immutable, typed feature results with deterministic content identity."""
+
+from dataclasses import dataclass
+from hashlib import sha256
+import math
+
+from momentum_research_lab.domain.enums import MarketDataInterval
+from momentum_research_lab.domain.identifiers import (
+    DatasetId, DatasetRevisionId, InstrumentId, VenueId,
+)
+from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.features.identifiers import FeatureId
+from momentum_research_lab.features.metadata import FeatureValueType
+from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+
+FeatureValue = float | int | bool | str | None
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureResult:
+    feature_result_id: str
+    feature_id: FeatureId
+    feature_version: str
+    instrument_id: InstrumentId
+    venue_id: VenueId
+    interval: MarketDataInterval
+    observation_ts_ns: TimestampNs
+    available_at_ns: TimestampNs
+    computed_at_ns: TimestampNs
+    value: FeatureValue
+    value_type: FeatureValueType
+    unit: str
+    validity: FeatureValidity
+    parameter_hash: str
+    implementation_version: str
+    dataset_id: DatasetId
+    dataset_revision_id: DatasetRevisionId
+    lineage_digest: str
+    input_count: int
+    warmup_required: int
+    warmup_observed: int
+
+    def __post_init__(self) -> None:
+        if self.available_at_ns.value < self.observation_ts_ns.value:
+            raise ValueError("feature availability cannot precede its observation")
+        if self.computed_at_ns.value < self.available_at_ns.value:
+            raise ValueError("feature cannot be computed before its inputs are available")
+        for name in ("parameter_hash", "lineage_digest"):
+            digest = getattr(self, name)
+            if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+                raise ValueError(f"{name} must be a lowercase SHA-256 digest")
+        if self.validity.is_valid:
+            if self.value is None:
+                raise ValueError("valid feature result must contain a value")
+            if isinstance(self.value, float) and not math.isfinite(self.value):
+                raise ValueError("valid numeric feature value must be finite")
+        elif self.value is not None:
+            raise ValueError("invalid feature result must not contain a substitute value")
+        if self.input_count < 0 or self.warmup_required < 0 or self.warmup_observed < 0:
+            raise ValueError("feature counts must be nonnegative")
+        if not self.unit or not self.feature_version or not self.implementation_version:
+            raise ValueError("feature result metadata must be nonempty")
+
+    @classmethod
+    def create(cls, **fields: object) -> FeatureResult:
+        payload = dict(fields)
+        payload.pop("feature_result_id", None)
+        digest = sha256(canonical_json_bytes(payload)).hexdigest()
+        return cls(feature_result_id=digest, **payload)  # type: ignore[arg-type]
