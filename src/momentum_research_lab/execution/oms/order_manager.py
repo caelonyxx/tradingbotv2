@@ -962,9 +962,9 @@ class OrderManager:
             raise ValueError("execution batch account does not match OMS ledger account")
         if batch.execution_timestamp_ns <= batch.decision_timestamp_ns:
             raise ValueError("batch execution boundary must follow its decision boundary")
-        if batch.decision_timestamp_ns < self.scheduler.clock.current_timestamp_ns.value:
-            raise ValueError("batch decision boundary precedes the scheduler clock")
         current_clock_time = self.scheduler.clock.current_time_ns
+        if current_clock_time is not None and batch.decision_timestamp_ns < current_clock_time.value:
+            raise ValueError("batch decision boundary precedes the scheduler clock")
         if current_clock_time is not None and current_clock_time.value > batch.execution_timestamp_ns:
             raise ValueError("batch execution boundary precedes the scheduler clock")
         timestamp = TimestampNs(batch.execution_timestamp_ns)
@@ -1104,7 +1104,7 @@ class OrderManager:
                 self._batch_event_to_batch[event_id] = batch.batch_id
 
         while self._pending_batch_plans[batch.batch_id].pending_event_ids:
-            step = self.process_next(through=timestamp, include_duplicates=True)
+            step = self.process_next(through=timestamp)
             if step is None:
                 raise RuntimeError("Stage 4 scheduler drained before the execution batch completed")
 
@@ -1640,7 +1640,10 @@ class OrderManager:
     def _commit_batch_dispatch(
         self, dispatch: DispatchResult, derived_events: tuple[EventEnvelope, ...]
     ) -> None:
-        current_event_id = str(dispatch.event_id)
+        dispatch_event_id = getattr(dispatch, "event_id", None)
+        if dispatch_event_id is None:
+            return
+        current_event_id = str(dispatch_event_id)
         batch_id = self._batch_event_to_batch.get(current_event_id)
         if batch_id is None:
             return
@@ -1670,20 +1673,13 @@ class OrderManager:
             plan, scheduler_steps=plan.scheduler_steps + (step,)
         )
 
-    def process_next(
-        self,
-        *,
-        through: TimestampNs | None = None,
-        include_duplicates: bool = False,
-    ) -> SchedulerStep | None:
+    def process_next(self, *, through: TimestampNs | None = None) -> SchedulerStep | None:
         """Process the next queued event using the Stage 4 transactional coordinator."""
         if self._halted:
             raise RuntimeError("OMS is halted after a reconciliation failure")
         step = self.scheduler.process_next(self.commit_dispatch, through=through)
         if step is not None:
             self._record_batch_step(step)
-            if step.dispatch.status is DispatchStatus.DUPLICATE and not include_duplicates:
-                return None
         return step
 
     @property
