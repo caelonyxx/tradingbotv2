@@ -426,7 +426,10 @@ def test_execution_cost_report_includes_optional_opportunity_estimate() -> None:
         ({"slippage_status": CostStatus.ESTIMATED, "slippage_rate_bps": None}, "positive rate"),
         ({"funding_status": CostStatus.ESTIMATED}, "funding is not applicable"),
         ({"borrow_cost": Decimal("1")}, "borrow is not applicable"),
-        ({"opportunity_cost_status": CostStatus.ESTIMATED, "opportunity_cost": None}, "opportunity cost must be finite"),
+        (
+            {"opportunity_cost_status": CostStatus.ESTIMATED, "opportunity_cost": None},
+            "opportunity cost must be finite",
+        ),
     ],
 )
 def test_cost_report_validator_rejects_inconsistent_status_or_arithmetic(
@@ -791,7 +794,10 @@ def _raw_report_with(**changes: object) -> ExecutionCostReport:
         ),
         ({"market_movement_cost": Decimal("NaN")}, "must be finite"),
         ({"execution_friction_cost": Decimal("999")}, "does not reconcile"),
-        ({"opportunity_cost_status": CostStatus.ZERO, "opportunity_cost": Decimal("1")}, "must be zero"),
+        (
+            {"opportunity_cost_status": CostStatus.ZERO, "opportunity_cost": Decimal("1")},
+            "must be zero",
+        ),
         (
             {"opportunity_cost_status": CostStatus.UNAVAILABLE, "opportunity_cost": Decimal("1")},
             "cannot have an amount",
