@@ -277,6 +277,8 @@ class RebalancePlanner:
             "decision_nav": snapshot.nav.amount,
             "configuration_hash": proposal.configuration_hash,
         }
+        if proposal.eligible_execution_ts_ns == proposal.decision_ts_ns:
+            plan_payload["same_timestamp_phase_ordered"] = True
         plan_id = sha256(canonical_json_bytes(plan_payload)).hexdigest()
         return RebalancePlan(
             plan_id,
@@ -291,6 +293,9 @@ class RebalancePlanner:
             snapshot.nav.amount,
             account.account_currency,
             proposal.configuration_hash,
+            same_timestamp_phase_ordered=(
+                proposal.eligible_execution_ts_ns == proposal.decision_ts_ns
+            ),
         )
 
     @staticmethod
@@ -320,7 +325,7 @@ class RebalancePlanner:
             proposal.decision_ts_ns
         ):
             raise InconsistentDecisionBoundaryError(
-                "proposal is not eligible at the first UTC daily open after decision"
+                "proposal is not eligible at the first UTC daily open at or after decision"
             )
         if snapshot.valuation_status != "VALID":
             raise InconsistentDecisionBoundaryError(

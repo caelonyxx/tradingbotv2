@@ -49,6 +49,17 @@ class ExecutionBatch:
     attempted_scaled_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     discarded_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
     status: ExecutionBatchStatus = ExecutionBatchStatus.READY
+    same_timestamp_phase_ordered: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.same_timestamp_phase_ordered, bool):
+            raise TypeError("same_timestamp_phase_ordered must be boolean")
+        if self.execution_timestamp_ns < self.decision_timestamp_ns:
+            raise ValueError("execution batch cannot execute before its decision")
+        if (
+            self.execution_timestamp_ns == self.decision_timestamp_ns
+        ) != self.same_timestamp_phase_ordered:
+            raise ValueError("same-timestamp execution requires explicit phase-order authorization")
 
 
 def _validate_sell_intents(
@@ -150,6 +161,8 @@ def build_execution_batch(
         "discarded_quantities": scaling.discarded_quantities,
         "execution_config": config,
     }
+    if plan.same_timestamp_phase_ordered:
+        payload["same_timestamp_phase_ordered"] = True
     execution_config_hash = sha256(canonical_json_bytes(config)).hexdigest()
     batch_id = sha256(canonical_json_bytes(payload)).hexdigest()
     batch = ExecutionBatch(
@@ -174,5 +187,6 @@ def build_execution_batch(
         execution_config_hash,
         scaling.attempted_scaled_quantities,
         scaling.discarded_quantities,
+        same_timestamp_phase_ordered=plan.same_timestamp_phase_ordered,
     )
     return batch, scaling

@@ -1006,8 +1006,14 @@ def test_execution_batch_rejects_currency_and_missing_price() -> None:
 
 def test_rebalance_plan_validates_order_identity_and_decision_values() -> None:
     _, _, _, _, _, _, plan = plan_default()
-    with pytest.raises(ValueError, match="follow"):
+    with pytest.raises(ValueError, match="phase-order authorization"):
         replace(plan, eligible_execution_ts_ns=plan.decision_ts_ns)
+    same_boundary = replace(
+        plan,
+        eligible_execution_ts_ns=plan.decision_ts_ns,
+        same_timestamp_phase_ordered=True,
+    )
+    assert same_boundary.same_timestamp_phase_ordered
     with pytest.raises(ValueError, match="account and dataset"):
         replace(plan, account_id="")
     with pytest.raises(ValueError, match="SHA-256"):
@@ -1040,3 +1046,72 @@ def test_sizing_helpers_reject_invalid_target_and_current_quantities() -> None:
         target_quantity(Decimal("0.5"), Decimal("0"), Price(Decimal("10")), Decimal("0.1"))
     with pytest.raises(ValueError, match="target and current"):
         order_delta(Decimal("1"), Decimal("-1"), Decimal("0.1"))
+
+
+def test_same_timestamp_plan_and_execution_batch_markers_fail_closed() -> None:
+    _, _, _, _, _, _, plan = plan_default()
+    with pytest.raises(TypeError, match="must be boolean"):
+        replace(plan, same_timestamp_phase_ordered=1)
+    with pytest.raises(ValueError, match="cannot precede"):
+        replace(plan, eligible_execution_ts_ns=TimestampNs(plan.decision_ts_ns.value - 1))
+    prices = {
+        intent.instrument_id: ExecutionPrice(
+            Price(Decimal("100")), EXECUTION, REVISION, f"open-{intent.instrument_id}"
+        )
+        for intent in plan.buy_intents
+    }
+    batch, _ = build_execution_batch(plan, Money(Decimal("10000"), USDT), prices, ExecutionConfig())
+    with pytest.raises(TypeError, match="must be boolean"):
+        replace(batch, same_timestamp_phase_ordered=1)
+    with pytest.raises(ValueError, match="cannot execute before"):
+        replace(batch, decision_timestamp_ns=batch.execution_timestamp_ns + 1)
+    with pytest.raises(ValueError, match="phase-order authorization"):
+        replace(batch, same_timestamp_phase_ordered=True)
+
+
+@pytest.mark.parametrize(
+    ("mutation", "expected"),
+    [
+        ("missing_step", PlanningRejectionCode.INVALID_QUANTITY_STEP),
+        ("below_minimum_quantity", PlanningRejectionCode.BELOW_MINIMUM_QUANTITY),
+        ("below_minimum_notional", PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL),
+        ("above_maximum_quantity", PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY),
+        ("above_maximum_notional", PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL),
+    ],
+)
+def test_sell_batch_rejection_classification_remains_exhaustive(mutation, expected) -> None:
+    _, _, _, _, _, _, plan = plan_default()
+    base = plan.buy_intents[0]
+    changes = {
+        "missing_step": {"quantity_step": None},
+        "below_minimum_quantity": {
+            "requested_quantity": Quantity(Decimal("0.05")),
+            "minimum_quantity": Quantity(Decimal("0.1")),
+        },
+        "below_minimum_notional": {
+            "requested_quantity": Quantity(Decimal("0.1")),
+            "minimum_notional": Decimal("100"),
+        },
+        "above_maximum_quantity": {
+            "requested_quantity": Quantity(Decimal("100001")),
+            "maximum_quantity": Quantity(Decimal("100000")),
+        },
+        "above_maximum_notional": {
+            "requested_quantity": Quantity(Decimal("2")),
+            "maximum_notional": Decimal("100"),
+        },
+    }
+    sell = replace(base, side=OrderSide.SELL, **changes[mutation])
+    sell_plan = replace(plan, sell_intents=(sell,), buy_intents=())
+    price = ExecutionPrice(
+        Price(Decimal("100")), EXECUTION, REVISION, f"sell-open-{sell.instrument_id}"
+    )
+    batch, _ = build_execution_batch(
+        sell_plan,
+        Money(Decimal("10000"), USDT),
+        {sell.instrument_id: price},
+        ExecutionConfig(),
+    )
+    assert batch.eligible_sell_intents == ()
+    assert len(batch.sell_rejections) == 1
+    assert batch.sell_rejections[0].code is expected

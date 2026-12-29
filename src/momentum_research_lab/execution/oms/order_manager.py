@@ -306,6 +306,7 @@ class OrderManager:
         created_at_ns: TimestampNs,
         *,
         client_order_id: str | None = None,
+        allow_same_timestamp_execution: bool = False,
     ) -> OrderRecord:
         """Create a deterministic NEW_PENDING order or a structured rejected record."""
         key = str(intent.order_id)
@@ -320,15 +321,27 @@ class OrderManager:
             raise ValueError("client order ID must be nonempty")
         if any(item.client_order_id == client_id for item in self._orders.values()):
             raise ValueError("client order ID is already in use")
+        if not isinstance(allow_same_timestamp_execution, bool):
+            raise TypeError("allow_same_timestamp_execution must be boolean")
+        if allow_same_timestamp_execution and not (
+            created_at_ns == intent.decision_ts_ns
+            and created_at_ns == intent.eligible_execution_timestamp_ns
+        ):
+            raise ValueError(
+                "same-timestamp authorization requires creation, decision and execution equality"
+            )
         rejection = self._validate_intent(intent)
         if created_at_ns.value < intent.decision_ts_ns.value:
             rejection = (
                 OrderRejectionCode.INVALID_PROPOSAL,
                 "order creation timestamp precedes its decision timestamp",
             )
-        if (
-            intent.eligible_execution_timestamp_ns is not None
-            and created_at_ns.value >= intent.eligible_execution_timestamp_ns.value
+        if intent.eligible_execution_timestamp_ns is not None and (
+            created_at_ns.value > intent.eligible_execution_timestamp_ns.value
+            or (
+                created_at_ns.value == intent.eligible_execution_timestamp_ns.value
+                and not allow_same_timestamp_execution
+            )
         ):
             rejection = (
                 OrderRejectionCode.EXPIRED_ORDER,
@@ -1205,8 +1218,12 @@ class OrderManager:
             return self._batch_results[batch.batch_id]
         if str(self.ledger.account.account_id) != batch.account_id:
             raise ValueError("execution batch account does not match OMS ledger account")
-        if batch.execution_timestamp_ns <= batch.decision_timestamp_ns:
-            raise ValueError("batch execution boundary must follow its decision boundary")
+        if batch.execution_timestamp_ns < batch.decision_timestamp_ns:
+            raise ValueError("batch execution boundary cannot precede its decision boundary")
+        if (
+            batch.execution_timestamp_ns == batch.decision_timestamp_ns
+        ) != batch.same_timestamp_phase_ordered:
+            raise ValueError("same-timestamp batch requires explicit phase-order authorization")
         current_clock_time = self.scheduler.clock.current_time_ns
         if (
             current_clock_time is not None
@@ -1281,7 +1298,11 @@ class OrderManager:
                 rejection_intent = sell_intents_by_instrument.get(str(rejection.instrument_id))
                 if rejection_intent is None:
                     raise ValueError("sell planning rejection has no matching original intent")
-                record = self.submit(rejection_intent, decision_timestamp)
+                record = self.submit(
+                    rejection_intent,
+                    decision_timestamp,
+                    allow_same_timestamp_execution=batch.same_timestamp_phase_ordered,
+                )
                 if record.state is OrderState.NEW_PENDING:
                     self.reject(
                         record.intent.order_id,
@@ -1297,7 +1318,11 @@ class OrderManager:
                 rejection_intent = buy_intents_by_instrument.get(str(rejection.instrument_id))
                 if rejection_intent is None:
                     raise ValueError("buy planning rejection has no matching original intent")
-                record = self.submit(rejection_intent, decision_timestamp)
+                record = self.submit(
+                    rejection_intent,
+                    decision_timestamp,
+                    allow_same_timestamp_execution=batch.same_timestamp_phase_ordered,
+                )
                 rejected_buy_ids.add(str(record.intent.order_id))
                 if record.state is OrderState.NEW_PENDING:
                     self.reject(
@@ -1317,7 +1342,11 @@ class OrderManager:
                 )
             )
             for index, intent in enumerate(sells):
-                record = self.submit(intent, decision_timestamp)
+                record = self.submit(
+                    intent,
+                    decision_timestamp,
+                    allow_same_timestamp_execution=batch.same_timestamp_phase_ordered,
+                )
                 if record.state is not OrderState.NEW_PENDING:
                     continue
                 self.acknowledge(record.intent.order_id, decision_timestamp)
@@ -1326,7 +1355,7 @@ class OrderManager:
                     self.schedule_fills(
                         record.intent.order_id,
                         references[record.intent.instrument_id],
-                        source_priority=0,
+                        source_priority=(1 if batch.same_timestamp_phase_ordered else 0),
                         source_sequence=index,
                     )
                 )
@@ -1346,7 +1375,11 @@ class OrderManager:
                 )
             )
             for original in buys:
-                record = self.submit(original, decision_timestamp)
+                record = self.submit(
+                    original,
+                    decision_timestamp,
+                    allow_same_timestamp_execution=batch.same_timestamp_phase_ordered,
+                )
                 if record.state is not OrderState.NEW_PENDING:
                     initial_accepted[str(record.intent.order_id)] = Quantity(Decimal(0))
                     initial_deviations[str(record.intent.order_id)] = (
@@ -1373,7 +1406,11 @@ class OrderManager:
             initial_events = list(sell_events)
             pending_event_ids = [str(item.event_id) for item in sell_events]
             if sell_order_ids or buy_order_ids:
-                ready_event = self._build_buy_batch_ready_event(batch.batch_id, timestamp)
+                ready_event = self._build_buy_batch_ready_event(
+                    batch.batch_id,
+                    timestamp,
+                    source_priority=2 if batch.same_timestamp_phase_ordered else 1,
+                )
                 self.scheduler.schedule(ready_event)
                 initial_events.append(ready_event)
                 pending_event_ids.append(str(ready_event.event_id))
@@ -1485,7 +1522,11 @@ class OrderManager:
         )
 
     def _build_buy_batch_ready_event(
-        self, batch_id: str, timestamp_ns: TimestampNs
+        self,
+        batch_id: str,
+        timestamp_ns: TimestampNs,
+        *,
+        source_priority: int = 1,
     ) -> EventEnvelope:
         payload = OrderBatchReadyPayload(batch_id, f"oms-buy-batch:{batch_id}", timestamp_ns.value)
         digest = sha256(canonical_json_bytes(payload)).hexdigest()
@@ -1497,7 +1538,7 @@ class OrderManager:
             schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
             payload=payload,
             source_sequence=0,
-            source_priority=1,
+            source_priority=source_priority,
             source_record_ordinal=int(digest[:15], 16),
             ingest_sequence=0,
             available_at_ns=timestamp_ns,
@@ -1532,7 +1573,8 @@ class OrderManager:
         derived_events: list[EventEnvelope] = []
         references = dict(plan.price_references)
 
-        # Sells are already committed because their fill events have source priority 0.
+        phase_offset = 1 if plan.batch.same_timestamp_phase_ordered else 0
+        # Sells are already committed because their fill events precede the buy barrier.
         for index, order_id in enumerate(plan.sell_order_ids):
             record = self.get_order(order_id)
             if (
@@ -1549,7 +1591,7 @@ class OrderManager:
                         EventType.ORDER_EXPIRED,
                         expiry_payload,
                         timestamp,
-                        source_priority=3,
+                        source_priority=3 + phase_offset,
                         source_sequence=index,
                         causation_id=event.event_id,
                         correlation_id=event.correlation_id or event.event_id,
@@ -1738,7 +1780,7 @@ class OrderManager:
             fills = self._build_fill_events(
                 simulated_record,
                 price,
-                source_priority=2,
+                source_priority=2 + phase_offset,
                 source_sequence=index,
                 causation_id=event.event_id,
                 correlation_id=event.correlation_id or event.event_id,
@@ -1762,7 +1804,7 @@ class OrderManager:
                         EventType.ORDER_EXPIRED,
                         expiry_payload,
                         timestamp,
-                        source_priority=3,
+                        source_priority=3 + phase_offset,
                         source_sequence=index,
                         causation_id=event.event_id,
                         correlation_id=event.correlation_id or event.event_id,
