@@ -1,7 +1,7 @@
 """Reusable float64 numerical parity comparator with explicit zero handling."""
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True, slots=True)
