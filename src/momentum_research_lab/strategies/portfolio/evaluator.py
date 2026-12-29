@@ -10,6 +10,7 @@ from momentum_research_lab.strategies.portfolio.completeness import (
     classify_evaluation,
 )
 from momentum_research_lab.strategies.registry import StrategyRegistry
+from momentum_research_lab.strategies.validation import StrategyValidationError
 from momentum_research_lab.strategies.universe import UniverseSnapshot
 
 
@@ -53,7 +54,16 @@ def evaluate_universe(
             continue
         context = by_id.get(member.instrument_id)
         if context is None:
-            evaluations.append(classify_evaluation(member.instrument_id, member.status, None))
+            from momentum_research_lab.strategies.portfolio.completeness import (
+                InstrumentEvaluationStatus,
+            )
+            evaluations.append(
+                InstrumentEvaluation(
+                    member.instrument_id, member.status, InstrumentEvaluationStatus.INVALID,
+                    None, "MISSING_STRATEGY_CONTEXT",
+                    "eligible instrument has no PIT strategy context",
+                )
+            )
             continue
         if (
             context.instrument_id != member.instrument_id
@@ -62,17 +72,20 @@ def evaluate_universe(
             or context.decision_ts_ns != universe.decision_ts_ns
             or context.universe_revision != universe.revision
         ):
+            from momentum_research_lab.strategies.portfolio.completeness import (
+                InstrumentEvaluationStatus,
+            )
             evaluations.append(
-                classify_evaluation(
-                    member.instrument_id,
-                    member.status,
-                    None,
+                InstrumentEvaluation(
+                    member.instrument_id, member.status, InstrumentEvaluationStatus.INVALID,
+                    None, "STRATEGY_CONTEXT_MISMATCH",
+                    "PIT strategy context does not match the universe member or boundary",
                 )
             )
             continue
         try:
             decision = strategy_registry.evaluate(context)
-        except (LookupError, ValueError, TypeError) as exc:
+        except (LookupError, StrategyValidationError) as exc:
             from momentum_research_lab.strategies.portfolio.completeness import (
                 InstrumentEvaluationStatus,
             )
