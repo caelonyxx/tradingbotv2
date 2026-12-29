@@ -462,9 +462,7 @@ class CrossStageReconciliationEngine:
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
     ) -> InvariantResult:
         if evidence.ledger_state is None or evidence.journal is None:
-            return self._indeterminate(
-                definition, "ledger state or journal snapshot is missing"
-            )
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
         expected: dict[str, Decimal] = {}
         for item in evidence.journal.transactions:
             if item.instrument_id is not None:
@@ -487,9 +485,7 @@ class CrossStageReconciliationEngine:
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
     ) -> InvariantResult:
         if evidence.ledger_state is None or evidence.journal is None:
-            return self._indeterminate(
-                definition, "ledger state or journal snapshot is missing"
-            )
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
         expected: dict[str, Decimal] = {}
         for item in evidence.journal.transactions:
             if item.instrument_id is not None:
@@ -521,9 +517,7 @@ class CrossStageReconciliationEngine:
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
     ) -> InvariantResult:
         if evidence.ledger_state is None or evidence.journal is None:
-            return self._indeterminate(
-                definition, "ledger state or journal snapshot is missing"
-            )
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
         expected = sum((item.fee_amount for item in evidence.journal.transactions), Decimal(0))
         return self._numeric(
             definition,
@@ -536,9 +530,7 @@ class CrossStageReconciliationEngine:
         self, definition: InvariantDefinition, evidence: ReconciliationEvidence
     ) -> InvariantResult:
         if evidence.ledger_state is None or evidence.journal is None:
-            return self._indeterminate(
-                definition, "ledger state or journal snapshot is missing"
-            )
+            return self._indeterminate(definition, "ledger state or journal snapshot is missing")
         expected = self._journal_realized_pnl_total(evidence.journal.transactions)
         return self._numeric(
             definition,
@@ -566,9 +558,7 @@ class CrossStageReconciliationEngine:
     ) -> InvariantResult:
         snapshot = evidence.account_snapshot
         if snapshot is None:
-            return self._indeterminate(
-                definition, "account valuation snapshot is missing"
-            )
+            return self._indeterminate(definition, "account valuation snapshot is missing")
         expected = sum(
             (item.market_value or Decimal(0) for item in snapshot.positions),
             Decimal(0),
@@ -988,9 +978,7 @@ class CrossStageReconciliationEngine:
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
-            InvariantStatus.PASS
-            if residual <= definition.tolerance
-            else InvariantStatus.FAIL,
+            InvariantStatus.PASS if residual <= definition.tolerance else InvariantStatus.FAIL,
             definition.severity,
             str(tuple(sorted(expected.items()))),
             str(tuple(sorted(actual.items()))),
