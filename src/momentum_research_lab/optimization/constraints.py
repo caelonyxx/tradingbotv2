@@ -180,24 +180,50 @@ class AllocationWeight:
 class LiquidityCapacity:
     instrument_id: InstrumentId
     maximum_trade_notional: Money
+    observed_at: TimestampNs
+    source_reference: str
 
     def __post_init__(self) -> None:
         if self.maximum_trade_notional.amount < 0:
             raise ValueError("liquidity capacity must be nonnegative")
+        if not self.source_reference.strip():
+            raise ValueError("liquidity capacity requires source provenance")
+
+
+@dataclass(frozen=True, slots=True)
+class TransitionCostEstimate:
+    amount: Money
+    model_id: str
+    model_version: str
+    scenario_id: str
+    configuration_hash: str
+
+    def __post_init__(self) -> None:
+        if self.amount.amount < 0:
+            raise ValueError("estimated transition cost must be nonnegative")
+        if not self.model_id.strip() or not self.model_version.strip() or not self.scenario_id.strip():
+            raise ValueError("transition cost model and scenario identities must be nonempty")
+        if len(self.configuration_hash) != 64 or any(
+            char not in "0123456789abcdef" for char in self.configuration_hash
+        ):
+            raise ValueError("transition cost configuration hash must be lowercase SHA-256")
 
 
 @dataclass(frozen=True, slots=True)
 class ConstraintEvaluationInput:
     decision_timestamp: TimestampNs
+    input_snapshot_id: str
     target_weights: tuple[AllocationWeight, ...]
     current_weights: tuple[AllocationWeight, ...]
     eligibility: tuple[InstrumentEligibility, ...]
     nav: Money
     available_cash: Money
     liquidity_capacities: tuple[LiquidityCapacity, ...] = ()
-    estimated_transition_cost: Money | None = None
+    estimated_transition_cost: TransitionCostEstimate | None = None
 
     def __post_init__(self) -> None:
+        if not self.input_snapshot_id.strip():
+            raise ValueError("input_snapshot_id must be nonempty")
         for name, values in (
             ("target weights", self.target_weights),
             ("current weights", self.current_weights),
@@ -215,9 +241,11 @@ class ConstraintEvaluationInput:
             raise ValueError("available cash must be nonnegative")
         if any(item.maximum_trade_notional.currency != self.nav.currency for item in self.liquidity_capacities):
             raise ValueError("liquidity capacities and NAV currencies must match")
+        if any(item.observed_at.value > self.decision_timestamp.value for item in self.liquidity_capacities):
+            raise ValueError("liquidity capacity cannot be observed after the decision timestamp")
         if (
             self.estimated_transition_cost is not None
-            and self.estimated_transition_cost.currency != self.nav.currency
+            and self.estimated_transition_cost.amount.currency != self.nav.currency
         ):
             raise ValueError("transition cost and NAV currencies must match")
 
@@ -255,6 +283,7 @@ class InfeasibilityReport:
 @dataclass(frozen=True, slots=True)
 class ConstraintEvaluationReport:
     policy_version: str
+    input_snapshot_id: str
     evaluated_at: TimestampNs
     outcome: ConstraintOutcome
     results: tuple[ConstraintResult, ...]
@@ -490,6 +519,7 @@ class PortfolioConstraintEvaluator:
             outcome = ConstraintOutcome.SATISFIED
         return ConstraintEvaluationReport(
             self.configuration.policy_version,
+            inputs.input_snapshot_id,
             inputs.decision_timestamp,
             outcome,
             tuple(sorted(results, key=lambda item: item.constraint_id)),
@@ -556,7 +586,7 @@ class PortfolioConstraintEvaluator:
         elif category is ConstraintCategory.TRANSACTION_COST:
             if inputs.estimated_transition_cost is None:
                 return self._missing(rule, inputs, "Stage 6 transaction-cost estimate is unavailable")
-            measured = inputs.estimated_transition_cost.amount
+            measured = inputs.estimated_transition_cost.amount.amount
         elif category is ConstraintCategory.LIQUIDITY:
             if inputs.nav.currency != inputs.available_cash.currency:
                 return self._missing(rule, inputs, "liquidity capacity currency does not match account currency")
@@ -598,7 +628,7 @@ class PortfolioConstraintEvaluator:
             measured = (
                 inputs.available_cash.amount
                 + sell_notional
-                - inputs.estimated_transition_cost.amount
+                - inputs.estimated_transition_cost.amount.amount
                 - buy_notional
             )
             if threshold is None:
