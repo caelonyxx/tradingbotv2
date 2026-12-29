@@ -310,6 +310,7 @@ class InfeasibilityIssue:
     code: str
     diagnostic: str
     instrument_ids: tuple[InstrumentId, ...] = ()
+    category: ConstraintCategory = ConstraintCategory.MIN_POSITIONS
 
 
 @dataclass(frozen=True, slots=True)
@@ -387,6 +388,7 @@ class PortfolioConstraintEvaluator:
                         "CONFLICTING_INSTRUMENT_BOUNDS",
                         "separate minimum and maximum rules conflict for one instrument",
                         (instrument_id,),
+                        ConstraintCategory.INSTRUMENT_WEIGHT,
                     )
                 )
         minimum_total = sum(minimum_by_instrument.values(), Decimal(0))
@@ -403,6 +405,7 @@ class PortfolioConstraintEvaluator:
                     "MINIMUM_WEIGHTS_EXCEED_GROSS_CAP",
                     "sum of eligible minimum weights exceeds the tightest gross exposure cap",
                     tuple(sorted(eligible_long, key=str)),
+                    ConstraintCategory.GROSS_EXPOSURE,
                 )
             )
         minimum_positions = [
@@ -422,6 +425,7 @@ class PortfolioConstraintEvaluator:
                     "INSUFFICIENT_ELIGIBLE_INSTRUMENTS",
                     "minimum diversification count exceeds valid LONG instrument count",
                     tuple(sorted(eligible_long, key=str)),
+                    ConstraintCategory.MIN_POSITIONS,
                 )
             )
         fully_invested = [
@@ -436,6 +440,7 @@ class PortfolioConstraintEvaluator:
                 InfeasibilityIssue(
                     "NO_ELIGIBLE_LONG_FOR_FULLY_INVESTED_POLICY",
                     "fully-invested exposure is required but no valid LONG instrument remains",
+                    category=ConstraintCategory.FULLY_INVESTED,
                 )
             )
         if len(set(fully_invested)) > 1:
@@ -443,6 +448,7 @@ class PortfolioConstraintEvaluator:
                 InfeasibilityIssue(
                     "CONFLICTING_FULLY_INVESTED_TARGETS",
                     "multiple fully-invested rules specify different target exposures",
+                    category=ConstraintCategory.FULLY_INVESTED,
                 )
             )
         if fully_invested and minimum_total > min(fully_invested):
@@ -451,6 +457,7 @@ class PortfolioConstraintEvaluator:
                     "MINIMUM_WEIGHTS_EXCEED_FULLY_INVESTED_TARGET",
                     "sum of eligible minimum weights exceeds fully-invested target",
                     tuple(sorted(eligible_long, key=str)),
+                    ConstraintCategory.FULLY_INVESTED,
                 )
             )
         return InfeasibilityReport(evaluated_at, tuple(issues))
@@ -561,7 +568,7 @@ class PortfolioConstraintEvaluator:
                 results.append(
                     self._result(
                         f"INFEASIBLE:{issue.code}",
-                        ConstraintCategory.MIN_POSITIONS,
+                        issue.category,
                         ConstraintStatus.INFEASIBLE,
                         ConstraintSeverity.FATAL,
                         None,
