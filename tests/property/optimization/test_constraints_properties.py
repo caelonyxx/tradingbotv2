@@ -59,7 +59,13 @@ def test_gross_l1_turnover_equals_absolute_weight_delta(
 
 @given(
     weights=st.lists(
-        st.decimals(min_value="0", max_value="1", places=4, allow_nan=False, allow_infinity=False),
+        st.decimals(
+            min_value=Decimal("0"),
+            max_value=Decimal("1"),
+            places=4,
+            allow_nan=False,
+            allow_infinity=False,
+        ),
         min_size=1,
         max_size=8,
     )
