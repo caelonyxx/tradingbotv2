@@ -30,6 +30,8 @@ class ArtifactDigest:
             not self.name
             or not path.parts
             or path.is_absolute()
+            or chr(92) in self.name
+            or chr(0) in self.name
             or str(path) != self.name
             or any(part in {"", ".", ".."} for part in path.parts)
         ):
@@ -276,7 +278,14 @@ def build_reproducibility_manifest(
 
     package_versions = tuple(sorted(software.package_versions))
     package_map = dict(package_versions)
-    for name, expected_version in replay_manifest.numerical_library_versions:
+    numerical_versions = tuple(sorted(replay_manifest.numerical_library_versions))
+    if not {"numpy", "scipy"}.issubset({name for name, _ in numerical_versions}):
+        raise ValueError("reproducibility requires explicit NumPy and SciPy versions")
+    if not replay_manifest.operator_versions:
+        raise ValueError("reproducibility requires explicit operator versions")
+    if not replay_manifest.dataset_revision_ids:
+        raise ValueError("reproducibility requires dataset revision identities")
+    for name, expected_version in numerical_versions:
         if package_map.get(name) != expected_version:
             raise ValueError(f"software metadata does not match replay numerical library {name}")
     artifact_digests = tuple(
@@ -308,7 +317,7 @@ def build_reproducibility_manifest(
         random_seed=run_context.random_seed,
         event_ordering_policy=replay_manifest.event_ordering_policy,
         scheduler_version=replay_manifest.scheduler_version,
-        numerical_library_versions=tuple(sorted(replay_manifest.numerical_library_versions)),
+        numerical_library_versions=numerical_versions,
         operator_versions=tuple(sorted(replay_manifest.operator_versions)),
         processed_event_ids=replay.processed_event_ids,
         processed_event_count=replay.processed_event_count,
