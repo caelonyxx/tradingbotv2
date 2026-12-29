@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.orders import OrderIntent
-from momentum_research_lab.domain.primitives import TimestampNs
+from momentum_research_lab.domain.primitives import Currency, TimestampNs
 
 
 class PlanningRejectionCode(StrEnum):
@@ -45,6 +45,7 @@ class RebalancePlan:
     buy_intents: tuple[OrderIntent, ...]
     rejections: tuple[PlanningRejection, ...]
     decision_nav: Decimal
+    account_currency: Currency
     configuration_hash: str
 
     def __post_init__(self) -> None:
@@ -52,6 +53,10 @@ class RebalancePlan:
             raise ValueError("rebalance execution must follow its decision boundary")
         if not self.account_id.strip() or not self.dataset_revision_id.strip():
             raise ValueError("rebalance account and dataset revision must be nonempty")
+        for name in ("plan_id", "proposal_id", "configuration_hash"):
+            value = getattr(self, name)
+            if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
+                raise ValueError(f"{name} must be lowercase SHA-256")
         if not self.decision_nav.is_finite() or self.decision_nav <= 0:
             raise ValueError("rebalance decision NAV must be finite and positive")
         sell_ids = tuple(str(item.instrument_id) for item in self.sell_intents)
