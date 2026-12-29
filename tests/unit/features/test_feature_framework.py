@@ -267,6 +267,11 @@ def test_state_snapshot_round_trip_and_tamper_detection() -> None:
     restored = FeatureOrchestrator(registry)
     restored.restore(snapshot)
     assert restored.state_keys == (key,)
+    with pytest.raises(ValueError, match="already applied"):
+        restored.process(
+            observation, computed_at_ns=observation.context.available_at_ns
+        )
+    assert dict(restored.snapshot(key).scalar_state)["count"] == 1
     with pytest.raises(ValueError, match="digest"):
         replace(snapshot, last_processed_event_id="tampered")
 
