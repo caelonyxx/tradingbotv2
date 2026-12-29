@@ -44,12 +44,6 @@ from momentum_research_lab.optimization.covariance import (
 from momentum_research_lab.optimization.eligibility import build_instrument_eligibility
 from momentum_research_lab.optimization.portfolio_state import PortfolioState
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
-from momentum_research_lab.optimization.solver import (
-    ScipySLSQPSolver,
-    SolverConfiguration,
-    SolverResult,
-    SolverStatus,
-)
 from momentum_research_lab.optimization.risk import (
     PortfolioRiskMetrics,
     RiskCalculationError,
@@ -58,6 +52,12 @@ from momentum_research_lab.optimization.risk import (
     portfolio_risk_metrics,
     portfolio_variance,
     portfolio_volatility,
+)
+from momentum_research_lab.optimization.solver import (
+    ScipySLSQPSolver,
+    SolverConfiguration,
+    SolverResult,
+    SolverStatus,
 )
 
 __all__ = [
@@ -72,6 +72,7 @@ __all__ = [
     "CovarianceFailureCode",
     "CovarianceRegularization",
     "build_instrument_eligibility",
+    "component_contributions_to_risk",
     "ConstraintCategory",
     "ConstraintConfiguration",
     "ConstraintEvaluationInput",
@@ -102,7 +103,10 @@ __all__ = [
     "PortfolioConstraintEvaluator",
     "TransitionCostEstimate",
     "TurnoverConvention",
+    "marginal_contributions_to_risk",
     "portfolio_risk_metrics",
+    "portfolio_variance",
+    "portfolio_volatility",
     "transition_cost_estimate_from_stage6_terms",
     "validate_alpha_estimates",
 ]
