@@ -1,6 +1,6 @@
 # Stage 5.4 — Multi-Instrument Strategy and Proposal Contract
 
-**Status:** Implementation in progress; acceptance remains gated.  
+**Status:** ACCEPTED — merged in PR #21; post-merge Python 3.11/3.12/3.13 CI passed.  
 **Authority:** Stage 1 allocation contract and owner-approved ADR D-042 (2026-12-29).  
 **Scope:** Historical universe classification, independent instrument decisions, and immutable target proposals.  
 **Exclusions:** Portfolio accounting, positions, cash, orders, fills, execution, live trading, and Stage 6.
@@ -117,8 +117,6 @@ quote mismatch, PIT visibility, deterministic permutations, duplicate inputs, an
 Implementation: `src/momentum_research_lab/strategies/multi_instrument.py`. Regression suite:
 `tests/unit/strategies/test_multi_instrument.py`. Decision: `DECISIONS.md` D-042.
 
-## 8. Acceptance gate
+## 8. Acceptance evidence
 
-Chunk 5.4 is accepted only after the complete repository test suite, Stage 5 coverage threshold,
-Stage 4 coverage gates, Ruff lint, Ruff formatting, strict mypy, and Python 3.11/3.12/3.13 CI
-pass. The owner-approved D-042 decision does not waive any test or release gate.
+The acceptance gate passed on 2026-12-29. PR #21 was merged to `main` as `52ce941a9a399de5b9f5404ac0a40f99706ad99e`. The post-merge main workflow run `52441966481` completed successfully across Python 3.11, 3.12 and 3.13. Every job passed: full repository tests, Stage 5 feature-framework and multi-instrument coverage gates, Stage 4 event-engine/scheduler/replay/computation coverage gates, Ruff lint, Ruff formatting and strict mypy. D-042 did not waive any test or release gate.

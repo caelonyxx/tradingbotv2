@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-29  
 **Scope represented:** Chunks 5.1, 5.2, 5.3 and 5.4  
-**Stage status:** IN_PROGRESS; Chunk 5.4 implementation is present and remains acceptance-gated.
+**Stage status:** COMPLETE WITH DOCUMENTED LIMITATIONS; Chunks 5.1–5.4 accepted.
 
 ## 1. Authority and upstream contracts
 
@@ -96,4 +96,4 @@ D-042 is accepted. Invalid strategy data is an instrument-level failure and cann
 
 D-042 is accepted. Stage 1 invalid-instrument behavior takes precedence over Stage 5 §8.6 for per-instrument strategy-data validity. `STRICT_ALL_ELIGIBLE` remains fail-closed for unknown historical universe membership only. Invalid instruments are excluded with retained reasons and cannot enter the LONG allocation denominator. Stage 1 implementation and tests are unchanged.
 
-The current branch contains the Stage 5.4 implementation and regression/property tests. Release acceptance remains gated on the complete required CI matrix and the repository's dedicated Stage 5.4 coverage threshold. No Stage 6 implementation is included.
+The Stage 5.4 implementation and regression/property tests were merged through PR #21. Post-merge main CI run `52441966481` passed all jobs on Python 3.11, 3.12 and 3.13, including the full suite and dedicated coverage gates. Stage 5 is complete with documented limitations. No Stage 6 implementation is included.
