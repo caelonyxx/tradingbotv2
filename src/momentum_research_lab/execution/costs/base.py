@@ -71,8 +71,15 @@ class PriceAdjustmentResult:
     def __post_init__(self) -> None:
         if self.reference_price_amount <= 0 or self.adjusted_price_amount <= 0:
             raise ValueError("price adjustment must preserve positive prices")
-        if self.status in (CostStatus.UNAVAILABLE, CostStatus.UNMODELED):
+        if self.status is CostStatus.NOT_APPLICABLE:
+            if self.cost_amount != 0 or self.rate_bps is not None:
+                raise ValueError("not-applicable adjustment requires zero cost and no rate")
+            if self.adjusted_price_amount != self.reference_price_amount:
+                raise ValueError("not-applicable adjustment cannot change price")
+        elif self.status in (CostStatus.UNAVAILABLE, CostStatus.UNMODELED):
             if self.cost_amount is not None or self.rate_bps is not None:
                 raise ValueError("unavailable adjustment cannot fabricate a cost or rate")
+            if self.adjusted_price_amount != self.reference_price_amount:
+                raise ValueError("unavailable adjustment cannot change price")
         elif self.cost_amount is None or self.rate_bps is None:
             raise ValueError("modeled price adjustment requires cost and rate")
