@@ -1,6 +1,14 @@
 # Momentum Research Lab
 
-Momentum Research Lab (MRL) is a modular, deterministic research and market-simulation platform for systematic strategies on cryptocurrency spot instruments. It is for local research and simulation, not real-money execution.
+Momentum Research Lab (MRL) is an offline historical quantitative research and market-simulation platform for systematic research on cryptocurrency spot instruments. It emphasizes immutable, point-in-time datasets, deterministic event processing, reproducible numerical computation and auditable experiments. It is not a live-trading system.
+
+## Current project status
+
+- Stages 1–3: accepted with documented limitations.
+- Stage 4: implementation chunks 4.1–4.5 integrated into `main`; pre-merge Python 3.11/3.12/3.13 validation passed. The integrated `main` CI matrix is the remaining Stage 4 closure gate.
+- Stage 5: not started; requires an approved specification before implementation.
+
+See [Master Plan](MASTER_PLAN.md) and [Stage 4 completion report](docs/stage-4/STAGE_4_COMPLETION_REPORT.md).
 
 ## Development setup
 
@@ -26,8 +34,8 @@ uv run --locked python -m mypy
 
 The installable package uses a `src/` layout. Package version metadata has one source of truth in `src/momentum_research_lab/version.py`. Importing the package does not load configuration, create files, configure logging, access the network, or generate identifiers.
 
-See [Stage 2 package architecture](docs/stage-2/01_PACKAGE_ARCHITECTURE.md) and [roadmap reconciliation](docs/stage-2/00A_ROADMAP_RECONCILIATION.md).
+The architecture is layered across configuration, domain, infrastructure, Stage 3 data ingestion/storage/metadata, and Stage 4 event scheduling/replay/computation. See [Architecture](ARCHITECTURE.md), [Decision Log](DECISIONS.md), [Stage 2 package architecture](docs/stage-2/01_PACKAGE_ARCHITECTURE.md), and the [roadmap reconciliation](docs/stage-2/00A_ROADMAP_RECONCILIATION.md).
 
-## Scope
+## Scope and safety boundaries
 
-This repository is the implementation target for Stage 2. The separate repository `gedon111/python-backtest-bot-research-purposes` is out of scope and must remain untouched. Stage 2 establishes package architecture, configuration, domain contracts, and infrastructure utilities; it does not implement data ingestion, exchange adapters, replay, strategy execution, accounting, matching, risk execution, or dashboards.
+The project uses public historical market data and local research/simulation workflows. Do not add private exchange endpoints, credentials, live order submission or real-money execution. Do not fabricate or silently repair observations, bypass point-in-time filters, or mutate immutable dataset revisions. The separate repository `gedon111/python-backtest-bot-research-purposes` is out of scope and must remain untouched.
