@@ -5,6 +5,10 @@ from momentum_research_lab.execution.oms.order_records import OrderState, OmsAct
 TRANSITIONS: dict[tuple[OrderState, OmsAction], OrderState] = {
     (OrderState.NEW_PENDING, OmsAction.VALIDATED): OrderState.ACKED,
     (OrderState.NEW_PENDING, OmsAction.REJECT): OrderState.REJECTED,
+    (OrderState.ACKED, OmsAction.REJECT): OrderState.REJECTED,
+    (OrderState.PARTIALLY_FILLED, OmsAction.REJECT): OrderState.REJECTED,
+    (OrderState.CANCEL_PENDING, OmsAction.REJECT): OrderState.REJECTED,
+    (OrderState.REPLACE_PENDING, OmsAction.REJECT): OrderState.REJECTED,
     (OrderState.NEW_PENDING, OmsAction.EXPIRE): OrderState.EXPIRED,
     (OrderState.ACKED, OmsAction.FILL): OrderState.PARTIALLY_FILLED,
     (OrderState.ACKED, OmsAction.CANCEL_REQUEST): OrderState.CANCEL_PENDING,
