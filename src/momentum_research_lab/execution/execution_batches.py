@@ -2,15 +2,22 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
+from enum import StrEnum
 from hashlib import sha256
 
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.orders import OrderIntent
-from momentum_research_lab.domain.primitives import Money, Price
+from momentum_research_lab.domain.primitives import Money
 from momentum_research_lab.execution.cash_constraints import CashScalingResult, scale_buy_intents
 from momentum_research_lab.execution.config import ExecutionConfig
-from momentum_research_lab.execution.rebalance import RebalancePlan
+from momentum_research_lab.execution.errors import MissingExecutionPriceError
+from momentum_research_lab.execution.prices import ExecutionPrice
+from momentum_research_lab.execution.rebalance import PlanningRejection, RebalancePlan
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
+
+
+class ExecutionBatchStatus(StrEnum):
+    READY = "READY"
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,29 +30,54 @@ class ExecutionBatch:
     dataset_revision_id: str
     ordered_sell_intents: tuple[OrderIntent, ...]
     scaled_buy_intents: tuple[OrderIntent, ...]
-    buy_rejections: tuple[object, ...]
+    buy_rejections: tuple[PlanningRejection, ...]
+    execution_price_references: tuple[tuple[InstrumentId, ExecutionPrice], ...]
     post_sell_available_cash: Money
     cash_scaling_factor: Decimal
     required_buy_cash: Decimal
     residual_cash: Decimal
     discarded_buy_quantities: tuple[tuple[InstrumentId, Decimal], ...]
+    status: ExecutionBatchStatus = ExecutionBatchStatus.READY
 
 
 def build_execution_batch(
     plan: RebalancePlan,
     post_sell_available_cash: Money,
-    execution_prices: dict[InstrumentId, Price],
+    execution_prices: dict[InstrumentId, ExecutionPrice],
     config: ExecutionConfig,
 ) -> tuple[ExecutionBatch, CashScalingResult]:
-    if post_sell_available_cash.currency != Money(Decimal(0), post_sell_available_cash.currency).currency:
-        raise ValueError("invalid cash currency")
+    if post_sell_available_cash.currency != plan.account_currency:
+        raise ValueError("post-sale cash currency differs from the portfolio account")
+    required_ids = {
+        intent.instrument_id for intent in plan.sell_intents + plan.buy_intents
+    }
+    for instrument_id in required_ids:
+        reference = execution_prices.get(instrument_id)
+        if reference is None:
+            raise MissingExecutionPriceError(
+                f"missing eligible next-open price for {instrument_id}"
+            )
+        if reference.timestamp_ns.value != plan.eligible_execution_ts_ns.value:
+            raise MissingExecutionPriceError(
+                f"execution price timestamp mismatch for {instrument_id}"
+            )
+        if str(reference.dataset_revision_id) != plan.dataset_revision_id:
+            raise MissingExecutionPriceError(
+                f"execution price dataset revision mismatch for {instrument_id}"
+            )
     scaling = scale_buy_intents(
         plan.buy_intents, post_sell_available_cash, execution_prices, config
+    )
+    ordered_price_refs = tuple(
+        sorted(
+            ((key, execution_prices[key]) for key in required_ids),
+            key=lambda item: str(item[0]),
+        )
     )
     payload = {
         "plan_id": plan.plan_id,
         "post_sell_available_cash": post_sell_available_cash,
-        "execution_prices": tuple(sorted(execution_prices.items(), key=lambda item: str(item[0]))),
+        "execution_price_references": ordered_price_refs,
         "cash_scaling_factor": scaling.scaling_factor,
         "scaled_buy_intents": scaling.scaled_buy_intents,
         "buy_rejections": scaling.rejected_buys,
@@ -61,6 +93,7 @@ def build_execution_batch(
         plan.sell_intents,
         scaling.scaled_buy_intents,
         scaling.rejected_buys,
+        ordered_price_refs,
         post_sell_available_cash,
         scaling.scaling_factor,
         scaling.required_cash,
