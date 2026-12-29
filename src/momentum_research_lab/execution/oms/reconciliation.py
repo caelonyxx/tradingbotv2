@@ -5,6 +5,7 @@ from decimal import Decimal, localcontext
 
 from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.execution.oms.fills import SimulatedFill
+from momentum_research_lab.execution.oms.idempotency import FillIdempotency
 from momentum_research_lab.execution.oms.order_records import OrderRecord
 from momentum_research_lab.portfolio.cost_basis import purchase_cost_basis, sale_cost_basis
 from momentum_research_lab.portfolio.ledger import PortfolioLedger
@@ -79,8 +80,14 @@ def reconcile_orders(
     pnl_residual = Decimal(0)
     inventory_residuals: list[tuple[str, Decimal]] = []
     if ledger is not None:
-        ledger_ids = {fill_id for fill_id, _ in ledger.state.applied_fills}
-        ledger_mismatches.extend(sorted(ledger_ids.symmetric_difference(fill_by_id)))
+        ledger_digests = dict(ledger.state.applied_fills)
+        oms_digests = {
+            fill_id: FillIdempotency.digest(item.fill)
+            for fill_id, item in fill_by_id.items()
+        }
+        for fill_id in sorted(set(ledger_digests) | set(oms_digests)):
+            if ledger_digests.get(fill_id) != oms_digests.get(fill_id):
+                ledger_mismatches.append(fill_id)
         with localcontext() as ctx:
             ctx.prec = 34
             expected_cash = ledger.account.initial_capital.amount + expected_cash_delta
