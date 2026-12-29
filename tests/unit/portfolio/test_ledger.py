@@ -24,9 +24,7 @@ from momentum_research_lab.portfolio.valuation import ValuationMark, ValuationMo
 USDT = Currency("USDT")
 BTC = Currency("BTC")
 IID = InstrumentId("BINANCE:BTCUSDT")
-IDENTITY = InstrumentIdentity(
-    IID, VenueId("binance_spot"), "BTC/USDT", BTC, USDT, "BTCUSDT"
-)
+IDENTITY = InstrumentIdentity(IID, VenueId("binance_spot"), "BTC/USDT", BTC, USDT, "BTCUSDT")
 
 
 def account() -> PortfolioAccount:
@@ -35,13 +33,17 @@ def account() -> PortfolioAccount:
     )
 
 
-def fill(
-    fill_id: str, side: OrderSide, quantity: str, price: str, fee: str, ts: int
-) -> Fill:
+def fill(fill_id: str, side: OrderSide, quantity: str, price: str, fee: str, ts: int) -> Fill:
     return Fill(
-        FillId(fill_id), OrderId("order-1"), IID, side,
-        Quantity(Decimal(quantity)), Price(Decimal(price)), Decimal(fee),
-        USDT, TimestampNs(ts),
+        FillId(fill_id),
+        OrderId("order-1"),
+        IID,
+        side,
+        Quantity(Decimal(quantity)),
+        Price(Decimal(price)),
+        Decimal(fee),
+        USDT,
+        TimestampNs(ts),
     )
 
 
@@ -176,7 +178,9 @@ def test_indicative_last_known_mark_is_explicit() -> None:
         source_reference="fixture",
     )
     first = build_snapshot(
-        account(), ledger.state, TimestampNs(11),
+        account(),
+        ledger.state,
+        TimestampNs(11),
         {IID: ValuationMark(Price(Decimal("12")), TimestampNs(11), "fixture:mark")},
     )
     marked_state = ledger.state
@@ -187,11 +191,18 @@ def test_indicative_last_known_mark_is_explicit() -> None:
         valuation_status="VALID",
     )
     stale_state = LedgerState(
-        marked_state.cash, (position,), marked_state.realized_pnl,
-        marked_state.total_fees, marked_state.ledger_sequence, marked_state.applied_fills,
+        marked_state.cash,
+        (position,),
+        marked_state.realized_pnl,
+        marked_state.total_fees,
+        marked_state.ledger_sequence,
+        marked_state.applied_fills,
     )
     stale = build_snapshot(
-        account(), stale_state, TimestampNs(20), {},
+        account(),
+        stale_state,
+        TimestampNs(20),
+        {},
         mode=ValuationMode.LAST_KNOWN_INDICATIVE,
     )
     assert stale.valuation_status == "STALE_INDICATIVE"
@@ -222,15 +233,19 @@ def test_ledger_checkpoint_restores_exact_state_and_journal() -> None:
 def test_cash_reservation_conserves_total_cash_and_adapts_snapshot() -> None:
     ledger = PortfolioLedger(account())
     ledger.reserve_cash(
-        Decimal("250"), TimestampNs(2),
-        source_reference="test", idempotency_key="reserve-1",
+        Decimal("250"),
+        TimestampNs(2),
+        source_reference="test",
+        idempotency_key="reserve-1",
     )
     assert ledger.state.cash.available == Decimal("9750")
     assert ledger.state.cash.reserved == Decimal("250")
     assert ledger.state.cash.total == Decimal("10000")
     ledger.release_reserved_cash(
-        Decimal("100"), TimestampNs(3),
-        source_reference="test", idempotency_key="release-1",
+        Decimal("100"),
+        TimestampNs(3),
+        source_reference="test",
+        idempotency_key="release-1",
     )
     assert ledger.state.cash.available == Decimal("9850")
     assert ledger.state.cash.reserved == Decimal("150")
