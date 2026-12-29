@@ -1,7 +1,6 @@
 """Immutable point-in-time strategy evaluation context."""
 
 from dataclasses import dataclass
-from hashlib import sha256
 
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import (
@@ -54,6 +53,8 @@ class StrategyContext:
         keys = [(item.feature_id, item.feature_version) for item in self.feature_results]
         if len(keys) != len(set(keys)):
             raise ValueError("strategy context contains duplicate feature results")
+        if keys != sorted(keys, key=lambda item: (str(item[0]), item[1])):
+            raise ValueError("strategy context feature results must be canonically ordered")
         for result in self.feature_results:
             if result.instrument_id != self.instrument_id or result.venue_id != self.venue_id:
                 raise ValueError("strategy feature instrument/venue mismatch")
