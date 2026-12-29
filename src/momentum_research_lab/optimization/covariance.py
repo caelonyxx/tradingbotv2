@@ -61,7 +61,11 @@ class CovarianceConfig:
     psd_tolerance: float = 1e-12
 
     def __post_init__(self) -> None:
-        if not isinstance(self.window_size, int) or isinstance(self.window_size, bool) or self.window_size < 2:
+        if (
+            not isinstance(self.window_size, int)
+            or isinstance(self.window_size, bool)
+            or self.window_size < 2
+        ):
             raise ValueError("covariance window_size must be at least two")
         if (
             not isinstance(self.minimum_observations, int)
@@ -217,7 +221,9 @@ class SampleCovarianceEstimator:
                 CovarianceFailureCode.MIXED_RETURN_CONVENTION,
                 "return observations do not match configured convention and frequency",
             )
-        keys = tuple((item.instrument_id, item.observation_timestamp.value) for item in observations)
+        keys = tuple(
+            (item.instrument_id, item.observation_timestamp.value) for item in observations
+        )
         if len(keys) != len(set(keys)):
             raise CovarianceEstimationError(
                 CovarianceFailureCode.DUPLICATE_OBSERVATION,
