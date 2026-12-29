@@ -638,3 +638,142 @@ def test_oms_payload_and_checkpoint_reject_invalid_contracts() -> None:
     snapshot = oms.snapshot()
     with pytest.raises(ValueError, match="schema"):
         replace(snapshot, schema_version=2)
+
+
+def test_order_record_and_transition_reject_invalid_invariants() -> None:
+    accepted = accept_order(manager()[0])
+    with pytest.raises(ValueError, match="client_order_id"):
+        replace(accepted, client_order_id=" ")
+    with pytest.raises(ValueError, match="proposal_id"):
+        replace(accepted, proposal_id=" ")
+    with pytest.raises(ValueError, match="idempotency_key"):
+        replace(accepted, idempotency_key=" ")
+    with pytest.raises(ValueError, match="original client"):
+        replace(accepted, original_client_order_id=" ")
+    with pytest.raises(ValueError, match="identity"):
+        replace(accepted, instrument_id=InstrumentId("ETHUSDT"))
+    with pytest.raises(ValueError, match="requested quantity"):
+        replace(accepted, requested_quantity=Quantity(Decimal("2")))
+    with pytest.raises(ValueError, match="replacement sequence"):
+        replace(accepted, replacement_sequence=-1)
+    with pytest.raises(ValueError, match="requires a reason"):
+        replace(accepted, state=OrderState.REJECTED)
+    transition = accept_order(manager()[0])
+    item = manager()[0]
+    item.submit(intent("order-transition"), DECISION)
+    item.process_all()
+    valid = item.history[-1]
+    with pytest.raises(ValueError, match="nonempty"):
+        replace(valid, transition_id=" ")
+    with pytest.raises(ValueError, match="nonempty"):
+        replace(valid, event_id=" ")
+    with pytest.raises(ValueError, match="reason"):
+        replace(valid, reason=" ")
+    with pytest.raises(ValueError, match="version"):
+        replace(valid, transition_version=2)
+    with pytest.raises(ValueError, match="quantities"):
+        replace(valid, filled_quantity_after=Decimal("-1"))
+
+
+def test_snapshot_rejects_duplicate_orders_fills_and_wrong_schema() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    snapshot = oms.snapshot()
+    with pytest.raises(ValueError, match="schema"):
+        replace(snapshot, schema_version=2)
+    with pytest.raises(ValueError, match="unique and sorted"):
+        replace(snapshot, orders=(accepted, accepted))
+    with pytest.raises(ValueError, match="duplicate fill IDs"):
+        replace(snapshot, fill_digests=(("fill-a", "a" * 64), ("fill-a", "a" * 64)))
+    with pytest.raises(ValueError, match="duplicate identities"):
+        FillIdempotency((("fill-a", "a" * 64), ("fill-a", "a" * 64)))
+
+
+def test_checkpoint_and_payload_contract_validation_branches() -> None:
+    oms, _ = manager()
+    checkpoint = oms.checkpoint()
+    with pytest.raises(ValueError, match="ledger account identity"):
+        replace(checkpoint, account_id="another-account")
+    with pytest.raises(ValueError, match="requires fill and instrument"):
+        OmsEventPayload("FILL", OPEN, order_id=OrderId("x"))
+    with pytest.raises(ValueError, match="replacement details"):
+        OmsEventPayload("REPLACE_REQUEST", OPEN, order_id=OrderId("x"))
+    with pytest.raises(ValueError, match="recovery event"):
+        OmsEventPayload("EXPIRE", OPEN, order_id=OrderId("x"))
+
+
+def test_cancel_and_replace_rejections_restore_working_order() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    oms.request_cancel(accepted.order_id, TimestampNs(120))
+    oms.process_all()
+    oms.reject_cancel(accepted.order_id, TimestampNs(130), "venue rejected cancel")
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.ACKED
+    request = ReplaceRequest(
+        accepted.client_order_id, "client-order-1-r1", 1, Quantity(Decimal("0.5"))
+    )
+    oms.request_replace(accepted.order_id, TimestampNs(140), request)
+    oms.process_all()
+    oms.reject_replace(accepted.order_id, TimestampNs(150), "venue rejected replace")
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.ACKED
+    assert oms.order(accepted.order_id).pending_replace is None
+
+
+def test_stale_replace_ack_is_audited_and_does_not_mutate_leaves() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    request = ReplaceRequest(
+        accepted.client_order_id, "client-order-1-r1", 1, Quantity(Decimal("0.5"))
+    )
+    oms.request_replace(accepted.order_id, TimestampNs(120), request)
+    oms.process_all()
+    oms.acknowledge_replace(accepted.order_id, TimestampNs(130), request)
+    oms.process_all()
+    current = oms.order(accepted.order_id)
+    history_count = len(oms.history)
+    oms.acknowledge_replace(accepted.order_id, TimestampNs(140), request)
+    oms.process_all()
+    assert oms.order(accepted.order_id).leaves_quantity == current.leaves_quantity
+    assert len(oms.history) == history_count + 1
+    assert "stale" in oms.history[-1].reason
+
+
+def test_orphan_and_unknown_reconcile_are_not_terminal_success() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    oms.mark_orphaned(accepted.order_id, TimestampNs(120), "missing broker state")
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.ORPHANED
+    oms.require_reconciliation(accepted.order_id, TimestampNs(130), "manual reconciliation required")
+    oms.process_all()
+    assert oms.order(accepted.order_id).state is OrderState.UNKNOWN_RECONCILE
+
+
+def test_expiration_cannot_precede_eligible_open() -> None:
+    oms, _ = manager()
+    accepted = accept_order(oms)
+    with pytest.raises(ValueError, match="boundary has not arrived"):
+        oms.expire(accepted.order_id, TimestampNs(199), "missing open")
+
+
+def test_process_open_rejects_revision_and_default_model_mismatch() -> None:
+    oms, _ = manager()
+    custom = replace(intent(), execution_model_id="CUSTOM_MODEL")
+    accepted = accept_order(oms, custom)
+    with pytest.raises(ValueError, match="model identity"):
+        oms.process_open(accepted.order_id, price(), identity())
+    wrong_revision = ExecutionPrice(
+        Price(Decimal("100")), OPEN, DatasetRevisionId("other-revision"), "other-open"
+    )
+    with pytest.raises(ValueError, match="revision"):
+        oms.process_open(accepted.order_id, wrong_revision, identity())
+
+
+def test_schedule_rejects_blank_delivery_and_unknown_order_lookup() -> None:
+    oms, _ = manager()
+    with pytest.raises(ValueError, match="delivery ID"):
+        oms.schedule(OmsAction.NEW, DECISION, order_intent=intent(), delivery_id=" ")
+    with pytest.raises(KeyError, match="unknown OMS order"):
+        oms.order(OrderId("missing"))
