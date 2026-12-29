@@ -466,6 +466,7 @@ class MultiInstrumentProposalEngine:
                         instrument_id,
                         decision.validity_reason_code or "INVALID_STRATEGY_DECISION",
                         decision.validity_reason or "Strategy decision is invalid.",
+                        (decision.feature_result_id,),
                     )
                 )
                 continue
