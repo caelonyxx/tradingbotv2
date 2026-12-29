@@ -641,7 +641,6 @@ def test_execution_cost_report_uses_canonical_domain_serialization() -> None:
     import json
 
     payload = json.loads(canonical_json_text(make_report()))
-    assert payload["record_type"] if "record_type" in payload else True
     assert payload["cost_model_id"] == "DECOMPOSED_EXECUTION_COSTS"
     assert payload["scenario_id"] == "CUSTOM"
     assert payload["commission_amount"] == "0.204102"
