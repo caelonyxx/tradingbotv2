@@ -8,7 +8,7 @@ from enum import StrEnum
 from hashlib import sha256
 
 from momentum_research_lab.domain.orders import Fill
-from momentum_research_lab.execution.oms.models import OrderRecord
+from momentum_research_lab.execution.oms.models import OrderRecord, OrderTransition
 from momentum_research_lab.execution.rebalance import RebalancePlan
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.optimization.problem import OptimizationProblem
@@ -16,6 +16,7 @@ from momentum_research_lab.optimization.results import OptimizationResult
 from momentum_research_lab.optimization.validation import RiskDecision, RiskValidationReport
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.journal import LedgerJournalSnapshot
+from momentum_research_lab.portfolio.transactions import LedgerTransaction
 from momentum_research_lab.portfolio.ledger import LedgerState
 from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
@@ -41,11 +42,15 @@ class AccountingInvariantId(StrEnum):
     COST_BASIS_JOURNAL = "COST_BASIS_JOURNAL"
     FEES_JOURNAL = "FEES_JOURNAL"
     REALIZED_PNL_JOURNAL = "REALIZED_PNL_JOURNAL"
+    JOURNAL_HASH_CHAIN = "JOURNAL_HASH_CHAIN"
+    FILL_CASH_FLOW = "FILL_CASH_FLOW"
     NAV_CASH_INVENTORY = "NAV_CASH_INVENTORY"
     POSITION_VALUATION = "POSITION_VALUATION"
     SNAPSHOT_LEDGER = "SNAPSHOT_LEDGER"
     OMS_FILL_LEDGER = "OMS_FILL_LEDGER"
     OMS_ORDER_QUANTITY = "OMS_ORDER_QUANTITY"
+    OMS_INVENTORY = "OMS_INVENTORY"
+    OMS_TRANSITION_CHAIN = "OMS_TRANSITION_CHAIN"
     STAGE5_STAGE7_DECISION_LINEAGE = "STAGE5_STAGE7_DECISION_LINEAGE"
     STAGE7_PROBLEM_RESULT_LINEAGE = "STAGE7_PROBLEM_RESULT_LINEAGE"
     STAGE7_RISK_VALIDATION_LINEAGE = "STAGE7_RISK_VALIDATION_LINEAGE"
@@ -98,6 +103,7 @@ class ReconciliationEvidence:
     account_snapshot: AccountSnapshot | None = None
     oms_orders: tuple[OrderRecord, ...] | None = None
     oms_fills: tuple[Fill, ...] | None = None
+    oms_transitions: tuple[OrderTransition, ...] | None = None
     oms_initial_positions: tuple[PositionState, ...] | None = None
     oms_initial_applied_fill_ids: tuple[str, ...] | None = None
     strategy_decisions: tuple[StrategyDecision, ...] | None = None
@@ -163,11 +169,15 @@ class AccountingInvariantRegistry:
             (AccountingInvariantId.COST_BASIS_JOURNAL, "ledger", "per-instrument sum(journal.cost_basis_delta) = ledger.position.cost_basis", "_cost_basis_journal", critical),
             (AccountingInvariantId.FEES_JOURNAL, "ledger", "sum(journal.fee_amount) = ledger.total_fees", "_fees_journal", critical),
             (AccountingInvariantId.REALIZED_PNL_JOURNAL, "ledger", "sum(journal.realized_pnl_delta) = ledger.realized_pnl", "_realized_pnl_journal", critical),
+            (AccountingInvariantId.JOURNAL_HASH_CHAIN, "journal", "transaction sequence, predecessor hashes and record digests are contiguous and valid", "_journal_hash_chain", critical),
+            (AccountingInvariantId.FILL_CASH_FLOW, "ledger", "per-fill cash delta = signed notional less fee", "_fill_cash_flow", critical),
             (AccountingInvariantId.NAV_CASH_INVENTORY, "valuation", "NAV = cash.total + marked_inventory_value", "_nav_cash_inventory", critical),
             (AccountingInvariantId.POSITION_VALUATION, "valuation", "snapshot.inventory_value = sum(position.market_value)", "_position_valuation", high),
             (AccountingInvariantId.SNAPSHOT_LEDGER, "portfolio", "snapshot identity and accounting fields = ledger/account state", "_snapshot_ledger", critical),
             (AccountingInvariantId.OMS_FILL_LEDGER, "oms", "each OMS fill appears exactly once in ledger with identical digest", "_oms_fill_ledger", critical),
             (AccountingInvariantId.OMS_ORDER_QUANTITY, "oms", "sum(fill.quantity by order) = order.cumulative_filled_quantity", "_oms_order_quantity", critical),
+            (AccountingInvariantId.OMS_INVENTORY, "oms", "initial inventory plus signed fills = ledger inventory", "_oms_inventory", critical),
+            (AccountingInvariantId.OMS_TRANSITION_CHAIN, "oms", "order transition history is contiguous, ordered and idempotent", "_oms_transition_chain", high),
             (AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE, "strategy-optimization", "Stage 7 eligibility source IDs resolve to matching Stage 5 decisions", "_stage5_stage7_decision_lineage", high),
             (AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE, "optimization", "optimization result references the exact immutable problem snapshot", "_stage7_problem_result_lineage", high),
             (AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE, "risk", "risk report references the exact optimization result", "_stage7_risk_validation_lineage", high),
@@ -192,11 +202,15 @@ class CrossStageReconciliationEngine:
             "_cost_basis_journal": self._cost_basis_journal,
             "_fees_journal": self._fees_journal,
             "_realized_pnl_journal": self._realized_pnl_journal,
+            "_journal_hash_chain": self._journal_hash_chain,
+            "_fill_cash_flow": self._fill_cash_flow,
             "_nav_cash_inventory": self._nav_cash_inventory,
             "_position_valuation": self._position_valuation,
             "_snapshot_ledger": self._snapshot_ledger,
             "_oms_fill_ledger": self._oms_fill_ledger,
             "_oms_order_quantity": self._oms_order_quantity,
+            "_oms_inventory": self._oms_inventory,
+            "_oms_transition_chain": self._oms_transition_chain,
             "_stage5_stage7_decision_lineage": self._stage5_stage7_decision_lineage,
             "_stage7_problem_result_lineage": self._stage7_problem_result_lineage,
             "_stage7_risk_validation_lineage": self._stage7_risk_validation_lineage,
@@ -503,4 +517,142 @@ class CrossStageReconciliationEngine:
             residual,
             definition.tolerance,
             "target-to-actual weight differences are reported as execution shortfall context; they are not forced equal because fills may be partial or incomplete",
+        )
+
+
+    def _journal_hash_chain(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        if evidence.journal is None:
+            return self._indeterminate(definition, "ledger journal snapshot is missing")
+        previous_hash = "0" * 64
+        mismatches: list[str] = []
+        for index, transaction in enumerate(evidence.journal.transactions, start=1):
+            if transaction.ledger_sequence != index:
+                mismatches.append(f"sequence:{index}")
+            if transaction.previous_record_hash != previous_hash:
+                mismatches.append(f"predecessor:{index}")
+            payload = {
+                "transaction_id": transaction.transaction_id,
+                "transaction_type": transaction.transaction_type,
+                "account_id": transaction.account_id,
+                "event_id": transaction.event_id,
+                "order_id": transaction.order_id,
+                "fill_id": transaction.fill_id,
+                "instrument_id": transaction.instrument_id,
+                "timestamp_ns": transaction.timestamp_ns,
+                "quantity_delta": transaction.quantity_delta,
+                "cash_delta": transaction.cash_delta,
+                "fee_amount": transaction.fee_amount,
+                "cost_basis_delta": transaction.cost_basis_delta,
+                "realized_pnl_delta": transaction.realized_pnl_delta,
+                "source_reference": transaction.source_reference,
+                "idempotency_key": transaction.idempotency_key,
+                "ledger_sequence": transaction.ledger_sequence,
+                "previous_state_digest": transaction.previous_state_digest,
+                "resulting_state_digest": transaction.resulting_state_digest,
+                "previous_record_hash": transaction.previous_record_hash,
+                "correction_of_transaction_id": transaction.correction_of_transaction_id,
+                "correction_reason": transaction.correction_reason,
+            }
+            calculated = sha256(canonical_json_bytes(payload)).hexdigest()
+            if calculated != transaction.record_hash:
+                mismatches.append(f"record-hash:{index}")
+            previous_hash = transaction.record_hash
+        return self._logical(
+            definition,
+            "contiguous sequence and valid hash chain",
+            "journal transaction sequence and hashes",
+            not mismatches,
+            "; ".join(mismatches) or "journal sequence and hash chain reconcile",
+        )
+
+    def _fill_cash_flow(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        journal, fills = evidence.journal, evidence.oms_fills
+        if journal is None or fills is None:
+            return self._indeterminate(definition, "journal or OMS fill evidence is missing")
+        transactions_by_fill: dict[str, Decimal] = {}
+        for transaction in journal.transactions:
+            if transaction.fill_id is not None:
+                transactions_by_fill[transaction.fill_id] = (
+                    transactions_by_fill.get(transaction.fill_id, Decimal(0))
+                    + transaction.cash_delta
+                )
+        mismatches: list[str] = []
+        for fill in fills:
+            gross = fill.fill_quantity.amount * fill.fill_price.amount
+            expected = (
+                -(gross + fill.fee)
+                if fill.side.value == "BUY"
+                else gross - fill.fee
+            )
+            actual = transactions_by_fill.get(str(fill.fill_id))
+            if actual is None or abs(actual - expected) > definition.tolerance:
+                mismatches.append(str(fill.fill_id))
+        return self._logical(
+            definition,
+            "per-fill signed notional less commission",
+            str(tuple(sorted(transactions_by_fill.items()))),
+            not mismatches,
+            "; ".join(sorted(mismatches)) or "each fill cash flow reconciles to its ledger transaction",
+        )
+
+    def _oms_inventory(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        state, fills, initial = (
+            evidence.ledger_state,
+            evidence.oms_fills,
+            evidence.oms_initial_positions,
+        )
+        if state is None or fills is None or initial is None:
+            return self._indeterminate(definition, "ledger, OMS fills or initial-position baseline is missing")
+        expected = {str(item.instrument_id): item.quantity for item in initial}
+        for fill in fills:
+            key = str(fill.instrument_id)
+            signed = fill.fill_quantity.amount if fill.side.value == "BUY" else -fill.fill_quantity.amount
+            expected[key] = expected.get(key, Decimal(0)) + signed
+        actual = {str(item.instrument_id): item.quantity for item in state.positions}
+        keys = set(expected) | set(actual)
+        differences = {
+            key: expected.get(key, Decimal(0)) - actual.get(key, Decimal(0))
+            for key in keys
+            if expected.get(key, Decimal(0)) != actual.get(key, Decimal(0))
+        }
+        return self._logical(
+            definition,
+            str(tuple(sorted(expected.items()))),
+            str(tuple(sorted(actual.items()))),
+            not differences,
+            "; ".join(f"{key}:{value}" for key, value in sorted(differences.items()))
+            or "initial inventory plus signed OMS fills equals ledger inventory",
+        )
+
+    def _oms_transition_chain(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
+        transitions = evidence.oms_transitions
+        if transitions is None:
+            return self._indeterminate(definition, "OMS transition history is missing")
+        previous_by_order: dict[str, OrderTransition] = {}
+        seen_events: set[tuple[str, str]] = set()
+        mismatches: list[str] = []
+        for transition in transitions:
+            key = transition.order_id
+            event_key = (key, transition.event_id)
+            if event_key in seen_events:
+                mismatches.append(f"{key}:duplicate-event:{transition.event_id}")
+            seen_events.add(event_key)
+            previous = previous_by_order.get(key)
+            if previous is None:
+                if transition.previous_state is not None:
+                    mismatches.append(f"{key}:missing-initial-transition")
+            elif (
+                transition.previous_state is not previous.next_state
+                or transition.timestamp_ns.value < previous.timestamp_ns.value
+                or transition.filled_quantity_before != previous.filled_quantity_after
+                or transition.leaves_quantity_before != previous.leaves_quantity_after
+            ):
+                mismatches.append(f"{key}:discontinuous-transition")
+            previous_by_order[key] = transition
+        return self._logical(
+            definition,
+            "one ordered continuous transition chain per order",
+            str(tuple((item.order_id, item.event_id, item.next_state.value) for item in transitions)),
+            not mismatches,
+            "; ".join(mismatches) or "OMS transition history is ordered, continuous and free of duplicate events",
         )
