@@ -128,10 +128,17 @@ def engine(policy: CompletenessPolicy = CompletenessPolicy.STRICT_ALL_ELIGIBLE):
     return MultiInstrumentProposalEngine(completeness_policy=policy)
 
 
-def propose(universe, decisions, policy=CompletenessPolicy.STRICT_ALL_ELIGIBLE):
+def propose(
+    universe,
+    decisions,
+    policy=CompletenessPolicy.STRICT_ALL_ELIGIBLE,
+    *,
+    instrument_failures=(),
+):
     return engine(policy).propose(
         tuple(universe),
         tuple(decisions),
+        instrument_failures=tuple(instrument_failures),
         strategy_id=str(STRATEGY),
         strategy_version="1.0.0",
         decision_ts_ns=DECISION,
@@ -445,8 +452,18 @@ def test_strategy_evaluation_failure_isolated_per_instrument() -> None:
     results = MultiInstrumentStrategyEngine(registry).evaluate(
         (context("ETHUSDT"), context("BTCUSDT"))
     )
-    assert tuple(str(item.instrument_id) for item in results) == ("BTCUSDT", "ETHUSDT")
-    assert not results[0].is_valid
-    assert results[0].validity_reason_code == "STRATEGY_INPUT_INVALID"
-    assert results[1].is_valid
+    assert tuple(str(item.instrument_id) for item in results.decisions) == ("ETHUSDT",)
+    assert len(results.failures) == 1
+    assert results.failures[0].instrument_id == InstrumentId("BTCUSDT")
+    assert results.failures[0].reason_code == "STRATEGY_INPUT_INVALID"
     assert registry.evaluated == [InstrumentId("BTCUSDT"), InstrumentId("ETHUSDT")]
+
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT")],
+        results.decisions,
+        instrument_failures=results.failures,
+    )
+    assert outcome.proposal is not None
+    assert outcome.audit.invalid_count == 1
+    assert outcome.audit.long_count == 1
+    assert outcome.exclusions[0].instrument_id == InstrumentId("BTCUSDT")
