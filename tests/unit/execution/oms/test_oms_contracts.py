@@ -419,6 +419,7 @@ def _active_manager(*, fill_model=None, identity_resolver=None):
         (replace(_intent(), decision_reference_price=None), TimestampNs(11), OrderRejectionCode.INVALID_REFERENCE_PRICE),
         (replace(_intent(), proposal_id=None), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
         (replace(_intent(), idempotency_key=None), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
+        (replace(_intent(), requested_quantity=Quantity(Decimal(0))), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
         (replace(_intent(), requested_quantity=Quantity(Decimal("2.05"))), TimestampNs(11), OrderRejectionCode.INVALID_QUANTITY_STEP),
         (replace(_intent(), minimum_quantity=Quantity(Decimal("3"))), TimestampNs(11), OrderRejectionCode.BELOW_MINIMUM_QUANTITY),
         (replace(_intent(), minimum_notional=Decimal("300")), TimestampNs(11), OrderRejectionCode.BELOW_MINIMUM_NOTIONAL),
@@ -1197,4 +1198,95 @@ def test_replay_finishes_oms_commit_when_ledger_fill_was_already_applied() -> No
     assert manager.ledger.state.ledger_sequence == sequence_before
     assert manager.get_order(record.intent.order_id).state is OrderState.FILLED
     assert len(manager.fills) == 1
+
+
+
+def test_fill_model_context_rejects_missing_eligible_time_and_revision() -> None:
+    record = _pending_record()
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open"
+    )
+    with pytest.raises(ValueError, match="no eligible execution timestamp"):
+        FillModelContext(
+            replace(record, intent=replace(record.intent, eligible_execution_timestamp_ns=None)),
+            price,
+        )
+    with pytest.raises(ValueError, match="dataset revision"):
+        FillModelContext(
+            replace(record, intent=replace(record.intent, dataset_revision_id=None)),
+            price,
+        )
+
+
+def test_fill_slice_rejects_boolean_ordinal() -> None:
+    with pytest.raises(ValueError, match="ordinal"):
+        FillSlice(Quantity(Decimal("1")), True)
+
+
+def test_fill_commit_rejects_ledger_digest_conflict_after_prevalidation() -> None:
+    manager, _ = _active_manager()
+    event = _pending_fill_event(manager)
+    payload = event.payload
+    conflicting_fill = Fill(
+        FillId(payload.fill_id),
+        OrderId(payload.order_id),
+        InstrumentId(payload.instrument_id),
+        OrderSide(payload.side),
+        Quantity(Decimal(payload.fill_quantity)),
+        Price(Decimal(payload.fill_price)),
+        Decimal(payload.commission) + Decimal("0.01"),
+        Currency(payload.commission_currency),
+        TimestampNs(payload.execution_timestamp_ns),
+        LiquidityFlag(payload.liquidity_flag),
+    )
+    identity = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    )
+    manager.ledger.apply_fill(
+        conflicting_fill, identity, source_reference="conflicting-precommit",
+        event_id="conflicting-precommit-event"
+    )
+    with pytest.raises(ValueError, match="ledger contains conflicting content"):
+        manager._apply_fill_event(event)
+    assert manager.fills == ()
+
+
+def test_fill_commit_rejects_instrument_identity_drift_after_scheduling() -> None:
+    correct = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    )
+    selected = {"identity": correct}
+    manager, _ = _active_manager(identity_resolver=lambda _: selected["identity"])
+    event = _pending_fill_event(manager)
+    selected["identity"] = InstrumentIdentity(
+        InstrumentId("ETH-USDT"), VenueId("SPOT"), "ETH/USDT",
+        Currency("ETH"), Currency("USDT"), "ETHUSDT"
+    )
+    with pytest.raises(ValueError, match="not canonical"):
+        manager._apply_fill_event(event)
+
+
+def test_fill_commit_rejects_account_currency_drift_after_scheduling() -> None:
+    correct = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    )
+    selected = {"identity": correct}
+    manager, _ = _active_manager(identity_resolver=lambda _: selected["identity"])
+    event = _pending_fill_event(manager)
+    selected["identity"] = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/EUR",
+        Currency("BTC"), Currency("EUR"), "BTCEUR"
+    )
+    with pytest.raises(ValueError, match="account"):
+        manager._apply_fill_event(event)
+
+
+def test_fill_commit_rejects_missing_barrier_timestamp() -> None:
+    manager, _ = _active_manager()
+    event = _pending_fill_event(manager)
+    with pytest.raises(ValueError, match="exact execution timestamp"):
+        manager._apply_fill_event(replace(event, barrier_ts_ns=None))
 
