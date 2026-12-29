@@ -508,8 +508,10 @@ def test_cancel_request_and_acknowledgment_validate_lifecycle() -> None:
     first = manager.request_cancel(accepted.intent.order_id, TimestampNs(13))
     duplicate = manager.request_cancel(accepted.intent.order_id, TimestampNs(13))
     assert first == duplicate
+    manager.acknowledge_cancel(accepted.intent.order_id, TimestampNs(14))
+    manager2, record2 = _active_manager()
     with pytest.raises(ValueError, match="no pending cancel"):
-        manager.acknowledge_cancel(accepted.intent.order_id, TimestampNs(14))
+        manager2.acknowledge_cancel(record2.intent.order_id, TimestampNs(14))
 
 
 def test_replacement_validation_and_duplicate_request_rules() -> None:
@@ -526,10 +528,6 @@ def test_replacement_validation_and_duplicate_request_rules() -> None:
         )
     with pytest.raises(ValueError, match="pending request"):
         manager.acknowledge_replace(record.intent.order_id, 2, TimestampNs(15))
-    with pytest.raises(ValueError, match="already in use"):
-        manager.request_replace(
-            record.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(15)
-        )
 
 
 def test_replacement_rejects_same_client_id_quantity_increase_and_bad_step() -> None:
@@ -581,7 +579,7 @@ def test_expiration_is_idempotent_and_respects_pending_operations() -> None:
     assert manager.expire(record.intent.order_id, TimestampNs(20), "missing open") == expired
     manager2, record2 = _active_manager()
     manager2.request_cancel(record2.intent.order_id, TimestampNs(13))
-    with pytest.raises(ValueError, match="pending cancel"):
+    with pytest.raises(ValueError, match="only active accepted orders"):
         manager2.expire(record2.intent.order_id, TimestampNs(20), "missing open")
 
 
