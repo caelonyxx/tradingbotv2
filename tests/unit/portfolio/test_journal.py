@@ -78,3 +78,14 @@ def test_file_journal_detects_external_writer_change(tmp_path) -> None:
     ledger.apply_fill(fill, IDENTITY, source_reference="fixture:shared")
     with pytest.raises(ValueError, match="changed outside this writer"):
         second.append(ledger.journal.transactions[-1])
+
+
+def test_checkpoint_restores_against_reopened_durable_journal(tmp_path) -> None:
+    path = tmp_path / "checkpoint-ledger.jsonl"
+    account = make_account()
+    ledger = PortfolioLedger(account, journal=LedgerJournal(path))
+    checkpoint = ledger.checkpoint()
+    reopened = LedgerJournal(path)
+    restored = PortfolioLedger.restore(account, checkpoint, journal=reopened)
+    assert restored.state == ledger.state
+    assert restored.journal.transactions == ledger.journal.transactions
