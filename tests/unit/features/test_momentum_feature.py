@@ -3,6 +3,7 @@
 from collections import deque
 from dataclasses import replace
 from decimal import Decimal
+import math
 
 import pytest
 
@@ -20,6 +21,7 @@ from momentum_research_lab.domain.identifiers import (
 from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
+from momentum_research_lab.features.price.returns import DailyCloseReturnFeature
 from momentum_research_lab.features.price.momentum import (
     REQUIRED_CLOSES,
     Momentum28Feature,
@@ -290,3 +292,59 @@ def test_momentum_rejects_nonpositive_decimal_even_if_domain_object_is_tampered(
     result = feature.update(bad, (), state)
     assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
     assert result.value is None
+
+
+@pytest.mark.parametrize("logarithmic", [False, True])
+def test_daily_close_return_feature_golden(logarithmic: bool) -> None:
+    feature = DailyCloseReturnFeature(logarithmic=logarithmic)
+    state = feature.initialize(observation(1, "100"))
+    first = feature.update(observation(1, "100"), (), state)
+    assert first.validity.status is FeatureValidityStatus.WARMING_UP
+    state = first.state
+    second = feature.update(observation(2, "105"), (), state)
+    expected = math.log1p(0.05) if logarithmic else 0.05
+    assert second.validity.status is FeatureValidityStatus.VALID
+    assert second.value == pytest.approx(expected, rel=1e-12, abs=1e-14)
+    assert second.input_record_ids == ("record-BTCUSDT-1", "record-BTCUSDT-2")
+
+
+def test_daily_close_return_snapshot_round_trip() -> None:
+    feature = DailyCloseReturnFeature()
+    state = feature.initialize(observation(1, "100"))
+    first = feature.update(observation(1, "100"), (), state)
+    restored = feature.restore_state(first.state.snapshot())
+    result = feature.update(observation(2, "105"), (), restored)
+    assert result.validity.status is FeatureValidityStatus.VALID
+    assert result.value == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize(
+    ("window", "end_close", "expected"),
+    [(7, "110", 0.1), (14, "90", -0.1), (56, "105", 0.05), (90, "100", 0.0)],
+)
+def test_parameterized_momentum_feature_golden(window, end_close, expected) -> None:
+    from momentum_research_lab.features.price.momentum import MomentumWindowFeature
+
+    feature = MomentumWindowFeature(window)
+    state = feature.initialize(observation(1, "100"))
+    result = None
+    for day in range(1, window + 2):
+        close = "100" if day < window + 1 else end_close
+        result = feature.update(observation(day, close), (), state)
+        state = result.state
+    assert result is not None
+    assert result.validity.status is FeatureValidityStatus.VALID
+    assert result.value == pytest.approx(expected, abs=1e-14)
+    assert result.input_count == window + 1
+
+
+def test_parameterized_momentum_rejects_reference_window_and_bad_snapshot() -> None:
+    from momentum_research_lab.features.price.momentum import MomentumWindowFeature
+
+    with pytest.raises(ValueError, match="Momentum28Feature"):
+        MomentumWindowFeature(28)
+    feature = MomentumWindowFeature(7)
+    state = feature.initialize(observation(1, "100"))
+    snapshot = state.snapshot()
+    with pytest.raises(ValueError, match="period mismatch"):
+        MomentumWindowFeature(14).restore_state(snapshot)
