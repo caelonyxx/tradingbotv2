@@ -1,6 +1,6 @@
 # Stage 6.1 — Portfolio Ledger and Accounting
 
-**Status:** Implementation candidate; release gate pending CI and review.
+**Status:** ACCEPTED AND MERGED — PR #23; Python 3.11/3.12/3.13 CI passed, including the 98% ledger coverage gate, Ruff lint/format and strict mypy.
 
 ## Ownership
 
