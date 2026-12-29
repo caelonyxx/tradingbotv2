@@ -38,6 +38,13 @@ from momentum_research_lab.execution.oms.models import (
     LifecycleEvent, OmsCheckpoint, OrderRecord, OrderRejectionCode, OrderState,
     OrderTransition, PendingReplacement
 )
+from momentum_research_lab.execution.oms.batch import (
+    BatchCashSnapshot,
+    BatchExecutionResult,
+    BuyAffordabilityDecision,
+    PendingBatchPlan,
+    PostExecutionAccountSnapshot,
+)
 from momentum_research_lab.execution.oms.order_manager import OrderManager
 from momentum_research_lab.execution.oms.reconciliation import reconcile_oms
 from momentum_research_lab.execution.oms.order_records import OrderRecord as PublicOrderRecord
@@ -2003,4 +2010,70 @@ def test_completed_batch_result_survives_checkpoint_and_replay() -> None:
     )
     assert restored.schedule_batch(batch) == result
     assert restored.batch_results == (result,)
+
+
+
+def test_batch_contracts_reject_invalid_identity_ordering_and_reconciliation() -> None:
+    manager = _new_manager()
+    first = replace(_intent(), order_id=OrderId("contract-buy-a"), idempotency_key="d" * 64)
+    second = replace(_intent(), order_id=OrderId("contract-buy-b"), idempotency_key="e" * 64)
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "contract-open"
+    )
+    batch = _execution_batch(
+        (), (first, second), ((InstrumentId("BTC-USDT"), price),)
+    )
+    result = manager.schedule_batch(batch)
+
+    with pytest.raises(ValueError, match="identity"):
+        BuyAffordabilityDecision("", TimestampNs(20), Quantity(Decimal("1")), None, None, "transition")
+    with pytest.raises(ValueError, match="either accept"):
+        BuyAffordabilityDecision("order", TimestampNs(20), None, None, None, "transition")
+    with pytest.raises(ValueError, match="positive"):
+        BuyAffordabilityDecision("order", TimestampNs(20), Quantity(Decimal(0)), None, None, "transition")
+    with pytest.raises(ValueError, match="reason"):
+        BuyAffordabilityDecision(
+            "order", TimestampNs(20), None, OrderRejectionCode.INSUFFICIENT_CASH, None, "transition"
+        )
+    with pytest.raises(ValueError, match="batch ID"):
+        BatchCashSnapshot("", Money(Decimal("1"), Currency("USDT")))
+
+    plan = PendingBatchPlan(
+        batch, TimestampNs(20), (), (str(first.order_id), str(second.order_id)),
+        (str(first.order_id), str(second.order_id)), ((InstrumentId("BTC-USDT"), price),), (),
+    )
+    assert plan.batch.batch_id == batch.batch_id
+    with pytest.raises(ValueError, match="timestamp"):
+        replace(plan, timestamp_ns=TimestampNs(21))
+    with pytest.raises(ValueError, match="event IDs"):
+        replace(plan, pending_event_ids=("event", "event"))
+    with pytest.raises(ValueError, match="order IDs"):
+        replace(plan, all_order_ids=("same", "same"))
+
+    with pytest.raises(ValueError, match="account ID"):
+        PostExecutionAccountSnapshot("", TimestampNs(20), manager.ledger.state, "0" * 64, None, None)
+    with pytest.raises(ValueError, match="SHA-256"):
+        PostExecutionAccountSnapshot("account", TimestampNs(20), manager.ledger.state, "bad", None, None)
+
+    with pytest.raises(ValueError, match="provenance"):
+        replace(result, dataset_revision_id="")
+    with pytest.raises(ValueError, match="currencies"):
+        replace(result, actual_post_sell_cash=Money(Decimal("1"), Currency("EUR")))
+    with pytest.raises(ValueError, match="timestamp"):
+        replace(
+            result,
+            post_execution_snapshot=replace(
+                result.post_execution_snapshot, timestamp_ns=TimestampNs(21)
+            ),
+        )
+    with pytest.raises(ValueError, match="events"):
+        replace(result, events=(result.events[0], result.events[0]))
+    with pytest.raises(ValueError, match="order reports"):
+        replace(result, order_reports=(result.order_reports[0], result.order_reports[0]))
+    with pytest.raises(ValueError, match="accepted buy quantities"):
+        replace(result, accepted_buy_quantities=tuple(reversed(result.accepted_buy_quantities)))
+    with pytest.raises(ValueError, match="target deviations"):
+        replace(result, target_deviations=tuple(reversed(result.target_deviations)))
+    with pytest.raises(ValueError, match="failed reconciliation"):
+        replace(result, reconciliation=SimpleNamespace(reconciled=False))
 
