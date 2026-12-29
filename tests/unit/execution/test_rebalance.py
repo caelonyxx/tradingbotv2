@@ -867,7 +867,30 @@ def test_planner_rejects_unknown_mandatory_filter() -> None:
         item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
         for item in plan.rejections
     )
-
+    registry.records[btc_id] = replace(
+        metadata(identities[btc_id]),
+        constraints=InstrumentConstraints(
+            market_quantity_step=Quantity(Decimal("0.1")),
+            market_minimum_quantity=Quantity(Decimal("0.1")),
+            market_maximum_quantity=Quantity(Decimal("1")),
+            minimum_notional=Decimal("10"),
+            maximum_notional=Decimal("20"),
+        ),
+    )
+    plan = RebalancePlanner().plan(
+        proposal,
+        account,
+        snapshot,
+        prices,
+        registry,
+        identities,
+        RunId("run-1"),
+        ExecutionConfig(),
+    )
+    assert any(
+        item.code is PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY
+        for item in plan.rejections
+    )
 
 
 @pytest.mark.parametrize(
@@ -968,6 +991,7 @@ def test_cash_scaling_classifies_all_rejection_reasons_and_empty_batch() -> None
     assert _rejection_code("maximum quantity") is PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY
     assert _rejection_code("maximum notional") is PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL
     assert _rejection_code("minimum notional") is PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL
+    assert _rejection_code("insufficient cash") is PlanningRejectionCode.INSUFFICIENT_CASH
     assert _rejection_code("invalid step") is PlanningRejectionCode.INVALID_QUANTITY_STEP
     empty = scale_buy_intents((), Money(Decimal("10"), USDT), {}, ExecutionConfig())
     assert empty.scaling_factor == Decimal(1)
