@@ -29,9 +29,7 @@ def build_instrument_eligibility(
     if len(exclusion_ids) != len(set(exclusion_ids)):
         raise ValueError("instrument exclusions must have unique instrument IDs")
     configured = set(configured_instrument_ids)
-    if not set(decision_ids).issubset(configured) or not set(exclusion_ids).issubset(
-        configured
-    ):
+    if not set(decision_ids).issubset(configured) or not set(exclusion_ids).issubset(configured):
         raise ValueError(
             "decision and exclusion instruments must belong to the configured universe"
         )
