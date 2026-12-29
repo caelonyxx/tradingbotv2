@@ -42,6 +42,7 @@ class RollingDrawdownFeature:
 
     feature_id = FeatureId("drawdown.close_from_rolling_high.90d")
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:rolling-drawdown-v1"
     metadata = FeatureMetadata(
         feature_id=feature_id,
         feature_version="1.0.0",
