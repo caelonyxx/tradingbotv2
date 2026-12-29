@@ -442,3 +442,31 @@ def test_operator_window_feature_rejects_unsupported_operator_kind_and_window_re
     )
     with pytest.raises(ValueError, match="window mismatch"):
         feature.restore_state(other.initialize(obs(1)).snapshot())
+
+
+def test_derived_features_reject_wrong_dependency_identifiers() -> None:
+    from momentum_research_lab.features.price.drawdown import RollingDrawdownFeature
+    from momentum_research_lab.features.regime.combined import (
+        CombinedMarketStateFeature,
+        MomentumRegimeFeature,
+        VolatilityRegimeFeature,
+    )
+    from momentum_research_lab.features.trend.moving_averages import TrendRegimeFeature, TrendSpreadFeature
+    from momentum_research_lab.features.volatility.realized import AnnualizedRealizedVolatilityFeature
+
+    item = obs(300)
+    wrong = dep(item, "f.wrong", 1.0)
+    with pytest.raises(ValueError, match="SMA20/SMA50"):
+        TrendSpreadFeature().update(item, (wrong, wrong), None)
+    with pytest.raises(ValueError, match="registered 20/50"):
+        TrendRegimeFeature().update(item, (wrong,), None)
+    with pytest.raises(ValueError, match="registered RV20"):
+        VolatilityRegimeFeature().update(item, (wrong,), VolatilityRegimeFeature().initialize(item))
+    with pytest.raises(ValueError, match="canonical 28-day"):
+        MomentumRegimeFeature().update(item, (wrong,), None)
+    with pytest.raises(ValueError, match="registered 90-day"):
+        RollingDrawdownFeature().update(item, (wrong,), None)
+    with pytest.raises(ValueError, match="dependency identifier mismatch"):
+        AnnualizedRealizedVolatilityFeature(20).update(item, (wrong,), None)
+    with pytest.raises(ValueError, match="dependency identifiers do not match"):
+        CombinedMarketStateFeature().update(item, (wrong, wrong, wrong), None)
