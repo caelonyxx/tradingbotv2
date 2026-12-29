@@ -100,8 +100,19 @@ class RollingCovariance(BaseOperator):
         self._mean_x_delta += delta_x / count
         self._mean_y_delta += delta_y / count
         self._co_moment += delta_x * ((value_y - self._origin_y) - self._mean_y_delta)
-        if self.accepted_count % self.REBASE_INTERVAL == 0:
+        if self.window_size <= 16 or self.accepted_count % self.REBASE_INTERVAL == 0:
+            # Small windows use the direct bounded reference path. This avoids
+            # reversible-update cancellation dominating their low-magnitude outputs.
             self._recompute()
+        else:
+            current_x, current_y = self._x.to_tuple(), self._y.to_tuple()
+            # Exact covariance is zero when either coordinate is constant.
+            # Recompute only on this degenerate boundary to remove reversible-update
+            # roundoff without introducing a numerical tolerance or clipping rule.
+            if (current_x and all(value == current_x[0] for value in current_x)) or (
+                current_y and all(value == current_y[0] for value in current_y)
+            ):
+                self._recompute()
         if not all(
             math.isfinite(value)
             for value in (
