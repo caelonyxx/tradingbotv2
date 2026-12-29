@@ -143,6 +143,9 @@ class ConstraintConfiguration:
         ids = tuple(rule.constraint_id for rule in self.rules)
         if len(ids) != len(set(ids)):
             raise ValueError("constraint identifiers must be unique")
+        object.__setattr__(
+            self, "rules", tuple(sorted(self.rules, key=lambda rule: rule.constraint_id))
+        )
         if not self.numeric_tolerance.is_finite() or self.numeric_tolerance < 0:
             raise ValueError("numeric_tolerance must be finite and nonnegative")
 
@@ -475,7 +478,7 @@ class PortfolioConstraintEvaluator:
         turnover_l1 = sum(
             (
                 abs(target.get(instrument_id, Decimal(0)) - current.get(instrument_id, Decimal(0)))
-                for instrument_id in set(target) | set(current)
+                for instrument_id in sorted(set(target) | set(current), key=str)
             ),
             Decimal(0),
         )
