@@ -57,5 +57,9 @@ def research_configuration_hash(config: AppConfig) -> str:
         "execution": config.execution.model_dump(mode="python"),
         "validation": config.validation.model_dump(mode="python"),
         "reproducibility": config.reproducibility.model_dump(mode="python"),
+        "feature_engine": config.feature_engine.model_dump(mode="python"),
+        "feature_library": config.feature_library.model_dump(mode="python"),
+        "momentum_strategy": config.momentum_strategy.model_dump(mode="python"),
+        "strategy_engine": config.strategy_engine.model_dump(mode="python"),
     }
     return _digest(payload)
