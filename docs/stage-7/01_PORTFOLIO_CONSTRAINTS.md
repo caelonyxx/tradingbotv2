@@ -37,7 +37,7 @@ Supported rule categories:
 | Net exposure | Absolute sum of target weights |
 | Group exposure | Sum of absolute weights in the explicitly scoped group |
 | Turnover | L1 weight change or half-L1, according to the policy |
-| Transaction cost | Explicit Stage 6 estimated transition-cost amount |
+| Transaction cost | Explicit Stage 6 aggregate estimate and optional reconciled per-instrument estimates |
 | Liquidity | Per-instrument trade notional versus the lesser of rule cap and supplied capacity |
 | Cash balance | Minimum available cash |
 | Cash feasibility | Available cash plus estimated sales, less estimated buys and supplied transition cost; must preserve the configured reserve |
