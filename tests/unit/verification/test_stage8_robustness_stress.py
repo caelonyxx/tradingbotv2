@@ -31,9 +31,9 @@ def _centered_covariance(xs: tuple[float, ...], ys: tuple[float, ...], ddof: int
     dy = tuple(value - origin_y for value in ys)
     mean_x = math.fsum(dx) / len(dx)
     mean_y = math.fsum(dy) / len(dy)
-    return math.fsum(
-        (x - mean_x) * (y - mean_y) for x, y in zip(dx, dy, strict=True)
-    ) / (len(xs) - ddof)
+    return math.fsum((x - mean_x) * (y - mean_y) for x, y in zip(dx, dy, strict=True)) / (
+        len(xs) - ddof
+    )
 
 
 def test_long_horizon_rolling_operators_match_independent_centered_references() -> None:
@@ -91,9 +91,7 @@ def test_long_horizon_rolling_operators_match_independent_centered_references() 
 
 def test_rebase_boundary_snapshot_restore_preserves_rolling_outputs() -> None:
     operator = RollingVariance(23, ddof=1)
-    observations = tuple(
-        1e12 + ((index * 17) % 31 - 15) * 0.25 for index in range(320)
-    )
+    observations = tuple(1e12 + ((index * 17) % 31 - 15) * 0.25 for index in range(320))
     for index, value in enumerate(observations[:257]):
         operator.update(value, index)
 
