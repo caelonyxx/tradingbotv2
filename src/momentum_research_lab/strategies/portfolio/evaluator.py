@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.engine.scheduler.barrier import SimulationBarrier, BarrierStatus
+from momentum_research_lab.engine.scheduler.barrier import BarrierStatus, SimulationBarrier
 from momentum_research_lab.strategies.context import StrategyContext
 from momentum_research_lab.strategies.portfolio.completeness import (
     InstrumentEvaluation,
