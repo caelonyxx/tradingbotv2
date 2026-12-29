@@ -31,8 +31,9 @@ from momentum_research_lab.execution.planner import InstrumentMetadataLookup, Re
 from momentum_research_lab.execution.prices import DecisionPrice, ExecutionPrice
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.account import PortfolioAccount
-from momentum_research_lab.portfolio.ledger import LedgerTransaction, PortfolioLedger
+from momentum_research_lab.portfolio.ledger import PortfolioLedger
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot, build_snapshot
+from momentum_research_lab.portfolio.transactions import LedgerTransaction
 from momentum_research_lab.portfolio.valuation import ValuationMark
 from momentum_research_lab.strategies.multi_instrument import TargetPortfolioProposal
 
@@ -113,11 +114,6 @@ class BacktestDay:
         for instrument, identity in self.identities:
             if identity.instrument_id != instrument:
                 raise ValueError("instrument identity key differs from its canonical identity")
-        if self.execution_config.execution_model_id != "NEXT_OPEN_ASSUMED_FULL_FILL" and (
-            self.execution_config.execution_model_id != "NEXT_OPEN_ASSUMED_FULL_FILL"
-        ):
-            # The OMS is the authoritative fill-model owner; run() checks its exact identity.
-            pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,9 +162,6 @@ class BacktestRunner:
     ) -> None:
         if order_manager.ledger is not ledger:
             raise ValueError("backtest OMS and runner must share the same portfolio ledger")
-        if order_manager.fill_model.model_id != "NEXT_OPEN_ASSUMED_FULL_FILL":
-            # Other deterministic fill models remain usable when explicitly recorded in the manifest.
-            pass
         self.account = account
         self.ledger = ledger
         self.order_manager = order_manager
