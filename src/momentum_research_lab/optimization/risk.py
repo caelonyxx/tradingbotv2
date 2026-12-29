@@ -40,9 +40,7 @@ def _validated_arrays(
     ):
         raise RiskCalculationError("portfolio weights must be finite numeric values")
     weight_vector: NDArray[np.float64] = np.asarray(weights, dtype=np.float64)
-    matrix: NDArray[np.float64] = np.asarray(
-        covariance.covariance_matrix, dtype=np.float64
-    )
+    matrix: NDArray[np.float64] = np.asarray(covariance.covariance_matrix, dtype=np.float64)
     if matrix.shape != (len(weights), len(weights)) or not np.isfinite(matrix).all():
         raise RiskCalculationError("covariance matrix dimensions or values are invalid")
     return weight_vector, matrix
@@ -105,9 +103,7 @@ def marginal_contributions_to_risk(
 ) -> tuple[float, ...] | None:
     """Calculate MRC_i=(Σw)_i/σ; return None when volatility is degenerate."""
     weight_vector, matrix = _validated_arrays(weights, covariance)
-    variance = portfolio_variance(
-        weights, covariance, numerical_tolerance=numerical_tolerance
-    )
+    variance = portfolio_variance(weights, covariance, numerical_tolerance=numerical_tolerance)
     tolerance = _variance_tolerance(weight_vector, matrix, numerical_tolerance)
     if variance <= tolerance:
         return None
@@ -131,8 +127,7 @@ def component_contributions_to_risk(
     if marginal is None:
         return None
     return tuple(
-        weight * contribution
-        for weight, contribution in zip(weights, marginal, strict=True)
+        weight * contribution for weight, contribution in zip(weights, marginal, strict=True)
     )
 
 
@@ -143,9 +138,7 @@ def portfolio_risk_metrics(
     reconciliation_tolerance: float = 1e-10,
 ) -> PortfolioRiskMetrics:
     """Calculate and reconcile variance, volatility, MRC and CRC."""
-    variance = portfolio_variance(
-        weights, covariance, numerical_tolerance=reconciliation_tolerance
-    )
+    variance = portfolio_variance(weights, covariance, numerical_tolerance=reconciliation_tolerance)
     volatility = math.sqrt(variance)
     marginal = marginal_contributions_to_risk(
         weights, covariance, numerical_tolerance=reconciliation_tolerance
