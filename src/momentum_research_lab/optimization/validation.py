@@ -344,11 +344,7 @@ class IndependentRiskValidationEngine:
             if weight is None:
                 continue
             if (
-                (not eligibility.valid or eligibility.signal_direction is None)
-                and weight != 0
-            ) or (
-                eligibility.valid
-                and eligibility.signal_direction is SignalDirection.FLAT
+                (not eligibility.valid or eligibility.signal_direction is not SignalDirection.LONG)
                 and weight != 0
             ):
                 reject(
@@ -638,10 +634,7 @@ class IndependentRiskValidationEngine:
             float(np.max(np.abs(eigenvalues))),
             float(np.finfo(np.float64).tiny),
         )
-        psd_tolerance = (
-            self.configuration.relative_tolerance * spectral_scale
-            + self.configuration.absolute_tolerance
-        )
+        psd_tolerance = self.configuration.relative_tolerance * spectral_scale
         if float(eigenvalues[0]) < -psd_tolerance:
             raise ValueError("independent covariance matrix is not positive semidefinite")
 
@@ -650,10 +643,7 @@ class IndependentRiskValidationEngine:
             float(np.linalg.norm(matrix, ord=2)) * float(np.linalg.norm(weights)) ** 2,
             float(np.finfo(np.float64).tiny),
         )
-        variance_tolerance = (
-            self.configuration.relative_tolerance * variance_scale
-            + self.configuration.absolute_tolerance
-        )
+        variance_tolerance = self.configuration.relative_tolerance * variance_scale
         if not math.isfinite(variance) or variance < -variance_tolerance:
             raise ValueError("independent portfolio variance is invalid")
         variance = max(variance, 0.0)
