@@ -242,7 +242,8 @@ class FeatureOrchestrator:
                 validity=FeatureValidity(
                     FeatureValidityStatus.MISSING_OBSERVATION,
                     "DAILY_GAP",
-                    "required consecutive UTC daily observation is missing; state reset and current bar begins new warm-up",
+                    "required consecutive UTC daily observation is missing; state reset and "
+                    "current bar begins new warm-up",
                 ),
             )
             if metadata.stateful:
