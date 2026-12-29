@@ -265,7 +265,7 @@ def test_zero_nav_does_not_report_exposure_percentages() -> None:
     assert snapshot.net_exposure is None
     assert snapshot.cash_exposure is None
 
- 
+
 def test_correction_is_append_only_and_reconciles() -> None:
     ledger = PortfolioLedger(account())
     original = ledger.journal.transactions[0]
