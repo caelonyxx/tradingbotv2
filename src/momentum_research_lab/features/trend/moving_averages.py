@@ -38,6 +38,7 @@ class TrendSpreadFeature:
 
     feature_id = FeatureId("trend.sma_spread.20_50")
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:trend-spread-v1"
     metadata = FeatureMetadata(
         feature_id=feature_id,
         feature_version="1.0.0",
