@@ -6,10 +6,13 @@ from decimal import Decimal, localcontext
 from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.orders import OrderIntent
-from momentum_research_lab.domain.primitives import Money, Price, Quantity
+from momentum_research_lab.domain.primitives import Money, Quantity
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.errors import MissingExecutionPriceError
-from momentum_research_lab.execution.costs.cost_models import ExecutionCostEngine
+from momentum_research_lab.execution.costs.cost_models import (
+    ExecutionCostEngine,
+    ExecutionCostTerms,
+)
 from momentum_research_lab.execution.precision import (
     MarketOrderConstraints,
     round_down_to_step,
@@ -64,7 +67,7 @@ def scale_buy_intents(
         raise ValueError("cash scaling accepts buy intents only")
     ordered = tuple(sorted(buy_intents, key=lambda item: str(item.instrument_id)))
     cost_engine = ExecutionCostEngine.from_execution_config(config)
-    priced = []
+    priced: list[tuple[OrderIntent, ExecutionCostTerms]] = []
     for intent in ordered:
         execution_price = execution_prices.get(intent.instrument_id)
         if execution_price is None:
@@ -114,12 +117,22 @@ def scale_buy_intents(
                 intent.minimum_notional,
                 intent.maximum_notional,
             )
+            scaled_terms = (
+                None
+                if scaled_quantity == 0
+                else cost_engine.calculate_fill_terms(
+                    Quantity(scaled_quantity),
+                    original_terms.reference_price,
+                    OrderSide.BUY,
+                    post_sell_available_cash.currency,
+                )
+            )
             reason = (
                 "insufficient cash to support one valid quantity step"
-                if scaled_quantity == 0
+                if scaled_terms is None
                 else validate_market_order(
                     scaled_quantity,
-                    original_terms.fill_price,
+                    scaled_terms.fill_price,
                     constraints,
                 )
             )
@@ -135,13 +148,8 @@ def scale_buy_intents(
                 )
                 continue
             discarded.append((intent.instrument_id, original_quantity - scaled_quantity))
+            assert scaled_terms is not None
             updated = replace(intent, requested_quantity=Quantity(scaled_quantity))
-            scaled_terms = cost_engine.calculate_fill_terms(
-                updated.requested_quantity,
-                original_terms.reference_price,
-                OrderSide.BUY,
-                post_sell_available_cash.currency,
-            )
             scaled.append(updated)
             scaled_required += (
                 scaled_quantity * scaled_terms.fill_price.amount
