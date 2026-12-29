@@ -29,7 +29,9 @@ def test_purchase_cost_basis_is_quantity_and_fee_conserving(
     result = purchase_cost_basis(Decimal(0), Decimal(0), quantity, price, fee)
     assert result.quantity == quantity
     assert result.cost_basis == quantity * price + fee
-    assert result.average_cost == result.cost_basis / quantity
+    with localcontext() as ctx:
+        ctx.prec = 34
+        assert result.average_cost == result.cost_basis / quantity
     assert result.realized_pnl_delta == 0
 
 
