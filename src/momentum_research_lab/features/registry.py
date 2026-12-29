@@ -9,6 +9,18 @@ from momentum_research_lab.features.parameters import FeatureParameterSchema
 
 
 @dataclass(frozen=True, slots=True)
+class FeatureRegistrySnapshot:
+    schema_version: int
+    registrations: tuple[tuple[str, str, str], ...]
+
+    def __post_init__(self) -> None:
+        if self.schema_version != 1:
+            raise ValueError("unsupported feature registry snapshot schema")
+        if self.registrations != tuple(sorted(self.registrations)):
+            raise ValueError("feature registry snapshot must be canonically ordered")
+
+
+@dataclass(frozen=True, slots=True)
 class FeatureRegistration:
     feature: Feature
     metadata: FeatureMetadata
@@ -72,3 +84,13 @@ class FeatureRegistry:
             self._registrations.values(),
             key=lambda item: (str(item.feature_id), item.feature_version),
         ))
+
+    def snapshot(self) -> FeatureRegistrySnapshot:
+        """Return the canonical registry definition snapshot."""
+        return FeatureRegistrySnapshot(
+            1,
+            tuple(sorted(
+                (str(item.feature_id), item.feature_version, item.parameter_hash)
+                for item in self._registrations.values()
+            )),
+        )
