@@ -159,6 +159,8 @@ class OrderManager:
             record.updated_at_ns,
             None if record.rejection_code is None else record.rejection_code.value,
             record.rejection_reason,
+            record.intent.requested_quantity,
+            Quantity(record.intent.requested_quantity.amount - record.cumulative_filled_quantity.amount),
         )
 
     def get_order(self, order_id: OrderId | str) -> OrderRecord:
