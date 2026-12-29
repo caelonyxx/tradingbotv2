@@ -517,4 +517,15 @@ class AppConfig(StrictModel):
             raise ValueError(
                 "strategy_engine.decision_interval must match market_data.default_interval"
             )
+        if (
+            self.strategy.instruments
+            and self.strategy_engine.instrument_universe
+            and tuple(sorted(self.strategy.instruments))
+            != self.strategy_engine.instrument_universe
+        ):
+            raise ValueError(
+                "strategy.instruments must match strategy_engine.instrument_universe"
+            )
+        if self.strategy_engine.quote_currency != self.portfolio.account_currency.code:
+            raise ValueError("strategy_engine.quote_currency must match portfolio account currency")
         return self
