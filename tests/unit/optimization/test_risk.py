@@ -81,9 +81,7 @@ def test_variance_volatility_and_risk_contributions_match_reference() -> None:
     assert isclose(metrics.volatility, expected_volatility, rel_tol=1e-12)
     assert metrics.marginal_contributions is not None
     assert metrics.component_contributions is not None
-    assert isclose(
-        sum(metrics.component_contributions), metrics.volatility, rel_tol=1e-12
-    )
+    assert isclose(sum(metrics.component_contributions), metrics.volatility, rel_tol=1e-12)
     assert isclose(
         metrics.annualized_volatility or 0,
         expected_volatility * 365**0.5,
