@@ -48,14 +48,24 @@ class CostComponent:
     def __post_init__(self) -> None:
         if not self.model_id.strip() or not self.model_version.strip():
             raise ValueError("cost component model identity must be nonempty")
-        if self.status in (CostStatus.ZERO, CostStatus.NOT_APPLICABLE):
-            if self.amount != 0:
-                raise ValueError("ZERO and NOT_APPLICABLE components require zero amount")
+        if self.status is CostStatus.ZERO:
+            if self.amount != 0 or self.rate_bps != 0:
+                raise ValueError("ZERO components require zero amount and zero rate")
+        elif self.status is CostStatus.NOT_APPLICABLE:
+            if self.amount != 0 or self.rate_bps is not None:
+                raise ValueError("NOT_APPLICABLE components require zero amount and no rate")
         elif self.status in (CostStatus.UNAVAILABLE, CostStatus.UNMODELED):
-            if self.amount is not None:
-                raise ValueError("unavailable and unmodeled components require None amount")
-        elif self.amount is None or not self.amount.is_finite() or self.amount < 0:
-            raise ValueError("estimated cost amount must be finite and nonnegative")
+            if self.amount is not None or self.rate_bps is not None:
+                raise ValueError("unavailable and unmodeled components require None amount and rate")
+        elif (
+            self.amount is None
+            or not self.amount.is_finite()
+            or self.amount < 0
+            or self.rate_bps is None
+            or not self.rate_bps.is_finite()
+            or self.rate_bps <= 0
+        ):
+            raise ValueError("estimated cost amount and rate must be finite and positive")
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +79,8 @@ class PriceAdjustmentResult:
     model_version: str
 
     def __post_init__(self) -> None:
+        if not self.model_id.strip() or not self.model_version.strip():
+            raise ValueError("price adjustment model identity must be nonempty")
         if self.reference_price_amount <= 0 or self.adjusted_price_amount <= 0:
             raise ValueError("price adjustment must preserve positive prices")
         if self.status is CostStatus.NOT_APPLICABLE:
@@ -81,5 +93,11 @@ class PriceAdjustmentResult:
                 raise ValueError("unavailable adjustment cannot fabricate a cost or rate")
             if self.adjusted_price_amount != self.reference_price_amount:
                 raise ValueError("unavailable adjustment cannot change price")
-        elif self.cost_amount is None or self.rate_bps is None:
-            raise ValueError("modeled price adjustment requires cost and rate")
+        elif (
+            self.cost_amount is None
+            or self.cost_amount < 0
+            or self.rate_bps is None
+            or not self.rate_bps.is_finite()
+            or self.rate_bps <= 0
+        ):
+            raise ValueError("estimated price adjustment requires positive cost and rate")
