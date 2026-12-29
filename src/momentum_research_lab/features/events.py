@@ -34,8 +34,10 @@ class FeatureUpdatedPayload:
             raise ValueError("feature result ID and version must be nonempty")
         if self.available_at_ns.value < self.observation_ts_ns.value:
             raise ValueError("feature availability cannot precede its observation")
-        if len(self.lineage_digest) != 64:
-            raise ValueError("lineage digest must be SHA-256")
+        if len(self.lineage_digest) != 64 or any(
+            char not in "0123456789abcdef" for char in self.lineage_digest
+        ):
+            raise ValueError("lineage digest must be lowercase SHA-256")
 
 
 @dataclass(frozen=True, slots=True)
