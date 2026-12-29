@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
-
 import pytest
 
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
