@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from hashlib import sha256
 
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.portfolio.transactions import LedgerTransaction
 
 
@@ -35,6 +36,29 @@ class LedgerJournal:
             raise ValueError("ledger sequence is not contiguous")
         if transaction.previous_record_hash != self.last_hash:
             raise ValueError("ledger journal hash-chain predecessor mismatch")
+        payload = {
+            "transaction_id": transaction.transaction_id,
+            "transaction_type": transaction.transaction_type,
+            "account_id": transaction.account_id,
+            "event_id": transaction.event_id,
+            "order_id": transaction.order_id,
+            "fill_id": transaction.fill_id,
+            "instrument_id": transaction.instrument_id,
+            "timestamp_ns": transaction.timestamp_ns,
+            "quantity_delta": transaction.quantity_delta,
+            "cash_delta": transaction.cash_delta,
+            "fee_amount": transaction.fee_amount,
+            "cost_basis_delta": transaction.cost_basis_delta,
+            "realized_pnl_delta": transaction.realized_pnl_delta,
+            "source_reference": transaction.source_reference,
+            "idempotency_key": transaction.idempotency_key,
+            "ledger_sequence": transaction.ledger_sequence,
+            "previous_state_digest": transaction.previous_state_digest,
+            "resulting_state_digest": transaction.resulting_state_digest,
+            "previous_record_hash": transaction.previous_record_hash,
+        }
+        if sha256(canonical_json_bytes(payload)).hexdigest() != transaction.record_hash:
+            raise ValueError("ledger transaction record hash mismatch")
         self._transactions.append(transaction)
         self._by_idempotency[transaction.idempotency_key] = transaction.transaction_id
 
