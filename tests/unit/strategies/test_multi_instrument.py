@@ -36,7 +36,7 @@ from momentum_research_lab.strategies.validation import StrategyInputError
 
 DECISION = TimestampNs(1_000)
 CUTOFF = TimestampNs(1_500)
-EXECUTION = TimestampNs(2_000)
+EXECUTION = TimestampNs(86_400_000_000_000)
 DATASET = DatasetId("daily-bars")
 REVISION = DatasetRevisionId("revision-a")
 STRATEGY = StrategyId("momentum_28d")
