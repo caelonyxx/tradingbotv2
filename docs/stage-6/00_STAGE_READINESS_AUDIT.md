@@ -125,3 +125,11 @@ Each chunk must have its own tests, traceability and commit/PR validation. End-t
 **READY_WITH_DOCUMENTED_CONTRACT_ADAPTATIONS.**
 
 No Stage 1–5 implementation is to be weakened. The Stage 6 implementation may proceed using the owner-supplied specification and the compatibility rules above. Any newly discovered upstream contradiction must be recorded and resolved before the affected behavior is implemented.
+
+
+## 7. Implementation status update — 2026-12-29
+
+- Chunk 6.1 (portfolio ledger and accounting) was accepted and merged in PR #23.
+- Chunk 6.2 (rebalancing and execution timing) was accepted and merged in PR #24.
+- Post-merge main CI run `52454196519` passed on Python 3.11, 3.12 and 3.13, including the full test suite, all dedicated coverage gates, Ruff lint/format and strict mypy.
+- Chunks 6.3 (transaction-cost framework) and 6.4 (order lifecycle and fill simulation) remain pending.
