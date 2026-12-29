@@ -69,6 +69,8 @@ class UniverseInstrument:
     metadata: InstrumentMetadataRecord | None
 
     def __post_init__(self) -> None:
+        if self.identity.venue_id != VenueId("binance_spot"):
+            raise ValueError("initial Stage 5.4 universe supports Binance Spot only")
         if self.metadata is not None and self.metadata.instrument_id != self.identity.instrument_id:
             raise ValueError("universe identity and metadata instrument IDs differ")
 
@@ -331,8 +333,8 @@ class MultiInstrumentProposalEngine:
         quote_currency: str = "USDT",
         completeness_policy: CompletenessPolicy = CompletenessPolicy.STRICT_ALL_ELIGIBLE,
     ) -> None:
-        if not quote_currency.strip():
-            raise ValueError("quote currency must be nonempty")
+        if quote_currency.upper() != "USDT":
+            raise ValueError("initial Stage 5.4 proposal engine is restricted to USDT quote")
         self.quote_currency = quote_currency.upper()
         self.completeness_policy = completeness_policy
 
@@ -580,6 +582,16 @@ class MultiInstrumentStrategyEngine:
         instrument_ids = tuple(item.instrument_id for item in ordered)
         if len(instrument_ids) != len(set(instrument_ids)):
             raise ValueError("multiple strategy contexts supplied for one instrument")
+        if ordered:
+            reference = ordered[0]
+            if any(
+                context.strategy_id != reference.strategy_id
+                or context.strategy_version != reference.strategy_version
+                or context.decision_ts_ns != reference.decision_ts_ns
+                or context.eligible_execution_ts_ns != reference.eligible_execution_ts_ns
+                for context in ordered[1:]
+            ):
+                raise ValueError("one evaluation batch must share strategy and decision boundary")
         decisions: list[StrategyDecision] = []
         failures: list[InstrumentExclusion] = []
         for context in ordered:
@@ -600,3 +612,17 @@ class MultiInstrumentStrategyEngine:
             decisions=tuple(decisions),
             failures=tuple(failures),
         )
+
+
+
+    def evaluate_after_barrier(
+        self,
+        barrier: SimulationBarrier,
+        contexts: tuple[StrategyContext, ...],
+    ) -> MultiInstrumentEvaluation:
+        """Evaluate one cross-section only after Stage 4 completes its daily barrier."""
+        if barrier.status is not BarrierStatus.COMPLETED:
+            raise ValueError("multi-instrument evaluation requires a completed scheduler barrier")
+        if any(context.decision_ts_ns != barrier.boundary for context in contexts):
+            raise ValueError("strategy context decision time does not match completed barrier")
+        return self.evaluate(contexts)
