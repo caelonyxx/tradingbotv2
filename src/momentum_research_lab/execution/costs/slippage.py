@@ -42,9 +42,7 @@ class FixedAdverseSlippageModel:
         with localcontext() as ctx:
             ctx.prec = 34
             rate = self.rate_bps / Decimal("10000")
-            multiplier = (
-                Decimal(1) + rate if side is OrderSide.BUY else Decimal(1) - rate
-            )
+            multiplier = Decimal(1) + rate if side is OrderSide.BUY else Decimal(1) - rate
             adjusted = reference_price.amount * multiplier
             sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
             cost = quantity.amount * sign * (adjusted - reference_price.amount)
