@@ -32,9 +32,7 @@ class Momentum28Strategy:
             "LONG when the current Decimal close exceeds the close 28 daily intervals earlier; "
             "otherwise valid FLAT."
         ),
-        required_features=(
-            FeatureDependency(MOMENTUM_FEATURE_ID, MOMENTUM_FEATURE_VERSION),
-        ),
+        required_features=(FeatureDependency(MOMENTUM_FEATURE_ID, MOMENTUM_FEATURE_VERSION),),
         compatible_instrument_types=("SPOT",),
         allowed_intervals=(MarketDataInterval.ONE_DAY,),
         allowed_quote_currencies=("USDT",),
@@ -126,7 +124,8 @@ class Momentum28Strategy:
             validity_reason_code=None,
             validity_reason=None,
             decision_reason=(
-                "EXACT_DECIMAL_CLOSE_GREATER_THAN_28D_PRIOR" if feature.exact_sign == 1
+                "EXACT_DECIMAL_CLOSE_GREATER_THAN_28D_PRIOR"
+                if feature.exact_sign == 1
                 else "EXACT_DECIMAL_CLOSE_NOT_GREATER_THAN_28D_PRIOR"
             ),
         )
