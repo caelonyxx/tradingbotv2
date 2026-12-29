@@ -167,3 +167,33 @@ def test_reference_valuation_requires_exact_nonzero_inventory_marks() -> None:
                 ("BTC-USDT", Decimal("12")),
             ),
         )
+
+
+def test_full_close_allocates_exact_basis_and_needs_no_mark() -> None:
+    ledger = replay_fills_independently(
+        Decimal("1000"),
+        (
+            ReferenceFill("BTC-USDT", "BUY", Decimal("3"), Decimal("10"), Decimal("1")),
+            ReferenceFill("BTC-USDT", "SELL", Decimal("3"), Decimal("12"), Decimal("2")),
+        ),
+    )
+    position = ledger.position("BTC-USDT")
+    assert position.quantity == 0
+    assert position.cost_basis == 0
+    assert position.realized_pnl == Decimal("3")
+    valuation = value_reference_ledger(ledger, ())
+    assert valuation.inventory_value == 0
+    assert valuation.unrealized_pnl == 0
+    assert valuation.total_pnl == valuation.nav - ledger.initial_cash
+    assert valuation.total_pnl == ledger.realized_pnl
+
+
+def test_reference_replay_rejects_sale_fee_above_gross_proceeds() -> None:
+    with pytest.raises(ValueError, match="fee exceeds gross"):
+        replay_fills_independently(
+            Decimal("100"),
+            (
+                ReferenceFill("BTC-USDT", "BUY", Decimal("1"), Decimal("10"), Decimal(0)),
+                ReferenceFill("BTC-USDT", "SELL", Decimal("1"), Decimal("1"), Decimal("2")),
+            ),
+        )
