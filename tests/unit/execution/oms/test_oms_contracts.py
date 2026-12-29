@@ -2035,7 +2035,7 @@ def test_schedule_batch_orders_sells_before_buys() -> None:
         EventType.OMS_BUY_BATCH_READY,
         EventType.SIMULATED_FILL_RECORDED,
     ]
-    assert [event.source_priority for event in result.events] == [1, 2, 3]
+    assert [event.source_priority for event in result.events] == [0, 1, 2]
     assert manager.get_order(sell.order_id).state is OrderState.FILLED
     assert manager.get_order(buy.order_id).state is OrderState.FILLED
     assert result.actual_post_sell_cash.amount > result.planned_post_sell_cash.amount - Decimal("1")
@@ -3002,7 +3002,7 @@ def test_batch_partial_fill_expires_remaining_leaves_and_reports_deviation() -> 
     assert record.cumulative_filled_quantity == Quantity(Decimal("0.5"))
     assert record.leaves_quantity == Quantity(Decimal(0))
     assert result.order_reports[0].target_deviation_quantity == Quantity(Decimal("1.5"))
-    assert [event.source_priority for event in result.events] == [2, 3, 4]
+    assert [event.source_priority for event in result.events] == [1, 2, 3]
     assert result.reconciliation.reconciled
 
 
@@ -3204,3 +3204,37 @@ def test_batch_contracts_reject_invalid_identity_ordering_and_reconciliation() -
         replace(result, target_deviations=tuple(reversed(result.target_deviations)))
     with pytest.raises(ValueError, match="failed reconciliation"):
         replace(result, reconciliation=SimpleNamespace(reconciled=False))
+
+
+def test_same_timestamp_batch_uses_explicit_phase_order_without_changing_direct_submit() -> None:
+    intent = replace(
+        _intent(),
+        order_id=OrderId("same-time-buy"),
+        decision_ts_ns=TimestampNs(20),
+        eligible_execution_timestamp_ns=TimestampNs(20),
+        idempotency_key="7" * 64,
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "same-time-open"
+    )
+    direct_manager = _new_manager()
+    direct = direct_manager.submit(intent, TimestampNs(20))
+    assert direct.state is OrderState.REJECTED
+
+    manager = _new_manager()
+    ordinary = _execution_batch((), (intent,), ((intent.instrument_id, price),))
+    batch = replace(
+        ordinary,
+        batch_id=sha256(b"same-timestamp-phase-ordered").hexdigest(),
+        decision_timestamp_ns=20,
+        same_timestamp_phase_ordered=True,
+    )
+    result = manager.schedule_batch(batch)
+
+    assert [event.event_type for event in result.events] == [
+        EventType.OMS_BUY_BATCH_READY,
+        EventType.SIMULATED_FILL_RECORDED,
+    ]
+    assert [event.source_priority for event in result.events] == [2, 3]
+    assert manager.get_order(intent.order_id).state is OrderState.FILLED
+    assert result.reconciliation.reconciled
