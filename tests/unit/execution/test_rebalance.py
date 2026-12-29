@@ -602,7 +602,7 @@ def test_planner_rejects_metadata_not_valid_at_next_open() -> None:
         for item in plan.rejections
     )
 
- 
+
 def test_no_change_target_creates_no_orders() -> None:
     proposal, account, _, prices, registry, identities = make_environment()
     ledger = PortfolioLedger(account)
