@@ -686,6 +686,13 @@ class OrderManager:
             )
             return OmsCommitProposal(updated, transition)
 
+        if action in (OmsAction.MARK_ORPHANED, OmsAction.REQUIRE_RECONCILIATION) and current.state in TERMINAL_STATES:
+            transition = self._transition(
+                current, current, action, event_id, payload.timestamp_ns,
+                "recovery marker ignored for terminal order",
+            )
+            return OmsCommitProposal(current, transition)
+
         if action is OmsAction.REPLACE_REQUEST:
             request = cast(ReplaceRequest | None, payload.replace_request)
             assert request is not None
