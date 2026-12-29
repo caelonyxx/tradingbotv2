@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import pytest
 
 from momentum_research_lab.domain.enums import InstrumentStatus, SignalDirection
-from momentum_research_lab.engine.scheduler.barrier import BarrierStatus, SimulationBarrier
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
     DatasetRevisionId,
@@ -22,6 +21,7 @@ from momentum_research_lab.domain.instruments import (
 )
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
 from momentum_research_lab.domain.signals import StrategySignal
+from momentum_research_lab.engine.scheduler.barrier import BarrierStatus, SimulationBarrier
 from momentum_research_lab.features.validity import FeatureValidityStatus
 from momentum_research_lab.strategies.multi_instrument import (
     CompletenessPolicy,
@@ -584,7 +584,11 @@ def test_strategy_evaluation_rejects_mixed_strategy_boundaries() -> None:
         causation_event_id="event-BTCUSDT",
     )
     changed = SimpleNamespace(
-        **{**base.__dict__, "decision_ts_ns": TimestampNs(999), "instrument_id": InstrumentId("ETHUSDT")}
+        **{
+            **base.__dict__,
+            "decision_ts_ns": TimestampNs(999),
+            "instrument_id": InstrumentId("ETHUSDT"),
+        }
     )
     with pytest.raises(ValueError, match="share strategy and decision boundary"):
         MultiInstrumentStrategyEngine(Registry()).evaluate((base, changed))
