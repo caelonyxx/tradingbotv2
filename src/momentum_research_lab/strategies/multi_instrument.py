@@ -277,6 +277,46 @@ class TargetPortfolioProposal:
         if self.proposal_id != expected:
             raise ValueError("proposal content digest mismatch")
 
+    @property
+    def target_weights(self) -> tuple[tuple[InstrumentId, PortfolioWeight], ...]:
+        return self.weights
+
+    @property
+    def instrument_decision_references(self) -> tuple[tuple[InstrumentId, str, str], ...]:
+        return self.decision_refs
+
+    @property
+    def excluded_instruments(self) -> tuple[InstrumentExclusion, ...]:
+        return self.exclusions
+
+    @property
+    def eligible_instrument_count(self) -> int:
+        return self.audit.eligible_count
+
+    @property
+    def active_instrument_count(self) -> int:
+        return self.audit.eligible_count
+
+    @property
+    def valid_instrument_count(self) -> int:
+        return self.audit.valid_count
+
+    @property
+    def invalid_instrument_count(self) -> int:
+        return self.audit.invalid_count
+
+    @property
+    def long_signal_count(self) -> int:
+        return self.audit.long_count
+
+    @property
+    def flat_signal_count(self) -> int:
+        return self.audit.flat_count
+
+    @property
+    def excluded_instrument_count(self) -> int:
+        return self.audit.excluded_count
+
 
 @dataclass(frozen=True, slots=True)
 class ProposalOutcome:
