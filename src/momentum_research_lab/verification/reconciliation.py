@@ -446,7 +446,10 @@ class CrossStageReconciliationEngine:
                 expected[item.instrument_id] = (
                     expected.get(item.instrument_id, Decimal(0)) + item.quantity_delta
                 )
-        actual = {str(item.instrument_id): item.quantity for item in evidence.ledger_state.positions}
+        actual = dict(
+            (str(item.instrument_id), item.quantity)
+            for item in evidence.ledger_state.positions
+        )
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
@@ -472,7 +475,10 @@ class CrossStageReconciliationEngine:
                 expected[item.instrument_id] = (
                     expected.get(item.instrument_id, Decimal(0)) + item.cost_basis_delta
                 )
-        actual = {str(item.instrument_id): item.cost_basis for item in evidence.ledger_state.positions}
+        actual = dict(
+            (str(item.instrument_id), item.cost_basis)
+            for item in evidence.ledger_state.positions
+        )
         residual = self._mapping_residual(expected, actual)
         return InvariantResult(
             definition.invariant_id,
@@ -517,7 +523,10 @@ class CrossStageReconciliationEngine:
             return self._indeterminate(
                 definition, "ledger state or journal snapshot is missing"
             )
-        expected = sum((item.realized_pnl_delta for item in evidence.journal.transactions), Decimal(0))
+        realized_deltas = (
+            item.realized_pnl_delta for item in evidence.journal.transactions
+        )
+        expected = sum(realized_deltas, Decimal(0))
         return self._numeric(
             definition,
             expected,
