@@ -9,8 +9,11 @@ from momentum_research_lab.execution.costs.base import CostStatus, PriceAdjustme
 
 
 class MarketImpactModel(Protocol):
-    model_id: str
-    model_version: str
+    @property
+    def model_id(self) -> str: ...
+
+    @property
+    def model_version(self) -> str: ...
 
     def adjust(
         self, quantity: Quantity, reference_price: Price, side: OrderSide
