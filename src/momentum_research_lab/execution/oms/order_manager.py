@@ -1355,7 +1355,7 @@ class OrderManager:
                     self.schedule_fills(
                         record.intent.order_id,
                         references[record.intent.instrument_id],
-                        source_priority=1,
+                        source_priority=(2 if batch.same_timestamp_phase_ordered else 1),
                         source_sequence=index,
                     )
                 )
@@ -1406,7 +1406,11 @@ class OrderManager:
             initial_events = list(sell_events)
             pending_event_ids = [str(item.event_id) for item in sell_events]
             if sell_order_ids or buy_order_ids:
-                ready_event = self._build_buy_batch_ready_event(batch.batch_id, timestamp)
+                ready_event = self._build_buy_batch_ready_event(
+                    batch.batch_id,
+                    timestamp,
+                    source_priority=2 if batch.same_timestamp_phase_ordered else 1,
+                )
                 self.scheduler.schedule(ready_event)
                 initial_events.append(ready_event)
                 pending_event_ids.append(str(ready_event.event_id))
@@ -1518,7 +1522,11 @@ class OrderManager:
         )
 
     def _build_buy_batch_ready_event(
-        self, batch_id: str, timestamp_ns: TimestampNs
+        self,
+        batch_id: str,
+        timestamp_ns: TimestampNs,
+        *,
+        source_priority: int = 1,
     ) -> EventEnvelope:
         payload = OrderBatchReadyPayload(batch_id, f"oms-buy-batch:{batch_id}", timestamp_ns.value)
         digest = sha256(canonical_json_bytes(payload)).hexdigest()
@@ -1530,7 +1538,7 @@ class OrderManager:
             schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
             payload=payload,
             source_sequence=0,
-            source_priority=2,
+            source_priority=source_priority,
             source_record_ordinal=int(digest[:15], 16),
             ingest_sequence=0,
             available_at_ns=timestamp_ns,
@@ -1565,7 +1573,8 @@ class OrderManager:
         derived_events: list[EventEnvelope] = []
         references = dict(plan.price_references)
 
-        # Sells are already committed because their fill events have source priority 0.
+        phase_offset = 1 if plan.batch.same_timestamp_phase_ordered else 0
+        # Sells are already committed because their fill events precede the buy barrier.
         for index, order_id in enumerate(plan.sell_order_ids):
             record = self.get_order(order_id)
             if (
@@ -1582,7 +1591,7 @@ class OrderManager:
                         EventType.ORDER_EXPIRED,
                         expiry_payload,
                         timestamp,
-                        source_priority=4,
+                        source_priority=3 + phase_offset,
                         source_sequence=index,
                         causation_id=event.event_id,
                         correlation_id=event.correlation_id or event.event_id,
@@ -1771,7 +1780,7 @@ class OrderManager:
             fills = self._build_fill_events(
                 simulated_record,
                 price,
-                source_priority=3,
+                source_priority=2 + phase_offset,
                 source_sequence=index,
                 causation_id=event.event_id,
                 correlation_id=event.correlation_id or event.event_id,
