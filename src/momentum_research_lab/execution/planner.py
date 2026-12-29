@@ -329,7 +329,7 @@ class RebalancePlanner:
             proposal.decision_ts_ns
         ):
             raise InconsistentDecisionBoundaryError(
-                "proposal is not eligible at the first UTC daily open after decision"
+                "proposal is not eligible at the first UTC daily open at or after decision"
             )
         if snapshot.valuation_status != "VALID":
             raise InconsistentDecisionBoundaryError(
