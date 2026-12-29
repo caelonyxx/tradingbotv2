@@ -202,6 +202,17 @@ def test_equal_weight_denominator_contains_only_valid_long_instruments() -> None
     assert sum(weights.values()) == Decimal(1)
 
 
+def test_third_equal_weight_is_rounded_down_without_residual_reassignment() -> None:
+    outcome = propose(
+        [member("BTCUSDT"), member("ETHUSDT"), member("SOLUSDT")],
+        [decision("BTCUSDT"), decision("ETHUSDT"), decision("SOLUSDT")],
+    )
+    assert outcome.proposal is not None
+    values = [weight.value for _, weight in outcome.proposal.weights]
+    assert values == [Decimal("0.333333333333")] * 3
+    assert sum(values) == Decimal("0.999999999999")
+
+
 def test_all_invalid_instruments_produce_no_proposal() -> None:
     outcome = propose(
         [member("BTCUSDT"), member("ETHUSDT")],
