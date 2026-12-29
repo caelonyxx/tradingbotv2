@@ -593,13 +593,21 @@ class PortfolioConstraintEvaluator:
             for item in results
         ):
             outcome = ConstraintOutcome.VIOLATED
-        elif any(item.status is ConstraintStatus.MISSING_REQUIRED_INFORMATION for item in results):
-            outcome = ConstraintOutcome.MISSING_REQUIRED_INFORMATION
-        elif not any(
-            item.valid and item.signal_direction is SignalDirection.LONG
-            for item in inputs.eligibility
+        elif (
+            not any(
+                item.valid and item.signal_direction is SignalDirection.LONG
+                for item in inputs.eligibility
+            )
+            and not allocated
+            and not any(
+                item.constraint_id.startswith("ELIGIBILITY:")
+                and item.status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
+                for item in results
+            )
         ):
             outcome = ConstraintOutcome.NO_ALLOCATION
+        elif any(item.status is ConstraintStatus.MISSING_REQUIRED_INFORMATION for item in results):
+            outcome = ConstraintOutcome.MISSING_REQUIRED_INFORMATION
         else:
             outcome = ConstraintOutcome.SATISFIED
         return ConstraintEvaluationReport(
