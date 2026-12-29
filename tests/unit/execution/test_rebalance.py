@@ -1,0 +1,432 @@
+"""Stage 6.2 deterministic rebalance planning and cash-scaling tests."""
+
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+
+from momentum_research_lab.domain.enums import InstrumentStatus, OrderSide, SignalDirection
+from momentum_research_lab.domain.identifiers import (
+    DatasetId,
+    DatasetRevisionId,
+    FillId,
+    InstrumentId,
+    OrderId,
+    RunId,
+    SourceId,
+    StrategyId,
+    VenueId,
+)
+from momentum_research_lab.domain.instruments import (
+    InstrumentConstraints,
+    InstrumentIdentity,
+    InstrumentMetadataRecord,
+)
+from momentum_research_lab.domain.orders import Fill
+from momentum_research_lab.domain.primitives import Currency, Money, Price, Quantity, TimestampNs
+from momentum_research_lab.domain.signals import StrategySignal
+from momentum_research_lab.execution.cash_constraints import scale_buy_intents
+from momentum_research_lab.execution.config import ExecutionConfig
+from momentum_research_lab.execution.errors import (
+    InconsistentDecisionBoundaryError,
+    MissingExecutionPriceError,
+)
+from momentum_research_lab.execution.execution_batches import build_execution_batch
+from momentum_research_lab.execution.planner import (
+    RebalancePlanner,
+    dataset_revision_reference,
+)
+from momentum_research_lab.execution.prices import DecisionPrice, ExecutionPrice
+from momentum_research_lab.execution.rebalance import PlanningRejectionCode
+from momentum_research_lab.features.validity import FeatureValidityStatus
+from momentum_research_lab.portfolio.account import PortfolioAccount
+from momentum_research_lab.portfolio.ledger import PortfolioLedger
+from momentum_research_lab.portfolio.snapshots import build_snapshot
+from momentum_research_lab.strategies.multi_instrument import (
+    MultiInstrumentProposalEngine,
+    TargetPortfolioProposal,
+    UniverseInstrument,
+)
+from momentum_research_lab.strategies.results import StrategyDecision
+
+DECISION = TimestampNs(1_000)
+CUTOFF = TimestampNs(1_500)
+EXECUTION = TimestampNs(2_000)
+DATASET = DatasetId("daily-bars")
+REVISION = DatasetRevisionId("revision-a")
+STRATEGY = StrategyId("momentum_28d")
+VENUE = VenueId("binance_spot")
+USDT = Currency("USDT")
+CONFIG_HASH = "a" * 64
+
+
+def identity(symbol: str, base: str | None = None) -> InstrumentIdentity:
+    base_code = base or symbol[:3]
+    return InstrumentIdentity(
+        InstrumentId(symbol),
+        VENUE,
+        f"{base_code}/USDT",
+        Currency(base_code),
+        USDT,
+        f"{base_code}USDT",
+    )
+
+
+def metadata(
+    item: InstrumentIdentity,
+    *,
+    status: InstrumentStatus = InstrumentStatus.ACTIVE,
+    historical: bool = True,
+    step: str | None = "0.1",
+    minimum_quantity: str | None = "0.1",
+    minimum_notional: str | None = "10",
+    unknown_filters: tuple[str, ...] = (),
+    valid_to: TimestampNs | None = None,
+) -> InstrumentMetadataRecord:
+    constraints = InstrumentConstraints(
+        market_quantity_step=None if step is None else Quantity(Decimal(step)),
+        market_minimum_quantity=(
+            None if minimum_quantity is None else Quantity(Decimal(minimum_quantity))
+        ),
+        minimum_notional=(
+            None if minimum_notional is None else Decimal(minimum_notional)
+        ),
+        market_maximum_quantity=Quantity(Decimal("100000")),
+    )
+    return InstrumentMetadataRecord(
+        instrument_id=item.instrument_id,
+        valid_from_ns=TimestampNs(0),
+        valid_to_ns=valid_to,
+        as_of_ingest_ns=TimestampNs(100),
+        revision_id=f"metadata-{item.instrument_id}",
+        status=status,
+        source_id=SourceId("fixture"),
+        constraints=constraints,
+        knowledge_ts_ns=TimestampNs(100),
+        revision_seq=1,
+        historical_evidence=historical,
+        unknown_source_filters=unknown_filters,
+        listing_at_ns=TimestampNs(0),
+    )
+
+
+def decision(item: InstrumentIdentity) -> StrategyDecision:
+    signal = StrategySignal(
+        strategy_id=STRATEGY,
+        strategy_version="1.0.0",
+        instrument_id=item.instrument_id,
+        decision_ts_ns=DECISION,
+        signal_direction=SignalDirection.LONG,
+        valid=True,
+        signal_value=None,
+        source_feature_refs=("b" * 64,),
+    )
+    return StrategyDecision.create(
+        strategy_id=STRATEGY,
+        strategy_version="1.0.0",
+        instrument_id=item.instrument_id,
+        venue_id=VENUE,
+        decision_ts_ns=DECISION,
+        eligible_execution_ts_ns=EXECUTION,
+        signal=signal,
+        momentum_value=0.1,
+        exact_sign=1,
+        validity_status=FeatureValidityStatus.VALID,
+        validity_reason_code=None,
+        validity_reason=None,
+        decision_reason="fixture",
+        feature_result_id="b" * 64,
+        dataset_id=DATASET,
+        dataset_revision_id=REVISION,
+        instrument_metadata_revision=f"metadata-{item.instrument_id}",
+        universe_revision="universe-r1",
+        parameter_hash="c" * 64,
+        configuration_hash=CONFIG_HASH,
+        causation_event_id=f"event-{item.instrument_id}",
+    )
+
+
+def make_proposal(
+    items: tuple[InstrumentIdentity, ...],
+) -> TargetPortfolioProposal:
+    records = tuple(metadata(item) for item in items)
+    outcome = MultiInstrumentProposalEngine().propose(
+        tuple(UniverseInstrument(item, record) for item, record in zip(items, records)),
+        tuple(decision(item) for item in items),
+        strategy_id=str(STRATEGY),
+        strategy_version="1.0.0",
+        decision_ts_ns=DECISION,
+        snapshot_cutoff_ns=CUTOFF,
+        eligible_execution_ts_ns=EXECUTION,
+        dataset_id=str(DATASET),
+        dataset_revision_id=str(REVISION),
+        configuration_hash=CONFIG_HASH,
+        universe_revision="universe-r1",
+    )
+    assert outcome.proposal is not None
+    return outcome.proposal
+
+
+class MetadataRegistry:
+    def __init__(self, records: dict[InstrumentId, InstrumentMetadataRecord]) -> None:
+        self.records = records
+
+    def lookup(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        valid_at_ns: TimestampNs,
+        decision_ts_ns: TimestampNs,
+        snapshot_cutoff_ns: TimestampNs,
+    ) -> InstrumentMetadataRecord | None:
+        del valid_at_ns, decision_ts_ns, snapshot_cutoff_ns
+        return self.records.get(instrument_id)
+
+
+def make_environment():
+    btc = identity("BTCUSDT", "BTC")
+    eth = identity("ETHUSDT", "ETH")
+    items = (btc, eth)
+    proposal = make_proposal(items)
+    account = PortfolioAccount(
+        "paper-6-2", USDT, Money(Decimal("10000"), USDT), TimestampNs(1), "d" * 64
+    )
+    ledger = PortfolioLedger(account)
+    snapshot = build_snapshot(
+        account,
+        ledger.state,
+        DECISION,
+        {},
+        dataset_revision_references=(dataset_revision_reference(DATASET, REVISION),),
+    )
+    prices = {
+        btc.instrument_id: DecisionPrice(Price(Decimal("100")), DECISION, REVISION, "close-btc"),
+        eth.instrument_id: DecisionPrice(Price(Decimal("50")), DECISION, REVISION, "close-eth"),
+    }
+    records = {item.instrument_id: metadata(item) for item in items}
+    identities = {item.instrument_id: item for item in items}
+    return proposal, account, snapshot, prices, MetadataRegistry(records), identities
+
+
+def plan_default():
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    return proposal, account, snapshot, prices, registry, identities, plan
+
+
+def test_planner_sizes_from_decision_close_and_schedules_next_open() -> None:
+    proposal, _, _, _, _, _, plan = plan_default()
+    assert len(plan.buy_intents) == 2
+    assert plan.sell_intents == ()
+    by_id = {str(item.instrument_id): item for item in plan.buy_intents}
+    assert by_id["BTCUSDT"].requested_quantity.amount == Decimal("50")
+    assert by_id["ETHUSDT"].requested_quantity.amount == Decimal("100")
+    assert by_id["BTCUSDT"].decision_reference_price == Price(Decimal("100"))
+    assert by_id["BTCUSDT"].decision_ts_ns == DECISION
+    assert by_id["BTCUSDT"].eligible_execution_timestamp_ns == EXECUTION
+    assert by_id["BTCUSDT"].dataset_revision_id == REVISION
+    assert by_id["BTCUSDT"].proposal_id == proposal.proposal_id
+    assert by_id["BTCUSDT"].idempotency_key == str(by_id["BTCUSDT"].order_id)
+
+
+def test_planner_is_deterministic_and_canonically_ordered() -> None:
+    *_, first = plan_default()
+    *_, second = plan_default()
+    assert first == second
+    assert tuple(str(item.instrument_id) for item in first.buy_intents) == (
+        "BTCUSDT", "ETHUSDT"
+    )
+
+
+def test_future_or_wrong_revision_decision_price_is_rejected() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    btc_id = InstrumentId("BTCUSDT")
+    future = dict(prices)
+    future[btc_id] = DecisionPrice(Price(Decimal("100")), TimestampNs(1001), REVISION, "future")
+    with pytest.raises(InconsistentDecisionBoundaryError, match="timestamp mismatch"):
+        RebalancePlanner().plan(
+            proposal, account, snapshot, future, registry, identities, RunId("run-1"), ExecutionConfig()
+        )
+    wrong_revision = dict(prices)
+    wrong_revision[btc_id] = DecisionPrice(
+        Price(Decimal("100")), DECISION, DatasetRevisionId("revision-b"), "wrong-revision"
+    )
+    with pytest.raises(InconsistentDecisionBoundaryError, match="revision mismatch"):
+        RebalancePlanner().plan(
+            proposal, account, snapshot, wrong_revision, registry, identities,
+            RunId("run-1"), ExecutionConfig(),
+        )
+
+
+def test_metadata_failures_are_isolated_per_instrument() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    registry.records.pop(InstrumentId("BTCUSDT"))
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    assert tuple(item.instrument_id for item in plan.buy_intents) == (InstrumentId("ETHUSDT"),)
+    assert plan.rejections[0].code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS
+
+
+def test_inactive_and_unknown_historical_constraints_are_rejected() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    btc_id = InstrumentId("BTCUSDT")
+    registry.records[btc_id] = metadata(identities[btc_id], status=InstrumentStatus.HALTED)
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    assert any(item.code is PlanningRejectionCode.INACTIVE_INSTRUMENT for item in plan.rejections)
+    registry.records[btc_id] = metadata(identities[btc_id], historical=False)
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    assert any(item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS for item in plan.rejections)
+
+
+def test_missing_quantity_step_and_below_minimum_notional_are_rejected() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    btc_id = InstrumentId("BTCUSDT")
+    registry.records[btc_id] = metadata(identities[btc_id], step=None)
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    assert any(item.code is PlanningRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS for item in plan.rejections)
+    registry.records[btc_id] = metadata(identities[btc_id], minimum_notional="6000")
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    assert any(item.code is PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL for item in plan.rejections)
+
+
+def test_snapshot_must_match_proposal_decision_boundary_and_revision() -> None:
+    proposal, account, snapshot, prices, registry, identities = make_environment()
+    stale = build_snapshot(
+        account, PortfolioLedger(account).state, TimestampNs(999), {},
+        dataset_revision_references=(dataset_revision_reference(DATASET, REVISION),),
+    )
+    with pytest.raises(InconsistentDecisionBoundaryError, match="timestamps differ"):
+        RebalancePlanner().plan(
+            proposal, account, stale, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+        )
+    wrong_revision = build_snapshot(
+        account, snapshot_to_state(account), DECISION, {},
+        dataset_revision_references=("daily-bars:revision-b",),
+    )
+    with pytest.raises(InconsistentDecisionBoundaryError, match="dataset revision"):
+        RebalancePlanner().plan(
+            proposal, account, wrong_revision, prices, registry, identities,
+            RunId("run-1"), ExecutionConfig(),
+        )
+
+
+def snapshot_to_state(account: PortfolioAccount):
+    return PortfolioLedger(account).state
+
+
+def test_proportional_buy_scaling_preserves_cash_and_is_deterministic() -> None:
+    _, _, _, _, _, _, plan = plan_default()
+    prices = {
+        InstrumentId("BTCUSDT"): ExecutionPrice(
+            Price(Decimal("110")), EXECUTION, REVISION, "open-btc"
+        ),
+        InstrumentId("ETHUSDT"): ExecutionPrice(
+            Price(Decimal("55")), EXECUTION, REVISION, "open-eth"
+        ),
+    }
+    cash = Money(Decimal("5000"), USDT)
+    batch, scaling = build_execution_batch(plan, cash, prices, ExecutionConfig())
+    second, second_scaling = build_execution_batch(plan, cash, prices, ExecutionConfig())
+    assert batch.batch_id == second.batch_id
+    assert scaling == second_scaling
+    assert Decimal(0) < scaling.scaling_factor < Decimal(1)
+    assert scaling.required_cash <= cash.amount
+    assert scaling.residual_cash == cash.amount - scaling.required_cash
+    assert len(scaling.scaled_buy_intents) == 2
+    assert all(
+        scaled.requested_quantity.amount < original.requested_quantity.amount
+        for original, scaled in zip(scaling.original_buy_intents, scaling.scaled_buy_intents)
+    )
+    assert all(value > 0 for _, value in scaling.discarded_quantities)
+    assert batch.original_buy_intents == plan.buy_intents
+    assert batch.scaled_buy_intents == scaling.scaled_buy_intents
+
+
+def test_cash_scaling_preserves_full_quantities_when_fully_funded() -> None:
+    _, _, _, _, _, _, plan = plan_default()
+    prices = {
+        InstrumentId("BTCUSDT"): ExecutionPrice(Price(Decimal("100")), EXECUTION, REVISION, "open-btc"),
+        InstrumentId("ETHUSDT"): ExecutionPrice(Price(Decimal("50")), EXECUTION, REVISION, "open-eth"),
+    }
+    result = scale_buy_intents(plan.buy_intents, Money(Decimal("20000"), USDT), prices, ExecutionConfig())
+    assert result.scaling_factor == Decimal(1)
+    assert result.scaled_buy_intents == plan.buy_intents
+    assert result.residual_cash > 0
+
+
+def test_cash_scaling_rejects_zero_affordable_quantity_and_missing_open() -> None:
+    _, _, _, _, _, _, plan = plan_default()
+    prices = {
+        InstrumentId("BTCUSDT"): ExecutionPrice(Price(Decimal("100")), EXECUTION, REVISION, "open-btc"),
+        InstrumentId("ETHUSDT"): ExecutionPrice(Price(Decimal("50")), EXECUTION, REVISION, "open-eth"),
+    }
+    result = scale_buy_intents(plan.buy_intents, Money(Decimal("0"), USDT), prices, ExecutionConfig())
+    assert result.scaling_factor == 0
+    assert result.scaled_buy_intents == ()
+    assert len(result.rejected_buys) == 2
+    with pytest.raises(MissingExecutionPriceError, match="missing eligible open price"):
+        scale_buy_intents(
+            plan.buy_intents, Money(Decimal("1000"), USDT), {}, ExecutionConfig()
+        )
+
+
+def test_execution_batch_rejects_wrong_open_timestamp_or_revision() -> None:
+    _, _, _, _, _, _, plan = plan_default()
+    prices = {
+        InstrumentId("BTCUSDT"): ExecutionPrice(Price(Decimal("100")), TimestampNs(2001), REVISION, "open-btc"),
+        InstrumentId("ETHUSDT"): ExecutionPrice(Price(Decimal("50")), EXECUTION, REVISION, "open-eth"),
+    }
+    with pytest.raises(MissingExecutionPriceError, match="timestamp mismatch"):
+        build_execution_batch(plan, Money(Decimal("10000"), USDT), prices, ExecutionConfig())
+    prices[InstrumentId("BTCUSDT")] = ExecutionPrice(
+        Price(Decimal("100")), EXECUTION, DatasetRevisionId("revision-b"), "wrong-revision"
+    )
+    with pytest.raises(MissingExecutionPriceError, match="revision mismatch"):
+        build_execution_batch(plan, Money(Decimal("10000"), USDT), prices, ExecutionConfig())
+
+
+def test_current_holding_missing_from_target_universe_gets_sell_intent() -> None:
+    proposal, account, _, prices, registry, identities = make_environment()
+    sol = identity("SOLUSDT", "SOL")
+    sol_meta = metadata(sol)
+    registry.records[sol.instrument_id] = sol_meta
+    identities[sol.instrument_id] = sol
+    ledger = PortfolioLedger(account)
+    ledger.apply_fill(
+        Fill(
+            FillId("sol-buy"), OrderId("sol-order"), sol.instrument_id, OrderSide.BUY,
+            Quantity(Decimal("1")), Price(Decimal("20")), Decimal(0), USDT, TimestampNs(10),
+        ),
+        sol,
+        source_reference="fixture:sol-buy",
+    )
+    snapshot = build_snapshot(
+        account,
+        ledger.state,
+        DECISION,
+        {sol.instrument_id: __import__(
+            "momentum_research_lab.portfolio.valuation", fromlist=["ValuationMark"]
+        ).ValuationMark(Price(Decimal("20")), DECISION, "close-sol")},
+        dataset_revision_references=(dataset_revision_reference(DATASET, REVISION),),
+    )
+    prices[sol.instrument_id] = DecisionPrice(Price(Decimal("20")), DECISION, REVISION, "close-sol")
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+    assert len(plan.sell_intents) == 1
+    assert plan.sell_intents[0].instrument_id == sol.instrument_id
+    assert plan.sell_intents[0].side is OrderSide.SELL
+    assert tuple(str(item.instrument_id) for item in plan.buy_intents) == (
+        "BTCUSDT", "ETHUSDT"
+    )
