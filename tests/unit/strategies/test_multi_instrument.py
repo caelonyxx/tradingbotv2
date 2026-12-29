@@ -232,6 +232,9 @@ def test_unknown_historical_universe_evidence_fails_closed_in_strict_mode() -> N
     )
     assert outcome.proposal is None
     assert outcome.rejection_reason_code == "UNIVERSE_COMPLETENESS_UNPROVEN"
+    assert outcome.audit.eligible_count == 1
+    assert outcome.audit.valid_count == 1
+    assert outcome.audit.long_count == 1
     assert outcome.exclusions[0].reason_code == "HISTORICAL_ELIGIBILITY_EVIDENCE_UNAVAILABLE"
 
 
