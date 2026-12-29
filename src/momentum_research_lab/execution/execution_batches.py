@@ -147,7 +147,6 @@ def build_execution_batch(
     )
     payload = {
         "plan_id": plan.plan_id,
-        "same_timestamp_phase_ordered": plan.same_timestamp_phase_ordered,
         "eligible_sell_intents": eligible_sells,
         "sell_rejections": sell_rejections,
         "post_sell_available_cash": post_sell_available_cash,
@@ -160,6 +159,8 @@ def build_execution_batch(
         "discarded_quantities": scaling.discarded_quantities,
         "execution_config": config,
     }
+    if plan.same_timestamp_phase_ordered:
+        payload["same_timestamp_phase_ordered"] = True
     execution_config_hash = sha256(canonical_json_bytes(config)).hexdigest()
     batch_id = sha256(canonical_json_bytes(payload)).hexdigest()
     batch = ExecutionBatch(
