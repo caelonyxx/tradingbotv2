@@ -448,6 +448,10 @@ class MultiInstrumentProposalEngine:
             )
             for member in ordered_universe
         )
+        decision_refs = tuple(
+            (item.instrument_id, item.decision_id, item.feature_result_id)
+            for item in ordered_decisions
+        )
         payload = {
             "strategy_id": strategy_id,
             "strategy_version": strategy_version,
@@ -459,10 +463,7 @@ class MultiInstrumentProposalEngine:
             "configuration_hash": configuration_hash,
             "universe_revision": universe_revision,
             "weights": weights,
-            "decision_refs": tuple(
-                (item.instrument_id, item.decision_id, item.feature_result_id)
-                for item in ordered_decisions
-            ),
+            "decision_refs": decision_refs,
             "audit": audit,
             "exclusions": canonical_exclusions,
         }
@@ -478,7 +479,7 @@ class MultiInstrumentProposalEngine:
             configuration_hash=configuration_hash,
             universe_revision=universe_revision,
             weights=weights,
-            decision_refs=payload["decision_refs"],
+            decision_refs=decision_refs,
             audit=audit,
             exclusions=canonical_exclusions,
         )
