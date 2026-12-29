@@ -46,9 +46,7 @@ class PortfolioState:
             raise ValueError("current portfolio weights must have unique instruments")
         if instrument_ids != tuple(sorted(instrument_ids, key=str)):
             raise ValueError("current portfolio weights must be canonically ordered")
-        if self.dataset_revision_references != tuple(
-            sorted(set(self.dataset_revision_references))
-        ):
+        if self.dataset_revision_references != tuple(sorted(set(self.dataset_revision_references))):
             raise ValueError("portfolio dataset references must be unique and ordered")
 
     @classmethod
