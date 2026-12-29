@@ -559,3 +559,74 @@ def test_risk_validation_configuration_rejects_nonfinite_tolerances() -> None:
         RiskValidationConfiguration(relative_tolerance=float("nan"))
     with pytest.raises(ValueError, match="absolute_tolerance"):
         RiskValidationConfiguration(absolute_tolerance=0)
+
+
+def test_independent_risk_validation_rejects_expected_return_tampering() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    tampered = _recreate_result(
+        result,
+        expected_return_per_period=result.expected_return_per_period + 0.01,
+    )
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.EXPECTED_RETURN_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_transition_cost_tampering() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    tampered_cost = replace(
+        result.estimated_transition_cost,
+        amount=Money(
+            result.estimated_transition_cost.amount.amount + Decimal("1"),
+            USDT,
+        ),
+        instrument_costs=(),
+    )
+    tampered = _recreate_result(result, estimated_transition_cost=tampered_cost)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.TRANSITION_COST_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_nonlong_instrument_allocation() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    tampered_weights = tuple(
+        AllocationWeight(
+            item.instrument_id,
+            Decimal("0.001") if item.instrument_id == C else item.weight,
+        )
+        for item in result.target_weights
+    )
+    tampered = _recreate_result(result, target_weights=tampered_weights)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.INELIGIBLE_ALLOCATION in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_constraint_report_tampering() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    tampered_report = replace(
+        result.constraint_report,
+        evaluated_at=TimestampNs(result.decision_timestamp.value - 1),
+    )
+    tampered = _recreate_result(result, constraint_report=tampered_report)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.CONSTRAINT_REPORT_MISMATCH in report.failure_codes
+
+
+def test_risk_validation_report_rejects_content_tampering() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    report = IndependentRiskValidationEngine().validate(problem, result)
+    with pytest.raises(ValueError, match="ID does not match"):
+        replace(report, diagnostics=("tampered validation diagnostic",))
