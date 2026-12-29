@@ -1,5 +1,7 @@
 """Fill identity ledger for duplicate and conflicting execution reports."""
 
+from __future__ import annotations
+
 from hashlib import sha256
 
 from momentum_research_lab.domain.orders import Fill
