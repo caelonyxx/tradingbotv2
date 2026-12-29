@@ -207,10 +207,7 @@ def test_missing_liquidity_and_cost_information_fail_closed() -> None:
     ).evaluate(inputs((weight(A, "0.2"),), (long(A),)))
     assert result(report, "liquidity").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
     assert result(report, "cost").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
-    assert (
-        result(report, "cash-feasibility").status
-        is ConstraintStatus.MISSING_REQUIRED_INFORMATION
-    )
+    assert result(report, "cash-feasibility").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
     assert report.outcome is ConstraintOutcome.MISSING_REQUIRED_INFORMATION
 
 
@@ -237,9 +234,7 @@ def test_preflight_detects_minimum_weight_and_diversification_infeasibility() ->
         rule("gross", ConstraintCategory.GROSS_EXPOSURE, threshold="1"),
         rule("min-count", ConstraintCategory.MIN_POSITIONS, threshold="3"),
     )
-    report = policy.evaluate(
-        inputs((weight(A, "0.6"), weight(B, "0.4")), (long(A), long(B)))
-    )
+    report = policy.evaluate(inputs((weight(A, "0.6"), weight(B, "0.4")), (long(A), long(B))))
     assert report.outcome is ConstraintOutcome.INFEASIBLE
     assert {item.code for item in report.infeasibility.issues} == {
         "MINIMUM_WEIGHTS_EXCEED_GROSS_CAP",
@@ -248,9 +243,7 @@ def test_preflight_detects_minimum_weight_and_diversification_infeasibility() ->
 
 
 def test_minimum_positions_counts_only_valid_long_allocations() -> None:
-    report = evaluator(
-        rule("min-count", ConstraintCategory.MIN_POSITIONS, threshold="2")
-    ).evaluate(
+    report = evaluator(rule("min-count", ConstraintCategory.MIN_POSITIONS, threshold="2")).evaluate(
         inputs((weight(A, "0.5"), weight(B, "0.5")), (long(A), invalid(B)))
     )
     assert result(report, "min-count").measured_value == Decimal(1)
@@ -258,9 +251,9 @@ def test_minimum_positions_counts_only_valid_long_allocations() -> None:
 
 
 def test_fully_invested_uses_configured_target_and_tolerance() -> None:
-    report = evaluator(
-        rule("fully", ConstraintCategory.FULLY_INVESTED, threshold="1")
-    ).evaluate(inputs((weight(A, "0.999"),), (long(A),)))
+    report = evaluator(rule("fully", ConstraintCategory.FULLY_INVESTED, threshold="1")).evaluate(
+        inputs((weight(A, "0.999"),), (long(A),))
+    )
     assert result(report, "fully").status is ConstraintStatus.VIOLATED
 
 
@@ -280,9 +273,7 @@ def test_disabled_rule_is_not_applicable_and_warning_does_not_approve_hard_viola
 
 
 def test_transaction_cost_limit_uses_stage_six_estimate() -> None:
-    report = evaluator(
-        rule("cost", ConstraintCategory.TRANSACTION_COST, threshold="5")
-    ).evaluate(
+    report = evaluator(rule("cost", ConstraintCategory.TRANSACTION_COST, threshold="5")).evaluate(
         inputs(
             (weight(A, "0.5"),),
             (long(A),),
@@ -320,12 +311,8 @@ def test_rule_and_input_validation_reject_conflicting_or_invalid_data() -> None:
 
 def test_evaluation_is_deterministic_under_input_permutation() -> None:
     policy = evaluator(rule("gross", ConstraintCategory.GROSS_EXPOSURE, threshold="1"))
-    first = policy.evaluate(
-        inputs((weight(B, "0.2"), weight(A, "0.3")), (long(B), long(A)))
-    )
-    second = policy.evaluate(
-        inputs((weight(A, "0.3"), weight(B, "0.2")), (long(A), long(B)))
-    )
+    first = policy.evaluate(inputs((weight(B, "0.2"), weight(A, "0.3")), (long(B), long(A))))
+    second = policy.evaluate(inputs((weight(A, "0.3"), weight(B, "0.2")), (long(A), long(B))))
     assert first == second
 
 
@@ -361,9 +348,9 @@ def test_invalid_and_flat_instruments_are_not_blocked_by_minimum_weight_rules() 
 
 
 def test_minimum_diversification_is_not_applicable_when_no_valid_long_exists() -> None:
-    report = evaluator(
-        rule("minimum", ConstraintCategory.MIN_POSITIONS, threshold="2")
-    ).evaluate(inputs((weight(A, "0"),), (flat(A),)))
+    report = evaluator(rule("minimum", ConstraintCategory.MIN_POSITIONS, threshold="2")).evaluate(
+        inputs((weight(A, "0"),), (flat(A),))
+    )
     assert report.outcome is ConstraintOutcome.NO_ALLOCATION
     assert result(report, "minimum").status is ConstraintStatus.NOT_APPLICABLE
 
@@ -373,9 +360,11 @@ def test_liquidity_capacity_cannot_use_future_observations() -> None:
         inputs(
             (weight(A, "0.2"),),
             (long(A),),
-            capacities=(LiquidityCapacity(
-                A, money("500"), Decimal("0.1"), "20d", TimestampNs(1_001), "future"
-            ),),
+            capacities=(
+                LiquidityCapacity(
+                    A, money("500"), Decimal("0.1"), "20d", TimestampNs(1_001), "future"
+                ),
+            ),
         )
 
 
@@ -395,8 +384,7 @@ def test_preflight_detects_conflicting_fully_invested_targets() -> None:
     ).evaluate(inputs((weight(A, "0.8"),), (long(A),)))
     assert report.outcome is ConstraintOutcome.INFEASIBLE
     assert any(
-        issue.code == "CONFLICTING_FULLY_INVESTED_TARGETS"
-        for issue in report.infeasibility.issues
+        issue.code == "CONFLICTING_FULLY_INVESTED_TARGETS" for issue in report.infeasibility.issues
     )
 
 
@@ -409,9 +397,9 @@ def test_no_allocation_is_explicit_without_unneeded_cost_estimates() -> None:
 
 
 def test_leveraged_weight_is_evaluated_by_configured_gross_exposure() -> None:
-    report = evaluator(
-        rule("gross", ConstraintCategory.GROSS_EXPOSURE, threshold="1.2")
-    ).evaluate(inputs((weight(A, "1.5"),), (long(A),)))
+    report = evaluator(rule("gross", ConstraintCategory.GROSS_EXPOSURE, threshold="1.2")).evaluate(
+        inputs((weight(A, "1.5"),), (long(A),))
+    )
     assert report.gross_exposure == Decimal("1.5")
     assert result(report, "gross").violation_magnitude == Decimal("0.3")
 
@@ -438,7 +426,11 @@ def test_asset_specific_transaction_cost_limits_are_enforced() -> None:
 
 def test_asset_specific_cost_missing_or_nonreconciling_estimates_fail_closed() -> None:
     missing = TransitionCostEstimate(
-        money("8"), "COST", "1.0", "BASELINE", "a" * 64,
+        money("8"),
+        "COST",
+        "1.0",
+        "BASELINE",
+        "a" * 64,
         (InstrumentTransitionCost(B, money("8")),),
     )
     report = evaluator(
@@ -452,6 +444,10 @@ def test_asset_specific_cost_missing_or_nonreconciling_estimates_fail_closed() -
     assert result(report, "asset-cost").status is ConstraintStatus.MISSING_REQUIRED_INFORMATION
     with pytest.raises(ValueError, match="reconcile to total estimate"):
         TransitionCostEstimate(
-            money("8"), "COST", "1.0", "BASELINE", "a" * 64,
+            money("8"),
+            "COST",
+            "1.0",
+            "BASELINE",
+            "a" * 64,
             (InstrumentTransitionCost(A, money("5")),),
         )
