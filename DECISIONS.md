@@ -209,7 +209,7 @@ Feature state is owned by `(feature_id, feature_version, parameter_hash, instrum
 
 ## D-030 — Causal feature lineage and content-addressed cache
 
-Every feature result retains source dataset/revision, source event, dependency result identities, parameter/configuration identity, logical availability, processing time, implementation and numerical policy. Cache keys include feature/version, parameter hash, instrument, observation timestamp, dataset/revision, dependency lineage, numerical policy and implementation version. Only valid stateless results are currently short-circuited from cache; stateful features still advance their owned operator state in order.
+Every feature result retains source dataset/revision, source event, dependency result identities, parameter/configuration identity, logical availability, processing time, implementation and numerical policy. Cache keys include feature/version, parameter hash, configuration hash, instrument, observation timestamp, dataset/revision, dependency lineage, numerical policy and implementation version. Only valid stateless results are currently short-circuited from cache; stateful features still advance their owned operator state in order.
 
 **Alternatives considered:** caching by feature name and timestamp; caching invalid or warming-up outputs as valid; bypassing PIT validation on cache hit. These allow stale or incompatible results to leak across revisions and runs.
 
