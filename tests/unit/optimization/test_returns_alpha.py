@@ -16,7 +16,12 @@ from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureValueType
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
-from momentum_research_lab.optimization.alpha import AlphaEstimate
+from momentum_research_lab.optimization.alpha import (
+    AlphaEstimate,
+    AlphaInputError,
+    AlphaInputFailureCode,
+    validate_alpha_estimates,
+)
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
 
 A = InstrumentId("BTCUSDT")
@@ -205,3 +210,125 @@ def test_alpha_estimate_identity_is_content_addressed() -> None:
     )
     with pytest.raises(ValueError, match="does not match"):
         replace(estimate, alpha_estimate_id="f" * 64)
+
+
+
+def alpha_estimate(
+    instrument_id: InstrumentId,
+    *,
+    expected_return: float | None = 0.001,
+    signal_timestamp: int = 1_000,
+    convention: ReturnConvention = ReturnConvention.SIMPLE,
+    valid: bool = True,
+    model_id: str = "CALIBRATED_ALPHA",
+) -> AlphaEstimate:
+    return AlphaEstimate.create(
+        instrument_id=instrument_id,
+        expected_return_per_period=expected_return,
+        signal_timestamp=TimestampNs(signal_timestamp),
+        available_at=TimestampNs(signal_timestamp + 1),
+        computed_at=TimestampNs(signal_timestamp + 2),
+        forecast_horizon_periods=28,
+        frequency=MarketDataInterval.ONE_DAY,
+        return_convention=convention,
+        model_id=model_id,
+        model_version="1.0.0",
+        configuration_hash=HASH_A,
+        feature_result_refs=(HASH_B if instrument_id == A else HASH_C,),
+        validity=(
+            FeatureValidity(FeatureValidityStatus.VALID)
+            if valid
+            else FeatureValidity(
+                FeatureValidityStatus.MISSING_OBSERVATION,
+                "NO_FORECAST",
+                "forecast was unavailable",
+            )
+        ),
+    )
+
+
+def test_alpha_input_validation_requires_one_causal_forecast_per_eligible_asset() -> None:
+    estimates = validate_alpha_estimates(
+        (B, A),
+        (alpha_estimate(B, expected_return=0.002), alpha_estimate(A)),
+        decision_timestamp=TimestampNs(2_000),
+        return_convention=ReturnConvention.SIMPLE,
+        frequency=MarketDataInterval.ONE_DAY,
+    )
+    assert tuple(item.instrument_id for item in estimates) == (A, B)
+
+
+def test_missing_invalid_and_future_alpha_forecasts_fail_closed() -> None:
+    with pytest.raises(AlphaInputError) as missing:
+        validate_alpha_estimates(
+            (A, B),
+            (alpha_estimate(A),),
+            decision_timestamp=TimestampNs(2_000),
+            return_convention=ReturnConvention.SIMPLE,
+            frequency=MarketDataInterval.ONE_DAY,
+        )
+    assert missing.value.code is AlphaInputFailureCode.MISSING_FORECAST
+
+    with pytest.raises(AlphaInputError) as invalid:
+        validate_alpha_estimates(
+            (A,),
+            (alpha_estimate(A, expected_return=None, valid=False),),
+            decision_timestamp=TimestampNs(2_000),
+            return_convention=ReturnConvention.SIMPLE,
+            frequency=MarketDataInterval.ONE_DAY,
+        )
+    assert invalid.value.code is AlphaInputFailureCode.INVALID_FORECAST
+
+    with pytest.raises(AlphaInputError) as future:
+        validate_alpha_estimates(
+            (A,),
+            (alpha_estimate(A, signal_timestamp=2_001),),
+            decision_timestamp=TimestampNs(2_000),
+            return_convention=ReturnConvention.SIMPLE,
+            frequency=MarketDataInterval.ONE_DAY,
+        )
+    assert future.value.code is AlphaInputFailureCode.FUTURE_FORECAST
+
+
+def test_incompatible_alpha_conventions_or_models_are_rejected() -> None:
+    with pytest.raises(AlphaInputError) as convention:
+        validate_alpha_estimates(
+            (A,),
+            (alpha_estimate(A, convention=ReturnConvention.LOGARITHMIC),),
+            decision_timestamp=TimestampNs(2_000),
+            return_convention=ReturnConvention.SIMPLE,
+            frequency=MarketDataInterval.ONE_DAY,
+        )
+    assert convention.value.code is AlphaInputFailureCode.INCOMPATIBLE_FORECAST
+
+    with pytest.raises(AlphaInputError) as model:
+        validate_alpha_estimates(
+            (A, B),
+            (alpha_estimate(A), alpha_estimate(B, model_id="OTHER_MODEL")),
+            decision_timestamp=TimestampNs(2_000),
+            return_convention=ReturnConvention.SIMPLE,
+            frequency=MarketDataInterval.ONE_DAY,
+        )
+    assert model.value.code is AlphaInputFailureCode.INCOMPATIBLE_FORECAST
+
+
+def test_no_alpha_forecasts_are_accepted_when_no_eligible_instruments_remain() -> None:
+    assert (
+        validate_alpha_estimates(
+            (),
+            (),
+            decision_timestamp=TimestampNs(2_000),
+            return_convention=ReturnConvention.SIMPLE,
+            frequency=MarketDataInterval.ONE_DAY,
+        )
+        == ()
+    )
+    with pytest.raises(AlphaInputError) as error:
+        validate_alpha_estimates(
+            (),
+            (alpha_estimate(A),),
+            decision_timestamp=TimestampNs(2_000),
+            return_convention=ReturnConvention.SIMPLE,
+            frequency=MarketDataInterval.ONE_DAY,
+        )
+    assert error.value.code is AlphaInputFailureCode.UNEXPECTED_INSTRUMENT
