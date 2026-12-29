@@ -1,24 +1,26 @@
 # Stage 5 — Failure Semantics
 
-| Failure | Detection | Result | Recovery |
+| Failure | Detection | Severity | Recovery / result |
 |---|---|---|---|
-| Feature registration conflict | Duplicate ID/version | Registration rejected | Correct registry definition |
-| Missing dependency or cycle | Graph construction | Graph rejected | Register dependency or remove cycle |
-| Invalid parameters | Typed schema validation | Registration rejected | Correct parameters |
-| Insufficient warm-up | Required history not accumulated | WARMING_UP, no value | Continue contiguous history |
-| Missing daily observation | Nonconsecutive daily timestamp | MISSING_OBSERVATION, state reset | Restart warm-up |
-| Missing or invalid price/volume | Canonical field validation | INVALID_INPUT, state reset | Await valid observations |
-| Float64 conversion failure | Nonfinite or nonpositive converted value | NUMERICALLY_UNSTABLE | Reject affected window |
-| Operator overflow or invalid result | Stage 4 operator status | NUMERICALLY_UNSTABLE | Reset operator state |
-| Zero volume reference deviation | Sample deviation equals zero | NUMERICALLY_UNSTABLE | Rebuild prior reference window |
-| Invalid dependency | Dependency validity is not VALID | Propagate WARMING_UP / MISSING_OBSERVATION / STALE_INPUT / NUMERICALLY_UNSTABLE where applicable; otherwise DEPENDENCY_INVALID | Restore valid dependency history |
-| Snapshot mismatch | Schema, operator, window, feature or revision mismatch | Restore rejected | Recompute from a compatible checkpoint |
-| Cache identity mismatch | Key fields or lineage differ | Cache miss | Recompute |
-| Duplicate event | Event ID already processed | Idempotent no-op / existing result | No replay mutation |
-| Future observation | Observation or availability exceeds decision boundary | Processing rejected | Rebuild PIT query |
-| Strategy input mismatch | Wrong feature, version, instrument or dataset | Decision rejected | Supply aligned feature result |
-| Invalid strategy decision | Invalid feature or parameter identity | No LONG/FLAT direction | Wait for valid inputs |
-| Proposal exposure violation | Negative weight or gross exposure > 1 | Proposal rejected | Rebuild deterministic targets |
-| Serialization failure | Canonical schema validation fails | No persisted artifact | Correct schema and retry |
+| Universe revision mismatch | Batch revision differs from snapshot | ERROR | Reject batch; no proposal |
+| Missing PIT metadata | Stage 3 lookup not FOUND | INSTRUMENT INVALID/UNKNOWN | UNKNOWN_STATUS; exclude with reason |
+| Unknown instrument status | PIT status is UNKNOWN | INSTRUMENT INVALID/INELIGIBLE | Exclude; never assume active |
+| Not yet listed | PIT listing boundary is after decision | INFO | Exclude as NOT_YET_LISTED |
+| Suspended instrument | PIT status INACTIVE/HALTED | WARNING | Exclude as SUSPENDED |
+| Delisted instrument | PIT delisting boundary applies | INFO | Exclude as DELISTED |
+| Incompatible quote currency | Identity quote differs from USDT | ERROR | Exclude as INCOMPATIBLE_QUOTE_CURRENCY |
+| Missing strategy context | Eligible member has no context | INSTRUMENT INVALID | Zero weight; continue other instruments |
+| Context mismatch | Context identity/time/revision mismatch | INSTRUMENT INVALID | Zero weight; continue |
+| Strategy validation failure | Declared StrategyValidationError | INSTRUMENT INVALID | Preserve reason; continue |
+| Invalid feature / decision | Decision validity is not VALID | INSTRUMENT INVALID | Zero weight; never map to FLAT |
+| Duplicate evaluation | Repeated InstrumentId | ERROR | Reject batch |
+| Missing evaluation | Evaluations do not cover configured universe | ERROR | Reject proposal |
+| Negative target weight | Proposal validation | FATAL | Reject proposal |
+| Gross exposure > 1 | Proposal validation | FATAL | Reject proposal |
+| Weight residual mismatch | Exact Decimal sum check | FATAL | Reject proposal |
+| No eligible instruments | No ACTIVE configured member | INFO | NO_ELIGIBLE_INSTRUMENTS; no proposal |
+| All eligible invalid | No valid decisions and invalids present | WARNING | No proposal; reasons retained in batch/report |
+| No valid LONG | No LONG decision (including all-FLAT) | INFO | NO_VALID_LONG_SIGNALS; no proposal |
+| Serialization/digest mismatch | Canonical digest mismatch | FATAL | Reject proposal |
 
-All failures are structured and attributable to the owning feature, strategy or orchestration subsystem. Invalid computations never publish substitute numeric values.
+Instrument-level data failures do not invalidate otherwise valid instruments. Structural identity mismatches in the evaluation batch and proposal-level exposure violations fail the portfolio build closed.
