@@ -187,7 +187,7 @@ def test_liquidity_uses_explicit_capacity_and_trade_notional() -> None:
         inputs(
             (weight(A, "0.3"),),
             (long(A),),
-            capacities=(LiquidityCapacity(A, money("250"), NOW, "daily-liquidity-fixture"),),
+            capacities=(LiquidityCapacity(A, money("250"), Decimal("0.1"), "20d", NOW, "daily-liquidity-fixture"),),
         )
     )
     assert result(report, "liquidity").status is ConstraintStatus.VIOLATED
@@ -368,7 +368,9 @@ def test_liquidity_capacity_cannot_use_future_observations() -> None:
         inputs(
             (weight(A, "0.2"),),
             (long(A),),
-            capacities=(LiquidityCapacity(A, money("500"), TimestampNs(1_001), "future"),),
+            capacities=(LiquidityCapacity(
+                A, money("500"), Decimal("0.1"), "20d", TimestampNs(1_001), "future"
+            ),),
         )
 
 
