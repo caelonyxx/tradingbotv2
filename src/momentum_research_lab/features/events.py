@@ -14,8 +14,8 @@ from momentum_research_lab.engine.events.registry import (
     build_default_event_registry,
 )
 from momentum_research_lab.features.identifiers import FeatureId
-from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.orchestration import FeatureBatch
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidityStatus
 
 
@@ -67,7 +67,8 @@ def build_stage5_event_registry() -> EventRegistry:
         EventType.FEATURE_UPDATED, FeatureUpdatedPayload, EVENT_ENVELOPE_SCHEMA_VERSION,
         "feature-engine",
         ("feature_result_id", "feature_id", "feature_version", "instrument_id",
-         "observation_ts_ns", "available_at_ns", "validity_status", "lineage_digest", "causation_id"),
+         "observation_ts_ns", "available_at_ns", "validity_status",
+         "lineage_digest", "causation_id"),
     ))
     registry.register(EventDefinition(
         EventType.FEATURE_INVALIDATED, FeatureInvalidatedPayload, EVENT_ENVELOPE_SCHEMA_VERSION,
