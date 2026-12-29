@@ -16,10 +16,8 @@ from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.data.storage.query import DatasetQuery
 from momentum_research_lab.engine.events.dispatcher import EventBus
-from momentum_research_lab.engine.events.factory import bar_close_event
 from momentum_research_lab.engine.events.identifiers import market_data_event_id
 from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload, SystemPayload
-from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
 from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
 from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
