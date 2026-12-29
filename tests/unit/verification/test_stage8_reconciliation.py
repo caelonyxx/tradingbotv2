@@ -366,7 +366,7 @@ def make_lineage_evidence(
     )
 
 
-def test_stage5_stage7_and_stage5_stage6_lineage_reconcile_but_stage7_execution_link_is_indeterminate(
+def test_stage5_stage7_and_stage5_stage6_links_reconcile_but_stage7_execution_is_unlinked(
 ) -> None:
     report = CrossStageReconciliationEngine().reconcile(make_lineage_evidence())
     by_id = {item.invariant_id: item for item in report.results}
