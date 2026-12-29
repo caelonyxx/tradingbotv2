@@ -41,23 +41,37 @@ class BuyAffordabilityDecision:
 
 
 @dataclass(frozen=True, slots=True)
+class BatchCashSnapshot:
+    batch_id: str
+    available_cash: Money
+
+    def __post_init__(self) -> None:
+        if not self.batch_id.strip():
+            raise ValueError("post-sell cash snapshot requires a batch ID")
+
+
+@dataclass(frozen=True, slots=True)
 class PendingBatchPlan:
     batch: ExecutionBatch
     timestamp_ns: TimestampNs
     sell_order_ids: tuple[str, ...]
     buy_order_ids: tuple[str, ...]
+    all_order_ids: tuple[str, ...]
     price_references: tuple[tuple[InstrumentId, ExecutionPrice], ...]
     pending_event_ids: tuple[str, ...]
     events: tuple[EventEnvelope, ...] = ()
     scheduler_steps: tuple[SchedulerStep, ...] = ()
     accepted_buy_quantities: tuple[tuple[str, Quantity], ...] = ()
     target_deviations: tuple[tuple[str, Quantity], ...] = ()
+    actual_post_sell_cash: Money | None = None
 
     def __post_init__(self) -> None:
         if not self.batch.batch_id or self.timestamp_ns.value != self.batch.execution_timestamp_ns:
             raise ValueError("pending batch identity or execution timestamp is invalid")
         if len(self.pending_event_ids) != len(set(self.pending_event_ids)):
             raise ValueError("pending batch event IDs must be unique")
+        if len(self.all_order_ids) != len(set(self.all_order_ids)):
+            raise ValueError("batch order IDs must be unique")
 
 
 @dataclass(frozen=True, slots=True)
