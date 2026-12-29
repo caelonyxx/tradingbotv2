@@ -54,7 +54,7 @@ def test_purchase_average_cost_fee_and_strict_nav_reconciliation() -> None:
     assert snapshot.nav.amount == Decimal("10027.9")
     assert snapshot.unrealized_pnl == Decimal("27.9")
     assert snapshot.total_fees == Decimal("2.1")
-    assert reconcile(account(), ledger.state, snapshot).passed
+    assert reconcile(account(), ledger.state, snapshot, ledger.journal).passed
 
 
 def test_partial_sale_and_full_liquidation() -> None:
