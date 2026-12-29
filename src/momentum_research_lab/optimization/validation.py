@@ -155,9 +155,7 @@ class RiskValidationReport:
             self.expected_return_per_period
         ):
             raise ValueError("recomputed expected return must be finite")
-        if self.turnover is not None and (
-            not self.turnover.is_finite() or self.turnover < 0
-        ):
+        if self.turnover is not None and (not self.turnover.is_finite() or self.turnover < 0):
             raise ValueError("recomputed turnover must be finite and nonnegative")
         if self.risk_metrics is not None:
             risk_values = (
