@@ -580,7 +580,7 @@ def _feature_result():
 def _cache_key(result):
     return FeatureCacheKey(
         result.feature_id, result.feature_version, result.parameter_hash,
-        str(result.instrument_id), result.observation_ts_ns.value,
+        result.configuration_hash, str(result.instrument_id), result.observation_ts_ns.value,
         str(result.dataset_id), str(result.dataset_revision_id),
         result.lineage_digest, result.numerical_policy_version,
         result.implementation_version,
@@ -590,7 +590,8 @@ def _cache_key(result):
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("feature_version", ""), ("instrument_id", ""), ("dataset_id", ""),
+        ("feature_version", ""), ("configuration_hash", ""),
+        ("instrument_id", ""), ("dataset_id", ""),
         ("dataset_revision_id", ""), ("numerical_policy_version", ""),
         ("implementation_version", ""),
     ],
@@ -616,6 +617,7 @@ def test_cache_key_rejects_negative_timestamp_and_invalid_hashes() -> None:
         ("feature_id", FeatureId("f.other"), "feature identity"),
         ("feature_version", "2.0.0", "feature identity"),
         ("parameter_hash", "c" * 64, "parameter hash"),
+        ("configuration_hash", "e" * 64, "configuration hash"),
         ("numerical_policy_version", "other-policy", "numerical policy"),
         ("instrument_id", "ETHUSDT", "instrument"),
         ("observation_ts_ns", DAY_NS + 1, "timestamp"),
