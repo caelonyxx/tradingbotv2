@@ -348,3 +348,172 @@ def test_parameterized_momentum_rejects_reference_window_and_bad_snapshot() -> N
     snapshot = state.snapshot()
     with pytest.raises(ValueError, match="period mismatch"):
         MomentumWindowFeature(14).restore_state(snapshot)
+
+
+def test_stage5_rolling_sma_and_even_median_use_stage4_operators() -> None:
+    from momentum_research_lab.features.operator_features import RollingMarketFieldFeature
+    from momentum_research_lab.features.metadata import FeatureCategory
+
+    sma = RollingMarketFieldFeature(
+        feature_id="trend.sma.close.20d",
+        name="SMA20",
+        description="test SMA",
+        category=FeatureCategory.TREND,
+        field="close",
+        window=20,
+        unit="quote_currency_per_base_asset",
+        operator_kind="mean",
+        formula_reference="test:SMA20",
+        nonnegative=False,
+    )
+    median = RollingMarketFieldFeature(
+        feature_id="volume.quote_median.20d",
+        name="Quote median20",
+        description="test median",
+        category=FeatureCategory.VOLUME,
+        field="quote_volume",
+        window=20,
+        unit="quote_currency",
+        operator_kind="median",
+        formula_reference="test:MEDIAN20",
+    )
+    sma_state = sma.initialize(observation(1, "1"))
+    median_state = median.initialize(observation(1, "1"))
+    for day in range(1, 21):
+        item = observation(day, str(day))
+        item = replace(
+            item,
+            bar=replace(item.bar, quote_volume=Decimal(str(day))),
+        )
+        sma_result = sma.update(item, (), sma_state)
+        median_result = median.update(item, (), median_state)
+        sma_state = sma_result.state
+        median_state = median_result.state
+    assert sma_result.validity.status is FeatureValidityStatus.VALID
+    assert sma_result.value == pytest.approx(10.5)
+    assert median_result.validity.status is FeatureValidityStatus.VALID
+    assert median_result.value == pytest.approx(10.5)
+
+
+def test_realized_volatility_uses_sample_standard_deviation_of_log_returns() -> None:
+    import math
+    import statistics
+
+    from momentum_research_lab.features.volatility.realized import RealizedVolatilityFeature
+
+    feature = RealizedVolatilityFeature(20)
+    state = feature.initialize(observation(1, "101"))
+    closes = [Decimal(str(100 + day * day)) for day in range(1, 22)]
+    result = None
+    for day, close in enumerate(closes, start=1):
+        result = feature.update(observation(day, str(close)), (), state)
+        state = result.state
+    expected_returns = [
+        math.log(float(closes[index])) - math.log(float(closes[index - 1]))
+        for index in range(1, len(closes))
+    ]
+    assert result is not None
+    assert result.validity.status is FeatureValidityStatus.VALID
+    assert result.value == pytest.approx(statistics.stdev(expected_returns), rel=1e-12)
+    assert result.input_count == 21
+    assert len(result.input_record_ids) == 21
+
+
+def test_zero_mean_ewma_uses_exact_30_return_seed_and_next_recurrence() -> None:
+    import math
+
+    from momentum_research_lab.features.volatility.ewma import ZeroMeanEWMAVolatilityFeature
+
+    feature = ZeroMeanEWMAVolatilityFeature()
+    state = feature.initialize(observation(1, "101"))
+    closes = [Decimal(str(100 + day * day)) for day in range(1, 33)]
+    result = None
+    returns = []
+    for day, close in enumerate(closes[:31], start=1):
+        if day > 1:
+            returns.append(math.log(float(close)) - math.log(float(closes[day - 2])))
+        result = feature.update(observation(day, str(close)), (), state)
+        state = result.state
+    seed_variance = math.fsum(value * value for value in returns) / 30
+    assert result is not None
+    assert result.validity.status is FeatureValidityStatus.VALID
+    assert result.value == pytest.approx(math.sqrt(seed_variance), rel=1e-12)
+    next_return = math.log(float(closes[31])) - math.log(float(closes[30]))
+    expected_variance = 0.94 * seed_variance + 0.06 * next_return * next_return
+    result = feature.update(observation(32, str(closes[31])), (), state)
+    assert result.value == pytest.approx(math.sqrt(expected_variance), rel=1e-12)
+
+
+def test_causal_quote_volume_zscore_excludes_current_volume_from_reference() -> None:
+    import math
+    import statistics
+
+    from momentum_research_lab.features.volume.quote_volume import QuoteVolumeAnomalyFeature
+
+    feature = QuoteVolumeAnomalyFeature()
+    state = feature.initialize(observation(1, "100"))
+    prior = [Decimal(str(value)) for value in range(1, 31)]
+    result = None
+    for day, volume in enumerate(prior, start=1):
+        item = observation(day, "100")
+        item = replace(item, bar=replace(item.bar, quote_volume=volume))
+        result = feature.update(item, (), state)
+        state = result.state
+        assert result.validity.status is FeatureValidityStatus.WARMING_UP
+    current_volume = Decimal("1000000")
+    current = observation(31, "100")
+    current = replace(current, bar=replace(current.bar, quote_volume=current_volume))
+    result = feature.update(current, (), state)
+    prior_logs = [math.log1p(float(value)) for value in prior]
+    expected = (math.log1p(float(current_volume)) - statistics.mean(prior_logs)) / statistics.stdev(prior_logs)
+    assert result.validity.status is FeatureValidityStatus.VALID
+    assert result.value == pytest.approx(expected, rel=1e-12)
+    assert result.input_count == 31
+    assert len(result.input_record_ids) == 31
+
+
+def test_volatility_regime_uses_previous_252_rv20_values_only() -> None:
+    from momentum_research_lab.features.metadata import FeatureValueType
+    from momentum_research_lab.features.results import FeatureResult
+    from momentum_research_lab.features.regime.combined import VolatilityRegimeFeature
+
+    feature = VolatilityRegimeFeature()
+    state = feature.initialize(observation(21, "100"))
+
+    def rv_result(day: int, value: float) -> FeatureResult:
+        item = observation(day, "100")
+        return FeatureResult.create(
+            feature_id=FeatureId("volatility.realized_log_return.20d"),
+            feature_version="1.0.0",
+            instrument_id=item.context.instrument_id,
+            venue_id=item.context.venue_id,
+            interval=item.context.interval,
+            observation_ts_ns=item.context.observation_ts_ns,
+            available_at_ns=item.context.available_at_ns,
+            computed_at_ns=item.context.available_at_ns,
+            value=value,
+            value_type=FeatureValueType.NUMERIC,
+            unit="daily_decimal_volatility",
+            validity=FeatureValidity(FeatureValidityStatus.VALID),
+            parameter_hash="b" * 64,
+            configuration_hash=item.context.configuration_hash,
+            numerical_policy_version=item.context.numerical_policy_version,
+            implementation_version="1.0.0",
+            dataset_id=item.context.dataset_id,
+            dataset_revision_id=item.context.dataset_revision_id,
+            lineage_digest="c" * 64,
+            input_count=21,
+            warmup_required=21,
+            warmup_observed=21,
+        )
+
+    for day, value in enumerate(range(1, 253), start=21):
+        item = observation(day, "100")
+        result = feature.update(item, (rv_result(day, float(value)),), state)
+        state = result.state
+        assert result.validity.status is FeatureValidityStatus.WARMING_UP
+    current = observation(273, "100")
+    result = feature.update(current, (rv_result(273, 127.0),), state)
+    assert result.validity.status is FeatureValidityStatus.VALID
+    assert result.value == "HIGH"
+    assert len(result.dependency_result_ids) == 252
