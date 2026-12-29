@@ -56,7 +56,9 @@ class ExecutionBatch:
             raise TypeError("same_timestamp_phase_ordered must be boolean")
         if self.execution_timestamp_ns < self.decision_timestamp_ns:
             raise ValueError("execution batch cannot execute before its decision")
-        if (self.execution_timestamp_ns == self.decision_timestamp_ns) != self.same_timestamp_phase_ordered:
+        if (
+            self.execution_timestamp_ns == self.decision_timestamp_ns
+        ) != self.same_timestamp_phase_ordered:
             raise ValueError("same-timestamp execution requires explicit phase-order authorization")
 
 
