@@ -990,16 +990,14 @@ class OrderManager:
         """Commit only OMS fill proposals after the Stage 4 scheduler prepared the event."""
         for result in dispatch.handler_results:
             for proposal in result.transitions:
-                if proposal.transition_type != "APPLY_SIMULATED_FILL":
-                    continue
-                if not isinstance(proposal.payload, EventEnvelope):
-                    raise TypeError("OMS fill transition does not contain its source event")
-                self._apply_fill_event(proposal.payload)
-                continue
-            if proposal.transition_type == "APPLY_ORDER_LIFECYCLE":
-                if not isinstance(proposal.payload, EventEnvelope):
-                    raise TypeError("OMS lifecycle transition does not contain its source event")
-                self._apply_lifecycle_event(proposal.payload)
+                if proposal.transition_type == "APPLY_SIMULATED_FILL":
+                    if not isinstance(proposal.payload, EventEnvelope):
+                        raise TypeError("OMS fill transition does not contain its source event")
+                    self._apply_fill_event(proposal.payload)
+                elif proposal.transition_type == "APPLY_ORDER_LIFECYCLE":
+                    if not isinstance(proposal.payload, EventEnvelope):
+                        raise TypeError("OMS lifecycle transition does not contain its source event")
+                    self._apply_lifecycle_event(proposal.payload)
 
     def process_next(self, *, through: TimestampNs | None = None) -> SchedulerStep | None:
         """Process the next queued event using the Stage 4 transactional coordinator."""
