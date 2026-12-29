@@ -556,9 +556,7 @@ class PortfolioLedger:
             correction_of_transaction_id,
             correction_reason,
         )
-        self._verify_state_against_journal(
-            next_state, self.journal.transactions + (tx,)
-        )
+        self._verify_state_against_journal(next_state, self.journal.transactions + (tx,))
         self.journal.append(tx)
         return tx
 
@@ -597,9 +595,7 @@ class PortfolioLedger:
             total_fees = sum((item.fee_amount for item in transactions), Decimal(0))
             if total_fees != state.total_fees:
                 raise ReconciliationError("fees do not reconcile to ledger journal")
-            realized = sum(
-                (item.realized_pnl_delta for item in transactions), Decimal(0)
-            )
+            realized = sum((item.realized_pnl_delta for item in transactions), Decimal(0))
             if realized != state.realized_pnl:
                 raise ReconciliationError("realized PnL does not reconcile to ledger journal")
 
