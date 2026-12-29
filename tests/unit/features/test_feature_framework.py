@@ -780,6 +780,10 @@ def test_feature_snapshot_rejects_empty_identity_and_negative_timestamp() -> Non
     )
     with pytest.raises(ValueError, match="nonempty"):
         replace(snapshot, feature_version="")
+    with pytest.raises(ValueError, match="nonempty"):
+        replace(snapshot, implementation_version="")
+    with pytest.raises(ValueError, match="SHA-256"):
+        replace(snapshot, configuration_hash="z" * 64)
     with pytest.raises(ValueError, match="nonnegative"):
         replace(snapshot, last_observation_ts_ns=-1)
     with pytest.raises(ValueError, match="SHA-256"):
@@ -803,6 +807,38 @@ def test_feature_orchestrator_rejects_stateless_restore_and_parameter_mismatch()
     )
     with pytest.raises(ValueError, match="parameter hash"):
         FeatureOrchestrator(changed_registry).restore(snapshot)
+
+    class ChangedImplementation(DummyFeature):
+        implementation_version = "test-implementation-2"
+
+    implementation_registry = FeatureRegistry()
+    register(implementation_registry, ChangedImplementation("f.restore", stateful=True))
+    with pytest.raises(ValueError, match="implementation version"):
+        FeatureOrchestrator(implementation_registry).restore(snapshot)
+
+    restored_for_config = FeatureOrchestrator(stateful_registry)
+    restored_for_config.restore(snapshot)
+    changed_config_observation = replace(
+        observation,
+        context=replace(observation.context, configuration_hash="b" * 64),
+    )
+    with pytest.raises(ValueError, match="compatibility identity"):
+        restored_for_config.process(
+            changed_config_observation,
+            computed_at_ns=changed_config_observation.context.available_at_ns,
+        )
+
+    restored_for_policy = FeatureOrchestrator(stateful_registry)
+    restored_for_policy.restore(snapshot)
+    changed_policy_observation = replace(
+        observation,
+        context=replace(observation.context, numerical_policy_version="numeric-v2"),
+    )
+    with pytest.raises(ValueError, match="compatibility identity"):
+        restored_for_policy.process(
+            changed_policy_observation,
+            computed_at_ns=changed_policy_observation.context.available_at_ns,
+        )
 
     stateless_registry = FeatureRegistry()
     register(stateless_registry, DummyFeature("f.restore"))
