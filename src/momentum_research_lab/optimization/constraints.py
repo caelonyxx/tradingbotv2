@@ -501,7 +501,25 @@ class PortfolioConstraintEvaluator:
             instrument_id = rule.scope[0]
             if instrument_id not in target:
                 return self._missing(rule, inputs, "target weight is missing for constrained instrument")
+            eligibility = next(
+                (item for item in inputs.eligibility if item.instrument_id == instrument_id),
+                None,
+            )
+            if eligibility is None:
+                return self._missing(rule, inputs, "instrument eligibility is missing")
             measured = abs(target[instrument_id])
+            if not eligibility.valid or eligibility.signal_direction is SignalDirection.FLAT:
+                return self._result(
+                    rule.constraint_id,
+                    category,
+                    ConstraintStatus.NOT_APPLICABLE,
+                    rule.severity,
+                    measured,
+                    rule.maximum,
+                    None,
+                    inputs.decision_timestamp,
+                    "instrument-specific allocation bounds do not apply to invalid or FLAT instruments",
+                )
             if rule.minimum is not None and measured < rule.minimum:
                 return self._violation(rule, inputs, measured, rule.minimum, rule.minimum - measured)
             if rule.maximum is not None and measured > rule.maximum:
