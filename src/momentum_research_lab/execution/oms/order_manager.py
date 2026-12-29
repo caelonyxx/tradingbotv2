@@ -953,6 +953,8 @@ class OrderManager:
         result = BatchExecutionResult(
             batch_id,
             timestamp,
+            plan.batch.dataset_revision_id,
+            plan.batch.execution_config_hash,
             processed_events,
             plan.scheduler_steps,
             reports,
