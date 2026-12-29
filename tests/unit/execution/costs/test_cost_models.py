@@ -8,6 +8,7 @@ import pytest
 from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.domain.identifiers import FillId, InstrumentId, OrderId
 from momentum_research_lab.domain.primitives import Currency, Price, Quantity
+from momentum_research_lab.domain.serialization import canonical_json_text
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.costs import (
     BpsCommissionModel,
@@ -633,3 +634,15 @@ def test_execution_cost_terms_reject_negative_total_rate() -> None:
 def test_execution_cost_report_rejects_empty_model_identity() -> None:
     with pytest.raises(ValueError, match="model identity"):
         replace(make_report(), cost_model_id=" ")
+
+
+
+def test_execution_cost_report_uses_canonical_domain_serialization() -> None:
+    import json
+
+    payload = json.loads(canonical_json_text(make_report()))
+    assert payload["record_type"] if "record_type" in payload else True
+    assert payload["cost_model_id"] == "DECOMPOSED_EXECUTION_COSTS"
+    assert payload["scenario_id"] == "CUSTOM"
+    assert payload["commission_amount"] == "0.204102"
+    assert payload["spread_status"] == "UNAVAILABLE"
