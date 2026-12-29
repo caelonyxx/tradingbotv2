@@ -31,6 +31,7 @@ class ExperimentManifest:
     created_at_ns: TimestampNs
     manifest_schema_version: int = 1
     random_seed: int | None = None
+    configuration_parameters: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         if self.end_timestamp_ns.value <= self.start_timestamp_ns.value:
@@ -47,3 +48,9 @@ class ExperimentManifest:
             raise ValueError("manifest schema version must be positive")
         if self.random_seed is not None and self.random_seed < 0:
             raise ValueError("random seed must be nonnegative")
+        keys = tuple(key for key, _ in self.configuration_parameters)
+        if len(keys) != len(set(keys)):
+            raise ValueError("configuration parameter keys must be unique")
+        for key, value in self.configuration_parameters:
+            if not key.strip() or not value.strip():
+                raise ValueError("configuration parameter keys and values must be nonempty")
