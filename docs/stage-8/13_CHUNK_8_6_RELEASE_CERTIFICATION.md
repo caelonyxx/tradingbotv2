@@ -34,6 +34,7 @@ Severity and result remain separate:
 - CRITICAL failures produce REJECTED; other CRITICAL or HIGH unresolved findings produce BLOCKED.
 - MEDIUM unresolved findings produce CONDITIONAL only when required evidence categories and release metadata are otherwise complete. Missing categories or metadata keep the decision IN_PROGRESS.
 - LOW findings are retained in the manifest and report but do not block by themselves.
+- Any nonempty `outstanding_defects` entry is promoted to an explicit HIGH-severity finding and keeps the decision BLOCKED until resolved; a caller cannot bypass a known defect by narrowing required evidence categories.
 - An empty evidence registry produces NOT_EVALUATED.
 - FAIL, INDETERMINATE and NOT_RUN are never converted to PASS.
 - Every required category needs at least one fresh PASS record.
