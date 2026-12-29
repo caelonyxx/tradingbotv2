@@ -9,6 +9,7 @@ import math
 import pytest
 
 from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
+from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
@@ -863,7 +864,30 @@ def test_derived_features_propagate_invalid_dependencies_and_reject_degenerate_i
     fast = dep(item, "trend.sma.close.20d", 100.0)
     result = TrendSpreadFeature().update(item, (fast, zero_slow), None)
     assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
-    bad_spread = dep(item, "trend.sma_spread.20_50", None)
+    bad_spread = FeatureResult.create(
+        feature_id=FeatureId("trend.sma_spread.20_50"),
+        feature_version="1.0.0",
+        instrument_id=item.context.instrument_id,
+        venue_id=item.context.venue_id,
+        interval=item.context.interval,
+        observation_ts_ns=item.context.observation_ts_ns,
+        available_at_ns=item.context.available_at_ns,
+        computed_at_ns=item.context.available_at_ns,
+        value=None,
+        value_type=FeatureValueType.NUMERIC,
+        unit="test",
+        validity=FeatureValidity(FeatureValidityStatus.DEPENDENCY_INVALID, "TEST_INVALID", "test"),
+        parameter_hash="b" * 64,
+        configuration_hash=item.context.configuration_hash,
+        numerical_policy_version=item.context.numerical_policy_version,
+        implementation_version="1.0.0",
+        dataset_id=item.context.dataset_id,
+        dataset_revision_id=item.context.dataset_revision_id,
+        lineage_digest="c" * 64,
+        input_count=0,
+        warmup_required=1,
+        warmup_observed=0,
+    )
     assert TrendRegimeFeature().update(item, (bad_spread,), None).validity.status is FeatureValidityStatus.DEPENDENCY_INVALID
     wrong = dep(item, "f.wrong", 0.1)
     with pytest.raises(ValueError, match="dependency identifier mismatch"):
