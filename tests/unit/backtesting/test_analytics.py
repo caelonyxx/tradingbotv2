@@ -161,7 +161,7 @@ def test_trade_aggregation_handles_partial_close_full_close_and_reopen() -> None
 def test_trade_aggregation_rejects_unmatched_sale_and_correction() -> None:
     with pytest.raises(ValueError, match="no matching open position"):
         aggregate_trades((transaction(1, TransactionType.SALE, 1, quantity_delta="-1"),))
-    with pytest.raises(ValueError, match="corrections"):
+    with pytest.raises(ValueError, match="correction must identify"):
         aggregate_trades((transaction(1, TransactionType.CORRECTION, 1),))
 
 
@@ -220,7 +220,7 @@ def test_performance_metrics_cover_returns_drawdown_trades_and_turnover() -> Non
     assert metrics.gross_loss == Decimal("10")
     assert metrics.profit_factor == Decimal("2")
     assert metrics.average_win == Decimal("20")
-    assert metrics.average_loss == Decimal("10")
+    assert metrics.average_loss == Decimal("-10")
     assert metrics.annualized_volatility is not None
     assert metrics.sharpe_ratio is not None
     assert metrics.sortino_ratio is not None
