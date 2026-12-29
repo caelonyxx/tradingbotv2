@@ -1115,8 +1115,7 @@ def test_stage8_independently_recalculates_optimizer_constraints() -> None:
         sum(
             (
                 max(
-                    weights.get(instrument_id, Decimal(0))
-                    - current.get(instrument_id, Decimal(0)),
+                    weights.get(instrument_id, Decimal(0)) - current.get(instrument_id, Decimal(0)),
                     Decimal(0),
                 )
                 for instrument_id in set(weights) | set(current)
@@ -1129,8 +1128,7 @@ def test_stage8_independently_recalculates_optimizer_constraints() -> None:
         sum(
             (
                 max(
-                    current.get(instrument_id, Decimal(0))
-                    - weights.get(instrument_id, Decimal(0)),
+                    current.get(instrument_id, Decimal(0)) - weights.get(instrument_id, Decimal(0)),
                     Decimal(0),
                 )
                 for instrument_id in set(weights) | set(current)
