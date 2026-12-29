@@ -168,6 +168,7 @@ class QuoteVolumeAnomalyFeature:
 
     feature_id = FeatureId("volume.quote_log_zscore.30d")
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:quote-volume-anomaly-v1"
     metadata = FeatureMetadata(
         feature_id=feature_id,
         feature_version="1.0.0",
