@@ -9,8 +9,16 @@ from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import Money, Price, Quantity
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.errors import MissingExecutionPriceError
-from momentum_research_lab.execution.precision import round_down_to_step, validate_market_order
-from momentum_research_lab.execution.rebalance import PlanningRejection, PlanningRejectionCode
+from momentum_research_lab.execution.precision import (
+    MarketOrderConstraints,
+    round_down_to_step,
+    validate_market_order,
+)
+from momentum_research_lab.execution.prices import ExecutionPrice
+from momentum_research_lab.execution.rebalance import (
+    PlanningRejection,
+    PlanningRejectionCode,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,12 +33,11 @@ class CashScalingResult:
     discarded_quantities: tuple[tuple[InstrumentId, Decimal], ...]
 
 
-def _fill_price(reference: Price, config: ExecutionConfig, side: OrderSide) -> Decimal:
+def _fill_price(reference: Price, config: ExecutionConfig) -> Decimal:
     with localcontext() as ctx:
         ctx.prec = 34
         rate = config.slippage_bps / Decimal("10000")
-        multiplier = Decimal(1) + rate if side is OrderSide.BUY else Decimal(1) - rate
-        return reference.amount * multiplier
+        return reference.amount * (Decimal(1) + rate)
 
 
 def _required_cash(intent: OrderIntent, price: Decimal, config: ExecutionConfig) -> Decimal:
@@ -41,10 +48,23 @@ def _required_cash(intent: OrderIntent, price: Decimal, config: ExecutionConfig)
         return notional + fee
 
 
+def _rejection_code(reason: str) -> PlanningRejectionCode:
+    lowered = reason.lower()
+    if "minimum quantity" in lowered or "zero" in lowered:
+        return PlanningRejectionCode.BELOW_MINIMUM_QUANTITY
+    if "minimum notional" in lowered:
+        return PlanningRejectionCode.BELOW_MINIMUM_NOTIONAL
+    if "maximum quantity" in lowered:
+        return PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY
+    if "maximum notional" in lowered:
+        return PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL
+    return PlanningRejectionCode.INVALID_QUANTITY_STEP
+
+
 def scale_buy_intents(
     buy_intents: tuple[OrderIntent, ...],
     post_sell_available_cash: Money,
-    execution_prices: dict[InstrumentId, Price],
+    execution_prices: dict[InstrumentId, ExecutionPrice],
     config: ExecutionConfig,
 ) -> CashScalingResult:
     """Scale buys after sells have been booked; this function does not mutate cash."""
@@ -54,17 +74,15 @@ def scale_buy_intents(
         raise ValueError("cash scaling accepts buy intents only")
     ordered = tuple(sorted(buy_intents, key=lambda item: str(item.instrument_id)))
     priced: list[tuple[OrderIntent, Decimal]] = []
-    rejected: list[PlanningRejection] = []
     for intent in ordered:
-        reference = execution_prices.get(intent.instrument_id)
-        if reference is None:
+        execution_price = execution_prices.get(intent.instrument_id)
+        if execution_price is None:
             raise MissingExecutionPriceError(
                 f"missing eligible open price for {intent.instrument_id}"
             )
         if intent.quantity_step is None:
             raise ValueError("buy intent lacks validated quantity step")
-        fill_price = _fill_price(reference, config, OrderSide.BUY)
-        priced.append((intent, fill_price))
+        priced.append((intent, _fill_price(execution_price.price, config)))
     with localcontext() as ctx:
         ctx.prec = 34
         total_required = sum(
@@ -77,36 +95,39 @@ def scale_buy_intents(
             else post_sell_available_cash.amount / total_required
         )
         scaled: list[OrderIntent] = []
+        rejected: list[PlanningRejection] = []
         discarded: list[tuple[InstrumentId, Decimal]] = []
         scaled_required = Decimal(0)
-        for intent, price in priced:
+        for intent, fill_price in priced:
             step = intent.quantity_step.amount  # type: ignore[union-attr]
             original_quantity = intent.requested_quantity.amount
             scaled_quantity = round_down_to_step(original_quantity * alpha, step)
             discarded.append((intent.instrument_id, original_quantity - scaled_quantity))
-            constraints_error = validate_market_order(
-                scaled_quantity,
-                Price(price),
-                # Minimum/maximum constraints are validated at planning time. The
-                # final fill boundary rechecks notional using the actual open.
-                __import__(
-                    "momentum_research_lab.execution.precision",
-                    fromlist=["MarketOrderConstraints"],
-                ).MarketOrderConstraints(step, None, None, None, None),
-            ) if scaled_quantity > 0 else "scaled quantity is zero"
-            if constraints_error is not None:
+            constraints = MarketOrderConstraints(
+                step,
+                None if intent.minimum_quantity is None else intent.minimum_quantity.amount,
+                None if intent.maximum_quantity is None else intent.maximum_quantity.amount,
+                intent.minimum_notional,
+                intent.maximum_notional,
+            )
+            reason = (
+                "scaled quantity is zero"
+                if scaled_quantity == 0
+                else validate_market_order(scaled_quantity, Price(fill_price), constraints)
+            )
+            if reason is not None:
                 rejected.append(
                     PlanningRejection(
                         intent.instrument_id,
-                        PlanningRejectionCode.BELOW_MINIMUM_QUANTITY,
-                        constraints_error,
+                        _rejection_code(reason),
+                        reason,
                         intent.metadata_revision_id,
                     )
                 )
                 continue
             updated = replace(intent, requested_quantity=Quantity(scaled_quantity))
             scaled.append(updated)
-            scaled_required += _required_cash(updated, price, config)
+            scaled_required += _required_cash(updated, fill_price, config)
         if scaled_required > post_sell_available_cash.amount:
             raise ValueError("proportional buy scaling exceeded available cash")
         return CashScalingResult(
