@@ -227,6 +227,88 @@ class PortfolioLedger:
         self._state = next_state
         return tx
 
+    def apply_correction(
+        self,
+        original_transaction_id: str,
+        *,
+        reason: str,
+        operator_source: str,
+        timestamp_ns: TimestampNs,
+        idempotency_key: str,
+        cash_delta: Decimal = Decimal(0),
+        realized_pnl_delta: Decimal = Decimal(0),
+        identity: InstrumentIdentity | None = None,
+        quantity_delta: Decimal = Decimal(0),
+        cost_basis_delta: Decimal = Decimal(0),
+        event_id: str | None = None,
+    ) -> LedgerTransaction:
+        """Append a traceable correction without overwriting the original transaction."""
+        if not any(
+            item.transaction_id == original_transaction_id
+            for item in self.journal.transactions
+        ):
+            raise ValueError("correction references an unknown original transaction")
+        if not reason.strip() or not operator_source.strip():
+            raise ValueError("correction requires a reason and operator/system source")
+        values = (cash_delta, realized_pnl_delta, quantity_delta, cost_basis_delta)
+        if any(not value.is_finite() for value in values):
+            raise ValueError("correction amounts must be finite")
+        if identity is None and (quantity_delta != 0 or cost_basis_delta != 0):
+            raise ValueError("position correction requires canonical instrument identity")
+        available = self._state.cash.available + cash_delta
+        if available < 0:
+            raise InsufficientCashError("correction would create negative available cash")
+        positions = {item.instrument_id: item for item in self._state.positions}
+        if identity is not None:
+            if identity.quote_currency != self.account.account_currency:
+                raise ValueError("correction instrument quote currency must match account")
+            old = positions.get(identity.instrument_id) or PositionState(
+                identity.instrument_id,
+                identity.venue_id,
+                identity.base_currency,
+                identity.quote_currency,
+            )
+            new_quantity = old.quantity + quantity_delta
+            new_basis = old.cost_basis + cost_basis_delta
+            if new_quantity < 0 or new_basis < 0:
+                raise ValueError("correction would create negative inventory or cost basis")
+            if new_quantity == 0 and new_basis != 0:
+                raise ValueError("zero corrected inventory must have zero cost basis")
+            positions[identity.instrument_id] = replace(
+                old,
+                quantity=new_quantity,
+                cost_basis=new_basis,
+                realized_pnl=old.realized_pnl + realized_pnl_delta,
+            )
+        next_state = LedgerState(
+            replace(self._state.cash, available=available),
+            tuple(positions[key] for key in sorted(positions, key=str)),
+            self._state.realized_pnl + realized_pnl_delta,
+            self._state.total_fees,
+            self._state.ledger_sequence + 1,
+            self._state.applied_fills,
+        )
+        tx = self._append_transaction(
+            transaction_type=TransactionType.CORRECTION,
+            timestamp_ns=timestamp_ns,
+            quantity_delta=quantity_delta,
+            cash_delta=cash_delta,
+            fee_amount=Decimal(0),
+            cost_basis_delta=cost_basis_delta,
+            realized_pnl_delta=realized_pnl_delta,
+            source_reference=operator_source,
+            idempotency_key=idempotency_key,
+            instrument_id=None if identity is None else str(identity.instrument_id),
+            order_id=None,
+            fill_id=None,
+            event_id=event_id,
+            next_state=next_state,
+            correction_of_transaction_id=original_transaction_id,
+            correction_reason=reason,
+        )
+        self._state = next_state
+        return tx
+
     def apply_fill(
         self,
         fill: Fill,
@@ -368,6 +450,8 @@ class PortfolioLedger:
         fill_id: str | None,
         event_id: str | None,
         next_state: LedgerState,
+        correction_of_transaction_id: str | None = None,
+        correction_reason: str | None = None,
     ) -> LedgerTransaction:
         previous_state_digest = self.state_digest(self._state)
         resulting_state_digest = self.state_digest(next_state)
@@ -392,6 +476,8 @@ class PortfolioLedger:
             "previous_state_digest": previous_state_digest,
             "resulting_state_digest": resulting_state_digest,
             "previous_record_hash": previous_record_hash,
+            "correction_of_transaction_id": correction_of_transaction_id,
+            "correction_reason": correction_reason,
         }
         transaction_id = sha256(canonical_json_bytes(payload)).hexdigest()
         record_payload = {**payload, "transaction_id": transaction_id}
@@ -417,6 +503,8 @@ class PortfolioLedger:
             resulting_state_digest,
             previous_record_hash,
             record_hash,
+            correction_of_transaction_id,
+            correction_reason,
         )
         self.journal.append(tx)
         return tx
