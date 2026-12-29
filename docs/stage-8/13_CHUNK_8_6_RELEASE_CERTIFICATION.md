@@ -1,0 +1,69 @@
+# Stage 8.6 — Evidence Registry and Release Certification
+
+**Chunk:** 8.6  
+**Branch:** `stage-8/chunk-8.6-release-certification`  
+**Authority:** `docs/stage-8/01_VERIFICATION_ARCHITECTURE.md` §§3–7.
+
+## 1. Objective
+
+Implement the immutable evidence registry, explicit severity/result policy, deterministic release decision, content-addressed release manifest and final technical report. Certification consumes evidence; it does not create, upgrade, repair or infer evidence.
+
+## 2. Evidence record contract
+
+Every record retains:
+- SHA-256 `evidence_id` over canonical evidence content.
+- Chunk (8.1–8.6), owning subsystem, evidence category and stable test/audit ID.
+- UTC epoch-nanosecond execution time.
+- Full lowercase 40-character repository commit and immutable input snapshot identity.
+- Explicit result, severity, nonempty diagnostic and stable artifact location.
+
+The canonical evidence identity deliberately excludes only `executed_at_ns`, which is retained as execution metadata. A record with altered substantive content cannot retain its prior identity. The registry is append-only: appending an identical identity is idempotent; conflicting duplicate identity is rejected.
+
+## 3. Registry and snapshot
+
+- Registry records are immutable and sorted by chunk, subsystem, category, test/audit ID and evidence ID.
+- Batch append is value-based and returns a new registry; no prior registry or snapshot is mutated.
+- Snapshots contain the complete retained records and a SHA-256 over canonical bytes.
+- Duplicate IDs, noncanonical order and digest mismatch fail closed.
+
+## 4. Certification policy
+
+Required evidence categories are mathematical, temporal, accounting, robustness, reproducibility, regression, static-analysis and operational. Callers may explicitly narrow this set for a scoped certification; the default policy requires all categories.
+
+Severity and result remain separate:
+- CRITICAL, HIGH and MEDIUM unresolved findings block certification.
+- LOW findings are retained in the manifest and report but do not block by themselves.
+- FAIL, INDETERMINATE and NOT_RUN are never converted to PASS.
+- Every required category needs at least one fresh PASS record.
+- Evidence from the future is invalid. Stale passing evidence cannot satisfy required category coverage.
+- The caller supplies evaluation time and maximum evidence age; no ambient clock or network dependency is used.
+
+The release decision is CERTIFIED only when all required categories have fresh passing evidence and no blocking unresolved findings remain. Otherwise it is BLOCKED.
+
+## 5. Immutable release manifest and report
+
+The manifest binds the exact evidence snapshot digest, repository commit, policy inputs, required categories, deterministic decision and ordered findings. Its canonical SHA-256 is its immutable identity. The human-readable report is rendered solely from that manifest and cannot upgrade evidence.
+
+## 6. Mandatory carried-forward gaps
+
+The registry and policy must preserve, not suppress:
+- Stage 8.1's INDETERMINATE / HIGH Stage 4 historical backtest, equity-curve, trade-aggregation and performance-metrics gap.
+- Stage 8.2's unavailable multi-timeframe surface.
+- Stage 8.4's unavailable research experiment registry, multiple-testing correction and walk-forward selection services.
+
+A passing Stage 8.6 test suite validates the certification implementation only. It does not imply that the research platform is certified.
+
+## 7. Acceptance evidence
+
+1. Evidence records validate canonical identity, schema, timestamp, commit, and explicit result/severity.
+2. Registry append is immutable, deterministic, idempotent for identical records and rejects conflicts.
+3. Snapshot order and digest are stable and verifiable.
+4. Certification deterministically evaluates category completeness, severity and freshness.
+5. Missing, stale, future, failed, indeterminate and not-run evidence cannot be silently accepted.
+6. Low-severity findings remain visible without independently blocking certification; medium and higher unresolved findings block.
+7. Release manifest bytes/hash and final report are deterministic for identical inputs.
+8. Full Python 3.11/3.12/3.13 tests, dedicated Stage 8.6 coverage, existing coverage gates, Ruff, formatting and strict mypy pass.
+
+## 8. Explicit exclusions
+
+This chunk does not implement the missing Stage 4 backtest/performance analytics, add multi-timeframe market data, build a research-selection service, alter strategy/accounting behavior, connect to a live venue or authorize deployment. Those are separately scoped work items.
