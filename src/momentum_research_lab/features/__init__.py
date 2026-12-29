@@ -1,8 +1,19 @@
 """Typed feature research framework."""
 
+from momentum_research_lab.features.base import Feature, FeatureComputation, FeatureState
+from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
+from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
+from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureMetadata
+from momentum_research_lab.features.orchestration import FeatureBatch, FeatureOrchestrator
+from momentum_research_lab.features.registry import FeatureRegistry
 from momentum_research_lab.features.results import FeatureResult
-from momentum_research_lab.features.validity import FeatureValidityStatus
+from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 
-__all__ = ["FeatureId", "FeatureMetadata", "FeatureResult", "FeatureValidityStatus"]
+__all__ = [
+    "Feature", "FeatureBatch", "FeatureCache", "FeatureCacheKey", "FeatureComputation",
+    "FeatureContext", "FeatureDependencyGraph", "FeatureId", "FeatureMetadata",
+    "FeatureObservation", "FeatureOrchestrator", "FeatureRegistry", "FeatureResult",
+    "FeatureState", "FeatureValidity", "FeatureValidityStatus",
+]
