@@ -34,7 +34,12 @@ def portfolio_risk_metrics(
     """Calculate w'Σw, volatility, MRC and CRC in canonical covariance order."""
     if len(weights) != len(covariance.instrument_ids):
         raise RiskCalculationError("weight vector does not match covariance instrument order")
-    if any(isinstance(weight, bool) or not math.isfinite(weight) for weight in weights):
+    if any(
+        isinstance(weight, bool)
+        or not isinstance(weight, (int, float))
+        or not math.isfinite(weight)
+        for weight in weights
+    ):
         raise RiskCalculationError("portfolio weights must be finite numeric values")
     if (
         isinstance(reconciliation_tolerance, bool)
