@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 import pytest
@@ -31,6 +31,7 @@ from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 from momentum_research_lab.optimization.alpha import AlphaEstimate
 from momentum_research_lab.optimization.constraints import (
+    AllocationWeight,
     ConstraintCategory,
     ConstraintConfiguration,
     ConstraintRule,
@@ -55,6 +56,12 @@ from momentum_research_lab.optimization.results import (
     OptimizationResult,
 )
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
+from momentum_research_lab.optimization.validation import (
+    IndependentRiskValidationEngine,
+    RiskDecision,
+    RiskValidationCode,
+    RiskValidationConfiguration,
+)
 from momentum_research_lab.portfolio.cash import CashState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
 
@@ -431,3 +438,126 @@ def test_fractional_minimum_positions_are_rejected_at_policy_boundary() -> None:
             ConstraintCategory.MIN_POSITIONS,
             threshold=Decimal("2.5"),
         )
+
+
+def _recreate_result(
+    result: OptimizationResult,
+    **overrides: object,
+) -> OptimizationResult:
+    values: dict[str, object] = {
+        "input_snapshot_id": result.input_snapshot_id,
+        "decision_timestamp": result.decision_timestamp,
+        "portfolio_id": result.portfolio_id,
+        "target_weights": result.target_weights,
+        "current_weights": result.current_weights,
+        "expected_return_per_period": result.expected_return_per_period,
+        "estimated_portfolio_variance": result.estimated_portfolio_variance,
+        "estimated_portfolio_volatility": result.estimated_portfolio_volatility,
+        "annualized_volatility": result.annualized_volatility,
+        "estimated_transition_cost": result.estimated_transition_cost,
+        "turnover": result.turnover,
+        "solver_result": result.solver_result,
+        "constraint_report": result.constraint_report,
+        "covariance_metadata": result.covariance_metadata,
+        "risk_metrics": result.risk_metrics,
+        "alpha_estimate_ids": result.alpha_estimate_ids,
+        "reproducibility_metadata": result.reproducibility_metadata,
+        "objective_value": result.objective_value,
+    }
+    values.update(overrides)
+    return OptimizationResult.create(**values)
+
+
+def test_independent_risk_validation_approves_and_is_deterministic() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    validator = IndependentRiskValidationEngine()
+    first = validator.validate(problem, result)
+    second = validator.validate(problem, result)
+    assert first.decision is RiskDecision.APPROVED
+    assert first.failure_codes == ()
+    assert first.risk_metrics == result.risk_metrics
+    assert first.constraint_report == result.constraint_report
+    assert first.validation_id == second.validation_id
+
+
+def test_independent_risk_validation_rejects_tampered_risk_contributions() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    contributions = result.risk_metrics.marginal_contributions
+    assert contributions is not None
+    tampered_metrics = replace(
+        result.risk_metrics,
+        marginal_contributions=(contributions[0] + 1.0, *contributions[1:]),
+    )
+    tampered = _recreate_result(result, risk_metrics=tampered_metrics)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.RISK_METRIC_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_solver_target_weight_mismatch() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    tampered_weights = tuple(
+        AllocationWeight(
+            item.instrument_id,
+            item.weight + Decimal("0.01") if item.instrument_id == A else item.weight,
+        )
+        for item in result.target_weights
+    )
+    tampered = _recreate_result(result, target_weights=tampered_weights)
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.SOLVER_WEIGHT_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_rejects_snapshot_and_lineage_mismatch() -> None:
+    problem = make_problem()
+    result = OptimizationEngine().optimize(problem)
+    assert isinstance(result, OptimizationResult)
+    metadata = tuple(
+        sorted(
+            (
+                key,
+                "f" * 64 if key == "covariance_configuration_hash" else value,
+            )
+            for key, value in result.reproducibility_metadata
+        )
+    )
+    tampered = _recreate_result(
+        result,
+        input_snapshot_id="f" * 64,
+        reproducibility_metadata=metadata,
+    )
+    report = IndependentRiskValidationEngine().validate(problem, tampered)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.INPUT_SNAPSHOT_MISMATCH in report.failure_codes
+    assert (
+        RiskValidationCode.REPRODUCIBILITY_METADATA_MISMATCH in report.failure_codes
+    )
+
+
+def test_independent_risk_validation_handles_zero_volatility_explicitly() -> None:
+    covariance = covariance_estimate()
+    metrics = IndependentRiskValidationEngine()._independent_risk_metrics(
+        covariance.covariance_matrix,
+        covariance.instrument_ids,
+        {A: Decimal(0), B: Decimal(0)},
+        covariance.periods_per_year,
+    )
+    assert metrics.zero_volatility
+    assert metrics.variance == 0
+    assert metrics.volatility == 0
+    assert metrics.marginal_contributions is None
+    assert metrics.component_contributions is None
+
+
+def test_risk_validation_configuration_rejects_nonfinite_tolerances() -> None:
+    with pytest.raises(ValueError, match="relative_tolerance"):
+        RiskValidationConfiguration(relative_tolerance=float("nan"))
+    with pytest.raises(ValueError, match="absolute_tolerance"):
+        RiskValidationConfiguration(absolute_tolerance=0)
