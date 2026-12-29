@@ -324,6 +324,43 @@ def test_partial_fill_model_cannot_exceed_accepted_leaves() -> None:
         manager.schedule_fills(record.intent.order_id, make_open())
 
 
+
+def test_insufficient_cash_rejects_fill_without_mutating_ledger() -> None:
+    manager = make_manager()
+    record = accepted_order(manager, make_intent(quantity="100"))
+    before = manager.ledger.state
+    FillProcessor(manager).process_open(str(record.intent.order_id), make_open())
+    updated = manager.get_order(record.intent.order_id)
+    assert updated.state is OrderState.REJECTED
+    assert updated.rejection_code is OrderRejectionCode.INSUFFICIENT_CASH
+    assert manager.ledger.state == before
+    assert manager.fills == ()
+
+
+def test_replace_rejection_restores_previous_valid_state() -> None:
+    manager = make_manager()
+    record = accepted_order(manager)
+    manager.request_replace(
+        record.intent.order_id, "client-order-2", Quantity(Decimal("1")), TimestampNs(15)
+    )
+    restored = manager.reject_replace(record.intent.order_id, 1, TimestampNs(16))
+    assert restored.state is OrderState.ACKED
+    assert restored.leaves_quantity.amount == Decimal("2")
+    assert restored.pending_replacement is None
+
+
+def test_stale_replace_ack_does_not_change_current_leaves() -> None:
+    manager = make_manager()
+    record = accepted_order(manager)
+    manager.request_replace(
+        record.intent.order_id, "client-order-2", Quantity(Decimal("1")), TimestampNs(15)
+    )
+    before = manager.get_order(record.intent.order_id)
+    stale = manager.acknowledge_replace(record.intent.order_id, 0, TimestampNs(16))
+    assert stale.state is before.state
+    assert stale.leaves_quantity == before.leaves_quantity
+    assert stale.pending_replacement == before.pending_replacement
+
 def test_terminal_state_machine_rejects_regression() -> None:
     assert OrderStateMachine.transition(OrderState.ACKED, LifecycleEvent.FULL_FILL) is OrderState.FILLED
     with pytest.raises(ValueError, match="terminal"):
