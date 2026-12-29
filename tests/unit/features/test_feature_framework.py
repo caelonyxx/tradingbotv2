@@ -1025,9 +1025,13 @@ def test_feature_batch_publisher_emits_typed_updates_and_invalidations() -> None
     valid_batch = FeatureOrchestrator(valid_registry).process(
         valid_observation, computed_at_ns=valid_observation.context.available_at_ns
     )
+    valid_parent = replace(
+        parent, event_id=valid_observation.context.event_id,
+        correlation_id=valid_observation.context.event_id,
+    )
     emitted: list[EventEnvelope] = []
     events = publish_feature_batch(
-        valid_batch, parent_event=parent,
+        valid_batch, parent_event=valid_parent,
         computed_at_ns=valid_observation.context.available_at_ns,
         publish=emitted.append,
     )
@@ -1041,8 +1045,12 @@ def test_feature_batch_publisher_emits_typed_updates_and_invalidations() -> None
     invalid_batch = FeatureOrchestrator(invalid_registry).process(
         invalid_observation, computed_at_ns=invalid_observation.context.available_at_ns
     )
+    invalid_parent = replace(
+        parent, event_id=invalid_observation.context.event_id,
+        correlation_id=invalid_observation.context.event_id,
+    )
     invalid_events = publish_feature_batch(
-        invalid_batch, parent_event=parent,
+        invalid_batch, parent_event=invalid_parent,
         computed_at_ns=invalid_observation.context.available_at_ns,
         publish=lambda event: None,
     )
