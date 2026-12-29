@@ -93,7 +93,11 @@ class FeatureParameterSchema:
             if constraint.left not in result:
                 raise ValueError(f"constraint references unknown parameter: {constraint.left}")
             left = result[constraint.left]
-            right = result.get(constraint.right, constraint.right) if isinstance(constraint.right, str) else constraint.right
+            right = (
+                result.get(constraint.right, constraint.right)
+                if isinstance(constraint.right, str)
+                else constraint.right
+            )
             if constraint.relation is ParameterRelation.LESS_THAN:
                 valid = left < right
             elif constraint.relation is ParameterRelation.LESS_THAN_OR_EQUAL:
@@ -105,7 +109,10 @@ class FeatureParameterSchema:
             else:
                 valid = left != right
             if not valid:
-                raise ValueError(f"cross-parameter constraint failed: {constraint.left} {constraint.relation.value} {constraint.right}")
+                raise ValueError(
+                    "cross-parameter constraint failed: "
+                    f"{constraint.left} {constraint.relation.value} {constraint.right}"
+                )
         return result
 
     def parameter_hash(self, supplied: dict[str, Any] | None = None) -> str:
