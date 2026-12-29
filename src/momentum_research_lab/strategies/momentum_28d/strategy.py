@@ -53,8 +53,8 @@ class Momentum28Strategy:
         expected_execution = next_daily_open_at_or_after(context.decision_ts_ns)
         if context.eligible_execution_ts_ns != expected_execution:
             raise StrategyInputError(
-                "decision must be eligible at the first UTC daily open "
-                "not earlier than availability"
+                "decision must be eligible at the first UTC daily open not earlier "
+                "than availability"
             )
         if (
             values.get("lookback_period") != 28
