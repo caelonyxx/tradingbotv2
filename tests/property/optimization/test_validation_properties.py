@@ -103,8 +103,7 @@ def test_independent_risk_variance_and_contributions_are_scale_consistent(
         abs_tol=1e-12,
     )
     doubled_weights = {
-        instrument_id: weight * Decimal(2)
-        for instrument_id, weight in target.items()
+        instrument_id: weight * Decimal(2) for instrument_id, weight in target.items()
     }
     doubled = validator._independent_risk_metrics(
         matrix,
