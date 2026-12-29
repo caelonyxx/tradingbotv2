@@ -75,7 +75,7 @@ def coordinate_proposal(
 ) -> tuple[CompletenessReport, ProposalBuildResult]:
     if batch.universe_revision != universe.revision:
         raise ValueError("evaluation batch universe revision mismatch")
-    if batch.decision_ts_ns != universe.decision_ts_ns.value:
+    if batch.decision_ts_ns != universe.decision_ts_ns:
         raise ValueError("evaluation batch decision timestamp mismatch")
     report = completeness_report(batch.evaluations)
     result = build_target_proposal(
