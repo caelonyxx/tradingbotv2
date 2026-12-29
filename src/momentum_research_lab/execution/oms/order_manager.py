@@ -900,7 +900,7 @@ class OrderManager:
                 (plan.batch.dataset_revision_id,),
                 ValuationMode.LAST_KNOWN_INDICATIVE,
             )
-        except ValuationError as exc:
+        except (ValuationError, ValueError) as exc:
             valuation_error = str(exc)
         post_snapshot = PostExecutionAccountSnapshot(
             str(self.ledger.account.account_id),
@@ -958,6 +958,8 @@ class OrderManager:
             raise ValueError("execution batch account does not match OMS ledger account")
         if batch.execution_timestamp_ns <= batch.decision_timestamp_ns:
             raise ValueError("batch execution boundary must follow its decision boundary")
+        if self.scheduler.clock.current_timestamp_ns.value > batch.execution_timestamp_ns:
+            raise ValueError("batch execution boundary precedes the scheduler clock")
         timestamp = TimestampNs(batch.execution_timestamp_ns)
         decision_timestamp = TimestampNs(batch.decision_timestamp_ns)
         references = dict(batch.execution_price_references)
@@ -971,7 +973,7 @@ class OrderManager:
                 raise ValueError("execution batch is missing a required open-price reference")
             if price.timestamp_ns.value != timestamp.value:
                 raise ValueError("execution price reference is not at the exact batch boundary")
-            if price.dataset_revision_id != intent.dataset_revision_id:
+            if price.dataset_revision_id != intent.dataset_revision_id or str(price.dataset_revision_id) != batch.dataset_revision_id:
                 raise ValueError("execution batch price revision differs from order provenance")
             if intent.execution_model_id != self.fill_model.model_id:
                 raise ValueError("execution batch order references a different fill model")
@@ -1041,8 +1043,13 @@ class OrderManager:
 
             original_buys = {str(item.order_id): item for item in batch.original_buy_intents}
             buy_order_ids: list[str] = []
-            initial_accepted: dict[str, Quantity] = {}
-            initial_deviations: dict[str, Quantity] = {}
+            initial_accepted: dict[str, Quantity] = {
+                order_id: Quantity(Decimal(0)) for order_id in rejected_buy_ids
+            }
+            initial_deviations: dict[str, Quantity] = {
+                order_id: self.get_order(order_id).intent.requested_quantity
+                for order_id in rejected_buy_ids
+            }
             buys = tuple(sorted(
                 batch.scaled_buy_intents,
                 key=lambda item: (str(item.instrument_id), str(item.order_id)),
