@@ -30,6 +30,7 @@ def test_slsqp_solves_reference_quadratic_with_equality_and_bounds() -> None:
 
 def test_slsqp_is_deterministic_for_identical_inputs() -> None:
     solver = ScipySLSQPSolver()
+
     def objective(weights):
         return (weights[0] - 0.25) ** 2 + (weights[1] - 0.75) ** 2
 
