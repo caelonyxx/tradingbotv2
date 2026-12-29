@@ -1,17 +1,19 @@
 """Explicit feature registry with immutable parameterized registrations."""
 
 from dataclasses import dataclass
+from hashlib import sha256
 
 from momentum_research_lab.features.base import Feature
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureCategory, FeatureMetadata
 from momentum_research_lab.features.parameters import FeatureParameterSchema
+from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 
 
 @dataclass(frozen=True, slots=True)
 class FeatureRegistrySnapshot:
     schema_version: int
-    registrations: tuple[tuple[str, str, str], ...]
+    registrations: tuple[tuple[str, str, str, str, str, str], ...]
 
     def __post_init__(self) -> None:
         if self.schema_version != 1:
@@ -92,7 +94,11 @@ class FeatureRegistry:
         return FeatureRegistrySnapshot(
             1,
             tuple(sorted(
-                (str(item.feature_id), item.feature_version, item.parameter_hash)
+                (
+                    str(item.feature_id), item.feature_version, item.parameter_hash,
+                    item.feature.implementation_version, item.feature.reference_id,
+                    sha256(canonical_json_bytes(item.metadata)).hexdigest(),
+                )
                 for item in self._registrations.values()
             )),
         )
