@@ -228,3 +228,8 @@ with equal weights. No proposal is emitted when no valid LONG instrument exists.
 This addendum supersedes the pre-decision D-042 blocker statements above. It does not alter the
 historical audit findings, Stage 1 implementation, or any acceptance gate. Stage 5.4 remains
 release-gated pending complete regression and Python 3.11/3.12/3.13 CI validation.
+
+
+## 8. Post-audit Stage 5.4 authorization
+
+The owner resolved the Stage 5 §8.6 versus Stage 1 invalid-instrument precedence conflict through accepted ADR D-042 on 2026-12-29. Stage 5.4 is authorized. Invalid/missing strategy data is handled per instrument and cannot invalidate otherwise valid instruments. STRICT_ALL_ELIGIBLE is retained only for unknown historical universe membership; VALID_SUBSET is an explicit opt-in. Implementation and validation evidence are tracked in 09_IMPLEMENTATION_TRACEABILITY.md and 10_MULTI_INSTRUMENT_CONTRACT.md. This addendum does not change the read-only nature of the Stage 1–4 audit.
