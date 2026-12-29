@@ -16,7 +16,6 @@ from momentum_research_lab.optimization.results import OptimizationResult
 from momentum_research_lab.optimization.validation import RiskDecision, RiskValidationReport
 from momentum_research_lab.portfolio.account import PortfolioAccount
 from momentum_research_lab.portfolio.journal import LedgerJournalSnapshot
-from momentum_research_lab.portfolio.transactions import LedgerTransaction
 from momentum_research_lab.portfolio.ledger import LedgerState
 from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
@@ -374,6 +373,10 @@ class CrossStageReconciliationEngine:
             and snapshot.ledger_sequence == state.ledger_sequence
             and snapshot.realized_pnl == state.realized_pnl
             and snapshot.total_fees == state.total_fees
+            and snapshot.inventory_value
+            == sum((item.market_value or Decimal(0) for item in snapshot.positions), Decimal(0))
+            and snapshot.unrealized_pnl
+            == sum((item.unrealized_pnl or Decimal(0) for item in snapshot.positions), Decimal(0))
             and ledger_positions == snapshot_positions
         )
         return self._logical(definition, "account + ledger state", "account snapshot", passed, "snapshot identity, cash, inventory, realized PnL, fees and sequence reconcile to the authoritative ledger")
@@ -475,7 +478,13 @@ class CrossStageReconciliationEngine:
             and plan.decision_ts_ns == proposal.decision_ts_ns
             and plan.eligible_execution_ts_ns == proposal.eligible_execution_ts_ns
             and plan.dataset_revision_id == str(proposal.dataset_revision_id)
-            and all(item.proposal_id == proposal.proposal_id for item in intents)
+            and all(
+                item.proposal_id == proposal.proposal_id
+                and item.decision_ts_ns == proposal.decision_ts_ns
+                and item.eligible_execution_timestamp_ns == proposal.eligible_execution_ts_ns
+                and item.dataset_revision_id == proposal.dataset_revision_id
+                for item in intents
+            )
         )
         return self._logical(definition, proposal.proposal_id, plan.proposal_id, passed, "Stage 6 plan and intents retain Stage 5 proposal, decision, execution and dataset revision identity")
 
@@ -626,13 +635,24 @@ class CrossStageReconciliationEngine:
 
     def _oms_transition_chain(self, definition: InvariantDefinition, evidence: ReconciliationEvidence) -> InvariantResult:
         transitions = evidence.oms_transitions
-        if transitions is None:
-            return self._indeterminate(definition, "OMS transition history is missing")
+        if transitions is None or evidence.oms_orders is None:
+            return self._indeterminate(definition, "OMS transition or order evidence is missing")
+        known_orders = {str(item.intent.order_id) for item in evidence.oms_orders}
+        if known_orders and not transitions:
+            return self._logical(
+                definition,
+                "one ordered transition chain per OMS order",
+                "no transition records",
+                False,
+                "OMS orders exist but their transition history is missing",
+            )
         previous_by_order: dict[str, OrderTransition] = {}
         seen_events: set[tuple[str, str]] = set()
         mismatches: list[str] = []
         for transition in transitions:
             key = transition.order_id
+            if key not in known_orders:
+                mismatches.append(f"{key}:transition-without-order")
             event_key = (key, transition.event_id)
             if event_key in seen_events:
                 mismatches.append(f"{key}:duplicate-event:{transition.event_id}")
