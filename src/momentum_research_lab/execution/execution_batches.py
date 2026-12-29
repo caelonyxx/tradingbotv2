@@ -51,6 +51,14 @@ class ExecutionBatch:
     status: ExecutionBatchStatus = ExecutionBatchStatus.READY
     same_timestamp_phase_ordered: bool = False
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.same_timestamp_phase_ordered, bool):
+            raise TypeError("same_timestamp_phase_ordered must be boolean")
+        if self.execution_timestamp_ns < self.decision_timestamp_ns:
+            raise ValueError("execution batch cannot execute before its decision")
+        if (self.execution_timestamp_ns == self.decision_timestamp_ns) != self.same_timestamp_phase_ordered:
+            raise ValueError("same-timestamp execution requires explicit phase-order authorization")
+
 
 def _validate_sell_intents(
     plan: RebalancePlan,
