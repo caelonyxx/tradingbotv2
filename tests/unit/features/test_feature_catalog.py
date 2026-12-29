@@ -62,3 +62,20 @@ def test_initial_feature_catalog_rejects_unsupported_fixed_profiles() -> None:
         assert "EWMA profile is fixed" in str(error)
     else:
         raise AssertionError("unsupported EWMA profile must be rejected")
+
+
+def test_initial_feature_catalog_rejects_nonbaseline_volume_and_regime_windows() -> None:
+    from momentum_research_lab.config.models import FeatureLibraryConfig
+
+    cases = (
+        (FeatureLibraryConfig(volume_zscore_window=20), "volume anomaly profile"),
+        (FeatureLibraryConfig(drawdown_window=60), "rolling drawdown profile"),
+        (FeatureLibraryConfig(volatility_regime_window=126), "volatility regime profile"),
+    )
+    for config, expected in cases:
+        try:
+            register_initial_feature_library(FeatureRegistry(), config)
+        except ValueError as error:
+            assert expected in str(error)
+        else:
+            raise AssertionError(f"unsupported profile should fail: {expected}")
