@@ -968,6 +968,11 @@ class OrderManager:
         if len(references) != len(batch.execution_price_references):
             raise ValueError("execution batch contains duplicate price references")
 
+        all_intents = tuple(batch.ordered_sell_intents) + tuple(batch.original_buy_intents)
+        order_keys = tuple(item.idempotency_key for item in all_intents)
+        if any(key is None for key in order_keys) or len(order_keys) != len(set(order_keys)):
+            raise ValueError("execution batch requires unique nonempty order idempotency keys")
+
         eligible_intents = tuple(batch.eligible_sell_intents) + tuple(batch.scaled_buy_intents)
         for intent in eligible_intents:
             price = references.get(intent.instrument_id)
