@@ -12,6 +12,7 @@ from momentum_research_lab.domain.identifiers import (
     RunId,
 )
 from momentum_research_lab.domain.instruments import InstrumentIdentity, InstrumentMetadataRecord
+from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import Quantity, TimestampNs
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.errors import (
@@ -97,8 +98,8 @@ class RebalancePlanner:
             {key for key, value in targets.items() if value > 0}.union(current),
             key=str,
         )
-        sells = []
-        buys = []
+        sells: list[OrderIntent] = []
+        buys: list[OrderIntent] = []
         rejections: list[PlanningRejection] = []
         for instrument_id in relevant_ids:
             target_weight = targets.get(instrument_id, Decimal(0))
