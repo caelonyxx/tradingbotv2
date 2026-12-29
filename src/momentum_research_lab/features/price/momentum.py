@@ -15,6 +15,7 @@ from momentum_research_lab.computation.buffers.ring_buffer import (
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.features.base import (
+    FeatureState,
     FeatureComputation,
     FeatureState,
     FeatureStateSnapshot,
@@ -369,7 +370,7 @@ class MomentumWindowFeature:
         self,
         observation: FeatureObservation,
         dependencies: tuple[FeatureResult, ...],
-        state: PriceWindowState | None,
+        state: FeatureState | None,
     ) -> FeatureComputation:
         if dependencies:
             raise ValueError("momentum window feature has no feature dependencies")
