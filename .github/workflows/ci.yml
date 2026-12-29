@@ -9,12 +9,14 @@ on:
       - "stage-4/**"
       - "stage-5/**"
       - "stage-6/**"
+      - "stage-7/**"
   pull_request:
     branches:
       - "main"
       - "stage-2/**"
       - "stage-3/**"
       - "stage-4/**"
+      - "stage-7/**"
   workflow_dispatch:
 
 permissions:
