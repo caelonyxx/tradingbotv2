@@ -1438,3 +1438,133 @@ def test_checkpoint_and_transition_versions_reject_boolean_values() -> None:
     with pytest.raises(ValueError, match="unsupported"):
         replace(_valid_transition(), transition_version=True)
 
+
+
+def test_lifecycle_acknowledgment_runs_through_stage4_event_scheduler() -> None:
+    manager = _new_manager()
+    record = manager.submit(_intent(), TimestampNs(11))
+    payload = OrderLifecyclePayload(
+        str(record.intent.order_id), "ack-event-1", accepted_quantity="1"
+    )
+    event = manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_ACKNOWLEDGED, payload, TimestampNs(12)
+    )
+    duplicate = manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_ACKNOWLEDGED, payload, TimestampNs(12)
+    )
+    assert duplicate.event_id == event.event_id
+    step = manager.process_next()
+    assert step is not None
+    updated = manager.get_order(record.intent.order_id)
+    assert updated.state is OrderState.ACKED
+    assert updated.accepted_quantity.amount == Decimal("1")
+    assert manager.process_next() is None
+
+
+def test_cancel_request_and_acknowledgment_are_idempotent_stage4_events() -> None:
+    manager, record = _active_manager()
+    request = OrderLifecyclePayload(str(record.intent.order_id), "cancel-request-1")
+    acknowledgment = OrderLifecyclePayload(str(record.intent.order_id), "cancel-ack-1")
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_CANCEL_REQUESTED, request, TimestampNs(13)
+    )
+    manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED, acknowledgment, TimestampNs(14)
+    )
+    manager.process_next()
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.CANCELED
+    manager.schedule_lifecycle_event(
+        EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED, acknowledgment, TimestampNs(14)
+    )
+    assert manager.process_next() is None
+    assert manager.get_order(record.intent.order_id).state is OrderState.CANCELED
+
+
+def test_replace_request_and_acknowledgment_are_stage4_events() -> None:
+    manager, record = _active_manager()
+    request = OrderLifecyclePayload(
+        str(record.intent.order_id), "replace-request-1",
+        client_order_id="client-replaced", requested_leaves_quantity="1"
+    )
+    acknowledgment = OrderLifecyclePayload(
+        str(record.intent.order_id), "replace-ack-1", replacement_sequence=1
+    )
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_REPLACE_REQUESTED, request, TimestampNs(13)
+    )
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_REPLACED, acknowledgment, TimestampNs(14)
+    )
+    manager.process_next()
+    manager.process_next()
+    updated = manager.get_order(record.intent.order_id)
+    assert updated.client_order_id == "client-replaced"
+    assert updated.original_client_order_id == record.client_order_id
+    assert updated.accepted_quantity.amount == Decimal("2")
+    assert updated.leaves_quantity.amount == Decimal("1")
+
+
+def test_replace_rejection_and_order_rejection_use_stage4_events() -> None:
+    manager, record = _active_manager()
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_REPLACE_REQUESTED,
+        OrderLifecyclePayload(
+            str(record.intent.order_id), "replace-request-2",
+            client_order_id="client-rejected", requested_leaves_quantity="1"
+        ),
+        TimestampNs(13),
+    )
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_REPLACE_REJECTED,
+        OrderLifecyclePayload(
+            str(record.intent.order_id), "replace-reject-2", replacement_sequence=1
+        ),
+        TimestampNs(14),
+    )
+    manager.process_next()
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.ACKED
+    pending = _new_manager()
+    rejected = pending.submit(_intent(), TimestampNs(11))
+    pending.schedule_lifecycle_event(
+        EventType.OMS_ORDER_REJECTED,
+        OrderLifecyclePayload(
+            str(rejected.intent.order_id), "reject-event-1",
+            rejection_code=OrderRejectionCode.INVALID_PROPOSAL.value,
+            reason="external validation rejection",
+        ),
+        TimestampNs(12),
+    )
+    pending.process_next()
+    assert pending.get_order(rejected.intent.order_id).state is OrderState.REJECTED
+
+
+def test_expiration_and_recovery_are_stage4_lifecycle_events() -> None:
+    manager, record = _active_manager()
+    manager.schedule_lifecycle_event(
+        EventType.ORDER_EXPIRED,
+        OrderLifecyclePayload(
+            str(record.intent.order_id), "expiry-event-1", reason="no eligible open"
+        ),
+        TimestampNs(20),
+    )
+    manager.process_next()
+    assert manager.get_order(record.intent.order_id).state is OrderState.EXPIRED
+    recovery, record2 = _active_manager()
+    recovery.schedule_lifecycle_event(
+        EventType.OMS_ORDER_ORPHANED,
+        OrderLifecyclePayload(
+            str(record2.intent.order_id), "orphan-event-1", reason="restart gap"
+        ),
+        TimestampNs(13),
+    )
+    recovery.process_next()
+    recovery.schedule_lifecycle_event(
+        EventType.OMS_ORDER_RECONCILED,
+        OrderLifecyclePayload(str(record2.intent.order_id), "reconcile-event-1"),
+        TimestampNs(14),
+    )
+    recovery.process_next()
+    assert recovery.get_order(record2.intent.order_id).state is OrderState.ACKED
+
