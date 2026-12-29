@@ -47,6 +47,29 @@ class FeatureComputation:
     exact_sign: int | None = None
     available_at_ns: TimestampNs | None = None
     input_record_ids: tuple[str, ...] = ()
+    dependency_result_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.input_count < 0 or self.warmup_required < 0 or self.warmup_observed < 0:
+            raise ValueError("feature computation counts must be nonnegative")
+        if self.warmup_observed > self.warmup_required:
+            raise ValueError("feature warm-up observed count cannot exceed requirement")
+        if self.validity.is_valid and self.value is None:
+            raise ValueError("valid feature computation returned no value")
+        if not self.validity.is_valid and self.value is not None:
+            raise ValueError("invalid feature computation cannot contain a substitute value")
+        if isinstance(self.value, float) and not math.isfinite(self.value):
+            raise ValueError("feature computation value must be finite")
+        if self.exact_sign is not None and (
+            isinstance(self.exact_sign, bool) or self.exact_sign not in {-1, 0, 1}
+        ):
+            raise ValueError("feature exact sign must be -1, 0, 1 or None")
+        for values, label in (
+            (self.input_record_ids, "input record IDs"),
+            (self.dependency_result_ids, "dependency result IDs"),
+        ):
+            if len(values) != len(set(values)) or any(not item for item in values):
+                raise ValueError(f"feature {label} must be unique and nonempty")
 
 
 class Feature(Protocol):

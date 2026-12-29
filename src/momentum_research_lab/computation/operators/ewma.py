@@ -40,6 +40,31 @@ class EWMAVariance(BaseOperator):
     def _reset_state(self) -> None:
         self._mean = self._variance = 0.0
 
+    def seed_zero_mean_variance(
+        self, variance: float, timestamp_ns: int | None = None
+    ) -> OperatorResult:
+        """Seed a zero-mean EWMA from a separately defined initial variance.
+
+        The seed is treated as the operator's first accepted state. The next
+        update applies the ordinary EWMA recurrence to the next observation.
+        """
+        if self.mean_treatment is not EWMAMeanTreatment.ZERO_MEAN:
+            raise ValueError("variance seeding is only defined for ZERO_MEAN EWMA")
+        if self.accepted_count != 0:
+            raise ValueError("EWMA variance can only be seeded before the first update")
+        if isinstance(variance, bool) or not isinstance(variance, (int, float)):
+            raise ValueError("seed variance must be a finite nonnegative number")
+        seed = float(variance)
+        if not math.isfinite(seed) or seed < 0:
+            raise ValueError("seed variance must be a finite nonnegative number")
+        timestamp = self._check_timestamp(timestamp_ns)
+        self._mean = 0.0
+        self._variance = seed
+        self.accepted_count = 1
+        self.last_timestamp_ns = timestamp
+        self.last_status = OperatorStatus.VALID
+        return self.current()
+
     def update(self, value: float | int | None, timestamp_ns: int | None = None) -> OperatorResult:
         observation = self._prepare(value, timestamp_ns)
         if observation is None:

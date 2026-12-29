@@ -1,6 +1,6 @@
 # Stage 5.1 — Feature Registry and Orchestration Contract
 
-**Status:** IMPLEMENTATION IN PROGRESS  
+**Status:** ACCEPTED — Python 3.11/3.12/3.13 quality gates passed on 2026-12-29  
 **Authority:** Stage 5 specification, subject to Stage 1–4 precedence
 
 ## 1. Scope

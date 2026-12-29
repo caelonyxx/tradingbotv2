@@ -31,6 +31,7 @@ from momentum_research_lab.features.metadata import (
 )
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
+from momentum_research_lab.features.window_state import PriceWindowState
 
 LOOKBACK_PERIODS = 28
 REQUIRED_CLOSES = LOOKBACK_PERIODS + 1
@@ -317,3 +318,154 @@ class Momentum28Feature:
             available_at_ns=deque(maxlen=REQUIRED_CLOSES),
             source_record_ids=deque(maxlen=REQUIRED_CLOSES),
         )
+
+
+class MomentumWindowFeature:
+    """Generic N-day close momentum for registered windows other than the 28D baseline."""
+
+    implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:momentum-window-v1"
+
+    def __init__(self, window: int) -> None:
+        if isinstance(window, bool) or not isinstance(window, int) or window <= 0:
+            raise ValueError("momentum window must be a positive integer")
+        if window == LOOKBACK_PERIODS:
+            raise ValueError("use Momentum28Feature for the reference 28-day strategy feature")
+        self.window = window
+        self.required_closes = window + 1
+        self.feature_id = FeatureId(f"momentum.close_return.{window}d")
+        self.metadata = FeatureMetadata(
+            feature_id=self.feature_id,
+            feature_version="1.0.0",
+            feature_name=f"{window}-day close momentum",
+            description=(
+                f"Close-to-close simple return over exactly {window} contiguous daily intervals."
+            ),
+            category=FeatureCategory.MOMENTUM,
+            output_type=FeatureValueType.NUMERIC,
+            output_unit="decimal_return",
+            dependencies=(),
+            required_market_fields=("close",),
+            lookback_count=self.required_closes,
+            warmup_count=self.required_closes,
+            window_semantics=WindowSemantics.CONSECUTIVE_DAILY_OBSERVATIONS,
+            stateful=True,
+            frequency="1d",
+            missing_data_policy=MissingDataPolicy.REQUIRE_CONTIGUOUS_DAILY_OBSERVATIONS,
+            availability_policy=AvailabilityPolicy.MAXIMUM_INPUT_AVAILABILITY,
+            numerical_dtype="float64",
+            numerical_tolerance_profile="float64_relative_1e-12_absolute_1e-14",
+            implementation_reference="features.price.momentum.MomentumWindowFeature",
+            formula_reference=f"stage-5:F03:{window}d",
+        )
+
+    def initialize(self, observation: FeatureObservation) -> PriceWindowState:
+        return PriceWindowState(
+            RingBuffer(self.required_closes),
+            deque(maxlen=self.required_closes),
+            deque(maxlen=self.required_closes),
+            deque(maxlen=self.required_closes),
+        )
+
+    def update(
+        self,
+        observation: FeatureObservation,
+        dependencies: tuple[FeatureResult, ...],
+        state: FeatureState | None,
+    ) -> FeatureComputation:
+        if dependencies:
+            raise ValueError("momentum window feature has no feature dependencies")
+        if not isinstance(state, PriceWindowState) or state.buffer.capacity != self.required_closes:
+            raise ValueError("momentum window state is incompatible with its configured period")
+        close = observation.bar.close.amount
+        if not isinstance(close, Decimal) or not close.is_finite() or close <= 0:
+            return self._invalid(
+                state, "CLOSE_NOT_POSITIVE_FINITE", "close must be positive and finite"
+            )
+        close_float = float(close)
+        if not math.isfinite(close_float) or close_float <= 0:
+            return self._invalid(
+                state,
+                "CLOSE_NOT_REPRESENTABLE",
+                "close cannot be represented as a positive finite float64",
+                FeatureValidityStatus.NUMERICALLY_UNSTABLE,
+            )
+        state.append(
+            close_float,
+            str(close),
+            observation.context.available_at_ns,
+            observation.context.observation_ts_ns,
+            observation.source_record_id,
+        )
+        count = len(state.buffer)
+        if count < self.required_closes:
+            return FeatureComputation(
+                None,
+                FeatureValidity(
+                    FeatureValidityStatus.WARMING_UP,
+                    "INSUFFICIENT_CLOSE_HISTORY",
+                    f"{self.required_closes} consecutive daily closes are required",
+                ),
+                count,
+                self.required_closes,
+                count,
+                state,
+                available_at_ns=state.latest_availability,
+                input_record_ids=tuple(state.source_record_ids),
+            )
+        previous = state.buffer.to_tuple()[0]
+        current = state.buffer.to_tuple()[-1]
+        value = current / previous - 1.0
+        if not math.isfinite(value):
+            return self._invalid(
+                state,
+                "MOMENTUM_NOT_FINITE",
+                "momentum calculation produced a non-finite float64",
+                FeatureValidityStatus.NUMERICALLY_UNSTABLE,
+            )
+        previous_decimal = Decimal(state.decimal_values[0])
+        current_decimal = Decimal(state.decimal_values[-1])
+        exact_sign = (
+            1
+            if current_decimal > previous_decimal
+            else -1
+            if current_decimal < previous_decimal
+            else 0
+        )
+        return FeatureComputation(
+            value,
+            FeatureValidity(FeatureValidityStatus.VALID),
+            self.required_closes,
+            self.required_closes,
+            self.required_closes,
+            state,
+            exact_sign=exact_sign,
+            available_at_ns=state.latest_availability,
+            input_record_ids=tuple(state.source_record_ids),
+        )
+
+    def _invalid(
+        self,
+        state: PriceWindowState,
+        reason_code: str,
+        reason: str,
+        status: FeatureValidityStatus = FeatureValidityStatus.INVALID_INPUT,
+    ) -> FeatureComputation:
+        state.buffer.clear()
+        state.available_at_ns.clear()
+        state.source_record_ids.clear()
+        state.decimal_values.clear()
+        return FeatureComputation(
+            None,
+            FeatureValidity(status, reason_code, reason),
+            0,
+            self.required_closes,
+            0,
+            state,
+        )
+
+    def restore_state(self, snapshot: FeatureStateSnapshot) -> PriceWindowState:
+        state = PriceWindowState.restore(snapshot)
+        if state.buffer.capacity != self.required_closes:
+            raise ValueError("momentum window snapshot period mismatch")
+        return state
