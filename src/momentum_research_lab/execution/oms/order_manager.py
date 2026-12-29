@@ -844,51 +844,86 @@ class OrderManager:
             self.scheduler.schedule(event)
         return events
 
-    def schedule_batch(self, batch: object) -> tuple[EventEnvelope, ...]:
-        """Schedule sells before buys in canonical instrument order at one execution boundary."""
-        execution_timestamp = getattr(batch, "execution_timestamp_ns")
-        references = dict(getattr(batch, "execution_price_references"))
-        sells = tuple(
-            sorted(
-                getattr(batch, "eligible_sell_intents"),
-                key=lambda item: (str(item.instrument_id), str(item.order_id)),
-            )
-        )
-        buys = tuple(
-            sorted(
-                getattr(batch, "scaled_buy_intents"),
-                key=lambda item: (str(item.instrument_id), str(item.order_id)),
-            )
-        )
-        events: list[EventEnvelope] = []
-        for priority, intents in ((0, sells), (1, buys)):
-            for intent in intents:
-                if intent.eligible_execution_timestamp_ns is None or (
-                    intent.eligible_execution_timestamp_ns.value != execution_timestamp
-                ):
-                    raise ValueError("execution batch contains an intent at another boundary")
-                price = references.get(intent.instrument_id)
-                if price is None:
-                    raise ValueError("execution batch is missing an exact eligible open reference")
-                if price.timestamp_ns.value != execution_timestamp:
-                    raise ValueError("execution batch price reference is at another boundary")
-                if intent.dataset_revision_id != price.dataset_revision_id:
-                    raise ValueError("execution batch price revision differs from order intent")
-                record = self._orders.get(str(intent.order_id))
-                if record is None:
-                    record = self.submit(intent, intent.decision_ts_ns)
-                if record.state is OrderState.NEW_PENDING:
-                    record = self.acknowledge(intent.order_id, intent.decision_ts_ns)
-                if record.state not in (
-                    OrderState.ACKED,
-                    OrderState.PARTIALLY_FILLED,
-                ):
-                    raise ValueError("execution batch contains an order that is not accepted")
-                events.extend(
-                    self.schedule_fills(intent.order_id, price, source_priority=priority)
-                )
-        return tuple(events)
+    def schedule_batch(self, batch: ExecutionBatch) -> tuple[EventEnvelope, ...]:
+        """Schedule sells, then a cash-gated batch barrier; buys are derived after sell commits."""
+        if not isinstance(batch, ExecutionBatch):
+            raise TypeError("schedule_batch requires a canonical ExecutionBatch")
+        batch_id = batch.batch_id
+        existing_plan = self._pending_batch_plans.get(batch_id)
+        if existing_plan is not None:
+            if existing_plan.batch != batch:
+                raise ValueError("execution batch ID was reused with conflicting content")
+            return existing_plan.events
 
+        execution_timestamp = batch.execution_timestamp_ns
+        references = dict(batch.execution_price_references)
+        sells = tuple(sorted(
+            batch.eligible_sell_intents,
+            key=lambda item: (str(item.instrument_id), str(item.order_id)),
+        ))
+        buys = tuple(sorted(
+            batch.scaled_buy_intents,
+            key=lambda item: (str(item.instrument_id), str(item.order_id)),
+        ))
+        all_intents = sells + buys
+        all_order_ids = tuple(str(item.order_id) for item in all_intents)
+        if len(all_order_ids) != len(set(all_order_ids)):
+            raise ValueError("execution batch contains duplicate order IDs")
+        if any(
+            item.eligible_execution_timestamp_ns is None
+            or item.eligible_execution_timestamp_ns.value != execution_timestamp
+            for item in all_intents
+        ):
+            raise ValueError("execution batch contains an intent at another boundary")
+
+        for intent in all_intents:
+            price = references.get(intent.instrument_id)
+            if price is None or price.timestamp_ns.value != execution_timestamp:
+                raise ValueError("execution batch is missing an exact eligible open reference")
+            if intent.dataset_revision_id != price.dataset_revision_id:
+                raise ValueError("execution batch price revision differs from order intent")
+            current = self._orders.get(str(intent.order_id))
+            if current is None:
+                current = self.submit(intent, intent.decision_ts_ns)
+            if current.state is OrderState.NEW_PENDING and intent.side is OrderSide.SELL:
+                current = self.acknowledge(intent.order_id, intent.decision_ts_ns)
+            if intent.side is OrderSide.SELL and current.state not in (
+                OrderState.ACKED, OrderState.PARTIALLY_FILLED
+            ):
+                raise ValueError("eligible sell order is not accepted")
+            if intent.side is OrderSide.BUY and current.state not in (
+                OrderState.NEW_PENDING, OrderState.ACKED
+            ):
+                raise ValueError("buy order is not pending affordability approval")
+
+        sell_events: list[EventEnvelope] = []
+        for intent in sells:
+            sell_events.extend(
+                self.schedule_fills(intent.order_id, references[intent.instrument_id], source_priority=0)
+            )
+
+        ready_event = self._build_buy_batch_ready_event(
+            batch_id, TimestampNs(execution_timestamp)
+        )
+        self.scheduler.schedule(ready_event)
+        events = tuple(sell_events + [ready_event])
+        pending_ids = tuple(str(item.event_id) for item in events)
+        plan = PendingBatchPlan(
+            batch=batch,
+            timestamp_ns=TimestampNs(execution_timestamp),
+            sell_order_ids=tuple(str(item.order_id) for item in sells),
+            buy_order_ids=tuple(str(item.order_id) for item in buys),
+            all_order_ids=all_order_ids,
+            price_references=tuple(sorted(
+                batch.execution_price_references, key=lambda item: str(item[0])
+            )),
+            pending_event_ids=pending_ids,
+            events=events,
+        )
+        self._pending_batch_plans[batch_id] = plan
+        for item in events:
+            self._batch_event_to_batch[str(item.event_id)] = batch_id
+        return events
 
     def schedule_lifecycle_event(
         self,
