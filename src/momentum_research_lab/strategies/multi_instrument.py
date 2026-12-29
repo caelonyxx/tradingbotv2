@@ -18,6 +18,7 @@ from momentum_research_lab.domain.instruments import InstrumentIdentity, Instrum
 from momentum_research_lab.domain.primitives import PortfolioWeight, TimestampNs
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
 from momentum_research_lab.strategies.context import StrategyContext
+from momentum_research_lab.strategies.momentum_28d.timing import next_daily_open_at_or_after
 from momentum_research_lab.strategies.registry import StrategyRegistry
 from momentum_research_lab.strategies.results import StrategyDecision
 from momentum_research_lab.strategies.validation import StrategyValidationError
@@ -297,6 +298,8 @@ class MultiInstrumentProposalEngine:
         configuration_hash: str,
         universe_revision: str,
     ) -> ProposalOutcome:
+        if eligible_execution_ts_ns != next_daily_open_at_or_after(decision_ts_ns):
+            raise ValueError("proposal must be eligible at the first UTC daily open after decision")
         ordered_universe = tuple(
             sorted(universe, key=lambda item: str(item.identity.instrument_id))
         )
