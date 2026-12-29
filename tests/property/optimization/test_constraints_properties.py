@@ -33,6 +33,7 @@ def test_gross_l1_turnover_equals_absolute_weight_delta(
     report = evaluator.evaluate(
         ConstraintEvaluationInput(
             TimestampNs(1),
+            "property-snapshot",
             (AllocationWeight(A, target),),
             (AllocationWeight(A, current),),
             (InstrumentEligibility(A, True, SignalDirection.LONG),),
