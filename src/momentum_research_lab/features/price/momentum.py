@@ -319,4 +319,5 @@ class Momentum28Feature:
             ring_buffer=RingBuffer(REQUIRED_CLOSES),
             decimal_closes=deque(maxlen=REQUIRED_CLOSES),
             available_at_ns=deque(maxlen=REQUIRED_CLOSES),
+            source_record_ids=deque(maxlen=REQUIRED_CLOSES),
         )
