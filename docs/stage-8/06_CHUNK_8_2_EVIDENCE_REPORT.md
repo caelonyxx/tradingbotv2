@@ -60,7 +60,7 @@ The accepted Stage 3 public adapter and current Stage 5 feature library expose d
 
 ### Full historical backtest — carried from Stage 8.1
 
-The missing Stage 4 backtest/equity-curve/trade-aggregation/performance-metrics subsystem remains INDETERMINATE / HIGH severity as recorded in 03_STAGE_4_BACKTESTING_CALCULATION_GAP.md.
+Stage 6.5 now implements and independently validates the backtest/equity-curve/trade-aggregation/performance-metrics subsystem in draft PR #38 (commit `88ac01a29ae53fb4bfa4a8934a088a20db583341`; run `52546019072`). It is not integrated into this Stage 8 release candidate, and the Stage 8.2 temporal auditor has not yet been rerun against it. End-to-end temporal evidence remains INDETERMINATE / HIGH for this release candidate as recorded in 03_STAGE_4_BACKTESTING_CALCULATION_GAP.md.
 
 ## 6. Decision
 
