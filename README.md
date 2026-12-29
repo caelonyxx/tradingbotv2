@@ -6,7 +6,7 @@ Momentum Research Lab (MRL) is an offline historical quantitative research and m
 
 - Stages 1–3: accepted with documented limitations.
 - Stage 4: accepted with documented limitations; chunks 4.1–4.5 merged and post-merge Python 3.11/3.12/3.13 CI passed.
-- Stage 5: in progress. Chunks 5.1–5.3 (feature registry/orchestration, 28-day momentum strategy, and quantitative feature library) are implemented and have passed the Python 3.11/3.12/3.13 quality matrix. Chunk 5.4 is not started: D-042 records a Stage 1 versus Stage 5 completeness-policy conflict that requires owner resolution before multi-instrument portfolio proposals can be implemented.
+- Stage 5: in progress. Chunks 5.1–5.3 (feature registry/orchestration, 28-day momentum strategy, and quantitative feature library) are merged and accepted. Chunk 5.4 is underway on a feature branch under owner-approved ADR D-042, preserving Stage 1 invalid-instrument exclusion and valid-instrument continuation. Its acceptance gates remain pending.
 
 See [Master Plan](MASTER_PLAN.md), [Stage 4 completion report](docs/stage-4/STAGE_4_COMPLETION_REPORT.md), the [Stage 5 readiness audit](docs/stage-5/00_STAGE_READINESS_AUDIT.md), and [Stage 5 implementation traceability](docs/stage-5/09_IMPLEMENTATION_TRACEABILITY.md).
 
