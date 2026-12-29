@@ -144,7 +144,7 @@ The latest observed main workflow run `52416052566` for `0af0fdb5934a3cc92ee3edd
 
 | Chunk | Readiness | Blocking dependency / work |
 |---|---|---|
-| 5.1 Feature registry and execution framework | IMPLEMENTED — PRE-MERGE CI PASS | Pull request merge and post-merge main validation remain; SciPy is intentionally deferred to the numerical reference chunk |
+| 5.1 Feature registry and execution framework | ACCEPTED | PR #17 merged; post-merge main CI passed on Python 3.11–3.13; SciPy intentionally deferred to the numerical-reference chunk |
 | 5.2 28-day momentum migration | DEPENDS ON 5.1 | No Stage 5 strategy implementation exists; correct legacy source revision not identified for source-level regression |
 | 5.3 Feature library | DEPENDS ON 5.1 | Implement formulas/references and explicit EWMA seed adapter; quote-volume availability is data-dependent |
 | 5.4 Multi-instrument engine | DEPENDS ON 5.1–5.3 | Historical universe evidence is incomplete for some instruments; implement explicit UNKNOWN handling and both completeness policies |
@@ -161,9 +161,9 @@ The latest observed main workflow run `52416052566` for `0af0fdb5934a3cc92ee3edd
 
 ## 11. Readiness decision
 
-**5.1: IMPLEMENTED — PRE-MERGE VALIDATION PASS.** The feature registry, dependency graph, typed parameters/context/results, validity propagation, cache, lineage, snapshots, strict-PIT BAR_CLOSE adapter and typed derived events are implemented. The full 667-test suite passed. Coverage: Stage 5 feature framework 98.74%, Stage 4 computation 96.75%, event engine 99.87%, scheduler 97.84% and replay 97.74%. Ruff, strict mypy and Python 3.11–3.13 checks passed on the feature branch. The integration suite also exposed a Stage 4 rolling-covariance numerical-stability edge; D-037 records the behavior-preserving bounded-window rebase fix, with no formula or tolerance change. Merge and post-merge main validation remain before declaring 5.1 accepted.
+**5.1: ACCEPTED.** PR #17 merged as `93ead35c2552ca16ded5ac4293512189934da08f`; post-merge main CI run `52423010642` passed on Python 3.11–3.13. The feature registry, dependency graph, typed parameters/context/results, validity propagation, cache, lineage, snapshots, strict-PIT BAR_CLOSE adapter and typed derived events are implemented. Validation: 667 tests; Stage 5 feature framework 98.74%, Stage 4 computation 96.75%, event engine 99.87%, scheduler 97.84%, replay 97.74%; Ruff and strict mypy passed. D-037 records the behavior-preserving Stage 4 rolling-covariance stability fix discovered during integration; the mathematical formula and tolerances are unchanged.
 
-**5.2–5.4: SEQUENCED, NOT YET RELEASE-READY.** Proceed in order after 5.1 is merged and post-merge validation passes.
+**5.2: NEXT.** Begin with a read-only audit of the original legacy 28-period momentum implementation and verify Stage 1–4 contracts before migration. **5.3–5.4: SEQUENCED, NOT YET RELEASE-READY.** Proceed in order after their prerequisites pass.
 
 **Stage 6: NOT AUTHORIZED / NOT STARTED.**
 
