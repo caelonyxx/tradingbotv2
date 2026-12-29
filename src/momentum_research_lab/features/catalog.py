@@ -1,5 +1,7 @@
 """Explicit registration of the initial Stage 5 quantitative feature library."""
 
+from decimal import Decimal
+
 from momentum_research_lab.config.models import FeatureLibraryConfig
 from momentum_research_lab.features.base import Feature
 from momentum_research_lab.features.parameters import FeatureParameterSchema
@@ -39,7 +41,7 @@ def register_initial_feature_library(
 ) -> FeatureRegistrySnapshot:
     """Register every explicitly specified initial feature; never auto-register on import."""
     settings = config or FeatureLibraryConfig()
-    if settings.ewma_decay != 0.94 or settings.ewma_initialization_count != 30:
+    if settings.ewma_decay != Decimal("0.94") or settings.ewma_initialization_count != 30:
         raise ValueError("initial EWMA profile is fixed at decay 0.94 and 30-return seed")
     if settings.volume_zscore_window != 30:
         raise ValueError("initial causal quote-volume anomaly profile is fixed at 30 days")
