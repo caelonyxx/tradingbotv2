@@ -3,7 +3,7 @@
 **Project:** Momentum Research Lab / TradingBotV2  
 **Chunk:** 7.3 — Independent Risk Validation and Decision  
 **Branch:** `stage-7/chunk-7.3-independent-risk-validation`  
-**Status:** Design derived from the accepted Stage 7.1/7.2 contracts and Stage 7 readiness audit.
+**Status:** IMPLEMENTED AND ACCEPTED — see [06_CHUNK_7_3_ACCEPTANCE_REPORT.md](06_CHUNK_7_3_ACCEPTANCE_REPORT.md).
 
 ## 1. Ownership and non-negotiable boundaries
 
