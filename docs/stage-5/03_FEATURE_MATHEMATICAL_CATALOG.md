@@ -47,3 +47,8 @@ No feature in this catalog is a claim of predictive profitability. Regime output
 ## Verification contract
 
 The catalog's independent reference implementations are maintained under `features/references/`. Acceptance requires direct-formula differential tests, explicit first-valid-index assertions, invalid-input and gap-reset tests, snapshot restoration, and future-observation perturbation checks. No feature is accepted solely because its implementation returns finite values.
+
+
+## Numerical dependency profile
+
+The Stage 5 runtime dependency profile declares NumPy and SciPy explicitly. Feature definitions continue to use the Stage 4 operator contracts where specified; adding SciPy does not authorize replacing those operators or changing the mathematical conventions documented above.
