@@ -144,7 +144,7 @@ The latest observed main workflow run `52416052566` for `0af0fdb5934a3cc92ee3edd
 
 | Chunk | Readiness | Blocking dependency / work |
 |---|---|---|
-| 5.1 Feature registry and execution framework | READY TO IMPLEMENT | Add typed framework, event payloads, configuration, cache/lineage/snapshot contracts, comparator and SciPy dependency |
+| 5.1 Feature registry and execution framework | IMPLEMENTED — PRE-MERGE CI PASS | Pull request merge and post-merge main validation remain; SciPy is intentionally deferred to the numerical reference chunk |
 | 5.2 28-day momentum migration | DEPENDS ON 5.1 | No Stage 5 strategy implementation exists; correct legacy source revision not identified for source-level regression |
 | 5.3 Feature library | DEPENDS ON 5.1 | Implement formulas/references and explicit EWMA seed adapter; quote-volume availability is data-dependent |
 | 5.4 Multi-instrument engine | DEPENDS ON 5.1–5.3 | Historical universe evidence is incomplete for some instruments; implement explicit UNKNOWN handling and both completeness policies |
@@ -161,9 +161,9 @@ The latest observed main workflow run `52416052566` for `0af0fdb5934a3cc92ee3edd
 
 ## 11. Readiness decision
 
-**5.1: READY TO IMPLEMENT.** All required upstream foundations are present, and the identified gaps are Stage 5-owned additions or explicit integration adapters. Do not modify accepted Stage 1–4 semantics to work around them.
+**5.1: IMPLEMENTED — PRE-MERGE VALIDATION PASS.** The feature registry, dependency graph, typed parameters/context/results, validity propagation, cache, lineage, snapshots, strict-PIT BAR_CLOSE adapter and typed derived events are implemented. The full 667-test suite, the Stage 5 feature-framework coverage gate (98.74%), Stage 4 coverage gates, Ruff, strict mypy and Python 3.11–3.13 checks passed on the feature branch. Merge and post-merge main validation remain before declaring 5.1 accepted.
 
-**5.2–5.4: SEQUENCED, NOT YET RELEASE-READY.** Proceed only after their stated prerequisites pass.
+**5.2–5.4: SEQUENCED, NOT YET RELEASE-READY.** Proceed in order after 5.1 is merged and post-merge validation passes.
 
 **Stage 6: NOT AUTHORIZED / NOT STARTED.**
 
