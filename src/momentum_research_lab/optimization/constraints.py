@@ -323,6 +323,28 @@ class PortfolioConstraintEvaluator:
                 minimum_by_instrument[instrument_id] = max(
                     minimum_by_instrument.get(instrument_id, Decimal(0)), rule.minimum
                 )
+        maximum_by_instrument: dict[InstrumentId, Decimal] = {}
+        for rule in self.configuration.rules:
+            if (
+                rule.enabled
+                and rule.category is ConstraintCategory.INSTRUMENT_WEIGHT
+                and rule.maximum is not None
+            ):
+                instrument_id = rule.scope[0]
+                maximum_by_instrument[instrument_id] = min(
+                    maximum_by_instrument.get(instrument_id, Decimal(1)), rule.maximum
+                )
+        for instrument_id in sorted(
+            set(minimum_by_instrument) & set(maximum_by_instrument), key=str
+        ):
+            if minimum_by_instrument[instrument_id] > maximum_by_instrument[instrument_id]:
+                issues.append(
+                    InfeasibilityIssue(
+                        "CONFLICTING_INSTRUMENT_BOUNDS",
+                        "separate minimum and maximum rules conflict for one instrument",
+                        (instrument_id,),
+                    )
+                )
         minimum_total = sum(minimum_by_instrument.values(), Decimal(0))
         gross_caps = [
             rule.threshold
@@ -366,6 +388,13 @@ class PortfolioConstraintEvaluator:
                 InfeasibilityIssue(
                     "NO_ELIGIBLE_LONG_FOR_FULLY_INVESTED_POLICY",
                     "fully-invested exposure is required but no valid LONG instrument remains",
+                )
+            )
+        if len(set(fully_invested)) > 1:
+            issues.append(
+                InfeasibilityIssue(
+                    "CONFLICTING_FULLY_INVESTED_TARGETS",
+                    "multiple fully-invested rules specify different target exposures",
                 )
             )
         if fully_invested and minimum_total > min(fully_invested):
