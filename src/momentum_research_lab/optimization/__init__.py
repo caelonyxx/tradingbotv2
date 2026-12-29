@@ -37,7 +37,11 @@ from momentum_research_lab.optimization.returns import ReturnConvention, ReturnO
 from momentum_research_lab.optimization.risk import (
     PortfolioRiskMetrics,
     RiskCalculationError,
+    component_contributions_to_risk,
+    marginal_contributions_to_risk,
     portfolio_risk_metrics,
+    portfolio_variance,
+    portfolio_volatility,
 )
 
 __all__ = [
