@@ -8,7 +8,7 @@
 
 The Stage 7.1 evaluator is a pure portfolio-proposal validator. It consumes immutable allocation and account inputs and returns immutable diagnostic records. It does not mutate the Stage 6 ledger, positions, cash, orders, fills or historical state. Stage 6 remains authoritative for realized execution and accounting.
 
-Financial amounts use the existing Stage 2 Decimal, Money, Currency, InstrumentId and TimestampNs types. Liquidity capacity and estimated transition cost are supplied inputs; this chunk does not infer opening depth or execution capacity from daily OHLCV.
+Financial amounts use the existing Stage 2 Decimal, Money, Currency, InstrumentId and TimestampNs types. Liquidity capacity carries an observation timestamp and source reference and must be available by the decision timestamp. Estimated transition costs retain model ID/version, scenario ID and configuration hash. These are supplied inputs; this chunk does not infer opening depth or execution capacity from daily OHLCV.
 
 ## Eligibility precedence
 
@@ -54,7 +54,7 @@ Individual results distinguish SATISFIED, VIOLATED, INFEASIBLE, MISSING_REQUIRED
 
 Preflight checks detect contradictory instrument minimums against gross exposure and fully-invested caps, and minimum diversification beyond the valid LONG universe. The evaluator never relaxes a constraint. Unexpected exceptions are not swallowed; arithmetic or value failures during an individual rule are represented as evaluation failures.
 
-Every result includes its constraint ID/category, severity, measurement, threshold, violation magnitude, evaluation timestamp and diagnostic. Reports are immutable and serialize through the Stage 2 canonical JSON serializer.
+Every rule includes its mathematical definition, unique ID/category, scope, severity, configured threshold/bounds and enabled state. Every evaluation report retains the input snapshot ID. Each result includes its constraint ID/category, severity, measurement, threshold, violation magnitude, evaluation timestamp and diagnostic. Reports are immutable and serialize through the Stage 2 canonical JSON serializer.
 
 ## Tests
 
