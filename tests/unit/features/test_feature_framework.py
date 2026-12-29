@@ -496,3 +496,21 @@ def test_contiguous_daily_gap_invalidates_and_restarts_warmup() -> None:
     ).results[0]
     assert restarted.validity.status is FeatureValidityStatus.VALID
     assert engine.state_keys
+
+
+def test_missing_required_market_field_is_invalid_and_not_imputed() -> None:
+    feature = DummyFeature("f.quote-volume")
+    feature.metadata = replace(feature.metadata, required_market_fields=("quote_volume",))
+    registry = FeatureRegistry()
+    register(registry, feature)
+    observation = make_observation()
+    observation = replace(
+        observation, bar=replace(observation.bar, quote_volume=None)
+    )
+    result = FeatureOrchestrator(registry).process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ).results[0]
+    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    assert result.value is None
+    with pytest.raises(ValueError, match="unsupported canonical"):
+        replace(feature.metadata, required_market_fields=("future_adjusted_close",))
