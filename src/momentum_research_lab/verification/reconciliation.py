@@ -158,35 +158,163 @@ class AccountingInvariantRegistry:
 
     @staticmethod
     def default_definitions() -> tuple[InvariantDefinition, ...]:
+        zero = Decimal(0)
         critical = InvariantSeverity.CRITICAL
         high = InvariantSeverity.HIGH
         medium = InvariantSeverity.MEDIUM
-        zero = Decimal(0)
-        items = (
-            (AccountingInvariantId.CASH_JOURNAL, "ledger", "sum(journal.cash_delta) = ledger.cash.total", "_cash_journal", critical),
-            (AccountingInvariantId.INVENTORY_JOURNAL, "ledger", "per-instrument sum(journal.quantity_delta) = ledger.position.quantity", "_inventory_journal", critical),
-            (AccountingInvariantId.COST_BASIS_JOURNAL, "ledger", "per-instrument sum(journal.cost_basis_delta) = ledger.position.cost_basis", "_cost_basis_journal", critical),
-            (AccountingInvariantId.FEES_JOURNAL, "ledger", "sum(journal.fee_amount) = ledger.total_fees", "_fees_journal", critical),
-            (AccountingInvariantId.REALIZED_PNL_JOURNAL, "ledger", "sum(journal.realized_pnl_delta) = ledger.realized_pnl", "_realized_pnl_journal", critical),
-            (AccountingInvariantId.JOURNAL_HASH_CHAIN, "journal", "transaction sequence, predecessor hashes and record digests are contiguous and valid", "_journal_hash_chain", critical),
-            (AccountingInvariantId.FILL_CASH_FLOW, "ledger", "per-fill cash delta = signed notional less fee", "_fill_cash_flow", critical),
-            (AccountingInvariantId.NAV_CASH_INVENTORY, "valuation", "NAV = cash.total + marked_inventory_value", "_nav_cash_inventory", critical),
-            (AccountingInvariantId.POSITION_VALUATION, "valuation", "snapshot.inventory_value = sum(position.market_value)", "_position_valuation", high),
-            (AccountingInvariantId.SNAPSHOT_LEDGER, "portfolio", "snapshot identity and accounting fields = ledger/account state", "_snapshot_ledger", critical),
-            (AccountingInvariantId.OMS_FILL_LEDGER, "oms", "each OMS fill appears exactly once in ledger with identical digest", "_oms_fill_ledger", critical),
-            (AccountingInvariantId.OMS_ORDER_QUANTITY, "oms", "sum(fill.quantity by order) = order.cumulative_filled_quantity", "_oms_order_quantity", critical),
-            (AccountingInvariantId.OMS_INVENTORY, "oms", "initial inventory plus signed fills = ledger inventory", "_oms_inventory", critical),
-            (AccountingInvariantId.OMS_TRANSITION_CHAIN, "oms", "order transition history is contiguous, ordered and idempotent", "_oms_transition_chain", high),
-            (AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE, "strategy-optimization", "Stage 7 eligibility source IDs resolve to matching Stage 5 decisions", "_stage5_stage7_decision_lineage", high),
-            (AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE, "optimization", "optimization result references the exact immutable problem snapshot", "_stage7_problem_result_lineage", high),
-            (AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE, "risk", "risk report references the exact optimization result", "_stage7_risk_validation_lineage", high),
-            (AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE, "execution-planning", "rebalance plan references the exact Stage 5 proposal and boundaries", "_stage5_stage6_proposal_plan_lineage", high),
-            (AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK, "optimization-execution", "Stage 6 plan and intents reference approved Stage 7 optimization and risk IDs", "_stage7_stage6_execution_link", high),
-            (AccountingInvariantId.TARGET_ACTUAL_HOLDINGS, "allocation-execution", "target weights are distinguished from ledger-derived actual holdings", "_target_actual_holdings", medium),
-        )
-        return tuple(
-            InvariantDefinition(invariant_id, subsystem, formula, validator, zero, severity)
-            for invariant_id, subsystem, formula, validator, severity in items
+
+        def define(
+            invariant_id: AccountingInvariantId,
+            subsystem: str,
+            formula: str,
+            validator: str,
+            severity: InvariantSeverity,
+        ) -> InvariantDefinition:
+            return InvariantDefinition(
+                invariant_id, subsystem, formula, validator, zero, severity
+            )
+
+        return (
+            define(
+                AccountingInvariantId.CASH_JOURNAL,
+                "ledger",
+                "sum(journal.cash_delta) = ledger.cash.total",
+                "_cash_journal",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.INVENTORY_JOURNAL,
+                "ledger",
+                "per-instrument journal quantity = ledger position quantity",
+                "_inventory_journal",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.COST_BASIS_JOURNAL,
+                "ledger",
+                "per-instrument journal cost basis = ledger position cost basis",
+                "_cost_basis_journal",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.FEES_JOURNAL,
+                "ledger",
+                "sum(journal.fee_amount) = ledger.total_fees",
+                "_fees_journal",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.REALIZED_PNL_JOURNAL,
+                "ledger",
+                "sum(journal.realized_pnl_delta) = ledger.realized_pnl",
+                "_realized_pnl_journal",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.JOURNAL_HASH_CHAIN,
+                "journal",
+                "journal sequence and record hashes are contiguous and valid",
+                "_journal_hash_chain",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.FILL_CASH_FLOW,
+                "ledger",
+                "per-fill cash delta = signed notional less fee",
+                "_fill_cash_flow",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.NAV_CASH_INVENTORY,
+                "valuation",
+                "NAV = cash.total + marked inventory value",
+                "_nav_cash_inventory",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.POSITION_VALUATION,
+                "valuation",
+                "snapshot inventory value = sum(position market value)",
+                "_position_valuation",
+                high,
+            ),
+            define(
+                AccountingInvariantId.SNAPSHOT_LEDGER,
+                "portfolio",
+                "snapshot accounting fields = authoritative ledger state",
+                "_snapshot_ledger",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.OMS_FILL_LEDGER,
+                "oms",
+                "each OMS fill appears once in ledger with identical digest",
+                "_oms_fill_ledger",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.OMS_ORDER_QUANTITY,
+                "oms",
+                "sum(fill quantity by order) = cumulative filled quantity",
+                "_oms_order_quantity",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.OMS_INVENTORY,
+                "oms",
+                "initial inventory plus signed fills = ledger inventory",
+                "_oms_inventory",
+                critical,
+            ),
+            define(
+                AccountingInvariantId.OMS_TRANSITION_CHAIN,
+                "oms",
+                "order transitions are continuous, ordered and idempotent",
+                "_oms_transition_chain",
+                high,
+            ),
+            define(
+                AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE,
+                "strategy-optimization",
+                "Stage 7 eligibility IDs resolve to Stage 5 decisions",
+                "_stage5_stage7_decision_lineage",
+                high,
+            ),
+            define(
+                AccountingInvariantId.STAGE7_PROBLEM_RESULT_LINEAGE,
+                "optimization",
+                "result references the exact immutable problem snapshot",
+                "_stage7_problem_result_lineage",
+                high,
+            ),
+            define(
+                AccountingInvariantId.STAGE7_RISK_VALIDATION_LINEAGE,
+                "risk",
+                "risk report references the exact optimizer result",
+                "_stage7_risk_validation_lineage",
+                high,
+            ),
+            define(
+                AccountingInvariantId.STAGE5_STAGE6_PROPOSAL_PLAN_LINEAGE,
+                "execution-planning",
+                "rebalance plan references the exact Stage 5 proposal",
+                "_stage5_stage6_proposal_plan_lineage",
+                high,
+            ),
+            define(
+                AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK,
+                "optimization-execution",
+                "execution references approved Stage 7 optimization and risk IDs",
+                "_stage7_stage6_execution_link",
+                high,
+            ),
+            define(
+                AccountingInvariantId.TARGET_ACTUAL_HOLDINGS,
+                "allocation-execution",
+                "target weights are distinguished from actual ledger holdings",
+                "_target_actual_holdings",
+                medium,
+            ),
         )
 
 
