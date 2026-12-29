@@ -27,6 +27,17 @@ from momentum_research_lab.verification.references import (
     volatility_regime,
     zero_mean_ewma_volatility,
 )
+from momentum_research_lab.verification.reconciliation import (
+    AccountingInvariantId,
+    AccountingInvariantRegistry,
+    CrossStageReconciliationEngine,
+    InvariantDefinition,
+    InvariantResult,
+    InvariantSeverity,
+    InvariantStatus,
+    ReconciliationEvidence,
+    ReconciliationReport,
+)
 from momentum_research_lab.verification.temporal import (
     TemporalAuditReport,
     TemporalAuditStatus,
@@ -37,6 +48,15 @@ from momentum_research_lab.verification.temporal import (
 )
 
 __all__ = [
+    "AccountingInvariantId",
+    "AccountingInvariantRegistry",
+    "CrossStageReconciliationEngine",
+    "InvariantDefinition",
+    "InvariantResult",
+    "InvariantSeverity",
+    "InvariantStatus",
+    "ReconciliationEvidence",
+    "ReconciliationReport",
     "TemporalAuditReport",
     "TemporalAuditStatus",
     "TemporalFinding",
