@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.engine.events.idempotency import IdempotencySnapshot
+from momentum_research_lab.portfolio.positions import PositionState
 from momentum_research_lab.execution.costs.attribution import ExecutionCostReport
 
 if TYPE_CHECKING:
