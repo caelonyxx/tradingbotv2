@@ -14,8 +14,8 @@ from momentum_research_lab.engine.events.payloads import (
     SystemPayload,
     TimerPayload,
 )
+from momentum_research_lab.engine.events.payloads import OmsEventPayload
 from momentum_research_lab.infrastructure.serialization import canonical_json_bytes
-from momentum_research_lab.execution.oms.events import OmsEventPayload
 
 
 @dataclass(frozen=True, slots=True)
