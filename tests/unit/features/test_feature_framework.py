@@ -13,12 +13,14 @@ from momentum_research_lab.domain.identifiers import (
     DatasetId, DatasetRevisionId, EventId, InstrumentId, RunId, SourceId, VenueId,
 )
 from momentum_research_lab.domain.market_data import DailyBar
+from momentum_research_lab.engine.events.payloads import SystemPayload
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
 from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
 from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
 from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
 from momentum_research_lab.features.events import (
     FeatureInvalidatedPayload, FeatureUpdatedPayload, build_stage5_event_registry,
+    feature_invalidated_event, feature_updated_event,
 )
 from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
@@ -424,3 +426,55 @@ def test_feature_orchestrator_requires_state_for_stateful_feature() -> None:
         FeatureOrchestrator(registry).process(
             observation, computed_at_ns=observation.context.available_at_ns
         )
+
+
+
+def test_registry_snapshot_is_stable_and_feature_events_are_causal() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.snapshot"))
+    snapshot = registry.snapshot()
+    assert snapshot.schema_version == 1
+    assert snapshot.registrations == (("f.snapshot", "1.0.0", registry.all()[0].parameter_hash),)
+
+    observation = make_observation()
+    feature_registry = FeatureRegistry()
+    register(feature_registry, DummyFeature("f.event"))
+    result = FeatureOrchestrator(feature_registry).process(
+        observation, computed_at_ns=observation.context.available_at_ns
+    ).results[0]
+    parent = EventEnvelope(
+        EventId("source-parent"), EventType.BAR_CLOSE, SourceId("binance"),
+        observation.context.available_at_ns, 3, SystemPayload("source"),
+        available_at_ns=observation.context.available_at_ns,
+        barrier_ts_ns=observation.context.available_at_ns,
+    )
+    updated = feature_updated_event(
+        result, parent_event=parent, computed_at_ns=observation.context.available_at_ns,
+        derived_ordinal=0,
+    )
+    assert updated.causation_id == parent.event_id
+    assert updated.event_type is EventType.FEATURE_UPDATED
+    invalidated = feature_invalidated_event(
+        feature_id=FeatureId("f.event"), instrument_id=InstrumentId("BTCUSDT"),
+        affected_observation_ts_ns=observation.context.observation_ts_ns,
+        invalidation_reason="missing dependency", dependency_reference="f.base@1.0.0",
+        parent_event=parent, computed_at_ns=observation.context.available_at_ns,
+        derived_ordinal=1,
+    )
+    assert invalidated.causation_id == parent.event_id
+    assert invalidated.event_type is EventType.FEATURE_INVALIDATED
+
+
+def test_state_isolated_by_dataset_revision() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.revision", stateful=True))
+    engine = FeatureOrchestrator(registry)
+    first = make_observation(event="revision-a")
+    engine.process(first, computed_at_ns=first.context.available_at_ns)
+    second = make_observation(event="revision-b")
+    second = replace(
+        second,
+        context=replace(second.context, dataset_revision_id=DatasetRevisionId("revision-b")),
+    )
+    engine.process(second, computed_at_ns=second.context.available_at_ns)
+    assert len(engine.state_keys) == 2
