@@ -468,7 +468,11 @@ def test_fill_model_metadata_and_invalid_allocations() -> None:
         FillAllocation(Quantity(Decimal(0)), True)
     with pytest.raises(ValueError, match="positive"):
         CapacityLimitedFillModel(Quantity(Decimal(0)))
-    empty = replace(accepted, leaves_quantity=Quantity(Decimal(0)), requested_quantity=accepted.cumulative_filled_quantity)
+    empty = replace(
+        accepted,
+        leaves_quantity=Quantity(Decimal(0)),
+        requested_quantity=accepted.cumulative_filled_quantity,
+    )
     with pytest.raises(ValueError, match="no leaves"):
         model.allocate(empty)
 
@@ -746,7 +750,9 @@ def test_orphan_and_unknown_reconcile_are_not_terminal_success() -> None:
     oms.mark_orphaned(accepted.order_id, TimestampNs(120), "missing broker state")
     oms.process_all()
     assert oms.order(accepted.order_id).state is OrderState.ORPHANED
-    oms.require_reconciliation(accepted.order_id, TimestampNs(130), "manual reconciliation required")
+    oms.require_reconciliation(
+        accepted.order_id, TimestampNs(130), "manual reconciliation required"
+    )
     oms.process_all()
     assert oms.order(accepted.order_id).state is OrderState.UNKNOWN_RECONCILE
 
