@@ -14,7 +14,10 @@ from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Currency, Price, Quantity, TimestampNs
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
-from momentum_research_lab.engine.events.payloads import SimulatedFillPayload
+from momentum_research_lab.engine.events.payloads import (
+    OrderLifecyclePayload,
+    SimulatedFillPayload,
+)
 from momentum_research_lab.engine.events.results import (
     DispatchResult,
     HandlerResult,
@@ -55,6 +58,7 @@ class OrderManager:
     """Single-writer order lifecycle owner; the ledger remains the financial-state owner."""
 
     handler_id = "stage-6.4-oms-fill-processor"
+    lifecycle_handler_id = "stage-6.4-oms-lifecycle-processor"
 
     def __init__(
         self,
@@ -92,6 +96,30 @@ class OrderManager:
                 frozenset({EventType.SIMULATED_FILL_RECORDED}),
                 0,
                 self._handle_fill_event,
+            )
+        )
+        lifecycle_types = frozenset({
+            EventType.ORDER_CANCEL_REQUESTED,
+            EventType.ORDER_REPLACE_REQUESTED,
+            EventType.ORDER_REPLACED,
+            EventType.ORDER_REPLACE_REJECTED,
+            EventType.ORDER_EXPIRED,
+            EventType.OMS_ORDER_ACKNOWLEDGED,
+            EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED,
+            EventType.OMS_ORDER_REJECTED,
+            EventType.OMS_ORDER_ORPHANED,
+            EventType.OMS_ORDER_UNKNOWN,
+            EventType.OMS_ORDER_RECONCILED,
+        })
+        scheduler.event_bus.registry.definition(EventType.OMS_ORDER_ACKNOWLEDGED)
+        if self.lifecycle_handler_id in scheduler.event_bus._handlers:
+            raise ValueError("OMS lifecycle handler is already registered")
+        scheduler.event_bus.register_handler(
+            HandlerRegistration(
+                self.lifecycle_handler_id,
+                lifecycle_types,
+                0,
+                self._handle_lifecycle_event,
             )
         )
 
@@ -802,6 +830,148 @@ class OrderManager:
                 )
         return tuple(events)
 
+
+    def schedule_lifecycle_event(
+        self,
+        event_type: EventType,
+        payload: OrderLifecyclePayload,
+        timestamp_ns: TimestampNs,
+    ) -> EventEnvelope:
+        """Schedule an idempotent lifecycle command through the Stage 4 event bus."""
+        supported = {
+            EventType.ORDER_CANCEL_REQUESTED,
+            EventType.ORDER_REPLACE_REQUESTED,
+            EventType.ORDER_REPLACED,
+            EventType.ORDER_REPLACE_REJECTED,
+            EventType.ORDER_EXPIRED,
+            EventType.OMS_ORDER_ACKNOWLEDGED,
+            EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED,
+            EventType.OMS_ORDER_REJECTED,
+            EventType.OMS_ORDER_ORPHANED,
+            EventType.OMS_ORDER_UNKNOWN,
+            EventType.OMS_ORDER_RECONCILED,
+        }
+        if event_type not in supported:
+            raise ValueError("unsupported OMS lifecycle event type")
+        if not isinstance(payload, OrderLifecyclePayload):
+            raise TypeError("OMS lifecycle event requires OrderLifecyclePayload")
+        digest = sha256(canonical_json_bytes((event_type.value, payload, timestamp_ns.value))).hexdigest()
+        event_id = EventId(f"evt-{digest}")
+        correlation = EventId(f"order-{sha256(payload.order_id.encode()).hexdigest()}")
+        event = EventEnvelope(
+            event_id=event_id,
+            event_type=event_type,
+            source_id=SourceId("oms-lifecycle"),
+            ingest_ts_ns=timestamp_ns,
+            schema_version=EVENT_ENVELOPE_SCHEMA_VERSION,
+            payload=payload,
+            source_sequence=payload.replacement_sequence or 0,
+            source_priority=1,
+            source_record_ordinal=int(digest[:15], 16),
+            ingest_sequence=0,
+            available_at_ns=timestamp_ns,
+            barrier_ts_ns=timestamp_ns,
+            idempotency_key=payload.idempotency_key,
+            correlation_id=correlation,
+            producer_category="oms",
+        )
+        self.scheduler.schedule(event)
+        return event
+
+    def _handle_lifecycle_event(self, event: EventEnvelope) -> HandlerResult:
+        if not isinstance(event.payload, OrderLifecyclePayload):
+            raise TypeError("OMS lifecycle event payload is invalid")
+        transition_id = str(event.event_id)
+        return HandlerResult(
+            self.lifecycle_handler_id,
+            transitions=(
+                StateTransitionProposal(
+                    transition_id,
+                    "APPLY_ORDER_LIFECYCLE",
+                    event,
+                ),
+            ),
+        )
+
+    def _apply_lifecycle_event(self, event: EventEnvelope) -> None:
+        payload = event.payload
+        if not isinstance(payload, OrderLifecyclePayload):
+            raise TypeError("OMS lifecycle event payload is invalid")
+        timestamp = event.barrier_ts_ns
+        if timestamp is None:
+            raise ValueError("OMS lifecycle event requires a barrier timestamp")
+        event_id = str(event.event_id)
+        if event.event_type is EventType.OMS_ORDER_ACKNOWLEDGED:
+            accepted = (
+                None
+                if payload.accepted_quantity is None
+                else Quantity(Decimal(payload.accepted_quantity))
+            )
+            self.acknowledge(
+                payload.order_id, timestamp, accepted_quantity=accepted, event_id=event_id
+            )
+            return
+        if event.event_type is EventType.ORDER_CANCEL_REQUESTED:
+            self.request_cancel(payload.order_id, timestamp, event_id=event_id)
+            return
+        if event.event_type is EventType.OMS_ORDER_CANCEL_ACKNOWLEDGED:
+            self.acknowledge_cancel(payload.order_id, timestamp, event_id=event_id)
+            return
+        if event.event_type is EventType.ORDER_REPLACE_REQUESTED:
+            if payload.client_order_id is None or payload.requested_leaves_quantity is None:
+                raise ValueError("replace request requires client ID and leaves quantity")
+            self.request_replace(
+                payload.order_id,
+                payload.client_order_id,
+                Quantity(Decimal(payload.requested_leaves_quantity)),
+                timestamp,
+                event_id=event_id,
+            )
+            return
+        if event.event_type is EventType.ORDER_REPLACED:
+            if payload.replacement_sequence is None:
+                raise ValueError("replace acknowledgment requires replacement sequence")
+            self.acknowledge_replace(
+                payload.order_id, payload.replacement_sequence, timestamp, event_id=event_id
+            )
+            return
+        if event.event_type is EventType.ORDER_REPLACE_REJECTED:
+            if payload.replacement_sequence is None:
+                raise ValueError("replace rejection requires replacement sequence")
+            self.reject_replace(
+                payload.order_id, payload.replacement_sequence, timestamp, event_id=event_id
+            )
+            return
+        if event.event_type is EventType.ORDER_EXPIRED:
+            self.expire(payload.order_id, timestamp, payload.reason or "eligible open unavailable", event_id=event_id)
+            return
+        if event.event_type is EventType.OMS_ORDER_REJECTED:
+            if payload.rejection_code is None or payload.reason is None:
+                raise ValueError("order rejection requires structured code and reason")
+            self.reject(
+                payload.order_id, OrderRejectionCode(payload.rejection_code),
+                payload.reason, timestamp, event_id=event_id
+            )
+            return
+        if event.event_type is EventType.OMS_ORDER_ORPHANED:
+            self.mark_orphaned(
+                payload.order_id, timestamp, payload.reason or "orphaned during recovery",
+                event_id=event_id
+            )
+            return
+        if event.event_type is EventType.OMS_ORDER_UNKNOWN:
+            self.mark_unknown(
+                payload.order_id, timestamp, payload.reason or "unknown during recovery",
+                event_id=event_id
+            )
+            return
+        if event.event_type is EventType.OMS_ORDER_RECONCILED:
+            self.reconcile_recovery_state(
+                payload.order_id, timestamp, accepted=True, event_id=event_id
+            )
+            return
+        raise ValueError("unsupported OMS lifecycle event")
+
     def _handle_fill_event(self, event: EventEnvelope) -> HandlerResult:
         if event.event_type is not EventType.SIMULATED_FILL_RECORDED:
             raise ValueError("OMS fill handler received an unsupported event")
@@ -825,10 +995,15 @@ class OrderManager:
                 if not isinstance(proposal.payload, EventEnvelope):
                     raise TypeError("OMS fill transition does not contain its source event")
                 self._apply_fill_event(proposal.payload)
+                continue
+            if proposal.transition_type == "APPLY_ORDER_LIFECYCLE":
+                if not isinstance(proposal.payload, EventEnvelope):
+                    raise TypeError("OMS lifecycle transition does not contain its source event")
+                self._apply_lifecycle_event(proposal.payload)
 
-    def process_next(self) -> SchedulerStep | None:
+    def process_next(self, *, through: TimestampNs | None = None) -> SchedulerStep | None:
         """Process the next queued event using the Stage 4 transactional coordinator."""
-        return self.scheduler.process_next(self.commit_dispatch)
+        return self.scheduler.process_next(self.commit_dispatch, through=through)
 
     def _apply_fill_event(self, event: EventEnvelope) -> None:
         payload = event.payload
