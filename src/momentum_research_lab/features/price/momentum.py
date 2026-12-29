@@ -14,13 +14,13 @@ from momentum_research_lab.computation.buffers.ring_buffer import (
 )
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.domain.primitives import TimestampNs
-from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.base import (
     FeatureComputation,
     FeatureState,
     FeatureStateSnapshot,
 )
 from momentum_research_lab.features.execution_context import FeatureObservation
+from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
     FeatureCategory,
@@ -89,7 +89,10 @@ class Momentum28State:
             scalar_state=(
                 ("decimal_closes", "|".join(self.decimal_closes)),
                 ("available_at_ns", "|".join(str(value) for value in self.available_at_ns)),
-                ("source_record_ids_json", json.dumps(list(self.source_record_ids), separators=(",", ":"))),
+                (
+                    "source_record_ids_json",
+                    json.dumps(list(self.source_record_ids), separators=(",", ":")),
+                ),
             ),
         )
 
