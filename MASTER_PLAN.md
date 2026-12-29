@@ -69,7 +69,7 @@ Before implementation begins, Stage 5 must have an approved specification that d
 - Supported Python matrix, quality/coverage thresholds, integration tests and reproducibility evidence.
 - Explicit confirmation that the project remains offline research/simulation unless a separate mandate changes that boundary.
 
-Stage 5 implementation is active on `stage-5/chunk-5.1-feature-framework`. Chunk 5.1 is not accepted until its required tests, coverage, type checks, lint, formatting and Python 3.11–3.13 CI all pass. Chunks 5.2–5.4 remain sequenced and are not released. Stage 6 is not started.
+Stage 5 implementation is active on `stage-5/chunk-5.1-feature-framework`. Chunk 5.1 implementation is complete and all pre-merge gates passed on Python 3.11–3.13 (667 tests; 98.74% Stage 5 feature-framework coverage; strict mypy, Ruff lint and formatting passed). It remains unaccepted pending pull-request merge and post-merge `main` validation. Chunks 5.2–5.4 remain sequenced and are not released. Stage 6 is not started.
 
 ## Global release rules
 
