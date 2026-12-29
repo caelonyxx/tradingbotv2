@@ -685,7 +685,7 @@ def test_snapshot_rejects_duplicate_orders_fills_and_wrong_schema() -> None:
         replace(snapshot, schema_version=2)
     with pytest.raises(ValueError, match="unique and sorted"):
         replace(snapshot, orders=(accepted, accepted))
-    with pytest.raises(ValueError, match="duplicate fill IDs"):
+    with pytest.raises(ValueError, match="fill IDs must be unique"):
         replace(snapshot, fill_digests=(("fill-a", "a" * 64), ("fill-a", "a" * 64)))
     with pytest.raises(ValueError, match="duplicate fill identity"):
         FillIdempotency((("fill-a", "a" * 64), ("fill-a", "a" * 64)))
