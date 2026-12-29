@@ -13,7 +13,6 @@ from momentum_research_lab.domain.primitives import Currency, TimestampNs
 from momentum_research_lab.features.catalog import register_initial_feature_library
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureValueType
-from momentum_research_lab.features.parameters import FeatureParameterSchema
 from momentum_research_lab.features.registry import FeatureRegistry
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
