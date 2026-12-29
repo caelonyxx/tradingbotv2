@@ -358,9 +358,7 @@ def test_strategy_decision_and_order_intent_match_independent_next_open_boundary
 
     intent = make_order_intent()
     assert auditor.audit_order_intent(intent).status is TemporalAuditStatus.PASS
-    wrong_boundary = auditor.audit_order_intent(
-        make_order_intent(eligible=3 * DAY_NS)
-    )
+    wrong_boundary = auditor.audit_order_intent(make_order_intent(eligible=3 * DAY_NS))
     assert wrong_boundary.status is TemporalAuditStatus.FAIL
     assert wrong_boundary.findings[0].code is TemporalFindingCode.EXECUTION_BOUNDARY_MISMATCH
 
@@ -397,17 +395,21 @@ def test_temporal_report_rejects_inconsistent_status_and_finding_combinations() 
     )
 
     with pytest.raises(ValueError, match="passing temporal audit"):
-        TemporalAuditReport("invalid", TemporalAuditStatus.PASS, (
-            TemporalFinding(
-                TemporalFindingCode.UNKNOWN_AVAILABILITY_BASIS,
-                "bar:BTCUSDT",
-                TemporalAuditStatus.INDETERMINATE,
-                TemporalSeverity.HIGH,
-                None,
-                100,
-                "availability evidence missing",
+        TemporalAuditReport(
+            "invalid",
+            TemporalAuditStatus.PASS,
+            (
+                TemporalFinding(
+                    TemporalFindingCode.UNKNOWN_AVAILABILITY_BASIS,
+                    "bar:BTCUSDT",
+                    TemporalAuditStatus.INDETERMINATE,
+                    TemporalSeverity.HIGH,
+                    None,
+                    100,
+                    "availability evidence missing",
+                ),
             ),
-        ))
+        )
 
 
 def make_feature_observation(
@@ -507,9 +509,7 @@ def test_future_only_perturbations_cannot_change_historical_feature_outputs() ->
         for day in range(1, cutoff + 1):
             assert _feature_signature(baseline[day]) == _feature_signature(perturbed[day])
 
-        baseline_next = {
-            str(result.feature_id): result for result in baseline[cutoff + 1].results
-        }
+        baseline_next = {str(result.feature_id): result for result in baseline[cutoff + 1].results}
         perturbed_next = {
             str(result.feature_id): result for result in perturbed[cutoff + 1].results
         }
@@ -560,9 +560,7 @@ def test_temporal_auditor_checks_expired_pit_validity_and_missing_fill_eligibili
     assert expired.findings[0].code is TemporalFindingCode.RECORD_NOT_VALID_AT_DECISION
 
     no_eligibility = make_order_intent(eligible=None)
-    unknown_fill = auditor.audit_fill(
-        make_fill(execution=DAY_NS + 150), no_eligibility
-    )
+    unknown_fill = auditor.audit_fill(make_fill(execution=DAY_NS + 150), no_eligibility)
     assert unknown_fill.status is TemporalAuditStatus.INDETERMINATE
     assert unknown_fill.findings[0].code is TemporalFindingCode.INTENT_EXECUTION_TIME_UNKNOWN
 
@@ -576,9 +574,7 @@ def test_temporal_auditor_defensively_detects_corrupted_decision_and_order_times
     object.__setattr__(invalid_intent, "eligible_execution_timestamp_ns", TimestampNs(DAY_NS + 50))
     report = auditor.audit_order_intent(invalid_intent)
     assert report.status is TemporalAuditStatus.FAIL
-    assert {
-        item.code for item in report.findings
-    } == {
+    assert {item.code for item in report.findings} == {
         TemporalFindingCode.EXECUTION_BEFORE_DECISION,
         TemporalFindingCode.EXECUTION_BOUNDARY_MISMATCH,
         TemporalFindingCode.EXECUTION_NOT_STRICTLY_AFTER_DECISION,
