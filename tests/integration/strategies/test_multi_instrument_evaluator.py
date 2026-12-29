@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import (
     DatasetId,
@@ -16,11 +18,12 @@ from momentum_research_lab.features.metadata import FeatureValueType
 from momentum_research_lab.features.registry import FeatureRegistry
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
+from momentum_research_lab.engine.scheduler.barrier import BarrierStatus, SimulationBarrier
 from momentum_research_lab.strategies.context import StrategyContext
 from momentum_research_lab.strategies.momentum_28d.config import MOMENTUM_28D_PARAMETER_SCHEMA
 from momentum_research_lab.strategies.momentum_28d.strategy import Momentum28Strategy
 from momentum_research_lab.strategies.portfolio.coordination import coordinate_proposal
-from momentum_research_lab.strategies.portfolio.evaluator import evaluate_universe
+from momentum_research_lab.strategies.portfolio.evaluator import evaluate_completed_daily_barrier
 from momentum_research_lab.strategies.registry import StrategyRegistry
 from momentum_research_lab.strategies.universe import (
     UniverseInstrument,
@@ -118,9 +121,22 @@ def test_registered_momentum_evaluation_keeps_valid_instrument_when_peer_invalid
             ),
         ),
     )
-    batch = evaluate_universe(
+    contexts = (_context("ETHUSDT", valid=False), _context("BTCUSDT", valid=True))
+    incomplete_barrier = SimulationBarrier("daily-29", DECISION_NS)
+    with pytest.raises(ValueError, match="completed Stage 4 barrier"):
+        evaluate_completed_daily_barrier(
+            barrier=incomplete_barrier,
+            universe=universe,
+            contexts=contexts,
+            strategy_registry=strategy_registry,
+        )
+    completed_barrier = SimulationBarrier(
+        "daily-29", DECISION_NS, BarrierStatus.COMPLETED, processed_event_count=3
+    )
+    batch = evaluate_completed_daily_barrier(
+        barrier=completed_barrier,
         universe=universe,
-        contexts=(_context("ETHUSDT", valid=False), _context("BTCUSDT", valid=True)),
+        contexts=contexts,
         strategy_registry=strategy_registry,
     )
     report, result = coordinate_proposal(
