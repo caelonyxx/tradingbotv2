@@ -1050,9 +1050,7 @@ class CrossStageReconciliationEngine:
         transitions = evidence.oms_transitions
         orders = evidence.oms_orders
         if transitions is None or orders is None:
-            return self._indeterminate(
-                definition, "OMS transition or order evidence is missing"
-            )
+            return self._indeterminate(definition, "OMS transition or order evidence is missing")
         known_orders = {str(item.intent.order_id) for item in orders}
         if known_orders and not transitions:
             return self._logical(
@@ -1080,10 +1078,8 @@ class CrossStageReconciliationEngine:
             elif (
                 transition.previous_state is not previous.next_state
                 or transition.timestamp_ns.value < previous.timestamp_ns.value
-                or transition.filled_quantity_before
-                != previous.filled_quantity_after
-                or transition.leaves_quantity_before
-                != previous.leaves_quantity_after
+                or transition.filled_quantity_before != previous.filled_quantity_after
+                or transition.leaves_quantity_before != previous.leaves_quantity_after
             ):
                 mismatches.append(f"{key}:discontinuous-transition")
             previous_by_order[key] = transition
