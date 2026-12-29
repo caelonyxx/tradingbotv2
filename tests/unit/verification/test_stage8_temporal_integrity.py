@@ -32,8 +32,12 @@ from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Currency, Price, Quantity, TimestampNs
 from momentum_research_lab.domain.signals import StrategySignal
+from momentum_research_lab.features.catalog import register_initial_feature_library
+from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import FeatureValueType
+from momentum_research_lab.features.orchestration import FeatureBatch, FeatureOrchestrator
+from momentum_research_lab.features.registry import FeatureRegistry
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 from momentum_research_lab.strategies.results import StrategyDecision
@@ -393,3 +397,116 @@ def test_temporal_report_rejects_inconsistent_status_and_finding_combinations() 
                 "availability evidence missing",
             ),
         ))
+
+
+def make_feature_observation(
+    day: int, *, revision: str, cutoff: int, perturb_future: bool
+) -> FeatureObservation:
+    close = Decimal(str(100 + day * 0.5 + (day % 5) * 0.1))
+    quote_volume = Decimal(str(1000 + day * 3 + (day % 7) * 40))
+    if perturb_future and day > cutoff:
+        close += Decimal("500") + Decimal(day * 2)
+        quote_volume *= Decimal("25")
+    start = (day - 1) * DAY_NS
+    end = day * DAY_NS
+    available = end + 5
+    bar = DailyBar(
+        INSTRUMENT,
+        VENUE,
+        MarketDataInterval.ONE_DAY,
+        TimestampNs(start),
+        TimestampNs(end),
+        TimestampNs(available),
+        Price(close),
+        Price(close + Decimal("2")),
+        Price(close - Decimal("2")),
+        Price(close),
+        Quantity(Decimal("10")),
+        SOURCE,
+        f"canonical-record-{day}",
+        quote_volume=quote_volume,
+        availability_basis=AvailabilityBasis.MODELED,
+        availability_model_id="stage8-controlled-delay-v1",
+        availability_model_parameters=(("delay_ns", "5"),),
+    )
+    context = FeatureContext(
+        INSTRUMENT,
+        VENUE,
+        MarketDataInterval.ONE_DAY,
+        TimestampNs(end),
+        TimestampNs(available),
+        DatasetId("stage8-causality"),
+        DatasetRevisionId(revision),
+        RunId("stage8-causality-run"),
+        EventId(f"stage8-causality-bar-{day}"),
+        "a" * 64,
+        "1.0.0",
+        "b" * 64,
+        "float64-v1",
+        True,
+    )
+    return FeatureObservation(bar, context, f"canonical-record-{day}")
+
+
+def _feature_signature(batch: FeatureBatch) -> tuple[tuple[object, ...], ...]:
+    return tuple(
+        (
+            str(result.feature_id),
+            result.value,
+            result.validity.status,
+            result.validity.reason_code,
+            result.observation_ts_ns.value,
+            result.available_at_ns.value,
+            result.computed_at_ns.value,
+            result.input_count,
+            result.warmup_required,
+            result.warmup_observed,
+            result.exact_sign,
+        )
+        for result in batch.results
+    )
+
+
+def _run_feature_history(
+    *, revision: str, cutoff: int, perturb_future: bool
+) -> dict[int, FeatureBatch]:
+    registry = FeatureRegistry()
+    register_initial_feature_library(registry)
+    engine = FeatureOrchestrator(registry)
+    batches: dict[int, FeatureBatch] = {}
+    for day in range(1, 301):
+        observation = make_feature_observation(
+            day, revision=revision, cutoff=cutoff, perturb_future=perturb_future
+        )
+        batches[day] = engine.process(
+            observation,
+            computed_at_ns=observation.context.available_at_ns,
+        )
+    return batches
+
+
+def test_future_only_perturbations_cannot_change_historical_feature_outputs() -> None:
+    for cutoff in (60, 150, 260):
+        baseline = _run_feature_history(
+            revision=f"baseline-{cutoff}", cutoff=cutoff, perturb_future=False
+        )
+        perturbed = _run_feature_history(
+            revision=f"perturbed-{cutoff}", cutoff=cutoff, perturb_future=True
+        )
+        for day in range(1, cutoff + 1):
+            assert _feature_signature(baseline[day]) == _feature_signature(perturbed[day])
+
+        baseline_next = {
+            str(result.feature_id): result for result in baseline[cutoff + 1].results
+        }
+        perturbed_next = {
+            str(result.feature_id): result for result in perturbed[cutoff + 1].results
+        }
+        assert (
+            baseline_next["price.simple_return.1d"].value
+            != perturbed_next["price.simple_return.1d"].value
+        )
+        assert (
+            baseline_next["volume.quote_log.1d"].value
+            != perturbed_next["volume.quote_log.1d"].value
+        )
