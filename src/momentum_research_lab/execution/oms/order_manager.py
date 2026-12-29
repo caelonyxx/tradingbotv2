@@ -1315,6 +1315,7 @@ class OrderManager:
             self.transitions,
             tuple(sorted(self._event_digests.items())),
             self.scheduler.event_bus.ledger.snapshot().entries,
+            tuple(self._pending_batch_plans[key] for key in sorted(self._pending_batch_plans)),
         )
 
     @classmethod
@@ -1347,6 +1348,14 @@ class OrderManager:
             manager._fill_idempotency.register(item.fill)
         manager._transitions = list(checkpoint.transitions)
         manager._event_digests = dict(checkpoint.event_digests)
+        manager._pending_batch_plans = {
+            plan.batch.batch_id: plan for plan in checkpoint.pending_batch_plans
+        }
+        manager._batch_event_to_batch = {
+            event_id: plan.batch.batch_id
+            for plan in manager._pending_batch_plans.values()
+            for event_id in plan.pending_event_ids
+        }
         manager.scheduler.event_bus.ledger = IdempotencyLedger.restore(
             IdempotencySnapshot(1, checkpoint.stage4_idempotency_entries),
             max_entries=manager.scheduler.event_bus.ledger.max_entries,
