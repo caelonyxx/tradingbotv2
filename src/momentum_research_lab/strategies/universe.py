@@ -40,8 +40,10 @@ class UniverseInstrument:
     evidence_reference: str | None = None
 
     def __post_init__(self) -> None:
-        if not self.instrument_type.strip():
-            raise ValueError("instrument_type must be nonempty")
+        if self.instrument_type != "SPOT":
+            raise ValueError("initial Stage 5.4 universe supports SPOT instruments only")
+        if self.venue_id != VenueId("binance_spot"):
+            raise ValueError("initial Stage 5.4 universe supports Binance Spot only")
         if self.metadata_revision is not None and not self.metadata_revision.strip():
             raise ValueError("metadata_revision must be nonempty when supplied")
         if self.status is UniverseStatus.ACTIVE and self.metadata_revision is None:
@@ -64,6 +66,8 @@ class UniverseSnapshot:
     def __post_init__(self) -> None:
         if not self.revision.strip():
             raise ValueError("universe revision must be nonempty")
+        if self.quote_currency != Currency("USDT"):
+            raise ValueError("initial Stage 5.4 universe must be USDT-quoted")
         ids = tuple(item.instrument_id for item in self.configured_instruments)
         if len(ids) != len(set(ids)):
             raise ValueError("universe contains duplicate instrument identifiers")
@@ -129,6 +133,8 @@ def universe_instrument_from_pit(
     No current exchange status is consulted. Missing/unknown PIT evidence stays
     UNKNOWN_STATUS rather than being assumed active or not-yet-listed.
     """
+    if identity.venue_id != VenueId("binance_spot"):
+        raise ValueError("initial Stage 5.4 universe supports Binance Spot only")
     if identity.quote_currency != expected_quote_currency:
         status = UniverseStatus.INCOMPATIBLE_QUOTE_CURRENCY
         metadata = lookup.record
