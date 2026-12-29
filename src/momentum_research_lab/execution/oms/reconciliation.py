@@ -47,7 +47,9 @@ def reconcile_oms(manager: OrderManager, ledger: PortfolioLedger) -> OmsReconcil
         instrument_key = str(fill.instrument_id)
         signed_inventory[instrument_key] = signed_inventory.get(instrument_key, Decimal(0)) + signed
     manager_fill_ids = {str(item.fill.fill_id) for item in manager.fills}
-    untracked = sorted(set(applied) - manager_fill_ids)
+    untracked = sorted(
+        set(applied) - manager_fill_ids - set(manager.initial_applied_fill_ids)
+    )
     order_differences: list[tuple[str, Decimal]] = []
     for order in manager.orders:
         key = str(order.intent.order_id)
