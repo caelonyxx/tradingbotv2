@@ -1,23 +1,53 @@
 # Stage 8.3 — Accounting and Cross-Stage Reconciliation Evidence
 
-**Status:** IMPLEMENTATION IN PROGRESS — validation pending  
+**Status:** PASS — implemented Stage 8.3 accounting surfaces independently verified  
 **Branch:** `stage-8/chunk-8.3-accounting-reconciliation`  
-**Base:** Stage 8.2 validated commit `db4b10fc3a716be7b76e045c692b301f76101364`
+**Code tested:** `460a2b3ff7e055a95dcd1bbf0875985c83dfa54d`  
+**CI run:** [52522326639](https://github.com/caelonyxx/tradingbotv2/actions/runs/52522326639)  
+**Validation matrix:** Python 3.11, 3.12 and 3.13 — all jobs successful
 
-## Implemented so far
+## 1. Implemented independent reference
 
-- Added an independent Decimal fill replay model with no imports from production accounting or execution modules.
-- Added independent BUY/SELL cash, inventory, weighted-average cost basis, fee and realized-PnL equations.
-- Added independent mark-to-market, unrealized-PnL, NAV and no-external-flow PnL conservation calculations.
-- Added controlled comparisons against the production Stage 6 ledger and NAV projection.
-- Added validation for overspending, overselling, duplicate marks and incomplete mark coverage.
+The verification package contains an independent Decimal fill replay model. It imports no production portfolio or execution calculation functions. It derives:
 
-## Validation
+- BUY cash debits, inventory increases and fee-inclusive cost basis.
+- SELL proceeds, allocated weighted-average basis, remaining inventory and realized PnL.
+- Total fees and per-instrument realized PnL.
+- Marked inventory value, unrealized PnL, NAV and no-external-flow PnL conservation.
 
-No CI result is claimed in this report yet. The report will be updated only after the exact branch head has completed the full Python 3.11/3.12/3.13 workflow and all existing quality gates.
+The reference model explicitly rejects malformed primitive fills, invalid initial cash, purchases exceeding cash, sales exceeding inventory, sale fees above gross proceeds, duplicate marks and incomplete/invalid valuation marks. Full closes allocate the exact remaining basis and require no residual market mark.
 
-## Scope carried forward
+## 2. Independent production comparisons
 
-- The Stage 4 historical backtest/equity-curve/trade-aggregation/performance-metrics gap remains HIGH severity and INDETERMINATE.
-- The Stage 8.2 daily-only temporal scope remains as documented; no multi-timeframe claim is made.
-- Stage 8.3 evidence does not constitute Stage 8 release certification.
+Controlled tests compare independently replayed fills with the Stage 6 authoritative ledger for cash, fees, quantity, cost basis and realized PnL. A separate marked scenario compares independent inventory value, unrealized PnL and NAV with the existing NAV projection.
+
+The no-external-flow conservation identity is checked exactly:
+
+`NAV - initial capital = realized PnL + unrealized PnL`
+
+All accounting comparisons use exact Decimal equality; no tolerance was introduced.
+
+## 3. Automated validation evidence
+
+| Gate | Python 3.11 | Python 3.12 | Python 3.13 |
+|---|---:|---:|---:|
+| Full repository test suite | PASS — 1,403 passed | PASS — 1,403 passed | PASS — 1,403 passed |
+| Stage 8.3 accounting reference tests | PASS — 13 passed | PASS — 13 passed | PASS — 13 passed |
+| Stage 8.3 accounting module coverage | 100% | 100% | 100% |
+| Existing subsystem coverage gates | PASS | PASS | PASS |
+| Ruff lint and formatting | PASS | PASS | PASS |
+| Strict mypy | PASS | PASS | PASS |
+
+The CI workflow now enforces a dedicated 95% minimum coverage gate for `verification.accounting`; observed coverage was 100% (91 statements, 30 branches, none missed).
+
+## 4. Decision and limitations
+
+**Stage 8.3 implementation and available-surface validation: PASS.** PR #34 is open and unmerged.
+
+This result is not full Stage 8 certification. The following limitations remain explicit:
+
+- The Stage 4 historical backtest/equity-curve/trade-aggregation/performance-metrics subsystem remains HIGH severity / INDETERMINATE as documented in `03_STAGE_4_BACKTESTING_CALCULATION_GAP.md`.
+- Stage 8.2 verifies the accepted daily UTC surface; multi-timeframe behavior remains INDETERMINATE.
+- The repository remains an offline historical research and deterministic simulation system; no live execution realism or connectivity is certified.
+
+Stage 8.3 validates the existing ledger and NAV interfaces only. It does not add a backtest engine, alter production accounting, or grant release certification.
