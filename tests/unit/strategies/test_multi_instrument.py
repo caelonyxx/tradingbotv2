@@ -43,11 +43,12 @@ STRATEGY = StrategyId("momentum_28d")
 VENUE = VenueId("binance_spot")
 CONFIG_HASH = "a" * 64
 UNIVERSE_REVISION = "universe-r1"
+ZERO_TS = TimestampNs(0)
 
 
 def member(symbol: str, *, status: InstrumentStatus = InstrumentStatus.ACTIVE,
            quote: str = "USDT", historical: bool = True,
-           listing: TimestampNs | None = TimestampNs(0),
+           listing: TimestampNs | None = ZERO_TS,
            delisted: TimestampNs | None = None) -> UniverseInstrument:
     instrument_id = InstrumentId(symbol)
     identity = InstrumentIdentity(
