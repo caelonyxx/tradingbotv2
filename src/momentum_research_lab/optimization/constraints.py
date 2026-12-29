@@ -759,6 +759,21 @@ class PortfolioConstraintEvaluator:
                     rule, inputs, "Stage 6 transaction-cost estimate is unavailable"
                 )
             measured = inputs.estimated_transition_cost.amount.amount
+        elif category is ConstraintCategory.INSTRUMENT_TRANSACTION_COST:
+            if inputs.estimated_transition_cost is None:
+                return self._missing(
+                    rule, inputs, "Stage 6 transaction-cost estimate is unavailable"
+                )
+            instrument_id = rule.scope[0]
+            instrument_costs = {
+                item.instrument_id: item.amount
+                for item in inputs.estimated_transition_cost.instrument_costs
+            }
+            if instrument_id not in instrument_costs:
+                return self._missing(
+                    rule, inputs, "asset-specific transition-cost estimate is unavailable"
+                )
+            measured = instrument_costs[instrument_id].amount
         elif category is ConstraintCategory.LIQUIDITY:
             if inputs.nav.currency != inputs.available_cash.currency:
                 return self._missing(
