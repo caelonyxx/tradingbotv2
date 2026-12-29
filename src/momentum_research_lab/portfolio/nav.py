@@ -13,9 +13,9 @@ from momentum_research_lab.portfolio.positions import PositionState
 class NavResult:
     nav: Money
     inventory_value: Decimal
-    gross_exposure: Decimal
-    net_exposure: Decimal
-    cash_exposure: Decimal
+    gross_exposure: Decimal | None
+    net_exposure: Decimal | None
+    cash_exposure: Decimal | None
 
 
 def calculate_nav(cash: CashState, positions: tuple[PositionState, ...]) -> NavResult:
@@ -31,8 +31,10 @@ def calculate_nav(cash: CashState, positions: tuple[PositionState, ...]) -> NavR
             values.append(position.market_value or Decimal(0))
         inventory_value = sum(values, Decimal(0))
         nav = cash.total + inventory_value
-        if nav <= 0:
-            raise ValuationError("NAV must be positive to calculate exposure")
+        if nav < 0:
+            raise ValuationError("NAV cannot be negative")
+        if nav == 0:
+            return NavResult(Money(nav, cash.currency), inventory_value, None, None, None)
         gross = sum((abs(value) for value in values), Decimal(0)) / nav
         net = sum(values, Decimal(0)) / nav
         cash_exposure = cash.total / nav
