@@ -920,6 +920,51 @@ def test_event_codec_round_trips_every_registered_payload_family() -> None:
             "domain-reference",
             {"entity_id": "feature-one", "revision_id": "revision-one", "effective_at_ns": 10},
         ),
+        (
+            EventType.SIMULATED_FILL_RECORDED,
+            "oms",
+            {
+                "order_id": "order-one",
+                "fill_id": "fill-one",
+                "idempotency_key": "a" * 64,
+                "instrument_id": "BTC-USDT",
+                "side": "BUY",
+                "fill_quantity": "1",
+                "fill_price": "100",
+                "reference_price": "100",
+                "commission": "0.1",
+                "commission_currency": "USDT",
+                "execution_timestamp_ns": 20,
+                "market_data_event_id": "open-event",
+                "execution_model_id": "NEXT_OPEN",
+                "execution_model_version": "1.0.0",
+                "dataset_revision_id": "revision-one",
+                "liquidity_flag": "MAKER",
+            },
+        ),
+        (
+            EventType.OMS_ORDER_ACKNOWLEDGED,
+            "oms",
+            {
+                "order_id": "order-one",
+                "idempotency_key": "ack-key",
+                "client_order_id": None,
+                "accepted_quantity": "1",
+                "requested_leaves_quantity": None,
+                "replacement_sequence": None,
+                "rejection_code": None,
+                "reason": None,
+            },
+        ),
+        (
+            EventType.OMS_BUY_BATCH_READY,
+            "oms",
+            {
+                "batch_id": "batch-one",
+                "idempotency_key": "batch-key",
+                "execution_timestamp_ns": 20,
+            },
+        ),
     ]
     for event_type, producer, payload in cases:
         primitive = dict(base)
