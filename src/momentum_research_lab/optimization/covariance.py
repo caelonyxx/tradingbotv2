@@ -188,7 +188,7 @@ class CovarianceEstimate:
                 raise ValueError("covariance matrices must contain only finite values")
             matrix_scale = max(
                 max(abs(value) for row in matrix for value in row),
-                np.finfo(np.float64).tiny,
+                float(np.finfo(np.float64).tiny),
             )
             if any(
                 abs(matrix[row][column] - matrix[column][row])
