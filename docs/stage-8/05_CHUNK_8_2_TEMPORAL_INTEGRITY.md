@@ -72,4 +72,4 @@ Stage 8.2 requires:
 
 ## 6. Carried limitation
 
-The Stage 8.1 evidence report records that the repository has no complete historical backtest runner/equity-curve/trade-aggregation/performance-metrics subsystem. Stage 8.2 can verify the available data, feature, decision, order and fill temporal contracts, but it cannot certify temporal behavior of an absent end-to-end backtest runner. That HIGH-severity gap remains open and must be included in the final release decision.
+Stage 6.5 now supplies a daily historical backtest runner and performance analytics, independently validated in draft PR #38. However, it is not yet integrated into this Stage 8 release-candidate branch. Stage 8.2's existing temporal evidence has not yet been rerun against the Stage 6.5 runner, so end-to-end backtest temporal behavior remains INDETERMINATE / HIGH for this release candidate until integration and fresh temporal verification.
