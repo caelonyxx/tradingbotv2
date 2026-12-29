@@ -164,9 +164,7 @@ class TemporalIntegrityAuditor:
                 )
         return self._report(subject, findings)
 
-    def audit_daily_bar(
-        self, bar: DailyBar, *, decision_ts_ns: TimestampNs
-    ) -> TemporalAuditReport:
+    def audit_daily_bar(self, bar: DailyBar, *, decision_ts_ns: TimestampNs) -> TemporalAuditReport:
         subject = f"bar:{bar.instrument_id}:{bar.bar_end_ns.value}"
         findings: list[TemporalFinding] = []
         if bar.bar_end_ns.value > decision_ts_ns.value:
