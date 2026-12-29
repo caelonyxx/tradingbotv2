@@ -1723,10 +1723,14 @@ class OrderManager:
         plan = self._pending_batch_plans[batch_id]
         pending = set(plan.pending_event_ids)
         pending.discard(event_id)
+        already_recorded = any(
+            str(item.event.event_id) == event_id for item in plan.scheduler_steps
+        )
+        steps = plan.scheduler_steps if already_recorded else plan.scheduler_steps + (step,)
         self._pending_batch_plans[batch_id] = replace(
             plan,
             pending_event_ids=tuple(sorted(pending)),
-            scheduler_steps=plan.scheduler_steps + (step,),
+            scheduler_steps=steps,
         )
 
     def process_next(self, *, through: TimestampNs | None = None) -> SchedulerStep | None:
