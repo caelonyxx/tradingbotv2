@@ -33,6 +33,7 @@ class QuoteLogVolumeFeature:
 
     feature_id = FeatureId("volume.quote_log.1d")
     implementation_version = "1.0.0"
+    reference_id = "stage-5-reference:quote-log-volume-v1"
     metadata = FeatureMetadata(
         feature_id=feature_id,
         feature_version="1.0.0",
