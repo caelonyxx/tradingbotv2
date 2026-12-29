@@ -3,7 +3,8 @@
 **Chunk implementation status:** PASS  
 **Full research-platform release status:** BLOCKED by carried-forward high-severity gaps  
 **Branch:** `stage-8/chunk-8.6-release-certification`  
-**Validated commit:** `ddc77a0d7d7b92123f10a890b502d36008bfc20e`
+**Validated code commit:** `135f9f9a3d4700954401d34cefac9573577ab783`  
+**GitHub Actions:** [Run 52534309371](https://github.com/caelonyxx/tradingbotv2/actions/runs/52534309371)
 
 ## Implemented
 
@@ -11,41 +12,35 @@
 - Deterministic append-only registry with canonical ordering, idempotent duplicate handling and content-addressed immutable snapshots.
 - Formal release states: NOT_EVALUATED, IN_PROGRESS, BLOCKED, REJECTED, CONDITIONAL and CERTIFIED.
 - Deterministic policy for exact release-commit matching, evidence completeness, freshness, unresolved severity and mandatory release metadata.
-- Outstanding defects are independently promoted to HIGH-severity blockers, including when a caller narrows required evidence categories.
-- Immutable release manifest binds project/stage identity, release-candidate ID, repository commit, Python matrix, dependency-lock SHA-256, configuration fingerprints, dataset identifiers, evidence snapshot and IDs, test results, coverage, static analysis, limitations, defects, policy inputs and decision.
+- Outstanding defects are promoted to explicit HIGH-severity blockers; narrowing evidence categories cannot silently waive a known defect.
+- Immutable release manifest bound to project/stage identity, release-candidate ID, repository commit, Python matrix, dependency-lock SHA-256, configuration fingerprints, dataset identifiers, evidence snapshot and IDs, test results, coverage, static analysis, limitations, defects, policy inputs and decision.
 - Deterministic 15-section final technical report rendered from the manifest.
-- Read-only Stage 8.3 cross-stage reconciliation engine and accounting-invariant evidence, preserving the optimizer-to-execution gap as INDETERMINATE rather than inferring lineage.
-- CI-enforced 95% coverage gates for the Stage 8.3 reconciliation engine and Stage 8.6 evidence/registry/certification modules.
+- CI-enforced dedicated 95% coverage gate for evidence, registry and certification modules.
 
 ## Validation evidence
 
-**GitHub Actions:** [Run 52534370495](https://github.com/caelonyxx/tradingbotv2/actions/runs/52534370495)
+All three matrix jobs completed successfully on Python 3.11, 3.12 and 3.13:
+- Full repository suite: **1,512 passed on each version**.
+- Dedicated Stage 8.6 suite: **29 passed on each version**.
+- Certification module coverage: **96%**.
+- Evidence-record module coverage: **100%**.
+- Registry module coverage: **97%**.
+- Combined Stage 8.6 module coverage: **96.70%**, above the required 95%.
+- Existing Stage 4–8.5 coverage gates and the integrated Stage 8.3 cross-stage gate passed.
+- Ruff lint, Ruff formatting and strict mypy passed on all three versions.
 
-All three matrix jobs completed successfully:
-- Python 3.11 — PASS
-- Python 3.12 — PASS
-- Python 3.13 — PASS
-
-On each Python version:
-- Full suite: **1,512 passed**.
-- Dedicated Stage 8.3 cross-stage reconciliation suite: **20 passed**, **99.82% coverage**.
-- Dedicated Stage 8.6 release-certification suite: **29 passed**, **96.70% combined coverage** (required threshold: 95%).
-- Existing Stage 4–8.5 coverage gates: passed.
-- Ruff lint: passed.
-- Ruff format check: passed (414 files already formatted).
-- Strict mypy: passed with no issues in 253 source files.
-
-The complete Python matrix is green on the validated commit.
+The same integrated run passed the dedicated Stage 8.3 cross-stage reconciliation suite (20 tests) at **99.82%** coverage. The full CI run is attached to the exact validated code commit above. No code-quality or test failure remains on that commit.
 
 ## Carried-forward release blockers
 
-The policy retains unresolved project capabilities as evidence rather than promoting them to PASS:
-- Stage 4 historical backtest/equity-curve/trade-aggregation/performance-metrics subsystem: INDETERMINATE / HIGH.
-- Stage 8.2 multi-timeframe behavior: unavailable / INDETERMINATE.
-- Stage 7 optimizer-to-Stage 6 execution lineage: INDETERMINATE because the accepted planner consumes Stage 5 proposals and does not carry Stage 7 optimizer/risk-validation IDs.
+The certification policy retains unresolved project capabilities as evidence rather than promoting them to PASS:
+- Stage 4 historical backtest/equity-curve/trade-aggregation/performance-metrics subsystem: **INDETERMINATE / HIGH**.
+- Stage 8.2 multi-timeframe behavior: unavailable / INDETERMINATE; accepted verification covers daily UTC contracts only.
+- Stage 8.4 research experiment registry, multiple-testing correction and walk-forward research-selection services: unavailable / INDETERMINATE.
+- Stage 7 optimizer-to-Stage 6 execution integration: INDETERMINATE; the existing RebalancePlanner contract is preserved.
 
 The Stage 4 HIGH finding prevents full platform certification. Passing Stage 8.6 implementation tests validates the certification machinery, not the missing research capabilities.
 
 ## Release decision
 
-**BLOCKED.** Stage 8.6 implementation acceptance passes, but this report does not certify the complete research platform or authorize deployment. No strategy, accounting, OMS or live-execution behavior was changed.
+**BLOCKED — NOT CERTIFIED.** Stage 8.6 implementation acceptance passes, but the complete research platform does not meet mandatory evidence requirements. This report does not authorize deployment or live execution. No strategy, accounting, historical data or live-execution behavior was changed.
