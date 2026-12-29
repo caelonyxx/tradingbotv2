@@ -173,6 +173,9 @@ class OrderManager:
                 }
             )
         )
+        configuration_hashes = tuple(
+            sorted({item.intent.configuration_hash for item in self.orders})
+        )
         return ExecutionCheckpoint(
             1,
             self.ledger.account.account_id,
@@ -181,6 +184,7 @@ class OrderManager:
             self.snapshot(),
             model_ids,
             revisions,
+            configuration_hashes,
         )
 
     def snapshot(self) -> OrderManagerSnapshot:
