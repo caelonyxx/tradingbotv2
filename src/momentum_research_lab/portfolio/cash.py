@@ -1,8 +1,9 @@
 """Single-currency cash state and conservation helpers."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
+from momentum_research_lab.domain.portfolio import CashBalance
 from momentum_research_lab.domain.primitives import Currency, Money
 
 
@@ -18,11 +19,11 @@ class CashState:
 
     @property
     def total(self) -> Decimal:
-        return self.available + self.reserved
+        with localcontext() as ctx:
+            ctx.prec = 34
+            return self.available + self.reserved
 
-    def as_domain_balance(self):
-        from momentum_research_lab.domain.portfolio import CashBalance
-
+    def as_domain_balance(self) -> CashBalance:
         return CashBalance(
             self.currency,
             Money(self.available, self.currency),
