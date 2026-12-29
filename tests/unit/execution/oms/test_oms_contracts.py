@@ -844,13 +844,14 @@ def test_schedule_batch_orders_sells_before_buys() -> None:
         (sell,), (buy,),
         ((InstrumentId("BTC-USDT"), price_btc), (InstrumentId("ETH-USDT"), price_eth)),
     )
-    events = manager.schedule_batch(batch)
-    assert [event.event_type for event in events] == [
+    result = manager.schedule_batch(batch)
+    assert [event.event_type for event in result.events] == [
         EventType.SIMULATED_FILL_RECORDED, EventType.OMS_BUY_BATCH_READY
     ]
-    assert events[0].source_priority == 0
-    assert events[1].source_priority == 1
-    assert manager.get_order(buy.order_id).state is OrderState.NEW_PENDING
+    assert result.events[0].source_priority == 0
+    assert result.events[1].source_priority == 1
+    assert manager.get_order(buy.order_id).state in (OrderState.FILLED, OrderState.REJECTED)
+    assert result.reconciliation.reconciled
 
 
 
@@ -870,29 +871,21 @@ def test_batch_buy_affordability_is_proportional_and_cash_safe() -> None:
     batch = _execution_batch(
         (), (first, second), ((InstrumentId("BTC-USDT"), price),)
     )
-    manager.schedule_batch(batch)
-    steps = []
-    while True:
-        step = manager.process_next(through=TimestampNs(20))
-        if step is None:
-            break
-        steps.append(step)
-    assert len(steps) >= 3
-    accepted = [
-        manager.get_order(item.order_id).accepted_quantity.amount
-        for item in (first, second)
-    ]
+    result = manager.schedule_batch(batch)
+    accepted = [quantity.amount for _, quantity in result.accepted_buy_quantities]
+    assert len(accepted) == 2
     assert all(quantity > 0 for quantity in accepted)
     assert sum(accepted) < Decimal("160")
     assert manager.ledger.available_cash.amount >= 0
     assert all(manager.get_order(item.order_id).state is OrderState.FILLED for item in (first, second))
-    assert manager._pending_batch_plans[batch.batch_id].actual_post_sell_cash is not None
+    assert result.actual_post_sell_cash == Money(Decimal("10000"), Currency("USDT"))
+    assert result.reconciliation.reconciled
 
 def test_schedule_batch_rejects_missing_and_wrong_boundary_price_references() -> None:
     manager = _new_manager()
     intent = _intent()
     batch = _execution_batch((), (intent,), ())
-    with pytest.raises(ValueError, match="missing an exact eligible open reference"):
+    with pytest.raises(ValueError, match="missing a required open-price reference"):
         manager.schedule_batch(batch)
     wrong = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(21), DatasetRevisionId("revision-1"), "wrong-open"
@@ -900,7 +893,7 @@ def test_schedule_batch_rejects_missing_and_wrong_boundary_price_references() ->
     batch = _execution_batch(
         (), (intent,), ((InstrumentId("BTC-USDT"), wrong),)
     )
-    with pytest.raises(ValueError, match="missing an exact eligible open reference"):
+    with pytest.raises(ValueError, match="missing a required open-price reference"):
         manager.schedule_batch(batch)
 
 
