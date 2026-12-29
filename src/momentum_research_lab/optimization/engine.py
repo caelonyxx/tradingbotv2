@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import math
 import platform
+from collections.abc import Callable
 from decimal import Decimal
 from hashlib import sha256
-from collections.abc import Callable
 from itertools import combinations
 from math import comb
 from typing import Any
