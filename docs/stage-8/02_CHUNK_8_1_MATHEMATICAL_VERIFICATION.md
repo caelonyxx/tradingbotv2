@@ -77,6 +77,7 @@ The existing Stage 7 covariance-estimator and independent-risk suites remain in 
 - Decimal accounting and discrete categorical/sign results are compared exactly.
 - Stage 5 float64 feature parity uses the accepted relative tolerance (10^{-12}), absolute tolerance (10^{-14}).
 - Stage 4 and Stage 7 comparisons use explicit tight tolerances in each test; no broad tolerance is used to mask a discrepancy.
+- Stress fixtures include very small and large values, cancellation, overflow, underflow, NaN/infinity, near-zero denominators, singular and ill-conditioned covariance matrices. Variance at (10^{-400}) underflows to zero in float64; this is explicitly recorded as below the accepted absolute tolerance (10^{-14}), not misrepresented as an exact mathematical zero.
 - Invalid, non-finite, singular or degenerate cases must produce explicit failure/undefined outcomes. They are not silently converted to zero.
 
 ## 7. Acceptance evidence
@@ -90,4 +91,4 @@ The Stage 8.1 gate is:
 - Python 3.11, 3.12 and 3.13 full test matrices pass.
 - Existing coverage gates, new Stage 8.1 reference coverage gate, Ruff lint/format and strict mypy pass.
 
-CI results and any discrepancies will be recorded here only after the relevant workflow has completed. This document does not claim Stage 8.1 acceptance or Stage 8 certification while checks are pending.
+The mandatory Stage 4 backtesting/equity-curve/trade-aggregation/performance-metrics implementation is not present in the current repository. See `03_STAGE_4_BACKTESTING_CALCULATION_GAP.md`. The available Stage 4–7 calculations are being independently verified, but this missing mandatory surface remains INDETERMINATE and prevents a full Stage 8.1 acceptance claim. CI results are recorded in `04_CHUNK_8_1_EVIDENCE_REPORT.md` after the latest matrix completes. A green CI run does not close this scope gap.
