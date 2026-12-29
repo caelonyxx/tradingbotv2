@@ -785,11 +785,19 @@ def _raw_report_with(**changes: object) -> ExecutionCostReport:
         ({"spread_status": CostStatus.ZERO, "spread_cost": Decimal("1")}, "zero or not-applicable"),
         ({"impact_status": CostStatus.ESTIMATED, "impact_cost": None}, "estimated cost component"),
         (
-            {"slippage_status": CostStatus.ZERO, "slippage_rate_bps": Decimal("1")},
+            {
+                "slippage_status": CostStatus.ZERO,
+                "slippage_cost": Decimal(0),
+                "slippage_rate_bps": Decimal("1"),
+            },
             "zero slippage",
         ),
         (
-            {"slippage_status": CostStatus.NOT_APPLICABLE, "slippage_rate_bps": Decimal("1")},
+            {
+                "slippage_status": CostStatus.NOT_APPLICABLE,
+                "slippage_cost": Decimal(0),
+                "slippage_rate_bps": Decimal("1"),
+            },
             "cannot claim a rate",
         ),
         ({"market_movement_cost": Decimal("NaN")}, "must be finite"),
