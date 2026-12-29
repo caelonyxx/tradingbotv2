@@ -36,14 +36,14 @@ from momentum_research_lab.optimization.alpha import (
 )
 from momentum_research_lab.optimization.constraints import (
     AllocationWeight,
-    ConstraintEvaluationInput,
-    PortfolioConstraintEvaluator,
     ConstraintCategory,
     ConstraintConfiguration,
+    ConstraintEvaluationInput,
     ConstraintOutcome,
     ConstraintRule,
     InstrumentEligibility,
     LiquidityCapacity,
+    PortfolioConstraintEvaluator,
 )
 from momentum_research_lab.optimization.costs import (
     InstrumentReferencePrice,
@@ -71,7 +71,6 @@ from momentum_research_lab.optimization.validation import (
     RiskDecision,
     RiskValidationCode,
     RiskValidationConfiguration,
-    RiskValidationReport,
 )
 from momentum_research_lab.portfolio.cash import CashState
 from momentum_research_lab.portfolio.snapshots import AccountSnapshot
@@ -863,7 +862,8 @@ def test_risk_validation_report_enforces_all_immutable_field_invariants() -> Non
         RiskValidationConfiguration(numerical_policy_version=" ")
 
 
-def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_state_mismatch() -> None:
+def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_state_mismatch(
+) -> None:
     problem = make_problem()
     result = make_optimization_result(problem)
     validator = IndependentRiskValidationEngine()
@@ -890,7 +890,8 @@ def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_sta
     )
 
 
-def test_independent_risk_validation_rejects_target_universe_covariance_and_alpha_mismatch() -> None:
+def test_independent_risk_validation_rejects_target_universe_covariance_and_alpha_mismatch(
+) -> None:
     problem = make_problem()
     result = make_optimization_result(problem)
     validator = IndependentRiskValidationEngine()
@@ -969,10 +970,18 @@ def test_independent_risk_validation_marks_missing_alpha_as_indeterminate_eviden
     ("matrix", "weights", "message"),
     [
         (((1.0,),), {A: Decimal(1), B: Decimal(1)}, "dimensions or values are invalid"),
-        (((float("nan"), 0.0), (0.0, 1.0)), {A: Decimal(1), B: Decimal(1)}, "dimensions or values are invalid"),
+        (
+            ((float("nan"), 0.0), (0.0, 1.0)),
+            {A: Decimal(1), B: Decimal(1)},
+            "dimensions or values are invalid",
+        ),
         (((1.0, 0.5), (0.0, 1.0)), {A: Decimal(1), B: Decimal(1)}, "not symmetric"),
         (((1.0, 2.0), (2.0, 1.0)), {A: Decimal(1), B: Decimal(1)}, "not positive semidefinite"),
-        (((1.0, 0.0), (0.0, 1.0)), {A: Decimal("1e200"), B: Decimal("1e200")}, "risk scale is non-finite"),
+        (
+            ((1.0, 0.0), (0.0, 1.0)),
+            {A: Decimal("1e200"), B: Decimal("1e200")},
+            "risk scale is non-finite",
+        ),
         (((1.0, 0.0), (0.0, 1.0)), {A: Decimal("NaN"), B: Decimal(1)}, "weights must be finite"),
     ],
 )
