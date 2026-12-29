@@ -136,9 +136,7 @@ class RiskValidationReport:
             raise ValueError("risk validation failure codes must be unique and ordered")
         if self.diagnostics != tuple(sorted(set(self.diagnostics))):
             raise ValueError("risk validation diagnostics must be unique and ordered")
-        if self.reproducibility_metadata != tuple(
-            sorted(set(self.reproducibility_metadata))
-        ):
+        if self.reproducibility_metadata != tuple(sorted(set(self.reproducibility_metadata))):
             raise ValueError("risk validation metadata must be unique and ordered")
         if self.decision is RiskDecision.APPROVED:
             if self.failure_codes:
@@ -344,9 +342,8 @@ class IndependentRiskValidationEngine:
             if weight is None:
                 continue
             if (
-                (not eligibility.valid or eligibility.signal_direction is not SignalDirection.LONG)
-                and weight != 0
-            ):
+                not eligibility.valid or eligibility.signal_direction is not SignalDirection.LONG
+            ) and weight != 0:
                 reject(
                     RiskValidationCode.INELIGIBLE_ALLOCATION,
                     f"ineligible or FLAT instrument {instrument_id} has a nonzero target weight",
@@ -418,8 +415,7 @@ class IndependentRiskValidationEngine:
             if any(item.expected_return_per_period is None for item in alpha):
                 raise ValueError("alpha forecast is missing its expected-return value")
             alpha_by_id = {
-                item.instrument_id: float(item.expected_return_per_period)
-                for item in alpha
+                item.instrument_id: float(item.expected_return_per_period) for item in alpha
             }
             expected_return = math.fsum(
                 alpha_by_id[instrument_id] * float(target_by_id[instrument_id])
@@ -449,12 +445,12 @@ class IndependentRiskValidationEngine:
                     RiskValidationCode.RISK_METRIC_MISMATCH,
                     "independently recomputed portfolio risk metrics do not reconcile",
                 )
-            if not self._close(
-                risk_metrics.variance, result.estimated_portfolio_variance
-            ) or not self._close(
-                risk_metrics.volatility, result.estimated_portfolio_volatility
-            ) or not self._optional_close(
-                risk_metrics.annualized_volatility, result.annualized_volatility
+            if (
+                not self._close(risk_metrics.variance, result.estimated_portfolio_variance)
+                or not self._close(risk_metrics.volatility, result.estimated_portfolio_volatility)
+                or not self._optional_close(
+                    risk_metrics.annualized_volatility, result.annualized_volatility
+                )
             ):
                 reject(
                     RiskValidationCode.RISK_METRIC_MISMATCH,
@@ -554,13 +550,9 @@ class IndependentRiskValidationEngine:
                 )
 
         if expected_return is not None and risk_metrics is not None and transition_cost is not None:
-            cost_ratio = float(
-                transition_cost.amount.amount / problem.portfolio_state.nav.amount
-            )
+            cost_ratio = float(transition_cost.amount.amount / problem.portfolio_state.nav.amount)
             objective = (
-                expected_return
-                - (problem.risk_aversion / 2.0) * risk_metrics.variance
-                - cost_ratio
+                expected_return - (problem.risk_aversion / 2.0) * risk_metrics.variance - cost_ratio
             )
             if not self._close(objective, result.objective_value):
                 reject(
@@ -668,9 +660,7 @@ class IndependentRiskValidationEngine:
         else:
             marginal_values = (matrix @ weights) / volatility
             component_values = weights * marginal_values
-            if not np.isfinite(marginal_values).all() or not np.isfinite(
-                component_values
-            ).all():
+            if not np.isfinite(marginal_values).all() or not np.isfinite(component_values).all():
                 raise ValueError("independent risk contributions are non-finite")
             marginal = tuple(float(value) for value in marginal_values)
             component = tuple(float(value) for value in component_values)
@@ -678,9 +668,7 @@ class IndependentRiskValidationEngine:
             if not self._close(component_sum, volatility):
                 raise ValueError("independent component risk contributions do not reconcile")
         annualized = (
-            volatility * math.sqrt(periods_per_year)
-            if periods_per_year is not None
-            else None
+            volatility * math.sqrt(periods_per_year) if periods_per_year is not None else None
         )
         return PortfolioRiskMetrics(
             variance,
@@ -703,17 +691,11 @@ class IndependentRiskValidationEngine:
             return False
         if actual.zero_volatility is not expected.zero_volatility:
             return False
-        if not self._optional_close(
-            actual.annualized_volatility, expected.annualized_volatility
-        ):
+        if not self._optional_close(actual.annualized_volatility, expected.annualized_volatility):
             return False
-        if not self._tuple_close(
-            actual.marginal_contributions, expected.marginal_contributions
-        ):
+        if not self._tuple_close(actual.marginal_contributions, expected.marginal_contributions):
             return False
-        if not self._tuple_close(
-            actual.component_contributions, expected.component_contributions
-        ):
+        if not self._tuple_close(actual.component_contributions, expected.component_contributions):
             return False
         return self._optional_close(
             actual.component_contribution_sum, expected.component_contribution_sum
