@@ -468,7 +468,7 @@ class StrategyEngineConfig(StrictModel):
 
     instrument_universe: tuple[StrictStr, ...] = ()
     quote_currency: Literal["USDT"] = "USDT"
-    completeness_policy: Literal["STRICT_ALL_ELIGIBLE", "VALID_SUBSET"] = "STRICT_ALL_ELIGIBLE"
+    completeness_policy: Literal["STAGE1_EXCLUDE_INVALID_INSTRUMENT"] = "STAGE1_EXCLUDE_INVALID_INSTRUMENT"
     allocation_policy: Literal["EQUAL_WEIGHT_ACTIVE"] = "EQUAL_WEIGHT_ACTIVE"
     decision_interval: Literal["1d"] = "1d"
     execution_boundary: Literal["NEXT_DAILY_OPEN"] = "NEXT_DAILY_OPEN"
