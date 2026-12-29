@@ -307,6 +307,7 @@ class OrderManager:
         code: OrderRejectionCode,
         reason: str,
         timestamp_ns: TimestampNs,
+        *, event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is OrderState.REJECTED:
@@ -336,7 +337,7 @@ class OrderManager:
         return updated
 
     def request_cancel(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, *, event_id: str | None = None
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.pending_cancel:
@@ -357,7 +358,7 @@ class OrderManager:
         return updated
 
     def acknowledge_cancel(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, *, event_id: str | None = None
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state in (OrderState.FILLED, OrderState.CANCELED):
@@ -386,6 +387,8 @@ class OrderManager:
         new_client_order_id: str,
         requested_leaves_quantity: Quantity,
         timestamp_ns: TimestampNs,
+        *,
+        event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.pending_replacement is not None:
@@ -456,6 +459,8 @@ class OrderManager:
         order_id: OrderId | str,
         replacement_sequence: int,
         timestamp_ns: TimestampNs,
+        *,
+        event_id: str | None = None,
     ) -> OrderRecord:
         record = self.get_order(order_id)
         pending = record.pending_replacement
@@ -507,7 +512,8 @@ class OrderManager:
         return updated
 
     def reject_replace(
-        self, order_id: OrderId | str, replacement_sequence: int, timestamp_ns: TimestampNs
+        self, order_id: OrderId | str, replacement_sequence: int, timestamp_ns: TimestampNs,
+        *, event_id: str | None = None
     ) -> OrderRecord:
         record = self.get_order(order_id)
         pending = record.pending_replacement
@@ -545,7 +551,8 @@ class OrderManager:
         return updated
 
     def expire(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str,
+        *, event_id: str | None = None
     ) -> OrderRecord:
         record = self.get_order(order_id)
         eligible = record.intent.eligible_execution_timestamp_ns
@@ -573,7 +580,8 @@ class OrderManager:
         return updated
 
     def mark_orphaned(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str,
+        *, event_id: str | None = None
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is OrderState.ORPHANED:
@@ -591,7 +599,8 @@ class OrderManager:
         return updated
 
     def mark_unknown(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, reason: str,
+        *, event_id: str | None = None
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state is OrderState.UNKNOWN_RECONCILE:
@@ -609,7 +618,8 @@ class OrderManager:
         return updated
 
     def reconcile_recovery_state(
-        self, order_id: OrderId | str, timestamp_ns: TimestampNs, *, accepted: bool
+        self, order_id: OrderId | str, timestamp_ns: TimestampNs, *, accepted: bool,
+        event_id: str | None = None
     ) -> OrderRecord:
         record = self.get_order(order_id)
         if record.state not in (OrderState.ORPHANED, OrderState.UNKNOWN_RECONCILE):
