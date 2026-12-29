@@ -108,7 +108,12 @@ Regression tests cover mixed valid/invalid instruments, missing decisions, all-i
 cases, strict and subset universe completeness, unknown status, listing/delisting boundaries,
 quote mismatch, PIT visibility, deterministic permutations, duplicate inputs, and context mismatch.
 
-## 7. Acceptance gate
+## 7. Implementation traceability
+
+Implementation: `src/momentum_research_lab/strategies/multi_instrument.py`. Regression suite:
+`tests/unit/strategies/test_multi_instrument.py`. Decision: `DECISIONS.md` D-042.
+
+## 8. Acceptance gate
 
 Chunk 5.4 is accepted only after the complete repository test suite, Stage 5 coverage threshold,
 Stage 4 coverage gates, Ruff lint, Ruff formatting, strict mypy, and Python 3.11/3.12/3.13 CI
