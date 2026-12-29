@@ -658,7 +658,6 @@ def test_order_record_and_transition_reject_invalid_invariants() -> None:
         replace(accepted, replacement_sequence=-1)
     with pytest.raises(ValueError, match="requires a reason"):
         replace(accepted, state=OrderState.REJECTED)
-    transition = accept_order(manager()[0])
     item = manager()[0]
     item.submit(intent("order-transition"), DECISION)
     item.process_all()
@@ -685,7 +684,7 @@ def test_snapshot_rejects_duplicate_orders_fills_and_wrong_schema() -> None:
         replace(snapshot, orders=(accepted, accepted))
     with pytest.raises(ValueError, match="duplicate fill IDs"):
         replace(snapshot, fill_digests=(("fill-a", "a" * 64), ("fill-a", "a" * 64)))
-    with pytest.raises(ValueError, match="duplicate identities"):
+    with pytest.raises(ValueError, match="duplicate fill identity"):
         FillIdempotency((("fill-a", "a" * 64), ("fill-a", "a" * 64)))
 
 
