@@ -925,3 +925,47 @@ def test_execution_cost_terms_reject_mismatched_component_rate_and_unmodeled_fee
     )
     with pytest.raises(ValueError, match="commission must be modeled"):
         replace(terms, commission=unavailable_fee)
+
+
+def test_slippage_model_requires_nonempty_identity() -> None:
+    with pytest.raises(ValueError, match="identity"):
+        FixedAdverseSlippageModel(Decimal("5"), model_id=" ")
+
+
+def test_cost_report_validator_rejects_unavailable_or_estimated_negative_components() -> None:
+    from momentum_research_lab.execution.costs.validation import validate_execution_cost_report
+
+    with pytest.raises(ValueError, match="unavailable or unmodeled"):
+        validate_execution_cost_report(
+            _raw_report_with(
+                spread_status=CostStatus.UNMODELED,
+                spread_cost=Decimal(0),
+            )
+        )
+    with pytest.raises(ValueError, match="finite nonnegative"):
+        validate_execution_cost_report(
+            _raw_report_with(
+                impact_status=CostStatus.ESTIMATED,
+                impact_cost=Decimal("-1"),
+            )
+        )
+
+
+def test_cost_report_validator_rejects_nonfinite_commission_and_opportunity_cost() -> None:
+    from momentum_research_lab.execution.costs.validation import validate_execution_cost_report
+
+    with pytest.raises(ValueError, match="commission amount"):
+        validate_execution_cost_report(
+            _raw_report_with(commission_amount=Decimal("NaN"))
+        )
+    with pytest.raises(ValueError, match="commission rate"):
+        validate_execution_cost_report(
+            _raw_report_with(commission_rate_bps=Decimal("Infinity"))
+        )
+    with pytest.raises(ValueError, match="opportunity cost must be finite"):
+        validate_execution_cost_report(
+            _raw_report_with(
+                opportunity_cost_status=CostStatus.ESTIMATED,
+                opportunity_cost=Decimal("NaN"),
+            )
+        )
