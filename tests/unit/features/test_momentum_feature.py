@@ -649,3 +649,137 @@ def make_rv_result(item: FeatureObservation, value: float):
         warmup_required=21,
         warmup_observed=21,
     )
+
+
+def make_feature_result(
+    item: FeatureObservation,
+    feature_id: str,
+    value,
+    *,
+    value_type=None,
+    unit: str = "test_unit",
+    exact_sign: int | None = None,
+):
+    from momentum_research_lab.features.metadata import FeatureValueType
+    from momentum_research_lab.features.results import FeatureResult
+
+    return FeatureResult.create(
+        feature_id=FeatureId(feature_id),
+        feature_version="1.0.0",
+        instrument_id=item.context.instrument_id,
+        venue_id=item.context.venue_id,
+        interval=item.context.interval,
+        observation_ts_ns=item.context.observation_ts_ns,
+        available_at_ns=item.context.available_at_ns,
+        computed_at_ns=item.context.available_at_ns,
+        value=value,
+        value_type=value_type or FeatureValueType.NUMERIC,
+        unit=unit,
+        validity=FeatureValidity(FeatureValidityStatus.VALID),
+        parameter_hash="b" * 64,
+        configuration_hash=item.context.configuration_hash,
+        numerical_policy_version=item.context.numerical_policy_version,
+        implementation_version="1.0.0",
+        dataset_id=item.context.dataset_id,
+        dataset_revision_id=item.context.dataset_revision_id,
+        lineage_digest="c" * 64,
+        input_count=1,
+        warmup_required=1,
+        warmup_observed=1,
+        exact_sign=exact_sign,
+    )
+
+
+def test_quote_log_volume_uses_quote_currency_volume_only() -> None:
+    from momentum_research_lab.features.volume.quote_volume import QuoteLogVolumeFeature
+
+    feature = QuoteLogVolumeFeature()
+    item = observation(1, "100")
+    item = replace(item, bar=replace(item.bar, quote_volume=Decimal("1000")))
+    result = feature.update(item, (), None)
+    assert result.validity.status is FeatureValidityStatus.VALID
+    assert result.value == pytest.approx(math.log1p(1000.0))
+
+
+def test_annualized_realized_volatility_scales_daily_value_once() -> None:
+    from momentum_research_lab.features.volatility.realized import AnnualizedRealizedVolatilityFeature
+
+    feature = AnnualizedRealizedVolatilityFeature(20)
+    item = observation(30, "100")
+    dependency = make_feature_result(
+        item,
+        "volatility.realized_log_return.20d",
+        0.2,
+        unit="daily_decimal_volatility",
+    )
+    result = feature.update(item, (dependency,), None)
+    assert result.validity.status is FeatureValidityStatus.VALID
+    assert result.value == pytest.approx(0.2 * math.sqrt(365.25))
+
+
+def test_trend_spread_and_trend_regime_use_strict_sign_rules() -> None:
+    from momentum_research_lab.features.trend.moving_averages import TrendRegimeFeature, TrendSpreadFeature
+
+    item = observation(60, "100")
+    fast = make_feature_result(item, "trend.sma.close.20d", 110.0)
+    slow = make_feature_result(item, "trend.sma.close.50d", 100.0)
+    spread_feature = TrendSpreadFeature()
+    spread = spread_feature.update(item, (fast, slow), None)
+    assert spread.value == pytest.approx(0.1)
+    spread_result = make_feature_result(
+        item, "trend.sma_spread.20_50", spread.value
+    )
+    regime = TrendRegimeFeature().update(item, (spread_result,), None)
+    assert regime.value == "UP"
+    flat = make_feature_result(item, "trend.sma_spread.20_50", 0.0)
+    assert TrendRegimeFeature().update(item, (flat,), None).value == "FLAT"
+    down = make_feature_result(item, "trend.sma_spread.20_50", -0.01)
+    assert TrendRegimeFeature().update(item, (down,), None).value == "DOWN"
+
+
+def test_drawdown_and_combined_descriptive_state() -> None:
+    from momentum_research_lab.features.price.drawdown import RollingDrawdownFeature
+    from momentum_research_lab.features.regime.combined import (
+        CombinedMarketStateFeature,
+        MomentumRegimeFeature,
+    )
+    from momentum_research_lab.features.metadata import FeatureValueType
+
+    item = observation(100, "100")
+    high = make_feature_result(item, "price.high.rolling_max.90d", 110.0)
+    drawdown = RollingDrawdownFeature().update(item, (high,), None)
+    assert drawdown.validity.status is FeatureValidityStatus.VALID
+    assert drawdown.value == pytest.approx(100 / 110 - 1)
+    momentum = make_feature_result(
+        item,
+        "momentum.close_return.28d",
+        0.05,
+        exact_sign=1,
+    )
+    momentum_regime = MomentumRegimeFeature().update(item, (momentum,), None)
+    assert momentum_regime.value == "POSITIVE"
+    trend = make_feature_result(
+        item,
+        "regime.trend.20_50",
+        "UP",
+        value_type=FeatureValueType.CATEGORICAL,
+    )
+    volatility = make_feature_result(
+        item,
+        "regime.volatility.rv20_vs_prior252_median",
+        "HIGH",
+        value_type=FeatureValueType.CATEGORICAL,
+    )
+    combined = CombinedMarketStateFeature().update(
+        item, (trend, volatility, momentum_regime_result(momentum_regime, item)), None
+    )
+    assert combined.value == "UP_HIGH_POSITIVE"
+
+
+def momentum_regime_result(computation, item: FeatureObservation):
+    return make_feature_result(
+        item,
+        "regime.momentum.28",
+        computation.value,
+        value_type=__import__("momentum_research_lab.features.metadata", fromlist=["FeatureValueType"]).FeatureValueType.CATEGORICAL,
+    )
