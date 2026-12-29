@@ -164,3 +164,9 @@ def test_stage5_configuration_rejects_invalid_parameters() -> None:
         StrategyEngineConfig(instrument_universe=("BTCUSDT", "BTCUSDT"))
     with pytest.raises(ValidationError):
         StrategyEngineConfig(quote_currency="BTC")
+
+
+def test_strategy_engine_canonicalizes_instrument_universe() -> None:
+    config = StrategyEngineConfig(instrument_universe=("ETHUSDT", "BTCUSDT"))
+    assert config.instrument_universe == ("BTCUSDT", "ETHUSDT")
+    assert config.completeness_policy == "STRICT_ALL_ELIGIBLE"
