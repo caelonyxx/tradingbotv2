@@ -400,6 +400,7 @@ def _active_manager(*, fill_model=None, identity_resolver=None):
         (replace(_intent(), account_id="other"), TimestampNs(11), OrderRejectionCode.INVALID_PROPOSAL),
         (replace(_intent(), execution_model_id="OTHER"), TimestampNs(11), OrderRejectionCode.UNSUPPORTED_ORDER_TYPE),
         (replace(_intent(), dataset_revision_id=None), TimestampNs(11), OrderRejectionCode.FUTURE_DATA_VIOLATION),
+        (replace(_intent(), eligible_execution_timestamp_ns=None), TimestampNs(11), OrderRejectionCode.MISSING_OPEN_PRICE),
         (replace(_intent(), metadata_revision_id=None), TimestampNs(11), OrderRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS),
         (replace(_intent(), quantity_step=None), TimestampNs(11), OrderRejectionCode.UNKNOWN_HISTORICAL_CONSTRAINTS),
         (replace(_intent(), decision_reference_price=None), TimestampNs(11), OrderRejectionCode.INVALID_REFERENCE_PRICE),
@@ -952,6 +953,56 @@ def test_replace_is_blocked_while_cancel_is_pending() -> None:
             record.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(14)
         )
 
+
+
+def test_expiration_rejects_pending_replacement_explicitly() -> None:
+    manager, record = _active_manager()
+    manager.request_replace(
+        record.intent.order_id, "client-new", Quantity(Decimal("1")), TimestampNs(13)
+    )
+    with pytest.raises(ValueError, match="pending cancel or replace"):
+        manager.expire(record.intent.order_id, TimestampNs(20), "missing open")
+
+
+def test_schedule_fills_rejects_identity_and_account_currency_drift() -> None:
+    current = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    )
+    selected = {"identity": current}
+    manager, record = _active_manager(identity_resolver=lambda _: selected["identity"])
+    selected["identity"] = InstrumentIdentity(
+        InstrumentId("ETH-USDT"), VenueId("SPOT"), "ETH/USDT",
+        Currency("ETH"), Currency("USDT"), "ETHUSDT"
+    )
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open"
+    )
+    with pytest.raises(ValueError, match="identity does not match"):
+        manager.schedule_fills(record.intent.order_id, price)
+    selected["identity"] = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/EUR",
+        Currency("BTC"), Currency("EUR"), "BTCEUR"
+    )
+    with pytest.raises(ValueError, match="account currency"):
+        manager.schedule_fills(record.intent.order_id, price)
+
+
+def test_schedule_batch_rejects_order_that_is_not_accepted() -> None:
+    manager = _new_manager()
+    intent = _intent(order_type=OrderType.LIMIT)
+    rejected = manager.submit(intent, TimestampNs(11))
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "open"
+    )
+    batch = SimpleNamespace(
+        execution_timestamp_ns=20,
+        execution_price_references=((InstrumentId("BTC-USDT"), price),),
+        eligible_sell_intents=(),
+        scaled_buy_intents=(intent,),
+    )
+    with pytest.raises(ValueError, match="not accepted"):
+        manager.schedule_batch(batch)
 
 def test_schedule_batch_rejects_dataset_revision_mismatch() -> None:
     manager = _new_manager()
