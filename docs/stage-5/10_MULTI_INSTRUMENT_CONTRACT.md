@@ -43,7 +43,8 @@ retains their reason. Known ineligible members are excluded with reasons under e
 ## 3. Independent strategy evaluation
 
 The multi-instrument strategy engine evaluates immutable `StrategyContext` objects in canonical
-instrument order. Expected `StrategyValidationError` failures become structured instrument-local
+instrument order. The production entry point requires a completed Stage 4 `SimulationBarrier` at
+the exact decision boundary; an open, failed or mismatched barrier is rejected. Expected `StrategyValidationError` failures become structured instrument-local
 failure records, not synthetic feature values or decisions. Unexpected exceptions propagate; they
 are not silently swallowed.
 
@@ -80,18 +81,22 @@ instruments, no proposal object is emitted.
 A proposal records:
 
 - deterministic SHA-256 content identity;
-- strategy ID/version;
+- strategy ID/version and USDT quote currency;
 - decision time and immutable snapshot cutoff;
+- explicit completeness policy, completeness status and proposal validity;
+- proposal reason;
 - next-open eligible execution time;
-- dataset and dataset-revision IDs;
+- dataset and dataset-revision IDs, plus the canonical dataset revision manifest;
 - configuration and universe revision identities;
 - canonical instrument-to-Decimal-weight mapping;
 - ordered strategy decision and feature-result SHA-256 references;
+- a feature-lineage SHA-256 digest that includes feature references from invalid instrument evaluations;
 - counts of configured, eligible, valid, invalid, LONG, FLAT, and excluded instruments;
 - structured exclusion reason codes and descriptions.
 
 Proposal output is not a portfolio snapshot and cannot mutate cash, inventory, NAV, orders, or
-fills.
+fills. Physical creation time is excluded from the proposal content digest. The initial proposal
+manifest contains the single configured dataset revision used by the daily multi-instrument run.
 
 ## 6. Required invariants and regression coverage
 
