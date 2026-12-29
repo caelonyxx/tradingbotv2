@@ -1228,6 +1228,7 @@ def test_reconciliation_detects_order_quantity_and_extra_inventory_differences()
     manager.ledger = extra_ledger
     inventory_report = reconcile_oms(manager, extra_ledger)
     assert inventory_report.inventory_differences
+    assert inventory_report.untracked_ledger_fill_ids == ("extra-fill",)
 
 
 def test_fill_quantity_step_and_minimum_constraints_reject_without_booking() -> None:
@@ -1593,4 +1594,28 @@ def test_expiration_and_recovery_are_stage4_lifecycle_events() -> None:
     )
     recovery.process_next()
     assert recovery.get_order(record2.intent.order_id).state is OrderState.ACKED
+
+
+
+def test_reconciliation_failure_halts_future_execution() -> None:
+    manager, fill_record = _manager_with_fill()
+    extra_fill = replace(
+        fill_record.fill,
+        fill_id=FillId("untracked-fill"),
+        order_id=OrderId("untracked-order"),
+        fill_quantity=Quantity(Decimal("1")),
+    )
+    identity = InstrumentIdentity(
+        InstrumentId("BTC-USDT"), VenueId("SPOT"), "BTC/USDT",
+        Currency("BTC"), Currency("USDT"), "BTCUSDT"
+    )
+    manager.ledger.apply_fill(
+        extra_fill, identity, source_reference="untracked-ledger-fill",
+        event_id="untracked-ledger-event"
+    )
+    with pytest.raises(RuntimeError, match="execution is halted"):
+        manager._assert_reconciled()
+    assert manager.halted
+    with pytest.raises(RuntimeError, match="OMS is halted"):
+        manager.process_next()
 
