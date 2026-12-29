@@ -763,6 +763,25 @@ class OrderManager:
         reference_price = Price(Decimal(payload.reference_price))
         fee = Decimal(payload.commission)
         timestamp = TimestampNs(payload.execution_timestamp_ns)
+        fill_id = FillId(payload.fill_id)
+        fill = Fill(
+            fill_id,
+            OrderId(payload.order_id),
+            InstrumentId(payload.instrument_id),
+            OrderSide(payload.side),
+            quantity,
+            fill_price,
+            fee,
+            Currency(payload.commission_currency),
+            timestamp,
+            LiquidityFlag(payload.liquidity_flag),
+        )
+        fill_digest = sha256(canonical_json_bytes(fill)).hexdigest()
+        prior_record = self._fills.get(str(fill_id))
+        if prior_record is not None:
+            if sha256(canonical_json_bytes(prior_record.fill)).hexdigest() != fill_digest:
+                raise ValueError("fill ID was reused with conflicting content")
+            return
         if timestamp.value < record.updated_at_ns.value:
             raise ValueError("fill event is older than current order state; process lifecycle events chronologically")
         if record.state not in (
@@ -794,25 +813,6 @@ class OrderManager:
             raise ValueError("fill execution and event ingestion timestamps must match")
         if event.barrier_ts_ns is None or event.barrier_ts_ns != timestamp:
             raise ValueError("fill event must be ordered at its exact execution timestamp")
-        fill_id = FillId(payload.fill_id)
-        fill = Fill(
-            fill_id,
-            record.intent.order_id,
-            record.intent.instrument_id,
-            record.intent.side,
-            quantity,
-            fill_price,
-            fee,
-            Currency(payload.commission_currency),
-            timestamp,
-            LiquidityFlag(payload.liquidity_flag),
-        )
-        fill_digest = sha256(canonical_json_bytes(fill)).hexdigest()
-        prior_record = self._fills.get(str(fill_id))
-        if prior_record is not None:
-            if sha256(canonical_json_bytes(prior_record.fill)).hexdigest() != fill_digest:
-                raise ValueError("fill ID was reused with conflicting content")
-            return
         identity = self.identity_resolver(record.intent.instrument_id)
         terms = self.cost_engine.calculate_fill_terms(
             quantity, reference_price, record.intent.side, identity.quote_currency
