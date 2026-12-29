@@ -10,9 +10,12 @@ from momentum_research_lab.computation.operators.rolling_mean import RollingMean
 from momentum_research_lab.computation.operators.rolling_minmax import RollingMinMax
 from momentum_research_lab.computation.operators.rolling_quantile import RollingQuantile
 from momentum_research_lab.computation.states import OperatorStatus
-from momentum_research_lab.features.base import FeatureComputation, FeatureState, FeatureStateSnapshot
+from momentum_research_lab.features.base import (
+    FeatureComputation,
+    FeatureState,
+    FeatureStateSnapshot,
+)
 from momentum_research_lab.features.execution_context import FeatureObservation
-from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.identifiers import FeatureId
 from momentum_research_lab.features.metadata import (
     AvailabilityPolicy,
@@ -22,6 +25,7 @@ from momentum_research_lab.features.metadata import (
     MissingDataPolicy,
     WindowSemantics,
 )
+from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 from momentum_research_lab.features.window_state import OperatorWindowState
 
@@ -114,7 +118,11 @@ class RollingMarketFieldFeature:
             or not decimal_value.is_finite()
             or (decimal_value < 0 if self.nonnegative else decimal_value <= 0)
         ):
-            return self._invalid(state, "MARKET_FIELD_INVALID", f"{self.field} is outside its valid domain")
+            return self._invalid(
+                state,
+                "MARKET_FIELD_INVALID",
+                f"{self.field} is outside its valid domain",
+            )
         numeric = float(decimal_value)
         if not math.isfinite(numeric) or (numeric < 0 if self.nonnegative else numeric <= 0):
             return self._invalid(
@@ -183,7 +191,14 @@ class RollingMarketFieldFeature:
         state.operator.reset()
         state.available_at_ns.clear()
         state.source_record_ids.clear()
-        return FeatureComputation(None, FeatureValidity(status, reason_code, reason), 0, self.window, 0, state)
+        return FeatureComputation(
+            None,
+            FeatureValidity(status, reason_code, reason),
+            0,
+            self.window,
+            0,
+            state,
+        )
 
     def restore_state(self, snapshot: FeatureStateSnapshot) -> OperatorWindowState:
         state = OperatorWindowState.restore(snapshot, type(self._new_operator()))
