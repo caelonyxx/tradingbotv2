@@ -21,6 +21,7 @@ from momentum_research_lab.domain.instruments import (
 from momentum_research_lab.domain.primitives import Currency, TimestampNs
 from momentum_research_lab.domain.signals import StrategySignal
 from momentum_research_lab.features.validity import FeatureValidityStatus
+from momentum_research_lab.strategies.results import StrategyDecision
 from momentum_research_lab.strategies.multi_instrument import (
     MultiInstrumentProposalEngine,
     UniverseInstrument,
