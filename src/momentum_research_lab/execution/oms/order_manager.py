@@ -2025,6 +2025,7 @@ class OrderManager:
             tuple(self._pending_batch_plans[key] for key in sorted(self._pending_batch_plans)),
             tuple(sorted(self._initial_positions, key=lambda item: str(item.instrument_id))),
             self._initial_applied_fill_ids,
+            tuple(self._batch_results[key] for key in sorted(self._batch_results)),
         )
 
     @classmethod
@@ -2061,6 +2062,9 @@ class OrderManager:
         manager._initial_applied_fill_ids = checkpoint.initial_applied_fill_ids
         manager._pending_batch_plans = {
             plan.batch.batch_id: plan for plan in checkpoint.pending_batch_plans
+        }
+        manager._batch_results = {
+            result.batch_id: result for result in checkpoint.completed_batch_results
         }
         manager._batch_event_to_batch = {
             event_id: plan.batch.batch_id
