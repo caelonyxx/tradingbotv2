@@ -85,9 +85,7 @@ def test_commission_rejects_non_decimal_rate_and_empty_identity() -> None:
 
 def test_commission_is_not_calculated_for_zero_quantity() -> None:
     with pytest.raises(ValueError, match="positive executed quantity"):
-        BpsCommissionModel(Decimal("10")).calculate(
-            unsafe_quantity(Decimal(0)), REFERENCE, USDT
-        )
+        BpsCommissionModel(Decimal("10")).calculate(unsafe_quantity(Decimal(0)), REFERENCE, USDT)
 
 
 def test_fixed_slippage_is_adverse_for_buys_and_sells() -> None:
@@ -103,9 +101,7 @@ def test_fixed_slippage_is_adverse_for_buys_and_sells() -> None:
 
 
 def test_zero_slippage_does_not_change_reference_price() -> None:
-    result = FixedAdverseSlippageModel(Decimal(0)).adjust(
-        QTY, REFERENCE, OrderSide.BUY
-    )
+    result = FixedAdverseSlippageModel(Decimal(0)).adjust(QTY, REFERENCE, OrderSide.BUY)
     assert result.status is CostStatus.ZERO
     assert result.adjusted_price_amount == REFERENCE.amount
     assert result.cost_amount == 0
@@ -235,9 +231,7 @@ def test_engine_rejects_inconsistent_model_reference_price() -> None:
 def test_engine_rejects_nonpositive_fill_quantity() -> None:
     engine = ExecutionCostEngine.from_execution_config(ExecutionConfig())
     with pytest.raises(ValueError, match="positive executed quantity"):
-        engine.calculate_fill_terms(
-            unsafe_quantity(Decimal(0)), REFERENCE, OrderSide.BUY, USDT
-        )
+        engine.calculate_fill_terms(unsafe_quantity(Decimal(0)), REFERENCE, OrderSide.BUY, USDT)
 
 
 @pytest.mark.parametrize(
@@ -266,9 +260,7 @@ def test_named_cost_scenarios_preserve_exact_per_side_parameters(
 def test_custom_scenario_requires_explicit_rates() -> None:
     with pytest.raises(ValueError, match="explicit"):
         ExecutionCostScenario.named(ExecutionCostScenarioName.CUSTOM)
-    custom = ExecutionCostScenario(
-        ExecutionCostScenarioName.CUSTOM, Decimal("7"), Decimal("3")
-    )
+    custom = ExecutionCostScenario(ExecutionCostScenarioName.CUSTOM, Decimal("7"), Decimal("3"))
     engine = ExecutionCostEngine.from_scenario(custom)
     assert engine.scenario_id == "CUSTOM"
     assert engine.scenario_configuration_hash == custom.configuration_hash
@@ -340,9 +332,7 @@ def test_opportunity_cost_handles_buy_sell_zero_and_unavailable() -> None:
     sell = calculate_opportunity_cost(
         QTY, OrderSide.SELL, Price(Decimal("100")), Price(Decimal("95"))
     )
-    zero = calculate_opportunity_cost(
-        unsafe_quantity(Decimal(0)), OrderSide.BUY, REFERENCE, None
-    )
+    zero = calculate_opportunity_cost(unsafe_quantity(Decimal(0)), OrderSide.BUY, REFERENCE, None)
     unavailable = calculate_opportunity_cost(QTY, OrderSide.BUY, REFERENCE, None)
     assert buy == OpportunityCostEstimate(CostStatus.ESTIMATED, Decimal("10"))
     assert sell == OpportunityCostEstimate(CostStatus.ESTIMATED, Decimal("10"))
@@ -453,12 +443,8 @@ def test_cost_report_validator_accepts_signed_opportunity_benefit() -> None:
 
 
 def test_cost_component_statuses_are_not_collapsed_to_zero() -> None:
-    unavailable = CostComponent(
-        CostStatus.UNAVAILABLE, None, USDT, None, "SPREAD", "1.0.0"
-    )
-    unmodeled = CostComponent(
-        CostStatus.UNMODELED, None, USDT, None, "IMPACT", "1.0.0"
-    )
+    unavailable = CostComponent(CostStatus.UNAVAILABLE, None, USDT, None, "SPREAD", "1.0.0")
+    unmodeled = CostComponent(CostStatus.UNMODELED, None, USDT, None, "IMPACT", "1.0.0")
     not_applicable = CostComponent(
         CostStatus.NOT_APPLICABLE, Decimal(0), USDT, None, "FUNDING", "1.0.0"
     )
@@ -505,9 +491,7 @@ class FixedBpsAdjustment:
 
     def adjust(self, quantity, reference_price, side):
         sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
-        adjusted = reference_price.amount * (
-            Decimal(1) + sign * self.rate_bps / Decimal("10000")
-        )
+        adjusted = reference_price.amount * (Decimal(1) + sign * self.rate_bps / Decimal("10000"))
         cost = quantity.amount * reference_price.amount * self.rate_bps / Decimal("10000")
         return PriceAdjustmentResult(
             CostStatus.ESTIMATED,
