@@ -84,7 +84,11 @@ class DailyCloseReturnFeature:
         if not isinstance(state, PriceWindowState):
             raise ValueError("daily close return state must be initialized")
         close = observation.bar.close.amount
-        if not isinstance(close, Decimal) or not close.is_finite() or close <= 0:
+        if (
+            not isinstance(close, Decimal)
+            or not close.is_finite()
+            or close <= 0
+        ):
             return self._invalid(
                 state,
                 "CLOSE_NOT_POSITIVE_FINITE",
