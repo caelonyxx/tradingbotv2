@@ -1,5 +1,7 @@
 """In-memory append-only financial journal with deterministic hash chaining."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from hashlib import sha256
 
