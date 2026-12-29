@@ -85,6 +85,13 @@ class FeatureMetadata:
             raise ValueError("initial feature numerical dtype must be float64")
         if len(set(self.required_market_fields)) != len(self.required_market_fields):
             raise ValueError("required market fields must be unique")
+        supported_fields = {
+            "open", "high", "low", "close", "base_volume", "quote_volume",
+            "bar_start_ns", "bar_end_ns", "available_at_ns",
+        }
+        unsupported = set(self.required_market_fields) - supported_fields
+        if unsupported:
+            raise ValueError(f"unsupported canonical market fields: {sorted(unsupported)}")
         dependency_ids = [item.feature_id for item in self.dependencies]
         if len(set(dependency_ids)) != len(dependency_ids):
             raise ValueError("feature dependencies must be unique")
