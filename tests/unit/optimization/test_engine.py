@@ -1057,7 +1057,7 @@ def test_independent_risk_validation_returns_indeterminate_when_covariance_is_ab
     assert report.failure_codes == (RiskValidationCode.MISSING_COVARIANCE,)
 
 
-def test_stage8_independently_recalculates_optimizer_exposure_liquidity_and_cash_feasibility() -> None:
+def test_stage8_independently_recalculates_optimizer_constraints() -> None:
     problem = make_problem()
     result = OptimizationEngine().optimize(problem)
     assert isinstance(result, OptimizationResult)
@@ -1102,14 +1102,22 @@ def test_stage8_independently_recalculates_optimizer_exposure_liquidity_and_cash
 
     buy_notional = sum(
         (
-            max(weights.get(instrument_id, Decimal(0)) - current.get(instrument_id, Decimal(0)), Decimal(0))
+            max(
+                weights.get(instrument_id, Decimal(0))
+                - current.get(instrument_id, Decimal(0)),
+                Decimal(0),
+            )
             for instrument_id in set(weights) | set(current)
         ),
         Decimal(0),
     ) * problem.portfolio_state.nav.amount
     sell_notional = sum(
         (
-            max(current.get(instrument_id, Decimal(0)) - weights.get(instrument_id, Decimal(0)), Decimal(0))
+            max(
+                current.get(instrument_id, Decimal(0))
+                - weights.get(instrument_id, Decimal(0)),
+                Decimal(0),
+            )
             for instrument_id in set(weights) | set(current)
         ),
         Decimal(0),
