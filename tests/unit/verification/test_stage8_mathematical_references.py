@@ -454,3 +454,46 @@ def test_stage8_numerical_stress_small_large_cancellation_and_singular_inputs() 
         ref.sample_covariance(((1e308,), (-1e308,)))
     with pytest.raises(ValueError, match="not finite"):
         ref.portfolio_risk((1e308,), ((1e308,),))
+
+
+def test_stage5_reference_edge_series_and_degenerate_feature_boundaries() -> None:
+    constant = (100.0,) * 29
+    increasing = tuple(100.0 + index for index in range(29))
+    decreasing = tuple(100.0 - index for index in range(29))
+    alternating = tuple(100.0 if index % 2 == 0 else 110.0 for index in range(29))
+    assert ref.close_momentum(constant) == 0.0
+    assert ref.close_momentum(increasing) > 0.0
+    assert ref.close_momentum(decreasing) < 0.0
+    assert ref.close_momentum(alternating) == pytest.approx(0.0)
+    assert ref.close_momentum((1e-300, 1e-299)) == pytest.approx(9.0)
+    assert ref.sample_volatility((0.01,) * 20) == 0.0
+    assert ref.zero_mean_ewma_volatility((0.0,) * 30) == 0.0
+    assert ref.simple_moving_average(constant) == 100.0
+    assert ref.sma_spread(100.0, 100.0) == 0.0
+    assert ref.trend_regime(0.0) == "FLAT"
+    assert ref.log_quote_volume(0.0) == 0.0
+    assert ref.quote_volume_mean((0.0,) * 30) == 0.0
+    assert ref.quote_volume_median((0.0,) * 30) == 0.0
+    assert ref.rolling_high((100.0,) * 90) == 100.0
+    assert ref.close_drawdown(100.0, 100.0) == 0.0
+    assert ref.volatility_regime((0.0,) * 252, 0.0) == "NORMAL"
+    assert ref.momentum_regime(Decimal("100"), Decimal("99")) == "NON_POSITIVE"
+
+    with pytest.raises(ValueError):
+        ref.close_momentum((100.0,))
+    with pytest.raises(ValueError):
+        ref.close_momentum((100.0, math.nan, 102.0))
+    with pytest.raises(ValueError):
+        ref.simple_return(0.0, 100.0)
+    with pytest.raises(ValueError):
+        ref.log_return(-1.0, 100.0)
+    with pytest.raises(ValueError):
+        ref.sample_volatility((0.01, math.inf))
+    with pytest.raises(ValueError):
+        ref.simple_moving_average((100.0, math.nan))
+    with pytest.raises(ValueError):
+        ref.quote_volume_mean((0.0, -1.0))
+    with pytest.raises(ValueError):
+        ref.rolling_high((100.0,) * 89 + (math.nan,))
+    with pytest.raises(ValueError):
+        ref.close_drawdown(101.0, 100.0)
