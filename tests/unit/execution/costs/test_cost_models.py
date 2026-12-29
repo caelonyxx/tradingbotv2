@@ -673,22 +673,22 @@ def test_cost_rate_assumption_requires_model_identity(model_id: str, version: st
 
 
 @pytest.mark.parametrize(
-    "component",
+    ("status", "amount", "rate"),
     [
-        CostComponent(CostStatus.ZERO, Decimal(1), USDT, Decimal(0), "M", "1"),
-        CostComponent(CostStatus.ZERO, Decimal(0), USDT, Decimal(1), "M", "1"),
-        CostComponent(CostStatus.NOT_APPLICABLE, Decimal(0), USDT, Decimal(1), "M", "1"),
-        CostComponent(CostStatus.UNAVAILABLE, Decimal(0), USDT, None, "M", "1"),
-        CostComponent(CostStatus.UNMODELED, None, USDT, Decimal(1), "M", "1"),
-        CostComponent(CostStatus.ESTIMATED, None, USDT, Decimal(1), "M", "1"),
-        CostComponent(CostStatus.ESTIMATED, Decimal(1), USDT, Decimal(0), "M", "1"),
+        (CostStatus.ZERO, Decimal(1), Decimal(0)),
+        (CostStatus.ZERO, Decimal(0), Decimal(1)),
+        (CostStatus.NOT_APPLICABLE, Decimal(0), Decimal(1)),
+        (CostStatus.UNAVAILABLE, Decimal(0), None),
+        (CostStatus.UNMODELED, None, Decimal(1)),
+        (CostStatus.ESTIMATED, None, Decimal(1)),
+        (CostStatus.ESTIMATED, Decimal(1), Decimal(0)),
     ],
 )
 def test_cost_component_rejects_status_amount_rate_conflicts(
-    component: CostComponent,
+    status: CostStatus, amount: Decimal | None, rate: Decimal | None
 ) -> None:
     with pytest.raises(ValueError):
-        replace(component)
+        CostComponent(status, amount, USDT, rate, "M", "1")
 
 
 def test_cost_component_requires_model_identity() -> None:
@@ -697,36 +697,30 @@ def test_cost_component_requires_model_identity() -> None:
 
 
 @pytest.mark.parametrize(
-    "result",
+    ("status", "adjustment", "cost", "rate"),
     [
-        PriceAdjustmentResult(
-            CostStatus.UNAVAILABLE, REFERENCE.amount, REFERENCE.amount + 1, None, None, "M", "1"
-        ),
-        PriceAdjustmentResult(
-            CostStatus.NOT_APPLICABLE, REFERENCE.amount, REFERENCE.amount, Decimal(1), None, "M", "1"
-        ),
-        PriceAdjustmentResult(
-            CostStatus.NOT_APPLICABLE, REFERENCE.amount, REFERENCE.amount + 1, Decimal(0), None, "M", "1"
-        ),
-        PriceAdjustmentResult(
-            CostStatus.ZERO, REFERENCE.amount, REFERENCE.amount, Decimal(1), Decimal(0), "M", "1"
-        ),
-        PriceAdjustmentResult(
-            CostStatus.ZERO, REFERENCE.amount, REFERENCE.amount + 1, Decimal(0), Decimal(0), "M", "1"
-        ),
-        PriceAdjustmentResult(
-            CostStatus.ESTIMATED, REFERENCE.amount, REFERENCE.amount, None, Decimal(1), "M", "1"
-        ),
-        PriceAdjustmentResult(
-            CostStatus.ESTIMATED, REFERENCE.amount, REFERENCE.amount, Decimal(0), None, "M", "1"
-        ),
+        (CostStatus.UNAVAILABLE, Decimal("1"), None, None),
+        (CostStatus.NOT_APPLICABLE, Decimal(0), Decimal(1), None),
+        (CostStatus.NOT_APPLICABLE, Decimal("1"), Decimal(0), None),
+        (CostStatus.ZERO, Decimal(0), Decimal(1), Decimal(0)),
+        (CostStatus.ZERO, Decimal("1"), Decimal(0), Decimal(0)),
+        (CostStatus.ESTIMATED, Decimal(0), None, Decimal(1)),
+        (CostStatus.ESTIMATED, Decimal(0), Decimal(0), None),
     ],
 )
 def test_price_adjustment_rejects_status_and_amount_conflicts(
-    result: PriceAdjustmentResult,
+    status: CostStatus, adjustment: Decimal, cost: Decimal | None, rate: Decimal | None
 ) -> None:
     with pytest.raises(ValueError):
-        replace(result)
+        PriceAdjustmentResult(
+            status,
+            REFERENCE.amount,
+            REFERENCE.amount + adjustment,
+            cost,
+            rate,
+            "M",
+            "1",
+        )
 
 
 def test_price_adjustment_requires_model_identity() -> None:
