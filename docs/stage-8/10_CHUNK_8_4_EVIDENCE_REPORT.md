@@ -37,7 +37,7 @@ No production modules or accepted strategy/accounting behavior were modified in 
 The following remain INDETERMINATE and are not presented as passes:
 
 - No dedicated research experiment registry, multiple-testing correction engine or walk-forward research-selection service was found during repository reconnaissance.
-- The Stage 4 historical backtest/equity-curve/trade-aggregation/performance-metrics gap remains HIGH severity as documented in `03_STAGE_4_BACKTESTING_CALCULATION_GAP.md`.
+- Stage 6.5 has independently implemented and validated the historical backtest/equity-curve/trade-aggregation/performance-metrics subsystem in draft PR #38, but it is not integrated into this Stage 8 release candidate. The resulting release-candidate gap remains HIGH severity as documented in `03_STAGE_4_BACKTESTING_CALCULATION_GAP.md`.
 - Stage 8.2's multi-timeframe scope remains unavailable.
 - Full Stage 8 release certification remains blocked by the carried mandatory scope gaps.
 

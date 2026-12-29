@@ -36,7 +36,7 @@ Challenge existing Stage 2–7 behavior under malformed inputs, numerical extrem
 
 ### 2.4 Research-selection diagnostics
 
-The reconnaissance inventory does not identify a dedicated backtest experiment registry, multiple-testing correction engine, walk-forward research-selection service or full performance-metrics subsystem. Stage 8.4 must not invent these capabilities. Their availability is recorded as INDETERMINATE and carried into the final evidence report, together with the already documented Stage 4 backtesting/performance gap.
+The reconnaissance inventory does not identify a dedicated backtest experiment registry, multiple-testing correction engine or walk-forward research-selection service. Stage 8.4 must not invent these capabilities; they remain INDETERMINATE. The historical backtest/performance subsystem has since been implemented separately as Stage 6.5 and independently validated in draft PR #38, but is not integrated into this Stage 8 release candidate. Its release-candidate gap is carried into the final evidence report.
 
 ## 3. Independence and safety
 
@@ -57,4 +57,4 @@ The reconnaissance inventory does not identify a dedicated backtest experiment r
 
 ## 5. Explicit exclusions
 
-This chunk does not implement a research experiment registry, multiple-testing correction, walk-forward optimizer, backtest runner, performance analytics, new strategy, new risk limits or live execution. Those capabilities remain absent/unverified unless separately specified and authorized.
+This chunk does not implement a research experiment registry, multiple-testing correction, walk-forward optimizer, new strategy, new risk limits or live execution. Backtest orchestration and performance analytics are outside Stage 8.4 and have been separately delivered by Stage 6.5; integration into the Stage 8 release candidate remains pending.

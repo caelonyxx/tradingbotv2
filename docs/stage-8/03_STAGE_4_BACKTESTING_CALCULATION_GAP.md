@@ -1,57 +1,60 @@
-# Stage 8.1 — Stage 4 Backtesting and Performance Calculation Gap
+# Stage 8.1 — Stage 6.5 Backtest and Performance Analytics Integration Gap
 
-**Classification:** INDETERMINATE — mandatory verification target unavailable  
+**Classification:** INDETERMINATE — required verification target not present in this release candidate  
 **Severity:** HIGH  
-**Owner:** Stage 4 / analytics architecture  
-**Discovered during:** Stage 8.1 repository reconnaissance  
-**Release impact:** Stage 8.1 cannot be marked fully accepted while the required calculations remain absent or untraceable.
+**Owning implementation:** Stage 6.5 — Historical Backtest Orchestration & Performance Analytics  
+**Implementation PR:** [#38](https://github.com/caelonyxx/tradingbotv2/pull/38)  
+**Validated implementation commit:** `88ac01a29ae53fb4bfa4a8934a088a20db583341`  
+**Validation run:** [52546019072](https://github.com/caelonyxx/tradingbotv2/actions/runs/52546019072)  
+**Release impact:** Stage 8 certification remains blocked until Stage 6.5 is integrated into this release candidate and Stage 8 is rerun.
 
 ## 1. Required contract
 
-The authoritative Stage 8 specification §2.2 requires independent verification of the Stage 4 backtesting engine's:
-- Return calculations.
-- Equity-curve construction.
-- Position state transitions.
-- Cash accounting.
-- Portfolio valuation.
-- Strategy signal application.
-- Entry and exit semantics.
-- Trade aggregation.
-- Performance metric calculations.
+The authoritative Stage 8 specification §2.2 requires independent verification of:
+- Return calculations and annualization.
+- Equity-curve construction and drawdown.
+- Position state transitions and flat-to-flat trade episodes.
+- Cash accounting and strict portfolio valuation.
+- Strategy signal application and entry/exit semantics.
+- Trade aggregation and closed/open trade statistics.
+- Performance metrics including volatility, Sharpe, Sortino, maximum drawdown, Calmar, win rate, profit factor, turnover, costs and exposure.
 
-The Stage 1 quantitative specification also requires cumulative return, CAGR, arithmetic/geometric mean return, buy-and-hold benchmarks, annualized volatility, Sharpe, Sortino, maximum drawdown, drawdown duration, time underwater, downside deviation, trade statistics, turnover, costs, exposure, concentration and per-instrument contribution.
+## 2. Correct ownership
 
-## 2. Observed implementation
+Stage 4 is accepted and owns deterministic event scheduling, replay and numerical computation. It is not the portfolio backtest orchestration layer.
 
-The current source tree has:
-- Stage 4 event, scheduler, journal/replay/checkpoint and numerical computation modules.
-- Stage 5 simple/log return features, momentum, rolling high/drawdown, trend, volatility, volume and regime features.
-- Stage 6 portfolio ledger, cost basis, NAV, position valuation, fill lifecycle and OMS.
-- `portfolio/reporting.py`, which is a small immutable account-report projection, not a historical performance analytics engine.
+The missing portfolio backtest runner, equity curve, trade aggregation and performance metrics belong at the Stage 5/6 integration boundary. This was implemented as a separately scoped Stage 6.5 extension; accepted Stage 4 and Stage 5 strategy behavior were not rewritten.
 
-The current package tree does not contain a dedicated backtest runner/equity-curve module, trade-aggregation subsystem, or portfolio performance-metrics subsystem. The original legacy backtester source revision is not present in the repository; Stage 5's completion report explicitly does not claim source-level legacy parity.
+## 3. Stage 6.5 implementation and independent validation
 
-## 3. What can be verified now
+Draft PR #38 adds:
+- Deterministic daily replay of immutable Stage 5 target proposals.
+- Pinned BAR_CLOSE evidence, decision-close prices, next-open execution prices and strict point-in-time valuation marks.
+- Composition through the accepted Stage 6 planner, execution batch, OMS and ledger.
+- Strict equity curve, flat-to-flat long trade aggregation and documented performance metrics.
+- Canonical result digest binding the manifest, daily outcomes, curve, trades, metrics, orders, fills and ledger.
+- Explicit same-timestamp next-open compatibility; the OMS event-priority offset is isolated to explicitly marked same-timestamp batches, leaving ordinary next-open priorities unchanged.
 
-The available equivalents are being verified in their actual owning stages:
-- Simple/log returns and 28-day momentum through Stage 5 independent feature references.
-- Position quantity, cost basis, cash, fees, realized/unrealized PnL and NAV through Stage 6 ledger and independent Decimal scenarios.
-- Order/fill lifecycle and execution timing through Stage 6 OMS and planner contracts.
-- Stage 4 event ordering and numerical operators through independent batch references.
+Validation on the implementation commit:
+- Python 3.11, 3.12 and 3.13 all passed.
+- Full repository suite: 1,319 passed per version.
+- Dedicated Stage 6.5 suite: 105 passed per version.
+- Stage 6.5 coverage: 98.62% against a 95% gate.
+- Existing Stage 4–7 coverage gates, Ruff lint/format and strict mypy passed.
 
-These checks do not establish the existence or correctness of an absent equity-curve, trade-aggregation or performance-metrics implementation.
+The end-to-end regression replays the original 28-day LONG/FLAT strategy across a BTC LONG-to-FLAT rotation while ETH remains LONG. It verifies simulated fills, closed/open trade episodes and OMS-to-ledger reconciliation.
 
-## 4. Required treatment
+## 4. Release-candidate status
 
-This is not permission to create new strategy or analytics functionality inside Stage 8. The Stage 8 mandate is independent verification, and its architectural restrictions prohibit unstructured changes to accepted Stages 1–7.
+Stage 6.5 is implemented and independently validated, but PR #38 remains draft/unmerged and its branch is not part of the Stage 8.6 release-candidate branch. The Stage 8.6 validated commit therefore still lacks these required calculation surfaces.
 
-Therefore:
-- No synthetic backtest runner or performance metrics are introduced as a Stage 8 workaround.
-- No performance result is fabricated from account snapshots.
-- No legacy source parity is claimed.
-- The missing calculation surfaces are recorded as INDETERMINATE evidence, not PASS.
-- The responsible subsystem must receive a separately authorized, controlled implementation or specification-resolution change before those calculations can be certified.
+This finding is **INDETERMINATE / HIGH for the current release candidate**, not a claim that the subsystem is absent from the repository entirely and not a claim that the Stage 6.5 implementation has failed.
 
-## 5. Acceptance consequence
+## 5. Required closure
 
-The Stage 8.1 mathematical reference suite can pass for the calculations that exist. The full Stage 8.1 acceptance criterion “all critical formulas independently verified” remains unmet until every mandatory calculation above is either located and verified or explicitly resolved through an approved scope decision. A green CI run alone cannot close this discrepancy.
+1. Complete review and approved integration of PR #38.
+2. Confirm the exact integrated release-candidate commit contains the Stage 6.5 modules and tests.
+3. Rerun Stage 8.1–8.6 against that exact commit, including independent equity, trade and performance calculations.
+4. Keep the release blocked if any required evidence is stale, missing or fails.
+
+A green Stage 6.5 matrix does not itself certify the Stage 8 release candidate. No fabricated backtest result, inferred legacy parity or live-trading authorization is permitted.

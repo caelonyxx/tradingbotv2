@@ -4,7 +4,7 @@
 **Chunk:** 8.1 — Mathematical and Numerical Verification  
 **Tested commit:** `0b3b72126eee26ed7dffb8d9f71bcb63df7ac018`  
 **CI run:** [52490304640](https://github.com/caelonyxx/tradingbotv2/actions/runs/52490304640)  
-**Status:** PARTIAL — implemented calculation surfaces verified; mandatory Stage 4 backtesting/performance surface is absent  
+**Status:** PARTIAL — implemented calculation surfaces verified; Stage 6.5 is validated separately but not integrated into this release candidate  
 **Release impact:** Stage 8.1 is not formally accepted; full Stage 8 certification remains blocked by the documented HIGH-severity gap.
 
 ## 1. Automated validation
@@ -66,9 +66,9 @@ No broad tolerance was introduced to mask a discrepancy.
 
 ## 4. Mandatory unresolved gap
 
-The repository does not contain the Stage 4 backtesting/equity-curve/trade-aggregation/performance-metrics implementation required by the Stage 8 specification. The current account-report projection is not a historical performance analytics engine. The original legacy backtester source revision is also absent, and Stage 5 already records that source-level legacy parity is not claimed.
+Stage 6.5 now provides the historical backtest runner, equity curve, trade aggregation and performance metrics, and its independent validation matrix passed in draft PR #38 (implementation commit `88ac01a29ae53fb4bfa4a8934a088a20db583341`; run `52546019072`). The original legacy backtester source revision remains absent, and Stage 5 does not claim source-level legacy parity.
 
-The missing calculation surface is recorded in [03_STAGE_4_BACKTESTING_CALCULATION_GAP.md](03_STAGE_4_BACKTESTING_CALCULATION_GAP.md) as **INDETERMINATE / HIGH severity**. This is not a test failure and cannot be resolved by passing CI, deriving fabricated metrics from account snapshots, or treating Stage 6 NAV accounting as a complete performance subsystem.
+The current Stage 8.6 release-candidate branch does not yet include the Stage 6.5 implementation. The release gap is therefore recorded in [03_STAGE_4_BACKTESTING_CALCULATION_GAP.md](03_STAGE_4_BACKTESTING_CALCULATION_GAP.md) as **INDETERMINATE / HIGH severity for this release candidate**. This is not a Stage 6.5 test failure; it requires integration followed by a fresh independent Stage 8 run.
 
 ## 5. Decision
 

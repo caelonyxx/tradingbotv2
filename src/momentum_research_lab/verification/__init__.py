@@ -8,6 +8,30 @@ from momentum_research_lab.verification.accounting import (
     replay_fills_independently,
     value_reference_ledger,
 )
+from momentum_research_lab.verification.certification import (
+    CertificationFinding,
+    ReleaseManifest,
+    ReleaseStatus,
+    certify_release,
+)
+from momentum_research_lab.verification.evidence import (
+    EvidenceCategory,
+    EvidenceRecord,
+    EvidenceResult,
+    EvidenceSeverity,
+    create_evidence_record,
+)
+from momentum_research_lab.verification.reconciliation import (
+    AccountingInvariantId,
+    AccountingInvariantRegistry,
+    CrossStageReconciliationEngine,
+    InvariantDefinition,
+    InvariantResult,
+    InvariantSeverity,
+    InvariantStatus,
+    ReconciliationEvidence,
+    ReconciliationReport,
+)
 from momentum_research_lab.verification.references import (
     annualized_volatility,
     close_drawdown,
@@ -35,6 +59,10 @@ from momentum_research_lab.verification.references import (
     volatility_regime,
     zero_mean_ewma_volatility,
 )
+from momentum_research_lab.verification.registry import (
+    EvidenceRegistry,
+    EvidenceSnapshot,
+)
 from momentum_research_lab.verification.reproducibility import (
     ArtifactDigest,
     ReproducibilityManifest,
@@ -50,11 +78,29 @@ from momentum_research_lab.verification.temporal import (
 )
 
 __all__ = [
+    "AccountingInvariantId",
+    "AccountingInvariantRegistry",
+    "CrossStageReconciliationEngine",
+    "InvariantDefinition",
+    "InvariantResult",
+    "InvariantSeverity",
+    "InvariantStatus",
+    "ReconciliationEvidence",
+    "ReconciliationReport",
     "ArtifactDigest",
+    "CertificationFinding",
+    "EvidenceCategory",
+    "EvidenceRecord",
+    "EvidenceRegistry",
+    "EvidenceResult",
+    "EvidenceSeverity",
+    "EvidenceSnapshot",
     "ReferenceFill",
     "ReferenceLedger",
     "ReferencePosition",
     "ReferenceValuation",
+    "ReleaseManifest",
+    "ReleaseStatus",
     "ReproducibilityManifest",
     "TemporalAuditReport",
     "TemporalAuditStatus",
@@ -64,9 +110,11 @@ __all__ = [
     "TemporalSeverity",
     "annualized_volatility",
     "build_reproducibility_manifest",
+    "certify_release",
     "close_drawdown",
     "close_momentum",
     "combined_market_state",
+    "create_evidence_record",
     "equal_weight_long_only",
     "log_quote_volume",
     "log_return",

@@ -131,6 +131,13 @@ jobs:
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/verification/test_stage8_accounting_reconciliation.py
+      - name: Check Stage 8.3 cross-stage reconciliation coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.verification.reconciliation
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/verification/test_stage8_reconciliation.py
       - name: Check Stage 8.5 reproducibility-manifest coverage
         run: >-
           uv run --locked python -m pytest
@@ -138,6 +145,15 @@ jobs:
           --cov-report=term-missing
           --cov-fail-under=95
           tests/unit/verification/test_stage8_reproducibility.py
+      - name: Check Stage 8.6 evidence-registry and certification coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.verification.evidence
+          --cov=momentum_research_lab.verification.registry
+          --cov=momentum_research_lab.verification.certification
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/verification/test_stage8_release_certification.py
       - name: Check Stage 4 event-engine coverage
         run: >-
           uv run --locked python -m pytest
