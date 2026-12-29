@@ -230,6 +230,44 @@ class OrderManager:
     def reject(self, order_id: OrderId, timestamp_ns: TimestampNs, reason: str) -> EventId:
         return self.schedule(OmsAction.REJECT, timestamp_ns, order_id=order_id, reason=reason)
 
+    def process_open(
+        self,
+        order_id: OrderId,
+        execution_price,
+        identity: InstrumentIdentity,
+        *,
+        fill_model=None,
+        cost_engine: ExecutionCostEngine | None = None,
+        delivery_id: str | None = None,
+    ) -> SimulatedFill:
+        """Generate a fill from the exact eligible open and enqueue it for scheduler commit."""
+        from momentum_research_lab.execution.oms.fill_models import NextOpenAssumedFullFill
+        from momentum_research_lab.execution.oms.fill_processing import build_simulated_fill
+
+        order = self.order(order_id)
+        model = fill_model or NextOpenAssumedFullFill()
+        if execution_price.timestamp_ns.value != order.eligible_at_ns.value:
+            raise ValueError("opening reference does not match order eligibility")
+        if execution_price.dataset_revision_id != order.intent.dataset_revision_id:
+            raise ValueError("opening reference dataset revision mismatch")
+        if model.model_id != order.execution_model_id and fill_model is None:
+            raise ValueError("default fill model identity differs from accepted order")
+        allocation = model.allocate(order)
+        sequence = sum(1 for item in self.fills if item.fill.order_id == order_id) + 1
+        engine = cost_engine or ExecutionCostEngine.from_execution_config(ExecutionConfig())
+        simulated = build_simulated_fill(
+            order,
+            allocation,
+            execution_price,
+            identity,
+            engine,
+            fill_sequence=sequence,
+            model_id=model.model_id,
+            model_version=model.model_version,
+        )
+        self.schedule_fill(simulated, identity, delivery_id=delivery_id)
+        return simulated
+
     def schedule_fill(
         self,
         simulated_fill: SimulatedFill,
@@ -336,9 +374,10 @@ class OrderManager:
             order.leaves_quantity,
             average_price,
             order.created_at_ns,
-            self.history[-1].timestamp_ns
-            if self.history and self.history[-1].order_id == order_id
-            else order.created_at_ns,
+            next(
+                (item.timestamp_ns for item in reversed(self.history) if item.order_id == order_id),
+                order.created_at_ns,
+            ),
             order.rejection_reason,
         )
 
