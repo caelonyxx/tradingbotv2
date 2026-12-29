@@ -14,6 +14,7 @@ from momentum_research_lab.domain.instruments import InstrumentIdentity
 from momentum_research_lab.domain.orders import Fill, OrderIntent
 from momentum_research_lab.domain.primitives import Currency, Price, Quantity, TimestampNs
 from momentum_research_lab.engine.events.handlers import HandlerRegistration
+from momentum_research_lab.engine.events.idempotency import IdempotencyLedger, IdempotencySnapshot
 from momentum_research_lab.engine.events.payloads import (
     OrderLifecyclePayload,
     SimulatedFillPayload,
@@ -1258,6 +1259,7 @@ class OrderManager:
             self.fills,
             self.transitions,
             tuple(sorted(self._event_digests.items())),
+            self.scheduler.event_bus.ledger.snapshot().entries,
         )
 
     @classmethod
@@ -1290,6 +1292,10 @@ class OrderManager:
             manager._fill_idempotency.register(item.fill)
         manager._transitions = list(checkpoint.transitions)
         manager._event_digests = dict(checkpoint.event_digests)
+        manager.scheduler.event_bus.ledger = IdempotencyLedger.restore(
+            IdempotencySnapshot(1, checkpoint.stage4_idempotency_entries),
+            max_entries=manager.scheduler.event_bus.ledger.max_entries,
+        )
         return manager
 
     def _commit_order_transition(
