@@ -48,6 +48,8 @@ These limitations do not represent failing Stage 5 acceptance gates; they constr
 
 Stage 1 accepted implementation and tests were not changed or weakened to resolve D-042. The separate legacy repository was not modified. No private exchange endpoints, credentials, live order submission or production trading were introduced within Stage 5. At the time of this Stage 5 release, Stage 6 had not started; its subsequent authorization and completion are recorded in the current Master Plan.
 
-## 6. Stage 6 entry
+## 6. Stage 6 entry (historical at the Stage 5 release)
+
+This section records the release-time gate for entering Stage 6. It is not the current Stage 6 status; see the Master Plan for subsequent authorization and completion.
 
 The repository and retrieved project context do not contain an authoritative Stage 6 chunk specification or acceptance criteria. Stage 6 implementation must not be inferred from a provisional eight-stage roadmap. The next valid step is to establish and approve the Stage 6 specification and its interfaces, exclusions, implementation chunks and measurable gates before writing Stage 6 code.
