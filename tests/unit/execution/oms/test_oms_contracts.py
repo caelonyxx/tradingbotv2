@@ -784,6 +784,196 @@ def test_oms_batch_commit_helpers_reject_invalid_transitions() -> None:
     with pytest.raises(RuntimeError, match="events remain pending"):
         manager._finalize_batch(batch.batch_id)
 
+
+def test_buy_batch_ready_handler_validates_open_provenance_and_identity() -> None:
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(19),
+        DatasetRevisionId("revision-1"), "wrong-time-open"
+    )
+    manager, _, event = _pending_buy_batch(price=price)
+    with pytest.raises(ValueError, match="exact eligible open"):
+        manager._handle_buy_batch_ready(event)
+
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20),
+        DatasetRevisionId("other-revision"), "wrong-revision-open"
+    )
+    manager, _, event = _pending_buy_batch(price=price)
+    with pytest.raises(ValueError, match="dataset revision"):
+        manager._handle_buy_batch_ready(event)
+
+    manager, _, event = _pending_buy_batch()
+    manager.fill_model = SimpleNamespace(model_id="different-model")
+    with pytest.raises(ValueError, match="execution model differs"):
+        manager._handle_buy_batch_ready(event)
+
+    manager, record, event = _pending_buy_batch()
+    manager.identity_resolver = lambda instrument: SimpleNamespace(
+        instrument_id=InstrumentId("OTHER-USDT"), quote_currency=Currency("USDT")
+    )
+    with pytest.raises(ValueError, match="not canonical"):
+        manager._handle_buy_batch_ready(event)
+
+    manager, record, event = _pending_buy_batch()
+    manager.identity_resolver = lambda instrument: SimpleNamespace(
+        instrument_id=instrument, quote_currency=Currency("BTC")
+    )
+    with pytest.raises(ValueError, match="quote currency"):
+        manager._handle_buy_batch_ready(event)
+
+    manager, record, event = _pending_buy_batch()
+    manager._orders[str(record.intent.order_id)] = replace(
+        record, intent=replace(record.intent, quantity_step=None)
+    )
+    with pytest.raises(ValueError, match="quantity-step constraints"):
+        manager._handle_buy_batch_ready(event)
+
+
+def test_buy_batch_ready_handler_rejects_unaffordable_and_invalid_buy_constraints() -> None:
+    manager, _, event = _pending_buy_batch(cash=Decimal("1"))
+    result = manager._handle_buy_batch_ready(event)
+    decision = next(
+        item.payload for item in result.transitions
+        if item.transition_type == "APPLY_BUY_AFFORDABILITY"
+    )
+    assert decision.rejection_code is OrderRejectionCode.INSUFFICIENT_CASH
+
+    intent = replace(_intent(), minimum_quantity=Quantity(Decimal("1")))
+    manager, _, event = _pending_buy_batch(intent=intent, cash=Decimal("50"))
+    result = manager._handle_buy_batch_ready(event)
+    decision = next(
+        item.payload for item in result.transitions
+        if item.transition_type == "APPLY_BUY_AFFORDABILITY"
+    )
+    assert decision.rejection_code is OrderRejectionCode.BELOW_MINIMUM_QUANTITY
+
+    intent = replace(_intent(), minimum_notional=Decimal("100"))
+    manager, _, event = _pending_buy_batch(intent=intent, cash=Decimal("50"))
+    result = manager._handle_buy_batch_ready(event)
+    decision = next(
+        item.payload for item in result.transitions
+        if item.transition_type == "APPLY_BUY_AFFORDABILITY"
+    )
+    assert decision.rejection_code is OrderRejectionCode.BELOW_MINIMUM_NOTIONAL
+
+    manager, record, event = _pending_buy_batch(cash=Decimal("50"))
+    manager._orders[str(record.intent.order_id)] = replace(
+        record, intent=replace(record.intent, decision_reference_price=None)
+    )
+    result = manager._handle_buy_batch_ready(event)
+    decision = next(
+        item.payload for item in result.transitions
+        if item.transition_type == "APPLY_BUY_AFFORDABILITY"
+    )
+    assert decision.rejection_code is OrderRejectionCode.INVALID_REFERENCE_PRICE
+
+    manager, _, event = _pending_buy_batch()
+    manager.cost_engine = SimpleNamespace(
+        calculate_fill_terms=lambda *args: SimpleNamespace(
+            fill_price=Price(Decimal("100")),
+            commission=SimpleNamespace(amount=Decimal("-500")),
+        )
+    )
+    with pytest.raises(ValueError, match="buy affordability estimate is invalid"):
+        manager._handle_buy_batch_ready(event)
+
+
+def test_buy_batch_ready_handler_rounds_cost_overruns_and_respects_minimums() -> None:
+    def overrun_cost(quantity, price, side, currency):
+        fee = Decimal(0) if quantity.amount == Decimal("2") else Decimal("100")
+        return SimpleNamespace(
+            fill_price=Price(Decimal("100")),
+            commission=SimpleNamespace(amount=fee),
+        )
+
+    manager, _, event = _pending_buy_batch(cash=Decimal("100"))
+    manager.cost_engine = SimpleNamespace(calculate_fill_terms=overrun_cost)
+    result = manager._handle_buy_batch_ready(event)
+    rejected = next(
+        item.payload for item in result.transitions
+        if item.transition_type == "APPLY_BUY_AFFORDABILITY"
+    )
+    assert rejected.rejection_code is OrderRejectionCode.INSUFFICIENT_CASH
+
+    intent = replace(_intent(), minimum_quantity=Quantity(Decimal("1")))
+    manager, _, event = _pending_buy_batch(intent=intent, cash=Decimal("100"))
+    manager.cost_engine = SimpleNamespace(calculate_fill_terms=overrun_cost)
+    result = manager._handle_buy_batch_ready(event)
+    rejected = next(
+        item.payload for item in result.transitions
+        if item.transition_type == "APPLY_BUY_AFFORDABILITY"
+    )
+    assert rejected.rejection_code is OrderRejectionCode.BELOW_MINIMUM_QUANTITY
+
+    intent = replace(_intent(), minimum_notional=Decimal("100"))
+    manager, _, event = _pending_buy_batch(intent=intent, cash=Decimal("100"))
+    manager.cost_engine = SimpleNamespace(calculate_fill_terms=overrun_cost)
+    result = manager._handle_buy_batch_ready(event)
+    rejected = next(
+        item.payload for item in result.transitions
+        if item.transition_type == "APPLY_BUY_AFFORDABILITY"
+    )
+    assert rejected.rejection_code is OrderRejectionCode.BELOW_MINIMUM_NOTIONAL
+
+    def recoverable_rounding_cost(quantity, price, side, currency):
+        fee = Decimal("200") if quantity.amount == Decimal("1") else Decimal(0)
+        return SimpleNamespace(
+            fill_price=Price(Decimal("100")),
+            commission=SimpleNamespace(amount=fee),
+        )
+
+    manager, _, event = _pending_buy_batch(cash=Decimal("100"))
+    manager.cost_engine = SimpleNamespace(calculate_fill_terms=recoverable_rounding_cost)
+    result = manager._handle_buy_batch_ready(event)
+    accepted = next(
+        item.payload for item in result.transitions
+        if item.transition_type == "APPLY_BUY_AFFORDABILITY"
+    )
+    assert accepted.accepted_quantity.amount == Decimal("0.9")
+
+
+def test_buy_batch_ready_handler_expires_unfilled_sells_and_checks_payload_time() -> None:
+    manager = _new_manager()
+    sell = replace(
+        _intent(), order_id=OrderId("unfilled-sell"), instrument_id=InstrumentId("ETH-USDT"),
+        side=OrderSide.SELL, idempotency_key="s" * 64,
+    )
+    record = manager.submit(sell, TimestampNs(10))
+    manager.acknowledge(record.intent.order_id, TimestampNs(11))
+    price = ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "sell-open"
+    )
+    batch = _execution_batch((sell,), (), ((sell.instrument_id, price),))
+    manager._pending_batch_plans[batch.batch_id] = PendingBatchPlan(
+        batch, TimestampNs(20), (str(record.intent.order_id),), (), (str(record.intent.order_id),),
+        ((sell.instrument_id, price),), ()
+    )
+    event = manager._build_buy_batch_ready_event(batch.batch_id, TimestampNs(20))
+    result = manager._handle_buy_batch_ready(event)
+    assert len(result.derived_events) == 1
+    assert result.derived_events[0].event_type is EventType.ORDER_EXPIRED
+
+    buy_manager, _, buy_event = _pending_buy_batch()
+    with pytest.raises(ValueError, match="payload timestamp differs"):
+        buy_manager._handle_buy_batch_ready(
+            replace(
+                buy_event,
+                payload=replace(buy_event.payload, execution_timestamp_ns=21),
+            )
+        )
+
+
+def test_finalizing_pending_batch_captures_last_known_ledger_marks() -> None:
+    manager, _ = _manager_with_fill()
+    batch = _execution_batch((), (), ())
+    manager._pending_batch_plans[batch.batch_id] = PendingBatchPlan(
+        batch, TimestampNs(20), (), (), (), (), (), actual_post_sell_cash=None
+    )
+    result = manager._finalize_batch(batch.batch_id)
+    assert result.actual_post_sell_cash == manager.ledger.available_cash
+    assert result.post_execution_snapshot.valuation_snapshot is not None
+    assert batch.batch_id not in manager._pending_batch_plans
+
 def test_oms_lifecycle_and_batch_events_round_trip_through_journal_decoder() -> None:
     manager = _new_manager()
     lifecycle = manager.schedule_lifecycle_event(
@@ -1240,6 +1430,38 @@ def _execution_batch(
         ),
         discarded_buy_quantities=(),
     )
+
+
+def _pending_buy_batch(
+    *,
+    manager: OrderManager | None = None,
+    intent: OrderIntent | None = None,
+    price: ExecutionPrice | None = None,
+    cash: Decimal | None = None,
+) -> tuple[OrderManager, OrderRecord, EventEnvelope]:
+    manager = manager or _new_manager()
+    intent = intent or _intent()
+    record = manager.submit(intent, TimestampNs(10))
+    manager.acknowledge(record.intent.order_id, TimestampNs(11))
+    if cash is not None:
+        state = manager.ledger.state
+        manager.ledger._state = replace(
+            state, cash=replace(state.cash, amount=cash)
+        )
+    price = price or ExecutionPrice(
+        Price(Decimal("100")), TimestampNs(20),
+        DatasetRevisionId("revision-1"), "pending-buy-open"
+    )
+    batch = _execution_batch(
+        (), (intent,), ((intent.instrument_id, price),)
+    )
+    order_id = str(record.intent.order_id)
+    manager._pending_batch_plans[batch.batch_id] = PendingBatchPlan(
+        batch, TimestampNs(20), (), (order_id,), (order_id,),
+        ((intent.instrument_id, price),), ()
+    )
+    return manager, record, manager._build_buy_batch_ready_event(batch.batch_id, TimestampNs(20))
+
 
 def test_schedule_batch_orders_sells_before_buys() -> None:
     btc = InstrumentIdentity(
