@@ -659,9 +659,7 @@ def test_independent_risk_validation_requires_original_covariance_input() -> Non
         risk_aversion=problem.risk_aversion,
         solver_configuration=problem.solver_configuration,
     )
-    report = IndependentRiskValidationEngine().validate(
-        problem_without_covariance, result
-    )
+    report = IndependentRiskValidationEngine().validate(problem_without_covariance, result)
     assert report.decision is RiskDecision.REJECTED
     assert RiskValidationCode.MISSING_COVARIANCE in report.failure_codes
 
