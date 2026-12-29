@@ -233,3 +233,12 @@ release-gated pending complete regression and Python 3.11/3.12/3.13 CI validatio
 ## 8. Post-audit Stage 5.4 authorization
 
 The owner resolved the Stage 5 §8.6 versus Stage 1 invalid-instrument precedence conflict through accepted ADR D-042 on 2026-12-29. Stage 5.4 is authorized. Invalid/missing strategy data is handled per instrument and cannot invalidate otherwise valid instruments. STRICT_ALL_ELIGIBLE is retained only for unknown historical universe membership; VALID_SUBSET is an explicit opt-in. Implementation and validation evidence are tracked in 09_IMPLEMENTATION_TRACEABILITY.md and 10_MULTI_INSTRUMENT_CONTRACT.md. This addendum does not change the read-only nature of the Stage 1–4 audit.
+
+
+## 13. Final Stage 5 release audit — ACCEPTED (2026-12-29)
+
+The post-implementation audit supersedes the pre-implementation readiness and pre-D-042 blocker statuses above. All four Stage 5 chunks are accepted. Stage 5.4 merged as PR #21 (merge commit `52ce941a9a399de5b9f5404ac0a40f99706ad99e`). The post-merge main workflow run `52441966481` completed successfully; its Python 3.11, 3.12 and 3.13 jobs all passed the full test suite, Stage 5 feature and multi-instrument coverage gates, Stage 4 event-engine/scheduler/replay/computation coverage gates, Ruff lint, Ruff format and strict mypy.
+
+The final release decision is **COMPLETE WITH DOCUMENTED LIMITATIONS**. Remaining limitations are research-data/source limitations, not failed Stage 5 acceptance gates: (1) the exact original legacy 28-day strategy source revision remains unavailable, so no source-code or legacy accounting parity is claimed; (2) historical listing/status/constraint evidence is incomplete for some instruments, and the system preserves UNKNOWN rather than fabricating eligibility; (3) optional quote volume can make volume features explicitly unavailable; (4) Stage 5 validates feature/decision/proposal correctness, not profitability or predictive alpha. SciPy is present in the project runtime dependency set and lockfile. Stage 1 implementation and accepted tests were not modified to resolve D-042.
+
+The Stage 5 release boundary remains intact: proposals are immutable research outputs only; Stage 5 does not create holdings, cash balances, orders, fills, execution simulation or live trading. Stage 6 remains not started. Its authoritative specification, chunk breakdown and acceptance criteria must be established before implementation; no Stage 6 scope is inferred by this audit.
