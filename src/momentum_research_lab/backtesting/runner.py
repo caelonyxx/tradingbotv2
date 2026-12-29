@@ -223,7 +223,9 @@ class BacktestRunner:
             while self.order_manager.process_next(through=decision_ts) is not None:
                 pass
             if self.order_manager.scheduler.clock.current_time_ns != decision_ts:
-                raise RuntimeError("Stage 4 decision barrier did not complete at the proposal timestamp")
+                raise RuntimeError(
+                    "Stage 4 decision barrier did not complete at the proposal timestamp"
+                )
 
             decision_snapshot = build_snapshot(
                 self.account,
