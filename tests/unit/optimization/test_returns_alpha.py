@@ -14,8 +14,8 @@ from momentum_research_lab.domain.identifiers import (
 )
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.features.metadata import FeatureValueType
-from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 from momentum_research_lab.features.results import FeatureResult
+from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
 from momentum_research_lab.optimization.alpha import AlphaEstimate
 from momentum_research_lab.optimization.returns import ReturnConvention, ReturnObservation
 
