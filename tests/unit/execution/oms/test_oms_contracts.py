@@ -911,10 +911,12 @@ def test_batch_buy_affordability_is_proportional_and_cash_safe() -> None:
     first = replace(
         _intent(), order_id=OrderId("batch-buy-1"),
         requested_quantity=Quantity(Decimal("80")),
+        idempotency_key="1" * 64,
     )
     second = replace(
         _intent(), order_id=OrderId("batch-buy-2"),
         requested_quantity=Quantity(Decimal("80")),
+        idempotency_key="2" * 64,
     )
     price = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "btc-open"
