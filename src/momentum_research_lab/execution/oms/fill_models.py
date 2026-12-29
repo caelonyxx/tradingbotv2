@@ -61,7 +61,10 @@ class CapacityLimitedFillModel:
     model_version: str = "1.0.0"
     supported_order_types: tuple[OrderType, ...] = (OrderType.MARKET,)
     required_market_fields: tuple[str, ...] = ("open_price", "event_timestamp", "dataset_revision")
-    availability_requirements: tuple[str, ...] = ("exact_eligible_next_open", "explicit_fixture_capacity")
+    availability_requirements: tuple[str, ...] = (
+        "exact_eligible_next_open",
+        "explicit_fixture_capacity",
+    )
     deterministic: bool = True
     fill_quantity_policy: str = "EXPLICIT_CAPACITY"
     price_reference_policy: str = "EXACT_NEXT_OPEN"
