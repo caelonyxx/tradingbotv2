@@ -1336,3 +1336,17 @@ def test_reconciliation_detects_same_fill_id_with_different_content() -> None:
     result = reconcile_orders((accepted,), (conflicting,), ledger)
     assert result.ledger_fill_mismatches == (str(original.fill.fill_id),)
     assert not result.passed
+
+
+def test_combined_checkpoint_replays_pending_fill_event_exactly_once() -> None:
+    oms, ledger = manager()
+    accepted = accept_order(oms)
+    simulated = make_fill(accepted)
+    oms.schedule_fill(simulated, identity())
+    checkpoint = oms.checkpoint()
+    restored = OrderManager.restore(ledger.account, checkpoint)
+    assert restored.order(accepted.order_id).state is OrderState.ACKED
+    restored.process_all()
+    assert restored.order(accepted.order_id).state is OrderState.FILLED
+    assert restored.ledger.position(BTC).quantity == Decimal("1")
+    assert restored.reconcile().passed
