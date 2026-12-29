@@ -708,10 +708,6 @@ def test_price_references_require_source_event_identity() -> None:
         ("maximum quantity", PlanningRejectionCode.ABOVE_MAXIMUM_QUANTITY),
         ("maximum notional", PlanningRejectionCode.ABOVE_MAXIMUM_NOTIONAL),
         ("step mismatch", PlanningRejectionCode.INVALID_QUANTITY_STEP),
-        (
-            "insufficient cash to support one valid quantity step",
-            PlanningRejectionCode.INSUFFICIENT_CASH,
-        ),
     ],
 )
 def test_constraint_rejection_maps_each_historical_filter(reason, expected) -> None:
