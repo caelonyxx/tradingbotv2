@@ -885,7 +885,7 @@ class OrderManager:
             )
         for position in ledger_state.positions:
             if (
-                position.quantity > 0
+                position.quantity != 0
                 and position.instrument_id not in marks
                 and position.market_price is not None
                 and position.valuation_timestamp_ns is not None
@@ -992,6 +992,8 @@ class OrderManager:
 
         # Repeated calls resume an existing pending batch rather than duplicating orders/events.
         plan = self._pending_batch_plans.get(batch.batch_id)
+        if plan is not None and plan.batch != batch:
+            raise ValueError("pending batch ID was reused with conflicting execution content")
         if plan is None:
             all_intents = tuple(batch.ordered_sell_intents) + tuple(batch.original_buy_intents)
             all_order_ids = tuple(sorted({str(item.order_id) for item in all_intents}))
@@ -1669,8 +1671,12 @@ class OrderManager:
         if batch_id is None:
             return
         plan = self._pending_batch_plans[batch_id]
+        pending = set(plan.pending_event_ids)
+        pending.discard(event_id)
         self._pending_batch_plans[batch_id] = replace(
-            plan, scheduler_steps=plan.scheduler_steps + (step,)
+            plan,
+            pending_event_ids=tuple(sorted(pending)),
+            scheduler_steps=plan.scheduler_steps + (step,),
         )
 
     def process_next(self, *, through: TimestampNs | None = None) -> SchedulerStep | None:
