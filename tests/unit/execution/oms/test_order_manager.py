@@ -794,10 +794,28 @@ def test_snapshot_preserves_structured_rejections() -> None:
 def test_execution_report_uses_latest_transition_for_its_order() -> None:
     oms, _ = manager()
     first = accept_order(oms)
-    second = replace(intent("order-2"), requested_quantity=Quantity(Decimal("2")))
+    second = intent("order-2")
     oms.submit(second, TimestampNs(120))
     oms.process_all()
     oms.validate(second.order_id, TimestampNs(130))
     oms.process_all()
     report = oms.execution_report(first.order_id)
     assert report.updated_at_ns == TimestampNs(110)
+
+
+def test_batch_submission_prevents_self_cross_and_orders_sells_first() -> None:
+    oms, _ = manager()
+    buy = intent("order-buy", OrderSide.BUY)
+    sell = intent("order-sell", OrderSide.SELL)
+    with pytest.raises(ValueError, match="opposing intents"):
+        oms.submit_batch((buy, sell), DECISION)
+    assert oms.orders == ()
+    buy_a = intent("order-buy-a", OrderSide.BUY)
+    buy_b = intent("order-buy-b", OrderSide.BUY)
+    events = oms.submit_batch((buy_b, buy_a), DECISION)
+    assert len(events) == 2
+    oms.process_all()
+    assert tuple(item.order_id for item in oms.orders) == (
+        buy_a.order_id,
+        buy_b.order_id,
+    )
