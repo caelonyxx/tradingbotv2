@@ -253,6 +253,11 @@ class TransitionCostEstimate:
         instrument_ids = tuple(item.instrument_id for item in self.instrument_costs)
         if len(instrument_ids) != len(set(instrument_ids)):
             raise ValueError("instrument transition costs must have unique instrument IDs")
+        object.__setattr__(
+            self,
+            "instrument_costs",
+            tuple(sorted(self.instrument_costs, key=lambda item: str(item.instrument_id))),
+        )
         if any(item.amount.currency != self.amount.currency for item in self.instrument_costs):
             raise ValueError("instrument transition cost currencies must match total estimate")
         if self.instrument_costs and sum(
