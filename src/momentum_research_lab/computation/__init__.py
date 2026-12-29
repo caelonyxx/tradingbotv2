@@ -1,14 +1,14 @@
 """Deterministic stateful numerical computation primitives."""
 
-from momentum_research_lab.computation.comparator import (
-    NumericalComparison,
-    NumericalTolerance,
-    compare_float64,
-)
 from momentum_research_lab.computation.buffers import (
     RingBuffer,
     RingBufferSnapshot,
     TimeDurationWindowSpec,
+)
+from momentum_research_lab.computation.comparator import (
+    NumericalComparison,
+    NumericalTolerance,
+    compare_float64,
 )
 from momentum_research_lab.computation.operators import (
     EmaSeedPolicy,
