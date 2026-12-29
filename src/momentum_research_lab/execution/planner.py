@@ -260,9 +260,6 @@ class RebalancePlanner:
                 ),
                 minimum_notional=constraints.minimum_notional,
                 maximum_notional=constraints.maximum_notional,
-                same_timestamp_phase_ordered=(
-                    proposal.eligible_execution_ts_ns == proposal.decision_ts_ns
-                ),
             )
             (buys if side is OrderSide.BUY else sells).append(intent)
         ordered_sells = tuple(sorted(sells, key=lambda item: str(item.instrument_id)))
@@ -273,9 +270,6 @@ class RebalancePlanner:
             "proposal_id": proposal.proposal_id,
             "decision_ts_ns": proposal.decision_ts_ns,
             "eligible_execution_ts_ns": proposal.eligible_execution_ts_ns,
-            "same_timestamp_phase_ordered": (
-                proposal.eligible_execution_ts_ns == proposal.decision_ts_ns
-            ),
             "dataset_revision_id": proposal.dataset_revision_id,
             "sell_intents": ordered_sells,
             "buy_intents": ordered_buys,
@@ -283,6 +277,8 @@ class RebalancePlanner:
             "decision_nav": snapshot.nav.amount,
             "configuration_hash": proposal.configuration_hash,
         }
+        if proposal.eligible_execution_ts_ns == proposal.decision_ts_ns:
+            plan_payload["same_timestamp_phase_ordered"] = True
         plan_id = sha256(canonical_json_bytes(plan_payload)).hexdigest()
         return RebalancePlan(
             plan_id,
