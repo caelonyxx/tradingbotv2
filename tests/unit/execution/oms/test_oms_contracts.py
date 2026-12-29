@@ -1731,6 +1731,7 @@ def test_batch_partial_fill_expires_remaining_leaves_and_reports_deviation() -> 
         _intent(),
         order_id=OrderId("batch-partial-buy"),
         idempotency_key="9" * 64,
+        execution_model_id=manager.fill_model.model_id,
     )
     price = ExecutionPrice(
         Price(Decimal("100")), TimestampNs(20), DatasetRevisionId("revision-1"), "partial-open"
