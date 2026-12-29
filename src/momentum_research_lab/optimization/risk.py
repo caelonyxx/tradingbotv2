@@ -29,7 +29,7 @@ class PortfolioRiskMetrics:
 def _validated_arrays(
     weights: tuple[float, ...],
     covariance: CovarianceEstimate,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     if len(weights) != len(covariance.instrument_ids):
         raise RiskCalculationError("weight vector does not match covariance instrument order")
     if any(
