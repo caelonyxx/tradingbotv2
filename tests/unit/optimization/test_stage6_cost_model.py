@@ -11,10 +11,12 @@ from momentum_research_lab.domain.primitives import Currency, Money, Price, Time
 from momentum_research_lab.execution.costs.base import CostStatus, PriceAdjustmentResult
 from momentum_research_lab.execution.costs.commission import BpsCommissionModel
 from momentum_research_lab.execution.costs.cost_models import ExecutionCostEngine
-from momentum_research_lab.execution.costs.market_impact import NoMarketImpactAssumption
 from momentum_research_lab.execution.costs.slippage import FixedAdverseSlippageModel
 from momentum_research_lab.execution.costs.spread import UnavailableSpreadModel
-from momentum_research_lab.optimization.constraints import AllocationWeight, InstrumentTransitionCost
+from momentum_research_lab.optimization.constraints import (
+    AllocationWeight,
+    InstrumentTransitionCost,
+)
 from momentum_research_lab.optimization.costs import (
     InstrumentReferencePrice,
     Stage6TransitionCostModel,
@@ -24,6 +26,7 @@ A = InstrumentId("BTCUSDT")
 B = InstrumentId("ETHUSDT")
 USDT = Currency("USDT")
 NOW = TimestampNs(1_000)
+AVAILABLE = TimestampNs(NOW.value + 1)
 HASH = "a" * 64
 
 
@@ -68,7 +71,7 @@ def reference(
     instrument_id: InstrumentId,
     *,
     timestamp: TimestampNs = NOW,
-    available_at: TimestampNs = TimestampNs(NOW.value + 1),
+    available_at: TimestampNs = AVAILABLE,
 ) -> InstrumentReferencePrice:
     return InstrumentReferencePrice(
         instrument_id,
