@@ -946,7 +946,6 @@ def test_future_metadata_revision_cannot_change_historical_proposal() -> None:
     assert baseline_outcome.proposal.proposal_id == perturbed_outcome.proposal.proposal_id
 
 
-
 def test_target_proposal_is_immutable_and_content_digest_detects_tampering() -> None:
     outcome = propose([member("BTCUSDT")], [decision("BTCUSDT")])
     assert outcome.proposal is not None
