@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal, localcontext
 
 from momentum_research_lab.domain.enums import OrderSide
 from momentum_research_lab.domain.identifiers import InstrumentId
-from momentum_research_lab.domain.primitives import Money, Price, Quantity, TimestampNs
+from momentum_research_lab.domain.primitives import Currency, Money, Price, Quantity, TimestampNs
 from momentum_research_lab.execution.costs.base import CostStatus
 from momentum_research_lab.execution.costs.cost_models import (
     ExecutionCostEngine,
     ExecutionCostTerms,
 )
 from momentum_research_lab.optimization.constraints import (
+    AllocationWeight,
     InstrumentTransitionCost,
     TransitionCostEstimate,
 )
@@ -76,7 +78,7 @@ class InstrumentReferencePrice:
 
     instrument_id: InstrumentId
     price: Price
-    quote_currency: object
+    quote_currency: Currency
     observed_at: TimestampNs
     available_at: TimestampNs
     source_reference: str
