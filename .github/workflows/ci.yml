@@ -64,6 +64,14 @@ jobs:
           --cov-fail-under=95
           tests/unit/execution
 
+      - name: Check Stage 6.3 cost-model coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.execution.costs
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/execution/costs
+
       - name: Check Stage 5.4 multi-instrument coverage
         run: >-
           uv run --locked python -m pytest
