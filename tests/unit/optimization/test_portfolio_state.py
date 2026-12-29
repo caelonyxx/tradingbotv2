@@ -89,9 +89,7 @@ def test_zero_quantity_positions_are_not_treated_as_missing_valuations() -> None
         market_price=None,
         valuation_status="ZERO_POSITION",
     )
-    state = PortfolioState.from_account_snapshot(
-        snapshot((zero,)), decision_timestamp=NOW
-    )
+    state = PortfolioState.from_account_snapshot(snapshot((zero,)), decision_timestamp=NOW)
     assert state.current_weights == ()
 
 
@@ -111,14 +109,10 @@ def test_stale_or_future_portfolio_snapshots_fail_closed() -> None:
 def test_missing_position_mark_and_currency_mismatch_fail_closed() -> None:
     unvalued = position(market_price=None, valuation_status="UNVALUED")
     with pytest.raises(ValueError, match="position valuation"):
-        PortfolioState.from_account_snapshot(
-            snapshot((unvalued,)), decision_timestamp=NOW
-        )
+        PortfolioState.from_account_snapshot(snapshot((unvalued,)), decision_timestamp=NOW)
     wrong_currency = position(quote_currency=Currency("USD"))
     with pytest.raises(ValueError, match="quote currency"):
-        PortfolioState.from_account_snapshot(
-            snapshot((wrong_currency,)), decision_timestamp=NOW
-        )
+        PortfolioState.from_account_snapshot(snapshot((wrong_currency,)), decision_timestamp=NOW)
 
 
 def test_zero_nav_and_duplicate_positions_are_rejected() -> None:
