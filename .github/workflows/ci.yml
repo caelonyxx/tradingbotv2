@@ -89,6 +89,14 @@ jobs:
           tests/unit/execution/oms
           tests/property/execution/oms
 
+      - name: Check Stage 6.5 backtesting analytics coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.backtesting.analytics
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/backtesting
+
       - name: Check Stage 5.4 multi-instrument coverage
         run: >-
           uv run --locked python -m pytest
