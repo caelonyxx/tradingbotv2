@@ -964,3 +964,17 @@ def test_known_ineligible_universe_returns_no_eligible_instruments() -> None:
     assert outcome.rejection_reason_code == "NO_ELIGIBLE_INSTRUMENTS"
     assert outcome.audit.eligible_count == 0
     assert outcome.audit.excluded_count == 1
+
+
+def test_retracted_metadata_revision_cannot_establish_universe_eligibility() -> None:
+    original = member("BTCUSDT")
+    assert original.metadata is not None
+    retracted = replace(original.metadata, retracted=True)
+    eligibility, reason = classify_universe_member(
+        UniverseInstrument(original.identity, retracted),
+        decision_ts_ns=DECISION,
+        snapshot_cutoff_ns=CUTOFF,
+        quote_currency="USDT",
+    )
+    assert eligibility is UniverseEligibility.UNKNOWN_STATUS
+    assert reason == "METADATA_REVISION_RETRACTED"
