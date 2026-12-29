@@ -537,7 +537,8 @@ def test_oms_transition_chain_rejects_unknown_duplicate_missing_and_discontinuou
     for transitions in cases:
         report = engine.reconcile(replace(evidence, oms_transitions=transitions))
         result = next(
-            item for item in report.results
+            item
+            for item in report.results
             if item.invariant_id is AccountingInvariantId.OMS_TRANSITION_CHAIN
         )
         assert result.status is InvariantStatus.FAIL
@@ -605,7 +606,8 @@ def test_stage5_to_stage7_lineage_rejects_missing_unresolved_and_mismatched_deci
     for problem in variants:
         report = engine.reconcile(replace(evidence, optimization_problem=problem))
         result = next(
-            item for item in report.results
+            item
+            for item in report.results
             if item.invariant_id is AccountingInvariantId.STAGE5_STAGE7_DECISION_LINEAGE
         )
         assert result.status is InvariantStatus.FAIL
@@ -738,11 +740,10 @@ def test_stage7_execution_link_rejects_mismatched_explicit_ids() -> None:
         optimization_id="9" * 64,
         risk_validation_id=evidence.risk_validation_report.validation_id,
     )
-    report = CrossStageReconciliationEngine().reconcile(
-        replace(evidence, rebalance_plan=plan)
-    )
+    report = CrossStageReconciliationEngine().reconcile(replace(evidence, rebalance_plan=plan))
     result = next(
-        item for item in report.results
+        item
+        for item in report.results
         if item.invariant_id is AccountingInvariantId.STAGE7_STAGE6_EXECUTION_LINK
     )
     assert result.status is InvariantStatus.FAIL
@@ -765,7 +766,8 @@ def test_target_actual_holdings_is_indeterminate_when_nav_is_nonpositive() -> No
         ReconciliationEvidence(target_proposal=proposal, account_snapshot=snapshot)
     )
     result = next(
-        item for item in report.results
+        item
+        for item in report.results
         if item.invariant_id is AccountingInvariantId.TARGET_ACTUAL_HOLDINGS
     )
     assert result.status is InvariantStatus.INDETERMINATE
@@ -820,7 +822,8 @@ def test_missing_transition_history_and_missing_fill_journal_entry_are_detected(
 
     missing_transitions = engine.reconcile(replace(evidence, oms_transitions=()))
     transition_result = next(
-        item for item in missing_transitions.results
+        item
+        for item in missing_transitions.results
         if item.invariant_id is AccountingInvariantId.OMS_TRANSITION_CHAIN
     )
     assert transition_result.status is InvariantStatus.FAIL
@@ -831,7 +834,8 @@ def test_missing_transition_history_and_missing_fill_journal_entry_are_detected(
     )
     missing_cash_entry = engine.reconcile(replace(evidence, journal=journal_without_fill))
     cash_result = next(
-        item for item in missing_cash_entry.results
+        item
+        for item in missing_cash_entry.results
         if item.invariant_id is AccountingInvariantId.FILL_CASH_FLOW
     )
     assert cash_result.status is InvariantStatus.FAIL
