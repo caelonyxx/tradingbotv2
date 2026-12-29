@@ -1,0 +1,316 @@
+"""Adversarial numerical, snapshot and validity tests for the feature library."""
+
+from __future__ import annotations
+
+from collections import deque
+from decimal import Decimal
+import math
+
+import pytest
+
+from momentum_research_lab.computation.buffers.ring_buffer import RingBuffer
+from momentum_research_lab.domain.enums import MarketDataInterval
+from momentum_research_lab.domain.identifiers import (
+    DatasetId,
+    DatasetRevisionId,
+    EventId,
+    InstrumentId,
+    RunId,
+    SourceId,
+    VenueId,
+)
+from momentum_research_lab.domain.market_data import DailyBar
+from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
+from momentum_research_lab.features.base import FeatureStateSnapshot
+from momentum_research_lab.features.execution_context import FeatureContext, FeatureObservation
+from momentum_research_lab.features.identifiers import FeatureId
+from momentum_research_lab.features.metadata import FeatureCategory, FeatureValueType
+from momentum_research_lab.features.operator_features import RollingMarketFieldFeature
+from momentum_research_lab.features.price.drawdown import RollingDrawdownFeature
+from momentum_research_lab.features.price.momentum import MomentumWindowFeature
+from momentum_research_lab.features.price.returns import DailyCloseReturnFeature
+from momentum_research_lab.features.regime.combined import (
+    CombinedMarketStateFeature,
+    MomentumRegimeFeature,
+    VolatilityRegimeFeature,
+)
+from momentum_research_lab.features.results import FeatureResult
+from momentum_research_lab.features.validity import FeatureValidity, FeatureValidityStatus
+from momentum_research_lab.features.volatility.ewma import ZeroMeanEWMAVolatilityFeature
+from momentum_research_lab.features.volatility.realized import RealizedVolatilityFeature
+from momentum_research_lab.features.volume.quote_volume import QuoteVolumeAnomalyFeature
+from momentum_research_lab.features.window_state import OperatorWindowState, PriceWindowState
+
+DAY_NS = 86_400_000_000_000
+
+
+def obs(day: int, close: str = "100", quote_volume: str = "1000") -> FeatureObservation:
+    value = Decimal(close)
+    start = (day - 1) * DAY_NS
+    end = day * DAY_NS
+    available = end + 5
+    instrument = InstrumentId("BTCUSDT")
+    venue = VenueId("binance_spot")
+    bar = DailyBar(
+        instrument,
+        venue,
+        MarketDataInterval.ONE_DAY,
+        TimestampNs(start),
+        TimestampNs(end),
+        TimestampNs(available),
+        Price(value),
+        Price(value),
+        Price(value),
+        Price(value),
+        Quantity(Decimal("10")),
+        SourceId("binance"),
+        f"source-{day}",
+        quote_volume=Decimal(quote_volume),
+    )
+    context = FeatureContext(
+        instrument,
+        venue,
+        MarketDataInterval.ONE_DAY,
+        TimestampNs(end),
+        TimestampNs(available),
+        DatasetId("daily"),
+        DatasetRevisionId("revision-a"),
+        RunId("edge-run"),
+        EventId(f"event-{day}"),
+        "a" * 64,
+        "1.0.0",
+        "b" * 64,
+        "numeric-v1",
+        True,
+    )
+    return FeatureObservation(bar, context, f"source-{day}")
+
+
+def dep(item: FeatureObservation, feature_id: str, value, *, exact_sign=None) -> FeatureResult:
+    return FeatureResult.create(
+        feature_id=FeatureId(feature_id),
+        feature_version="1.0.0",
+        instrument_id=item.context.instrument_id,
+        venue_id=item.context.venue_id,
+        interval=item.context.interval,
+        observation_ts_ns=item.context.observation_ts_ns,
+        available_at_ns=item.context.available_at_ns,
+        computed_at_ns=item.context.available_at_ns,
+        value=value,
+        value_type=FeatureValueType.NUMERIC,
+        unit="test",
+        validity=FeatureValidity(FeatureValidityStatus.VALID),
+        parameter_hash="b" * 64,
+        configuration_hash=item.context.configuration_hash,
+        numerical_policy_version=item.context.numerical_policy_version,
+        implementation_version="1.0.0",
+        dataset_id=item.context.dataset_id,
+        dataset_revision_id=item.context.dataset_revision_id,
+        lineage_digest="c" * 64,
+        input_count=1,
+        warmup_required=1,
+        warmup_observed=1,
+        exact_sign=exact_sign,
+    )
+
+
+@pytest.mark.parametrize("feature", [DailyCloseReturnFeature(), MomentumWindowFeature(7)])
+def test_price_return_and_momentum_reject_missing_dependencies_and_state(feature) -> None:
+    item = obs(1)
+    with pytest.raises(ValueError, match="no feature dependencies"):
+        feature.update(item, (dep(item, "f.test", 1.0),), feature.initialize(item))
+    with pytest.raises(ValueError, match="state"):
+        feature.update(item, (), None)
+
+
+def test_daily_return_rejects_unrepresentable_close_and_overflow_ratio() -> None:
+    feature = DailyCloseReturnFeature()
+    state = feature.initialize(obs(1))
+    tiny = obs(1, "1e-10000")
+    result = feature.update(tiny, (), state)
+    assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+    state = feature.initialize(obs(1, "1e-300"))
+    feature.update(obs(1, "1e-300"), (), state)
+    result = feature.update(obs(2, "1e300"), (), state)
+    assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+
+
+def test_daily_return_rejects_tampered_nonpositive_decimal_close() -> None:
+    feature = DailyCloseReturnFeature()
+    state = feature.initialize(obs(1))
+    item = obs(1)
+    object.__setattr__(item.bar.close, "amount", Decimal("0"))
+    result = feature.update(item, (), state)
+    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    assert result.value is None
+
+
+def test_momentum_window_rejects_invalid_parameters_and_snapshot_shape() -> None:
+    with pytest.raises(ValueError):
+        MomentumWindowFeature(0)
+    with pytest.raises(ValueError):
+        MomentumWindowFeature(True)
+    feature = MomentumWindowFeature(7)
+    state = feature.initialize(obs(1))
+    with pytest.raises(ValueError, match="period mismatch"):
+        MomentumWindowFeature(14).restore_state(state.snapshot())
+    broken = FeatureStateSnapshot(1, (), ())
+    with pytest.raises(ValueError, match="ring buffer"):
+        feature.restore_state(broken)
+
+
+def test_operator_window_feature_rejects_invalid_profile_and_source_values() -> None:
+    with pytest.raises(ValueError):
+        RollingMarketFieldFeature(
+            feature_id="f.bad",
+            name="bad",
+            description="bad",
+            category=FeatureCategory.PRICE,
+            field="close",
+            window=0,
+            unit="price",
+            operator_kind="mean",
+            formula_reference="test",
+        )
+    feature = RollingMarketFieldFeature(
+        feature_id="volume.quote_mean.20d",
+        name="quote mean",
+        description="quote mean",
+        category=FeatureCategory.VOLUME,
+        field="quote_volume",
+        window=20,
+        unit="USDT",
+        operator_kind="mean",
+        formula_reference="test",
+    )
+    state = feature.initialize(obs(1))
+    invalid = obs(1, quote_volume="-1")
+    result = feature.update(invalid, (), state)
+    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    assert result.value is None
+
+
+def test_operator_window_feature_rejects_bad_snapshot_operator() -> None:
+    feature = RollingMarketFieldFeature(
+        feature_id="trend.sma.close.20d",
+        name="SMA20",
+        description="SMA20",
+        category=FeatureCategory.TREND,
+        field="close",
+        window=20,
+        unit="price",
+        operator_kind="mean",
+        formula_reference="test",
+        nonnegative=False,
+    )
+    snapshot = FeatureStateSnapshot(1, (), ())
+    with pytest.raises(ValueError, match="exactly one operator"):
+        feature.restore_state(snapshot)
+
+
+def test_realized_volatility_rejects_invalid_window_and_input() -> None:
+    with pytest.raises(ValueError):
+        RealizedVolatilityFeature(1)
+    feature = RealizedVolatilityFeature(20)
+    state = feature.initialize(obs(1))
+    invalid = obs(1, "0")
+    object.__setattr__(invalid.bar.close, "amount", Decimal("0"))
+    result = feature.update(invalid, (), state)
+    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    assert result.value is None
+
+
+def test_ewma_rejects_invalid_close_and_bad_snapshot() -> None:
+    feature = ZeroMeanEWMAVolatilityFeature()
+    state = feature.initialize(obs(1))
+    invalid = obs(1, "0")
+    object.__setattr__(invalid.bar.close, "amount", Decimal("0"))
+    result = feature.update(invalid, (), state)
+    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    with pytest.raises(ValueError, match="variance operator"):
+        feature.restore_state(FeatureStateSnapshot(1, (), ()))
+
+
+def test_quote_volume_anomaly_rejects_zero_deviation_reference() -> None:
+    feature = QuoteVolumeAnomalyFeature()
+    state = feature.initialize(obs(1))
+    for day in range(1, 31):
+        result = feature.update(obs(day, quote_volume="1000"), (), state)
+        state = result.state
+    result = feature.update(obs(31, quote_volume="1000"), (), state)
+    assert result.validity.status is FeatureValidityStatus.NUMERICALLY_UNSTABLE
+    assert result.value is None
+
+
+def test_drawdown_rejects_positive_drawdown_and_wrong_dependency() -> None:
+    feature = RollingDrawdownFeature()
+    item = obs(100, "120")
+    wrong = dep(item, "f.wrong", 110.0)
+    with pytest.raises(ValueError, match="one rolling-high dependency"):
+        feature.update(item, (), None)
+    result = feature.update(item, (wrong,), None)
+    assert result.validity.status is FeatureValidityStatus.INVALID_INPUT
+    assert result.value is None
+
+
+def test_momentum_regime_requires_exact_sign() -> None:
+    feature = MomentumRegimeFeature()
+    item = obs(29)
+    missing_sign = dep(item, "momentum.close_return.28d", 0.1)
+    result = feature.update(item, (missing_sign,), None)
+    assert result.validity.status is FeatureValidityStatus.DEPENDENCY_INVALID
+
+
+def test_combined_market_state_rejects_unsupported_category() -> None:
+    feature = CombinedMarketStateFeature()
+    item = obs(300)
+    trend = dep(item, "regime.trend.20_50", "SIDEWAYS")
+    volatility = dep(item, "regime.volatility.rv20_vs_prior252_median", "NORMAL")
+    momentum = dep(item, "regime.momentum.28", "POSITIVE")
+    with pytest.raises(ValueError, match="unsupported trend"):
+        feature.update(item, (trend, volatility, momentum), None)
+
+
+def test_price_window_state_rejects_misaligned_history_and_snapshot() -> None:
+    state = PriceWindowState(
+        RingBuffer(2),
+        deque(maxlen=2),
+        deque(maxlen=2),
+        deque(maxlen=2),
+    )
+    state.buffer.append(100.0, 1)
+    with pytest.raises(ValueError, match="histories must be aligned"):
+        PriceWindowState(
+            state.buffer,
+            deque(maxlen=2),
+            deque(["record"], maxlen=2),
+            deque(["100"], maxlen=2),
+        )
+    with pytest.raises(ValueError, match="one ring buffer"):
+        PriceWindowState.restore(FeatureStateSnapshot(1, (), ()))
+
+
+def test_operator_window_state_rejects_bad_lineage_snapshot() -> None:
+    from momentum_research_lab.computation.operators.rolling_mean import RollingMean
+
+    feature = RollingMarketFieldFeature(
+        feature_id="trend.sma.close.20d",
+        name="SMA20",
+        description="SMA20",
+        category=FeatureCategory.TREND,
+        field="close",
+        window=20,
+        unit="price",
+        operator_kind="mean",
+        formula_reference="test",
+        nonnegative=False,
+    )
+    state = feature.initialize(obs(1))
+    snapshot = state.snapshot()
+    broken = FeatureStateSnapshot(
+        1,
+        snapshot.operator_snapshots,
+        (("window_size", 20), ("available_at_ns_json", "not-json"), ("source_record_ids_json", "[]")),
+    )
+    with pytest.raises(ValueError):
+        OperatorWindowState.restore(broken, RollingMean)
