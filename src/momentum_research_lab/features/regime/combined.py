@@ -367,5 +367,5 @@ class CombinedMarketStateFeature:
             None,
         )
 
-    def restore_state(self, snapshot: FeatureStateSnapshot) -> None:
+    def restore_state(self, snapshot: FeatureStateSnapshot) -> FeatureState:
         raise ValueError("stateless combined market state has no restorable state")
