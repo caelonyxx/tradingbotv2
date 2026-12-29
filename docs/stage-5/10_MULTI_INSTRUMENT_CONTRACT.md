@@ -43,8 +43,9 @@ retains their reason. Known ineligible members are excluded with reasons under e
 ## 3. Independent strategy evaluation
 
 The multi-instrument strategy engine evaluates immutable `StrategyContext` objects in canonical
-instrument order. Expected `StrategyValidationError` failures become invalid decisions for that
-instrument only. Unexpected exceptions propagate; they are not silently swallowed.
+instrument order. Expected `StrategyValidationError` failures become structured instrument-local
+failure records, not synthetic feature values or decisions. Unexpected exceptions propagate; they
+are not silently swallowed.
 
 Each instrument's feature state remains owned by the Stage 5 feature orchestrator and keyed by
 the existing feature/instrument/dataset-revision identity. The multi-instrument layer is a pure
