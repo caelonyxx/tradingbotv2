@@ -21,10 +21,7 @@ from momentum_research_lab.engine.events.results import (
     StateTransitionProposal,
 )
 from momentum_research_lab.engine.scheduler.scheduler import EventScheduler, SchedulerStep
-from momentum_research_lab.execution.costs.attribution import (
-    ExecutionCostReport,
-    build_execution_cost_report,
-)
+from momentum_research_lab.execution.costs.attribution import build_execution_cost_report
 from momentum_research_lab.execution.costs.cost_models import (
     ExecutionCostEngine,
     ExecutionCostScenario,
@@ -134,6 +131,13 @@ class OrderManager:
             return OrderRejectionCode.INVALID_ACCOUNT_CURRENCY, "instrument quote currency differs from account"
         if intent.requested_quantity.amount <= 0:
             return OrderRejectionCode.INVALID_PROPOSAL, "requested quantity must be positive"
+        if intent.requested_quantity.amount % intent.quantity_step.amount != 0:
+            return OrderRejectionCode.INVALID_QUANTITY_STEP, "requested quantity is not a valid step multiple"
+        if (
+            intent.minimum_quantity is not None
+            and intent.requested_quantity.amount < intent.minimum_quantity.amount
+        ):
+            return OrderRejectionCode.BELOW_MINIMUM_QUANTITY, "requested quantity is below the instrument minimum"
         return None
 
     def submit(
@@ -306,6 +310,8 @@ class OrderManager:
         if record.pending_cancel:
             raise ValueError("cannot replace an order while cancellation is pending")
         next_state = OrderStateMachine.transition(record.state, LifecycleEvent.REPLACE_REQUEST)
+        if new_client_order_id == record.client_order_id:
+            raise ValueError("replacement must use a new client order ID")
         if requested_leaves_quantity.amount > record.leaves_quantity.amount:
             raise ValueError("initial replacement policy permits quantity reductions only")
         sequence = record.replacement_sequence + 1
@@ -341,8 +347,16 @@ class OrderManager:
                 )
                 return record
             raise ValueError("replacement acknowledgment has no matching pending request")
-        if replacement_sequence != pending.replacement_sequence:
-            raise ValueError("replacement acknowledgment sequence is stale or mismatched")
+        if replacement_sequence < pending.replacement_sequence:
+            self._append_transition(
+                record, record.state, LifecycleEvent.REPLACE_ACK, record.state, timestamp_ns,
+                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                record.leaves_quantity.amount, record.leaves_quantity.amount,
+                "stale replacement acknowledgment ignored",
+            )
+            return record
+        if replacement_sequence > pending.replacement_sequence:
+            raise ValueError("replacement acknowledgment sequence is ahead of pending request")
         if record.state is OrderState.FILLED:
             updated = replace(
                 record, pending_replacement=None, replacement_sequence=replacement_sequence,
@@ -387,6 +401,13 @@ class OrderManager:
     ) -> OrderRecord:
         record = self.get_order(order_id)
         pending = record.pending_replacement
+        if pending is None and record.state is OrderState.FILLED and replacement_sequence <= record.replacement_sequence:
+            self._append_transition(
+                record, record.state, LifecycleEvent.REPLACE_REJECT, record.state, timestamp_ns,
+                record.cumulative_filled_quantity.amount, record.cumulative_filled_quantity.amount,
+                Decimal(0), Decimal(0), "late replacement rejection after full fill",
+            )
+            return record
         if pending is None or pending.replacement_sequence != replacement_sequence:
             raise ValueError("replacement rejection does not match pending sequence")
         next_state = (
@@ -461,7 +482,12 @@ class OrderManager:
             raise ValueError("order is not in a recovery state")
         if not accepted:
             raise ValueError("recovery cannot silently accept an unresolved order")
-        next_state = OrderStateMachine.transition(record.state, LifecycleEvent.RECONCILED)
+        next_state = (
+            OrderState.PARTIALLY_FILLED
+            if record.cumulative_filled_quantity.amount > 0
+            else OrderState.ACKED
+        )
+        OrderStateMachine.transition(record.state, LifecycleEvent.RECONCILED)
         updated = replace(record, state=next_state, updated_at_ns=timestamp_ns)
         self._commit_order_transition(
             updated, record, LifecycleEvent.RECONCILED, timestamp_ns,
@@ -774,6 +800,8 @@ class OrderManager:
         event_id: str | None,
     ) -> None:
         key = str(updated.intent.order_id)
+        if timestamp_ns.value < previous.updated_at_ns.value:
+            raise ValueError("order lifecycle timestamp cannot move backwards")
         self._orders[key] = updated
         self._append_transition(
             updated,
