@@ -195,6 +195,7 @@ class VolatilityRegimeFeature:
         prior_count = len(state.available_at_ns)
         current_availability = current.available_at_ns.value
         if prior_count < 252:
+            prior_ids = tuple(state.prior_result_ids)
             state.quantile.update(current_value, observation.context.observation_ts_ns.value)
             state.available_at_ns.append(current_availability)
             state.prior_result_ids.append(current.feature_result_id)
@@ -210,7 +211,7 @@ class VolatilityRegimeFeature:
                 21 + prior_count,
                 state,
                 available_at_ns=TimestampNs(max((*state.available_at_ns, current_availability))),
-                dependency_result_ids=tuple(state.prior_result_ids),
+                dependency_result_ids=prior_ids,
             )
         median = state.quantile.current()
         if median.value is None:
