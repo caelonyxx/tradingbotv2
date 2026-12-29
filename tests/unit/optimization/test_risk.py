@@ -6,6 +6,7 @@ from math import isclose
 
 import pytest
 
+from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import TimestampNs
 from momentum_research_lab.optimization.covariance import (
@@ -59,9 +60,7 @@ def covariance(matrix: tuple[tuple[float, ...], ...]) -> CovarianceEstimate:
         TimestampNs(1),
         TimestampNs(30),
         ReturnConvention.SIMPLE,
-        __import__(
-            "momentum_research_lab.domain.enums", fromlist=["MarketDataInterval"]
-        ).MarketDataInterval.ONE_DAY,
+        MarketDataInterval.ONE_DAY,
         MissingDataPolicy.COMPLETE_CASE,
         365,
         CovarianceRegularization.NONE,
