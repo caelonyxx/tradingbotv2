@@ -7,17 +7,23 @@ import pytest
 
 from momentum_research_lab.computation import NumericalTolerance, compare_float64
 from momentum_research_lab.config.models import FeatureLibraryConfig, MomentumStrategyConfig
-from momentum_research_lab.domain.enums import EventType, MarketDataInterval
+from momentum_research_lab.domain.enums import DatasetStatus, EventType, MarketDataInterval
 from momentum_research_lab.domain.events import EventEnvelope
 from momentum_research_lab.domain.identifiers import (
     DatasetId, DatasetRevisionId, EventId, InstrumentId, RunId, SourceId, VenueId,
 )
 from momentum_research_lab.domain.market_data import DailyBar
 from momentum_research_lab.domain.primitives import Price, Quantity, TimestampNs
-from momentum_research_lab.engine.events.payloads import SystemPayload
+from momentum_research_lab.data.storage.query import DatasetQuery
+from momentum_research_lab.engine.events.dispatcher import EventBus
+from momentum_research_lab.engine.events.factory import bar_close_event
+from momentum_research_lab.engine.events.identifiers import market_data_event_id
+from momentum_research_lab.engine.events.payloads import MarketDataReferencePayload, SystemPayload
+from momentum_research_lab.engine.events.registry import build_default_event_registry
 from momentum_research_lab.features.base import FeatureComputation, FeatureStateSnapshot
 from momentum_research_lab.features.cache import FeatureCache, FeatureCacheKey
 from momentum_research_lab.features.dependency_graph import FeatureDependencyGraph
+from momentum_research_lab.features.event_handler import FeatureBarCloseHandler, PinnedRevisionBarResolver
 from momentum_research_lab.features.events import (
     FeatureInvalidatedPayload, FeatureUpdatedPayload, build_stage5_event_registry,
     feature_invalidated_event, feature_updated_event, publish_feature_batch,
@@ -1098,3 +1104,106 @@ def test_feature_orchestrator_requires_strict_point_in_time_context() -> None:
         FeatureOrchestrator(registry).process(
             observation, computed_at_ns=observation.context.available_at_ns
         )
+
+
+class FakeDatasetManifest:
+    def __init__(self, bar: DailyBar) -> None:
+        self.dataset_id = DatasetId("daily-bars")
+        self.dataset_revision_id = DatasetRevisionId("revision-a")
+        self.dataset_status = DatasetStatus.FROZEN
+        self.instrument_ids = (bar.instrument_id,)
+        self.venue_id = bar.venue_id
+        self.interval = bar.interval
+        self.revision_available_at_ns = TimestampNs(bar.available_at_ns.value + 1)
+
+
+class FakeMarketDataQuery:
+    def __init__(self, bar: DailyBar) -> None:
+        self.bar = bar
+        self.queries: list[DatasetQuery] = []
+
+    def manifest(self, query: DatasetQuery):
+        self.queries.append(query)
+        return FakeDatasetManifest(self.bar)
+
+    def snapshot(self, query: DatasetQuery):
+        self.queries.append(query)
+        return (self.bar,)
+
+
+def make_bar_close_event(observation: FeatureObservation) -> EventEnvelope:
+    bar = observation.bar
+    source_record_id = observation.source_record_id
+    event_id = market_data_event_id(
+        source_id=bar.source_id,
+        instrument_id=bar.instrument_id,
+        interval=bar.interval.value,
+        source_record_id=source_record_id,
+        source_revision_id=bar.revision_id,
+    )
+    payload = MarketDataReferencePayload(
+        observation.context.dataset_id,
+        observation.context.dataset_revision_id,
+        bar.instrument_id,
+        bar.source_id,
+        source_record_id,
+        bar.revision_id,
+        EventType.BAR_CLOSE.value,
+        bar.bar_start_ns,
+        bar.bar_end_ns,
+    )
+    return EventEnvelope(
+        event_id, EventType.BAR_CLOSE, bar.source_id, bar.available_at_ns, 3, payload,
+        exchange_ts_ns=bar.bar_end_ns,
+        available_at_ns=bar.available_at_ns,
+        barrier_ts_ns=bar.available_at_ns,
+        idempotency_key=f"event:{event_id}",
+        correlation_id=event_id,
+        producer_category="market-data",
+        ingest_sequence=0,
+    )
+
+
+def test_stage4_bar_close_handler_resolves_pit_bar_and_emits_feature_event() -> None:
+    observation = make_observation(event="bar-close-handler")
+    event = make_bar_close_event(observation)
+    query = FakeMarketDataQuery(observation.bar)
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.event-handler"))
+    handler = FeatureBarCloseHandler(
+        PinnedRevisionBarResolver(query),
+        FeatureOrchestrator(registry),
+        run_id=observation.context.run_id,
+        configuration_hash=observation.context.configuration_hash,
+        numerical_policy_version=observation.context.numerical_policy_version,
+    )
+    bus = EventBus(build_stage5_event_registry())
+    bus.register_handler(handler.registration())
+    result = bus.dispatch(event)
+    assert len(query.queries) == 2
+    assert result.handler_results[0].derived_events[0].event_type is EventType.FEATURE_UPDATED
+
+
+def test_pinned_revision_resolver_fails_closed_on_missing_or_wrong_records() -> None:
+    observation = make_observation(event="bar-close-missing")
+    event = make_bar_close_event(observation)
+
+    class EmptyQuery(FakeMarketDataQuery):
+        def snapshot(self, query):
+            return ()
+
+    with pytest.raises(LookupError, match="exactly one"):
+        PinnedRevisionBarResolver(EmptyQuery(observation.bar)).resolve(event)
+
+    wrong_event = replace(event, event_type=EventType.BAR_OPEN)
+    with pytest.raises(ValueError, match="BAR_CLOSE"):
+        PinnedRevisionBarResolver(FakeMarketDataQuery(observation.bar)).resolve(wrong_event)
+
+    class DraftQuery(FakeMarketDataQuery):
+        def manifest(self, query):
+            manifest = FakeDatasetManifest(self.bar)
+            manifest.dataset_status = DatasetStatus.DRAFT
+            return manifest
+
+    with pytest.raises(ValueError, match="validated or frozen"):
+        PinnedRevisionBarResolver(DraftQuery(observation.bar)).resolve(event)
