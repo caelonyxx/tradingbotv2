@@ -127,9 +127,9 @@ class RebalancePlanner:
                     )
                 )
                 continue
-            if decision_price.timestamp_ns.value > proposal.decision_ts_ns.value:
+            if decision_price.timestamp_ns != proposal.decision_ts_ns:
                 raise InconsistentDecisionBoundaryError(
-                    f"future decision price supplied for {instrument_id}"
+                    f"decision price timestamp mismatch for {instrument_id}"
                 )
             if decision_price.dataset_revision_id != proposal.dataset_revision_id:
                 raise InconsistentDecisionBoundaryError(
@@ -285,8 +285,6 @@ class RebalancePlanner:
             raise InconsistentDecisionBoundaryError("snapshot NAV currency differs from account")
         if snapshot.timestamp_ns != proposal.decision_ts_ns:
             raise InconsistentDecisionBoundaryError("snapshot and proposal decision timestamps differ")
-        if proposal.snapshot_cutoff_ns.value > proposal.decision_ts_ns.value:
-            raise InconsistentDecisionBoundaryError("proposal snapshot cutoff is after decision time")
         if proposal.eligible_execution_ts_ns.value <= proposal.decision_ts_ns.value:
             raise InconsistentDecisionBoundaryError("proposal is not eligible at a future execution boundary")
         if snapshot.valuation_status != "VALID":
