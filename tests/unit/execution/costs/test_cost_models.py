@@ -475,3 +475,161 @@ def test_price_adjustment_rejects_fabricated_unavailable_cost() -> None:
             "MODEL",
             "1.0.0",
         )
+
+
+class FixedBpsAdjustment:
+    def __init__(self, rate_bps: Decimal, model_id: str) -> None:
+        self.rate_bps = rate_bps
+        self.model_id = model_id
+        self.model_version = "1.0.0"
+
+    def adjust(self, quantity, reference_price, side):
+        sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
+        adjusted = reference_price.amount * (
+            Decimal(1) + sign * self.rate_bps / Decimal("10000")
+        )
+        cost = quantity.amount * reference_price.amount * self.rate_bps / Decimal("10000")
+        return PriceAdjustmentResult(
+            CostStatus.ESTIMATED,
+            reference_price.amount,
+            adjusted,
+            cost,
+            self.rate_bps,
+            self.model_id,
+            self.model_version,
+        )
+
+
+def test_estimated_spread_and_impact_are_composed_into_fill_price() -> None:
+    engine = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        FixedAdverseSlippageModel(Decimal("5")),
+        FixedBpsAdjustment(Decimal("2"), "OBSERVED_SPREAD"),
+        FixedBpsAdjustment(Decimal("3"), "ESTIMATED_IMPACT"),
+    )
+    terms = engine.calculate_fill_terms(QTY, REFERENCE, OrderSide.BUY, USDT)
+    assert terms.total_adverse_rate_bps == Decimal("10")
+    assert terms.fill_price.amount == Decimal("100.10")
+    assert terms.spread.amount == Decimal("0.04")
+    assert terms.slippage.amount == Decimal("0.10")
+    assert terms.market_impact.amount == Decimal("0.06")
+    assert terms.commission.amount == Decimal("0.2002")
+
+
+def test_cost_report_does_not_add_price_components_twice() -> None:
+    engine = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        FixedAdverseSlippageModel(Decimal("5")),
+        FixedBpsAdjustment(Decimal("2"), "OBSERVED_SPREAD"),
+        FixedBpsAdjustment(Decimal("3"), "ESTIMATED_IMPACT"),
+    )
+    terms = engine.calculate_fill_terms(QTY, REFERENCE, OrderSide.BUY, USDT)
+    report = build_execution_cost_report(
+        order_id=OrderId("order-components"),
+        fill_id=FillId("fill-components"),
+        instrument_id=BTC,
+        side=OrderSide.BUY,
+        fill_quantity=QTY,
+        decision_reference_price=REFERENCE,
+        terms=terms,
+    )
+    assert report.implementation_shortfall == Decimal("0.20")
+    assert report.total_attributed_cost == Decimal("0.4002")
+    assert report.total_attributed_cost != (
+        report.implementation_shortfall
+        + report.commission_amount
+        + report.spread_cost
+        + report.slippage_cost
+        + report.impact_cost
+    )
+
+
+def test_custom_model_hash_changes_when_any_rate_changes() -> None:
+    first = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        FixedAdverseSlippageModel(Decimal("5")),
+        FixedBpsAdjustment(Decimal("2"), "SPREAD"),
+        FixedBpsAdjustment(Decimal("3"), "IMPACT"),
+    )
+    second = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        FixedAdverseSlippageModel(Decimal("5")),
+        FixedBpsAdjustment(Decimal("4"), "SPREAD"),
+        FixedBpsAdjustment(Decimal("3"), "IMPACT"),
+    )
+    assert first.scenario_configuration_hash != second.scenario_configuration_hash
+
+
+def test_engine_rejects_adjustment_cost_that_does_not_reconcile() -> None:
+    class IncorrectCostModel:
+        model_id = "INCORRECT_COST"
+        model_version = "1.0.0"
+
+        def adjust(self, quantity, reference_price, side):
+            del side
+            return PriceAdjustmentResult(
+                CostStatus.ESTIMATED,
+                reference_price.amount,
+                reference_price.amount + Decimal("0.05"),
+                Decimal("999"),
+                Decimal("5"),
+                self.model_id,
+                self.model_version,
+            )
+
+    engine = ExecutionCostEngine(
+        BpsCommissionModel(Decimal("10")),
+        IncorrectCostModel(),
+        UnavailableSpreadModel(),
+        NoMarketImpactAssumption(),
+    )
+    with pytest.raises(ValueError, match="does not reconcile"):
+        engine.calculate_fill_terms(QTY, REFERENCE, OrderSide.BUY, USDT)
+
+
+def test_scenario_rejects_invalid_cost_rates() -> None:
+    with pytest.raises(ValueError):
+        ExecutionCostScenario(ExecutionCostScenarioName.CUSTOM, Decimal("-1"), Decimal("1"))
+    with pytest.raises(ValueError):
+        ExecutionCostScenario(ExecutionCostScenarioName.CUSTOM, Decimal("1"), Decimal("10000"))
+
+
+def test_engine_rejects_empty_composite_identity() -> None:
+    with pytest.raises(ValueError, match="identity"):
+        ExecutionCostEngine(
+            BpsCommissionModel(Decimal("10")),
+            FixedAdverseSlippageModel(Decimal("5")),
+            UnavailableSpreadModel(),
+            NoMarketImpactAssumption(),
+            model_id=" ",
+        )
+
+
+def test_component_and_rate_contracts_reject_invalid_estimates() -> None:
+    with pytest.raises(ValueError, match="estimated cost component"):
+        CostComponent(CostStatus.ESTIMATED, Decimal("-1"), USDT, Decimal("5"), "M", "1")
+    with pytest.raises(ValueError, match="modeled cost rate"):
+        CostRateAssumption(CostStatus.ESTIMATED, Decimal("-1"), "M", "1")
+    with pytest.raises(ValueError, match="positive prices"):
+        PriceAdjustmentResult(
+            CostStatus.UNAVAILABLE,
+            Decimal(0),
+            Decimal(0),
+            None,
+            None,
+            "M",
+            "1",
+        )
+
+
+def test_execution_cost_terms_reject_negative_total_rate() -> None:
+    terms = ExecutionCostEngine.from_execution_config(ExecutionConfig()).calculate_fill_terms(
+        QTY, REFERENCE, OrderSide.BUY, USDT
+    )
+    with pytest.raises(ValueError, match="total adverse cost rate"):
+        replace(terms, total_adverse_rate_bps=Decimal("-1"))
+
+
+def test_execution_cost_report_rejects_empty_model_identity() -> None:
+    with pytest.raises(ValueError, match="model identity"):
+        replace(make_report(), cost_model_id=" ")
