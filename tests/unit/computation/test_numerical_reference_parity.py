@@ -193,3 +193,16 @@ def test_adversarial_large_offset_and_alternating_sign_windows_match_batch_refer
             mean = math.fsum(window) / 7
             reference = math.fsum((item - mean) ** 2 for item in window) / 7
             assert result.value == pytest.approx(reference, rel=1e-8, abs=1e-12)
+
+
+def test_rolling_covariance_is_exactly_zero_when_one_coordinate_is_constant() -> None:
+    operator = RollingCovariance(2, ddof=1)
+    pairs = (
+        (0.0, -0.28207594294177796),
+        (0.0, 32768.0),
+        (0.0, 0.0),
+        (12098.0, 0.0),
+    )
+    for pair in pairs:
+        result = operator.update(*pair)
+    assert result.value == 0.0
