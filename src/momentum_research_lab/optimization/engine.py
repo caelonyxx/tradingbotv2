@@ -282,7 +282,6 @@ class OptimizationEngine:
             solver_constraints = self._solver_constraints(
                 problem,
                 hard_rules,
-                eligible_ids,
                 instrument_index,
                 full_target_ids,
                 current_by_id,
