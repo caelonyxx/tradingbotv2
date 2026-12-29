@@ -69,9 +69,7 @@ class StrategyContext:
             if result.available_at_ns.value > self.decision_ts_ns.value:
                 raise ValueError("strategy decision precedes required feature availability")
 
-    def feature_result(
-        self, feature_id: FeatureId, feature_version: str
-    ) -> FeatureResult | None:
+    def feature_result(self, feature_id: FeatureId, feature_version: str) -> FeatureResult | None:
         for result in self.feature_results:
             if result.feature_id == feature_id and result.feature_version == feature_version:
                 return result
