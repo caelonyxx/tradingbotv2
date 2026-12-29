@@ -50,6 +50,8 @@ class FeatureCache:
             raise ValueError("cache result feature identity does not match its key")
         if result.parameter_hash != key.parameter_hash:
             raise ValueError("cache result parameter hash does not match its key")
+        if result.numerical_policy_version != key.numerical_policy_version:
+            raise ValueError("cache result numerical policy does not match its key")
         if str(result.instrument_id) != key.instrument_id:
             raise ValueError("cache result instrument does not match its key")
         if result.observation_ts_ns.value != key.observation_ts_ns:
