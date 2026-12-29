@@ -871,16 +871,12 @@ def test_fill_wrapper_rejects_each_provenance_mismatch() -> None:
     with pytest.raises(ValueError, match="quantity differ"):
         replace(
             fill,
-            cost_report=replace(
-                fill.cost_report, fill_quantity=Quantity(Decimal("0.5"))
-            ),
+            cost_report=replace(fill.cost_report, fill_quantity=Quantity(Decimal("0.5"))),
         )
     with pytest.raises(ValueError, match="price differ"):
         replace(
             fill,
-            cost_report=replace(
-                fill.cost_report, fill_price=Price(Decimal("99"))
-            ),
+            cost_report=replace(fill.cost_report, fill_price=Price(Decimal("99"))),
         )
     with pytest.raises(ValueError, match="TAKER"):
         replace(fill, fill=replace(fill.fill, liquidity_flag=LiquidityFlag.UNKNOWN))
