@@ -1236,3 +1236,32 @@ def test_pinned_revision_resolver_fails_closed_on_missing_or_wrong_records() -> 
 
     with pytest.raises(ValueError, match="validated or frozen"):
         PinnedRevisionBarResolver(DraftQuery(observation.bar)).resolve(event)
+
+
+def test_future_observation_perturbation_cannot_change_prior_feature_result() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.causal"))
+    day_one = make_observation(day=1, event="causal-day-1")
+    baseline_engine = FeatureOrchestrator(registry)
+    baseline = baseline_engine.process(
+        day_one, computed_at_ns=day_one.context.available_at_ns
+    ).results[0]
+
+    perturbed_engine = FeatureOrchestrator(registry)
+    prior = perturbed_engine.process(
+        day_one, computed_at_ns=day_one.context.available_at_ns
+    ).results[0]
+    future = make_observation(day=2, event="causal-day-2")
+    future = replace(
+        future,
+        bar=replace(
+            future.bar,
+            close=Price(Decimal("999")),
+            high=Price(Decimal("1000")),
+        ),
+        source_record_id="future-record-revised",
+    )
+    perturbed_engine.process(
+        future, computed_at_ns=future.context.available_at_ns
+    )
+    assert prior == baseline
