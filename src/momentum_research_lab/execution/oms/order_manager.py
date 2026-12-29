@@ -233,14 +233,6 @@ class OrderManager:
                 OrderRejectionCode.MISSING_OPEN_PRICE,
                 "order has no next-open eligibility timestamp",
             )
-        if (
-            intent.eligible_execution_timestamp_ns == intent.decision_ts_ns
-            and not intent.same_timestamp_phase_ordered
-        ):
-            return (
-                OrderRejectionCode.INVALID_PROPOSAL,
-                "same-timestamp order lacks phase-order authorization",
-            )
         if intent.dataset_revision_id is None:
             return OrderRejectionCode.FUTURE_DATA_VIOLATION, "order lacks a pinned dataset revision"
         if intent.metadata_revision_id is None or intent.quantity_step is None:
@@ -332,8 +324,7 @@ class OrderManager:
         if not isinstance(allow_same_timestamp_execution, bool):
             raise TypeError("allow_same_timestamp_execution must be boolean")
         if allow_same_timestamp_execution and not (
-            intent.same_timestamp_phase_ordered
-            and created_at_ns == intent.decision_ts_ns
+            created_at_ns == intent.decision_ts_ns
             and created_at_ns == intent.eligible_execution_timestamp_ns
         ):
             raise ValueError(
@@ -1254,11 +1245,6 @@ class OrderManager:
             raise ValueError("execution batch contains duplicate price references")
 
         all_intents = tuple(batch.ordered_sell_intents) + tuple(batch.original_buy_intents)
-        if any(
-            item.same_timestamp_phase_ordered != batch.same_timestamp_phase_ordered
-            for item in all_intents
-        ):
-            raise ValueError("execution batch and order intent phase-order markers differ")
         order_keys = tuple(item.idempotency_key for item in all_intents)
         if any(key is None for key in order_keys) or len(order_keys) != len(set(order_keys)):
             raise ValueError("execution batch requires unique nonempty order idempotency keys")
