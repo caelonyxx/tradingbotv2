@@ -21,8 +21,13 @@ class AccountReport:
 
 def account_report(snapshot: AccountSnapshot) -> AccountReport:
     return AccountReport(
-        snapshot.account_id, snapshot.nav.amount, snapshot.cash.total,
-        snapshot.inventory_value, snapshot.realized_pnl, snapshot.unrealized_pnl,
-        snapshot.total_fees, sum(1 for p in snapshot.positions if p.quantity > 0),
+        snapshot.account_id,
+        snapshot.nav.amount,
+        snapshot.cash.total,
+        snapshot.inventory_value,
+        snapshot.realized_pnl,
+        snapshot.unrealized_pnl,
+        snapshot.total_fees,
+        sum(1 for p in snapshot.positions if p.quantity > 0),
         snapshot.valuation_status,
     )
