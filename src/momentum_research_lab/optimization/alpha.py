@@ -140,7 +140,6 @@ class AlphaEstimate:
         )
 
 
-
 class AlphaInputFailureCode(StrEnum):
     MISSING_FORECAST = "MISSING_FORECAST"
     INVALID_FORECAST = "INVALID_FORECAST"
