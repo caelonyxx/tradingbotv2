@@ -236,7 +236,7 @@ def test_engine_rejects_nonpositive_fill_quantity() -> None:
     engine = ExecutionCostEngine.from_execution_config(ExecutionConfig())
     with pytest.raises(ValueError, match="positive executed quantity"):
         engine.calculate_fill_terms(
-            Quantity(Decimal(0)), REFERENCE, OrderSide.BUY, USDT
+            unsafe_quantity(Decimal(0)), REFERENCE, OrderSide.BUY, USDT
         )
 
 
@@ -320,7 +320,7 @@ def test_implementation_shortfall_uses_correct_sell_sign() -> None:
 def test_implementation_shortfall_rejects_invalid_quantity_and_commission() -> None:
     with pytest.raises(ValueError, match="positive filled quantity"):
         calculate_implementation_shortfall(
-            Quantity(Decimal(0)),
+            unsafe_quantity(Decimal(0)),
             OrderSide.BUY,
             REFERENCE,
             REFERENCE,
@@ -341,7 +341,7 @@ def test_opportunity_cost_handles_buy_sell_zero_and_unavailable() -> None:
         QTY, OrderSide.SELL, Price(Decimal("100")), Price(Decimal("95"))
     )
     zero = calculate_opportunity_cost(
-        Quantity(Decimal(0)), OrderSide.BUY, REFERENCE, None
+        unsafe_quantity(Decimal(0)), OrderSide.BUY, REFERENCE, None
     )
     unavailable = calculate_opportunity_cost(QTY, OrderSide.BUY, REFERENCE, None)
     assert buy == OpportunityCostEstimate(CostStatus.ESTIMATED, Decimal("10"))
