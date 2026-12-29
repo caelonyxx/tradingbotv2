@@ -5,6 +5,7 @@ from typing import Protocol
 
 from momentum_research_lab.computation.snapshots.operator_snapshot import OperatorSnapshot
 from momentum_research_lab.features.execution_context import FeatureObservation
+from momentum_research_lab.features.metadata import FeatureMetadata
 from momentum_research_lab.features.results import FeatureResult
 from momentum_research_lab.features.validity import FeatureValidity
 
@@ -38,7 +39,8 @@ class FeatureComputation:
 
 
 class Feature(Protocol):
-    metadata: object
+    metadata: FeatureMetadata
+    implementation_version: str
 
     def compute(
         self,
@@ -46,3 +48,5 @@ class Feature(Protocol):
         dependencies: tuple[FeatureResult, ...],
         state: FeatureState | None,
     ) -> FeatureComputation: ...
+
+    def restore_state(self, snapshot: FeatureStateSnapshot) -> FeatureState: ...
