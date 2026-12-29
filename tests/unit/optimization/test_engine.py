@@ -861,3 +861,105 @@ def test_risk_validation_report_enforces_all_immutable_field_invariants() -> Non
         )
     with pytest.raises(ValueError, match="policy version must be nonempty"):
         RiskValidationConfiguration(numerical_policy_version=" ")
+
+
+def test_independent_risk_validation_rejects_timestamp_portfolio_and_current_state_mismatch() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    validator = IndependentRiskValidationEngine()
+    timestamp_result = _recreate_result(
+        result,
+        decision_timestamp=TimestampNs(result.decision_timestamp.value + 1),
+    )
+    assert (
+        RiskValidationCode.DECISION_TIMESTAMP_MISMATCH
+        in validator.validate(problem, timestamp_result).failure_codes
+    )
+    portfolio_result = _recreate_result(result, portfolio_id="different-portfolio")
+    assert (
+        RiskValidationCode.PORTFOLIO_ID_MISMATCH
+        in validator.validate(problem, portfolio_result).failure_codes
+    )
+    current_result = _recreate_result(
+        result,
+        current_weights=(AllocationWeight(A, Decimal("0.1")),),
+    )
+    assert (
+        RiskValidationCode.CURRENT_WEIGHTS_MISMATCH
+        in validator.validate(problem, current_result).failure_codes
+    )
+
+
+def test_independent_risk_validation_rejects_target_universe_covariance_and_alpha_mismatch() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    validator = IndependentRiskValidationEngine()
+    missing_instrument = _recreate_result(
+        result,
+        target_weights=tuple(
+            item for item in result.target_weights if item.instrument_id != D
+        ),
+    )
+    assert (
+        RiskValidationCode.TARGET_UNIVERSE_MISMATCH
+        in validator.validate(problem, missing_instrument).failure_codes
+    )
+    tampered_covariance = replace(
+        result.covariance_metadata,
+        configuration_hash="f" * 64,
+    )
+    covariance_result = _recreate_result(
+        result,
+        covariance_metadata=tampered_covariance,
+    )
+    assert (
+        RiskValidationCode.COVARIANCE_METADATA_MISMATCH
+        in validator.validate(problem, covariance_result).failure_codes
+    )
+    alpha_result = _recreate_result(result, alpha_estimate_ids=("f" * 64,))
+    assert (
+        RiskValidationCode.ALPHA_REFERENCE_MISMATCH
+        in validator.validate(problem, alpha_result).failure_codes
+    )
+
+
+def test_independent_risk_validation_rejects_turnover_and_solver_objective_mismatch() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    validator = IndependentRiskValidationEngine()
+    turnover_result = _recreate_result(
+        result,
+        turnover=result.turnover + Decimal("0.01"),
+    )
+    assert RiskValidationCode.TURNOVER_MISMATCH in validator.validate(
+        problem, turnover_result
+    ).failure_codes
+    solver_result = replace(
+        result.solver_result,
+        objective_value=result.solver_result.objective_value + 0.01,
+    )
+    objective_result = _recreate_result(result, solver_result=solver_result)
+    report = validator.validate(problem, objective_result)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.OBJECTIVE_MISMATCH in report.failure_codes
+
+
+def test_independent_risk_validation_marks_missing_alpha_as_indeterminate_evidence() -> None:
+    problem = make_problem()
+    result = make_optimization_result(problem)
+    missing_alpha_problem = OptimizationProblem.create(
+        decision_timestamp=problem.decision_timestamp,
+        portfolio_state=problem.portfolio_state,
+        eligibility=problem.eligibility,
+        alpha_estimates=(),
+        covariance_estimate=problem.covariance_estimate,
+        constraint_configuration=problem.constraint_configuration,
+        liquidity_capacities=problem.liquidity_capacities,
+        cost_model=problem.cost_model,
+        risk_aversion=problem.risk_aversion,
+        solver_configuration=problem.solver_configuration,
+    )
+    report = IndependentRiskValidationEngine().validate(missing_alpha_problem, result)
+    assert report.decision is RiskDecision.REJECTED
+    assert RiskValidationCode.INVALID_ALPHA in report.failure_codes
+    assert RiskValidationCode.INPUT_SNAPSHOT_MISMATCH in report.failure_codes
