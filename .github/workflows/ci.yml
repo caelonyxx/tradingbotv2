@@ -8,6 +8,7 @@ on:
       - "stage-3/**"
       - "stage-4/**"
       - "stage-5/**"
+      - "stage-6/**"
   pull_request:
     branches:
       - "main"
@@ -54,6 +55,14 @@ jobs:
           --cov-fail-under=98
           tests/unit/portfolio
           tests/property/portfolio
+
+      - name: Check Stage 6.2 execution-planning coverage
+        run: >-
+          uv run --locked python -m pytest
+          --cov=momentum_research_lab.execution
+          --cov-report=term-missing
+          --cov-fail-under=95
+          tests/unit/execution
 
       - name: Check Stage 5.4 multi-instrument coverage
         run: >-

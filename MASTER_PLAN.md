@@ -15,7 +15,7 @@ Live exchange trading, private account access and live order submission are excl
 | 3 | Market-data ingestion, quality validation, Binance Spot historical adapter, immutable Parquet/PIT storage and instrument metadata registry | PASS_WITH_DOCUMENTED_LIMITATIONS — 3.1–3.5 integrated; full CI matrix passed |
 | 4 | Deterministic event bus, scheduler, journal/replay/checkpoints, stateful computation and numerical parity | **PASS_WITH_DOCUMENTED_LIMITATIONS — 4.1–4.5 merged; post-merge main Python 3.11/3.12/3.13 CI passed on 2026-12-29** |
 | 5 | Quantitative research and alpha engine: feature registry/library, 28-day momentum strategy and multi-instrument target proposals | **COMPLETE WITH DOCUMENTED LIMITATIONS — 5.1–5.4 accepted; final release audit passed** |
-| 6 | Portfolio accounting and deterministic historical execution simulation | **IN PROGRESS — 6.1 ledger/accounting implemented; Python 3.11/3.12/3.13 CI matrix passed; 6.2–6.4 pending** |
+| 6 | Portfolio accounting and deterministic historical execution simulation | **IN PROGRESS — 6.1 and 6.2 accepted; 6.3–6.4 pending** |
 
 The detailed Stage 3 and Stage 4 specifications supplied for this project define their implementation chunks and boundaries. The owner has now supplied the authoritative Stage 5 specification; its readiness audit is recorded in `docs/stage-5/00_STAGE_READINESS_AUDIT.md`. Stage 5 extends the existing Stage 2–4 contracts and does not authorize Stage 6 behavior.
 
@@ -67,7 +67,7 @@ Stage 4's authoritative state-transition path remains single-threaded. Event ord
 3. 6.3 Transaction-cost framework: per-fill commission, adverse slippage, explicit spread/impact status and implementation-shortfall attribution.
 4. 6.4 Order lifecycle and fill simulation: deterministic OMS state machine, next-open fill model, partial-fill fixtures, cancel/replace races, idempotency and ledger reconciliation.
 
-Stage 6 must reuse accepted Stage 2 domain types, Stage 3 point-in-time market data/metadata, Stage 4 event/replay infrastructure and Stage 5 target proposals. It remains an offline simulation; no private exchange connectivity, credentials or real order routing are permitted. The Stage 6.1 ledger has a dedicated 98% coverage gate. The complete stage requires the full Python 3.11/3.12/3.13 quality matrix and end-to-end deterministic replay/accounting reconciliation.
+Stage 6 must reuse accepted Stage 2 domain types, Stage 3 point-in-time market data/metadata, Stage 4 event/replay infrastructure and Stage 5 target proposals. It remains an offline simulation; no private exchange connectivity, credentials or real order routing are permitted. The Stage 6.1 ledger has a dedicated 98% coverage gate. Stage 6.2 is accepted with a dedicated 95% execution-planning coverage gate (96.11% achieved) and a passing Python 3.11/3.12/3.13 quality matrix. The complete stage requires the full Python 3.11/3.12/3.13 quality matrix and end-to-end deterministic replay/accounting reconciliation.
 
 ## Stage 5 entry requirements
 
