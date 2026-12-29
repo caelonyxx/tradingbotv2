@@ -210,7 +210,6 @@ def test_alpha_estimate_identity_is_content_addressed() -> None:
         replace(estimate, alpha_estimate_id="f" * 64)
 
 
-
 def alpha_estimate(
     instrument_id: InstrumentId,
     *,
