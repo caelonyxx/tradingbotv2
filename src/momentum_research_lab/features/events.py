@@ -30,7 +30,7 @@ class FeatureUpdatedPayload:
     causation_id: EventId
 
     def __post_init__(self) -> None:
-        if not self.feature_result_id or not self.feature_version:
+        if not self.feature_result_id.strip() or not self.feature_version.strip():
             raise ValueError("feature result ID and version must be nonempty")
         if self.available_at_ns.value < self.observation_ts_ns.value:
             raise ValueError("feature availability cannot precede its observation")
