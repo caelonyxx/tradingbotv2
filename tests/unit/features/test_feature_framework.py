@@ -1062,3 +1062,16 @@ def test_feature_batch_publisher_emits_typed_updates_and_invalidations() -> None
             FeatureBatch(EventId("different"), ()), parent_event=parent,
             computed_at_ns=parent_timestamp, publish=lambda event: None,
         )
+
+
+def test_feature_orchestrator_requires_strict_point_in_time_context() -> None:
+    registry = FeatureRegistry()
+    register(registry, DummyFeature("f.pit"))
+    observation = make_observation()
+    observation = replace(
+        observation, context=replace(observation.context, strict_pit_mode=False)
+    )
+    with pytest.raises(ValueError, match="strict point-in-time"):
+        FeatureOrchestrator(registry).process(
+            observation, computed_at_ns=observation.context.available_at_ns
+        )
