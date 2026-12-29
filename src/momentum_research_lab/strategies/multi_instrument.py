@@ -90,6 +90,7 @@ class TargetPortfolioProposal:
     strategy_id: str
     strategy_version: str
     decision_ts_ns: TimestampNs
+    snapshot_cutoff_ns: TimestampNs
     eligible_execution_ts_ns: TimestampNs
     dataset_id: str
     dataset_revision_id: str
@@ -103,12 +104,14 @@ class TargetPortfolioProposal:
         if self.eligible_execution_ts_ns.value < self.decision_ts_ns.value:
             raise ValueError("proposal execution eligibility cannot precede decision time")
         if not self.weights:
-            raise ValueError("a proposal must contain at least one positive target")
+            raise ValueError("proposal must contain one target entry per configured instrument")
         ids = tuple(item[0] for item in self.weights)
         if ids != tuple(sorted(ids, key=str)) or len(ids) != len(set(ids)):
             raise ValueError("proposal weights must be unique and canonically ordered")
-        if any(weight.value <= 0 for _, weight in self.weights):
-            raise ValueError("proposal weights must be strictly positive")
+        if any(weight.value < 0 for _, weight in self.weights):
+            raise ValueError("proposal weights must be nonnegative")
+        if not any(weight.value > 0 for _, weight in self.weights):
+            raise ValueError("proposal must contain at least one positive target")
         if sum((weight.value for _, weight in self.weights), Decimal(0)) > Decimal(1):
             raise ValueError("proposal gross target exposure cannot exceed one")
         if len(self.proposal_id) != 64 or any(
@@ -119,6 +122,7 @@ class TargetPortfolioProposal:
             "strategy_id": self.strategy_id,
             "strategy_version": self.strategy_version,
             "decision_ts_ns": self.decision_ts_ns,
+            "snapshot_cutoff_ns": self.snapshot_cutoff_ns,
             "eligible_execution_ts_ns": self.eligible_execution_ts_ns,
             "dataset_id": self.dataset_id,
             "dataset_revision_id": self.dataset_revision_id,
@@ -154,6 +158,7 @@ def classify_universe_member(
     member: UniverseInstrument,
     *,
     decision_ts_ns: TimestampNs,
+    snapshot_cutoff_ns: TimestampNs,
     quote_currency: str,
 ) -> tuple[UniverseEligibility, str]:
     """Classify a configured member using only explicit point-in-time metadata."""
@@ -162,6 +167,12 @@ def classify_universe_member(
     metadata = member.metadata
     if metadata is None or not metadata.historical_evidence:
         return UniverseEligibility.UNKNOWN_STATUS, "HISTORICAL_ELIGIBILITY_EVIDENCE_UNAVAILABLE"
+    if (
+        metadata.knowledge_ts_ns is None
+        or metadata.knowledge_ts_ns.value > decision_ts_ns.value
+        or metadata.as_of_ingest_ns.value > snapshot_cutoff_ns.value
+    ):
+        return UniverseEligibility.UNKNOWN_STATUS, "METADATA_NOT_VISIBLE_AT_PIT_CUTOFF"
     if metadata.valid_from_ns.value > decision_ts_ns.value or (
         metadata.listing_at_ns is not None
         and metadata.listing_at_ns.value > decision_ts_ns.value
@@ -202,6 +213,7 @@ class MultiInstrumentProposalEngine:
         strategy_id: str,
         strategy_version: str,
         decision_ts_ns: TimestampNs,
+        snapshot_cutoff_ns: TimestampNs,
         eligible_execution_ts_ns: TimestampNs,
         dataset_id: str,
         dataset_revision_id: str,
@@ -226,7 +238,8 @@ class MultiInstrumentProposalEngine:
         unknown: list[InstrumentExclusion] = []
         for member in ordered_universe:
             status, reason = classify_universe_member(
-                member, decision_ts_ns=decision_ts_ns, quote_currency=self.quote_currency
+                member, decision_ts_ns=decision_ts_ns,
+                snapshot_cutoff_ns=snapshot_cutoff_ns, quote_currency=self.quote_currency
             )
             if status is UniverseEligibility.ELIGIBLE:
                 eligible.append(member)
@@ -304,14 +317,19 @@ class MultiInstrumentProposalEngine:
         weight = raw_weight.quantize(_WEIGHT_QUANTUM, rounding=ROUND_DOWN)
         if weight <= 0:
             raise ArithmeticError("quantized equal weight is not positive")
+        long_id_set = set(long_ids)
         weights = tuple(
-            (instrument_id, PortfolioWeight(weight))
-            for instrument_id in sorted(long_ids, key=str)
+            (
+                member.identity.instrument_id,
+                PortfolioWeight(weight if member.identity.instrument_id in long_id_set else Decimal(0)),
+            )
+            for member in ordered_universe
         )
         payload = {
             "strategy_id": strategy_id,
             "strategy_version": strategy_version,
             "decision_ts_ns": decision_ts_ns,
+            "snapshot_cutoff_ns": snapshot_cutoff_ns,
             "eligible_execution_ts_ns": eligible_execution_ts_ns,
             "dataset_id": dataset_id,
             "dataset_revision_id": dataset_revision_id,
