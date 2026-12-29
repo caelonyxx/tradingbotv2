@@ -13,6 +13,11 @@ from momentum_research_lab.computation import (
 )
 
 
+def _scalar(value: float | tuple[float, float] | None) -> float:
+    assert isinstance(value, float)
+    return value
+
+
 def _centered_variance(values: tuple[float, ...], ddof: int = 1) -> float:
     origin = values[0]
     deltas = tuple(value - origin for value in values)
@@ -62,13 +67,13 @@ def test_long_horizon_rolling_operators_match_independent_centered_references() 
             expected_mean = math.fsum(mean_values[-mean_window:]) / mean_window
             assert mean_result.status is OperatorStatus.VALID
             assert math.isclose(
-                float(mean_result.value), expected_mean, rel_tol=1e-14, abs_tol=1e-3
+                _scalar(mean_result.value), expected_mean, rel_tol=1e-14, abs_tol=1e-3
             )
         if len(variance_values) >= variance_window:
             expected_variance = _centered_variance(tuple(variance_values[-variance_window:]))
             assert variance_result.status is OperatorStatus.VALID
             assert math.isclose(
-                float(variance_result.value), expected_variance, rel_tol=1e-9, abs_tol=1e-12
+                _scalar(variance_result.value), expected_variance, rel_tol=1e-9, abs_tol=1e-12
             )
         if len(x_values) >= covariance_window:
             expected_covariance = _centered_covariance(
@@ -77,7 +82,7 @@ def test_long_horizon_rolling_operators_match_independent_centered_references() 
             )
             assert covariance_result.status is OperatorStatus.VALID
             assert math.isclose(
-                float(covariance_result.value),
+                _scalar(covariance_result.value),
                 expected_covariance,
                 rel_tol=1e-9,
                 abs_tol=1e-12,
@@ -110,7 +115,8 @@ def test_rolling_mean_sensitivity_is_local_and_disappears_after_eviction() -> No
         perturbed_result = perturbed.update(value + (0.5 if index == 2 else 0.0), index)
 
     assert baseline_result is not None and perturbed_result is not None
-    assert math.isclose(float(perturbed_result.value) - float(baseline_result.value), 0.1)
+    delta = _scalar(perturbed_result.value) - _scalar(baseline_result.value)
+    assert math.isclose(delta, 0.1)
 
     for index, value in enumerate((6.0, 7.0, 8.0), start=5):
         baseline_result = baseline.update(value, index)
