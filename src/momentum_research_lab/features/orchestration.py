@@ -52,6 +52,8 @@ class FeatureOrchestrator:
     def process(
         self, observation: FeatureObservation, *, computed_at_ns: TimestampNs
     ) -> FeatureBatch:
+        if not observation.context.strict_pit_mode:
+            raise ValueError("Stage 5 feature execution requires strict point-in-time mode")
         event_id = observation.context.event_id
         event_digest = sha256(canonical_json_bytes(observation)).hexdigest()
         prior = self._processed.get(event_id)
