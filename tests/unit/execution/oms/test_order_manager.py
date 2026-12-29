@@ -7,6 +7,7 @@ from hashlib import sha256
 import pytest
 
 from momentum_research_lab.domain.enums import OrderSide, OrderType
+from momentum_research_lab.engine.errors import HandlerExecutionError
 from momentum_research_lab.domain.identifiers import (
     DatasetRevisionId,
     InstrumentId,
@@ -323,7 +324,7 @@ def test_missing_execution_provenance_is_rejected_before_order_creation() -> Non
     oms, _ = manager()
     invalid = replace(intent(), eligible_execution_timestamp_ns=None)
     oms.submit(invalid, DECISION)
-    with pytest.raises(ValueError):
+    with pytest.raises(HandlerExecutionError):
         oms.process_all()
 
 
