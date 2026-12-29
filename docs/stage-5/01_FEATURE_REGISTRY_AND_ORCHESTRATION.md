@@ -114,4 +114,4 @@ Stage 4's count-window operators are reused. Stage 5 orchestration, not the gene
 
 **Pre-merge evidence:** 667 tests passed on Python 3.11, 3.12 and 3.13. The Stage 5 feature-framework suite passed 103 tests with 98.74% coverage. Stage 4 event, scheduler, replay and computation coverage gates also passed. Ruff lint, Ruff formatting and strict mypy passed.
 
-**Release status:** All 5.1 pre-merge validation gates passed on commit `b6001276d61cec0c7f306b1060939e5cdfff8227` (Actions run `52422006259`). Gate 5.1 remains open only for pull-request merge and post-merge `main` validation.
+**Release status:** All 5.1 pre-merge validation gates passed on commit `50e1353ab6356198821ed17a25e8a8b7c00658c2` (Actions run `52422587574`). The subsequent audit-only documentation update does not change executable code. Gate 5.1 remains open only for pull-request merge and post-merge `main` validation.
