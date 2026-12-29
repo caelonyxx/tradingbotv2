@@ -467,11 +467,21 @@ def test_cost_component_statuses_are_not_collapsed_to_zero() -> None:
     assert not_applicable.amount == 0
 
 
-def test_cost_rate_assumption_rejects_status_rate_conflict() -> None:
-    with pytest.raises(ValueError, match="ZERO cost status"):
-        CostRateAssumption(CostStatus.ZERO, Decimal("1"), "MODEL", "1.0.0")
-    with pytest.raises(ValueError, match="None"):
-        CostRateAssumption(CostStatus.UNAVAILABLE, Decimal(0), "MODEL", "1.0.0")
+@pytest.mark.parametrize(
+    ("status", "rate"),
+    [
+        (CostStatus.ZERO, Decimal("1")),
+        (CostStatus.UNAVAILABLE, Decimal(0)),
+        (CostStatus.UNMODELED, Decimal(0)),
+        (CostStatus.NOT_APPLICABLE, Decimal(0)),
+        (CostStatus.ESTIMATED, Decimal(0)),
+    ],
+)
+def test_cost_rate_assumption_rejects_status_rate_conflict(
+    status: CostStatus, rate: Decimal
+) -> None:
+    with pytest.raises(ValueError):
+        CostRateAssumption(status, rate, "MODEL", "1.0.0")
 
 
 def test_price_adjustment_rejects_fabricated_unavailable_cost() -> None:
@@ -654,22 +664,6 @@ def test_execution_cost_report_uses_canonical_domain_serialization() -> None:
     assert payload["scenario_id"] == "CUSTOM"
     assert payload["commission_amount"] == "0.204102"
     assert payload["spread_status"] == "UNAVAILABLE"
-
-
-@pytest.mark.parametrize(
-    ("status", "rate"),
-    [
-        (CostStatus.ESTIMATED, Decimal(0)),
-        (CostStatus.UNAVAILABLE, Decimal(0)),
-        (CostStatus.UNMODELED, Decimal(0)),
-        (CostStatus.NOT_APPLICABLE, Decimal(0)),
-    ],
-)
-def test_cost_rate_assumption_rejects_status_rate_conflict(
-    status: CostStatus, rate: Decimal
-) -> None:
-    with pytest.raises(ValueError):
-        CostRateAssumption(status, rate, "MODEL", "1.0.0")
 
 
 @pytest.mark.parametrize(
