@@ -8,11 +8,11 @@ from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.orders import OrderIntent
 from momentum_research_lab.domain.primitives import Money, Quantity
 from momentum_research_lab.execution.config import ExecutionConfig
-from momentum_research_lab.execution.errors import MissingExecutionPriceError
 from momentum_research_lab.execution.costs.cost_models import (
     ExecutionCostEngine,
     ExecutionCostTerms,
 )
+from momentum_research_lab.execution.errors import MissingExecutionPriceError
 from momentum_research_lab.execution.precision import (
     MarketOrderConstraints,
     round_down_to_step,
