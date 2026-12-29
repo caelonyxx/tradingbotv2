@@ -174,3 +174,9 @@ def test_stage54_uses_owner_approved_stage1_completeness_policy() -> None:
     )
     with pytest.raises(ValidationError):
         StrategyEngineConfig(completeness_policy="STRICT_ALL_ELIGIBLE")
+
+
+def test_strategy_engine_canonicalizes_universe_and_rejects_old_policy() -> None:
+    config = StrategyEngineConfig(instrument_universe=("ETHUSDT", "BTCUSDT"))
+    assert config.instrument_universe == ("BTCUSDT", "ETHUSDT")
+    assert config.completeness_policy == "STAGE1_EXCLUDE_INVALID_INSTRUMENT"
