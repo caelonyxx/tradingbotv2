@@ -1,6 +1,6 @@
 # Stage 7.1 — Portfolio Constraints
 
-**Status:** Implementation in review; acceptance is pending the full regression and quality matrix.  
+**Status:** ACCEPTED — see 02_CHUNK_7_1_ACCEPTANCE_REPORT.md.  
 **Authority:** Stage 7 Portfolio Optimization & Risk Management specification  
 **Scope:** Declarative allocation constraints, eligibility, preflight infeasibility and deterministic evaluation.
 
