@@ -108,6 +108,22 @@ class Stage6TransitionCostModel:
             item.instrument_id: item for item in reference_prices
         }
 
+    @property
+    def model_identity(self) -> tuple[str, str, str, str]:
+        return (
+            self._engine.model_id,
+            self._engine.model_version,
+            self._engine.scenario_id,
+            self._engine.scenario_configuration_hash,
+        )
+
+    @property
+    def reference_prices(self) -> tuple[InstrumentReferencePrice, ...]:
+        return tuple(
+            self._reference_prices[instrument_id]
+            for instrument_id in sorted(self._reference_prices, key=str)
+        )
+
     def estimate(
         self,
         target_weights: tuple[AllocationWeight, ...],
