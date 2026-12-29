@@ -24,7 +24,7 @@ from momentum_research_lab.engine.events.results import (
     StateTransitionProposal,
 )
 from momentum_research_lab.engine.scheduler.event_queue import EventQueue
-from momentum_research_lab.engine.scheduler.scheduler import EventScheduler
+from momentum_research_lab.engine.scheduler.scheduler import EventScheduler, SchedulerStep
 from momentum_research_lab.execution.config import ExecutionConfig
 from momentum_research_lab.execution.costs.cost_models import ExecutionCostEngine
 from momentum_research_lab.execution.oms.checkpoint import ExecutionCheckpoint
@@ -394,11 +394,11 @@ class OrderManager:
             reason=reason,
         )
 
-    def process_next(self, through: TimestampNs | None = None):
+    def process_next(self, through: TimestampNs | None = None) -> SchedulerStep | None:
         return self.scheduler.process_next(self._commit, through=through)
 
-    def process_all(self, through: TimestampNs | None = None) -> tuple[object, ...]:
-        steps: list[object] = []
+    def process_all(self, through: TimestampNs | None = None) -> tuple[SchedulerStep, ...]:
+        steps: list[SchedulerStep] = []
         while True:
             step = self.process_next(through)
             if step is None:
