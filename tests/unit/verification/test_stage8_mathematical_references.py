@@ -18,8 +18,9 @@ from momentum_research_lab.computation import (
     RollingVariance,
     WelfordAccumulator,
 )
+from momentum_research_lab.domain.enums import MarketDataInterval
 from momentum_research_lab.domain.identifiers import InstrumentId, VenueId
-from momentum_research_lab.domain.primitives import Currency, Price
+from momentum_research_lab.domain.primitives import Currency, Price, TimestampNs
 from momentum_research_lab.features.references import (
     price_reference,
     regime_reference,
@@ -229,10 +230,10 @@ def _covariance_estimate(matrix: tuple[tuple[float, ...], ...]) -> CovarianceEst
         correlations,
         diagonal,
         4,
-        __import__("momentum_research_lab.domain.primitives", fromlist=["TimestampNs"]).TimestampNs(1),
-        __import__("momentum_research_lab.domain.primitives", fromlist=["TimestampNs"]).TimestampNs(4),
+        TimestampNs(1),
+        TimestampNs(4),
         ReturnConvention.SIMPLE,
-        __import__("momentum_research_lab.domain.enums", fromlist=["MarketDataInterval"]).MarketDataInterval.ONE_DAY,
+        MarketDataInterval.ONE_DAY,
         MissingDataPolicy.COMPLETE_CASE,
         365,
         CovarianceRegularization.NONE,
