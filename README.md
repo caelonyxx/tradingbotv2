@@ -14,11 +14,11 @@ Momentum Research Lab (MRL) is an offline historical quantitative research and m
 | 4 | Deterministic event processing, scheduling, journal/replay/checkpoints and stateful computation | Accepted with documented limitations; chunks 4.1–4.5 merged and post-merge Python 3.11/3.12/3.13 CI passed on 2026-12-29 |
 | 5 | Quantitative research and alpha engine, including features, momentum strategy and multi-instrument target proposals | Complete with documented limitations; chunks 5.1–5.4 accepted and final release audit passed |
 | 6 | Portfolio accounting and deterministic historical execution simulation | Complete with documented offline-simulation limitations; chunks 6.1–6.4 accepted and post-merge CI passed on Python 3.11/3.12/3.13 |
-| 7 | Portfolio optimization and risk management | In progress; original 7.1 acceptance recorded, foundational hardening pending fresh revalidation; 7.2 and 7.3 pending |
+| 7 | Portfolio optimization and risk management | In progress; 7.1 accepted including foundational integrity hardening; 7.2 and 7.3 pending |
 
 ### Current focus: Stage 7
 
-- **7.1 — Portfolio constraints and feasibility:** original acceptance recorded in PR #28. A subsequent hardening patch adds typed threshold dimensions/currencies, logical liquidity availability and immutable source revision identity. The revised contract is pending a fresh full CI matrix and dedicated coverage gate.
+- **7.1 — Portfolio constraints and feasibility:** accepted, including foundational hardening for typed threshold dimensions/currencies, logical liquidity availability and source revision identity. The complete Python 3.11/3.12/3.13 matrix and dedicated Stage 7.1 coverage gate passed in CI run 52636836975.
 - **7.2 — Covariance and optimization engine:** pending.
 - **7.3 — Independent metric verification and risk decisions:** pending.
 - **Stage 8:** deferred until all Stage 7 chunks and combined acceptance pass.
