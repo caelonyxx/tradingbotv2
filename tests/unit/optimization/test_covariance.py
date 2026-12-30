@@ -109,9 +109,7 @@ def test_constant_return_series_has_undefined_correlation() -> None:
 
 
 def test_diagonal_loading_is_explicit_and_recorded() -> None:
-    estimate = estimate_covariance(
-        observations(), (A, B), config(), return_convention="SIMPLE"
-    )
+    estimate = estimate_covariance(observations(), (A, B), config(), return_convention="SIMPLE")
     regularized = regularize_covariance(estimate, 1e-8)
     assert regularized.regularization_lambda == pytest.approx(1e-8)
     assert regularized.covariance[0][0] == pytest.approx(estimate.covariance[0][0] + 1e-8)
