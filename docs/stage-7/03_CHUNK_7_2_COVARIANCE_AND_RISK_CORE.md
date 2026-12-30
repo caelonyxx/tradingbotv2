@@ -4,6 +4,9 @@
 
 ## Scope implemented in this change
 
+- Adjusted price observations produce simple or logarithmic returns under an explicit convention.
+- Return estimation requires stable period indices and does not bridge missing periods.
+- Price observations retain instrument identity, observation time, logical availability time, and source-revision identity.
 - Typed return observations retain instrument identity, observation time, logical availability time, and finite return values.
 - Covariance estimation uses an explicit lookback interval and decision-time cutoff.
 - The baseline estimator is sample covariance with denominator \(T-1\).
