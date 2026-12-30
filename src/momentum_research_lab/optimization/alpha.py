@@ -35,10 +35,10 @@ class ExpectedReturnEstimate:
     invalid_reason: str | None = None
 
     def __post_init__(self) -> None:
-        if isinstance(self.horizon_periods, bool) or self.horizon_periods <= 0:
-            raise ValueError("alpha horizon_periods must be a positive integer")
-        if not isinstance(self.horizon_periods, int):
+        if isinstance(self.horizon_periods, bool) or not isinstance(self.horizon_periods, int):
             raise TypeError("alpha horizon_periods must be an integer")
+        if self.horizon_periods <= 0:
+            raise ValueError("alpha horizon_periods must be a positive integer")
         if self.return_convention not in {"SIMPLE", "LOG"}:
             raise ValueError("alpha return convention must be explicitly SIMPLE or LOG")
         if self.available_at.value < self.signal_timestamp.value:
