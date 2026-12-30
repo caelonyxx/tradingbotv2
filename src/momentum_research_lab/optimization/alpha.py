@@ -88,9 +88,7 @@ def align_expected_returns(
     snapshot_ids = {item.alpha_snapshot_id for item in estimates}
     if len(snapshot_ids) != 1:
         raise ValueError("alpha estimates must share one immutable alpha snapshot")
-    expected_horizon = (
-        covariance.diagnostics.annualization_periods if covariance.annualized else 1
-    )
+    expected_horizon = covariance.diagnostics.annualization_periods if covariance.annualized else 1
     values: list[float] = []
     for instrument_id in covariance.instrument_ids:
         item = by_id[instrument_id]
