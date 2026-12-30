@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from math import isfinite
-from typing import Iterable
+from collections.abc import Iterable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -159,7 +159,9 @@ def _covariance_diagnostics(
     condition = float(np.linalg.cond(symmetric_matrix))
     return CovarianceDiagnostics(
         observation_count=observation_count,
-        per_instrument_observation_counts=tuple((item, observation_count) for item in instrument_ids),
+        per_instrument_observation_counts=tuple(
+            (item, observation_count) for item in instrument_ids
+        ),
         minimum_eigenvalue=minimum,
         maximum_eigenvalue=maximum,
         condition_number=condition,
