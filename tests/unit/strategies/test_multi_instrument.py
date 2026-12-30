@@ -249,7 +249,7 @@ def test_all_invalid_instruments_produce_no_proposal() -> None:
     assert len(outcome.exclusions) == 2
 
 
-def test_no_valid_long_instruments_produce_no_proposal() -> None:
+def test_all_flat_instruments_produce_all_cash_proposal() -> None:
     outcome = propose(
         [member("BTCUSDT"), member("ETHUSDT")],
         [
@@ -257,8 +257,9 @@ def test_no_valid_long_instruments_produce_no_proposal() -> None:
             decision("ETHUSDT", direction=SignalDirection.FLAT),
         ],
     )
-    assert outcome.proposal is None
-    assert outcome.rejection_reason_code == "NO_VALID_LONG_INSTRUMENTS"
+    assert outcome.proposal is not None
+    assert outcome.proposal.proposal_reason == "ALL_CASH_NO_VALID_LONG"
+    assert [weight.value for _, weight in outcome.proposal.weights] == [0, 0]
     assert outcome.audit.flat_count == 2
 
 
@@ -687,7 +688,7 @@ def test_target_proposal_rejects_weight_count_order_and_value_errors() -> None:
                 base.weights[1],
             ),
         )
-    with pytest.raises(ValueError, match="at least one positive target"):
+    with pytest.raises(ValueError, match="all-cash proposal requires"):
         replace(
             base,
             weights=tuple(

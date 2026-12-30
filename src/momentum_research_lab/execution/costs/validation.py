@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import TYPE_CHECKING
 
 from momentum_research_lab.execution.costs.base import CostStatus
@@ -69,13 +69,19 @@ def validate_execution_cost_report(report: ExecutionCostReport) -> None:
         )
     ):
         raise ValueError("shortfall attribution values must be finite")
-    if (
-        report.implementation_shortfall
-        != report.market_movement_cost + report.execution_friction_cost
-    ):
-        raise ValueError("implementation shortfall decomposition does not reconcile")
-    if report.total_attributed_cost != report.implementation_shortfall + report.commission_amount:
-        raise ValueError("total attributed cost must include commission exactly once")
+    # Check at the precision used to calculate, not the caller's ambient precision.
+    with localcontext() as ctx:
+        ctx.prec = 34
+        if (
+            report.implementation_shortfall
+            != report.market_movement_cost + report.execution_friction_cost
+        ):
+            raise ValueError("implementation shortfall decomposition does not reconcile")
+        if (
+            report.total_attributed_cost
+            != report.implementation_shortfall + report.commission_amount
+        ):
+            raise ValueError("total attributed cost must include commission exactly once")
     if report.opportunity_cost_status in (CostStatus.ZERO, CostStatus.NOT_APPLICABLE):
         if report.opportunity_cost != 0:
             raise ValueError("zero or not-applicable opportunity cost must be zero")

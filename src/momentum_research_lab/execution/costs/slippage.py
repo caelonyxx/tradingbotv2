@@ -47,8 +47,9 @@ class FixedAdverseSlippageModel:
             rate = self.rate_bps / Decimal("10000")
             multiplier = Decimal(1) + rate if side is OrderSide.BUY else Decimal(1) - rate
             adjusted = reference_price.amount * multiplier
-            sign = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
-            cost = quantity.amount * sign * (adjusted - reference_price.amount)
+            # Same operation order as ExecutionCostEngine's reconciliation check, so long
+            # inputs round identically.
+            cost = quantity.amount * reference_price.amount * self.rate_bps / Decimal("10000")
         status = CostStatus.ZERO if self.rate_bps == 0 else CostStatus.ESTIMATED
         return PriceAdjustmentResult(
             status,

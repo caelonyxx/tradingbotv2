@@ -314,7 +314,8 @@ The denominator contains only instruments with a valid strategy decision and an 
 
 - An invalid feature, missing required feature, missing strategy decision, or context mismatch invalidates only that instrument. Its failure reason is retained in the proposal exclusions.
 - A valid instrument is evaluated and allocated independently; another instrument's failure MUST NOT mutate its feature state or suppress its valid decision.
-- If every instrument is invalid, or no valid LONG instrument exists, no proposal is emitted.
+- If every instrument is invalid, no proposal is emitted.
+- If at least one signal is valid and none is LONG, an all-zero (all-cash) proposal is emitted so that holdings are sold.
 - A portfolio-level failure is reserved for an empty universe, unproven required universe completeness under STRICT_ALL_ELIGIBLE, or invalid proposal-wide context/contract. Per-instrument data invalidity alone MUST NOT invalidate an otherwise valid proposal.
 
 ### Completeness policy reconciliation

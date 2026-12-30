@@ -34,10 +34,15 @@ class ImplementationShortfall:
             value = getattr(self, name)
             if not value.is_finite():
                 raise ValueError(f"{name} must be finite")
-        if self.price_shortfall != self.market_movement_cost + self.execution_friction_cost:
-            raise ValueError("price shortfall must equal market movement plus execution friction")
-        if self.total_shortfall != self.price_shortfall + self.commission_amount:
-            raise ValueError("total shortfall must include commission exactly once")
+        # Check at the precision used to calculate, not the caller's ambient precision.
+        with localcontext() as ctx:
+            ctx.prec = 34
+            if self.price_shortfall != self.market_movement_cost + self.execution_friction_cost:
+                raise ValueError(
+                    "price shortfall must equal market movement plus execution friction"
+                )
+            if self.total_shortfall != self.price_shortfall + self.commission_amount:
+                raise ValueError("total shortfall must include commission exactly once")
 
 
 def calculate_implementation_shortfall(
@@ -56,9 +61,6 @@ def calculate_implementation_shortfall(
     direction = Decimal(1) if side is OrderSide.BUY else Decimal(-1)
     with localcontext() as ctx:
         ctx.prec = 34
-        price_shortfall = (
-            quantity.amount * direction * (fill_price.amount - decision_reference_price.amount)
-        )
         market_movement = (
             quantity.amount
             * direction
@@ -67,6 +69,8 @@ def calculate_implementation_shortfall(
         execution_friction = (
             quantity.amount * direction * (fill_price.amount - execution_reference_price.amount)
         )
+        # Derived from its parts so independent rounding cannot break the identity.
+        price_shortfall = market_movement + execution_friction
         total = price_shortfall + commission_amount
     return ImplementationShortfall(
         quantity,

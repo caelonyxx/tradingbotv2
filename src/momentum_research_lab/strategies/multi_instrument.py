@@ -234,8 +234,10 @@ class TargetPortfolioProposal:
             raise ValueError("proposal exclusions must be unique")
         if any(weight.value < 0 for _, weight in self.weights):
             raise ValueError("proposal weights must be nonnegative")
-        if not any(weight.value > 0 for _, weight in self.weights):
-            raise ValueError("proposal must contain at least one positive target")
+        if not any(weight.value > 0 for _, weight in self.weights) and (
+            self.audit.valid_count == 0 or self.audit.long_count != 0
+        ):
+            raise ValueError("an all-cash proposal requires valid signals and no LONG signal")
         if sum((weight.value for _, weight in self.weights), Decimal(0)) > Decimal(1):
             raise ValueError("proposal gross target exposure cannot exceed one")
         if self.audit.valid_count + self.audit.invalid_count != self.audit.eligible_count:
@@ -543,12 +545,16 @@ class MultiInstrumentProposalEngine:
                 canonical_exclusions,
                 "NO_ELIGIBLE_INSTRUMENTS",
             )
-        if not long_ids:
+        # Valid FLAT signals are an instruction to hold cash. With no valid signal at
+        # all there is nothing to act on, so no proposal is emitted.
+        if not valid_count:
             return ProposalOutcome(None, audit, canonical_exclusions, "NO_VALID_LONG_INSTRUMENTS")
 
-        raw_weight = Decimal(1) / Decimal(len(long_ids))
-        weight = raw_weight.quantize(_WEIGHT_QUANTUM, rounding=ROUND_DOWN)
-        if weight <= 0:
+        weight = Decimal(0)
+        if long_ids:
+            raw_weight = Decimal(1) / Decimal(len(long_ids))
+            weight = raw_weight.quantize(_WEIGHT_QUANTUM, rounding=ROUND_DOWN)
+        if long_ids and weight <= 0:
             raise ArithmeticError("quantized equal weight is not positive")
         long_id_set = set(long_ids)
         weights = tuple(
@@ -583,7 +589,7 @@ class MultiInstrumentProposalEngine:
                 {"decision_refs": decision_refs, "failed_feature_refs": failed_feature_refs}
             )
         ).hexdigest()
-        proposal_reason = "EQUAL_WEIGHT_VALID_LONG_ONLY"
+        proposal_reason = "EQUAL_WEIGHT_VALID_LONG_ONLY" if long_ids else "ALL_CASH_NO_VALID_LONG"
         payload = {
             "strategy_id": typed_strategy_id,
             "strategy_version": strategy_version,

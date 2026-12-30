@@ -110,13 +110,15 @@ def metadata(
     )
 
 
-def decision(item: InstrumentIdentity) -> StrategyDecision:
+def decision(
+    item: InstrumentIdentity, direction: SignalDirection = SignalDirection.LONG
+) -> StrategyDecision:
     signal = StrategySignal(
         strategy_id=STRATEGY,
         strategy_version="1.0.0",
         instrument_id=item.instrument_id,
         decision_ts_ns=DECISION,
-        signal_direction=SignalDirection.LONG,
+        signal_direction=direction,
         valid=True,
         signal_value=None,
         source_feature_refs=("b" * 64,),
@@ -129,8 +131,8 @@ def decision(item: InstrumentIdentity) -> StrategyDecision:
         decision_ts_ns=DECISION,
         eligible_execution_ts_ns=EXECUTION,
         signal=signal,
-        momentum_value=0.1,
-        exact_sign=1,
+        momentum_value=0.1 if direction is SignalDirection.LONG else -0.1,
+        exact_sign=1 if direction is SignalDirection.LONG else -1,
         validity_status=FeatureValidityStatus.VALID,
         validity_reason_code=None,
         validity_reason=None,
@@ -148,13 +150,14 @@ def decision(item: InstrumentIdentity) -> StrategyDecision:
 
 def make_proposal(
     items: tuple[InstrumentIdentity, ...],
+    direction: SignalDirection = SignalDirection.LONG,
 ) -> TargetPortfolioProposal:
     records = tuple(metadata(item) for item in items)
     outcome = MultiInstrumentProposalEngine().propose(
         tuple(
             UniverseInstrument(item, record) for item, record in zip(items, records, strict=True)
         ),
-        tuple(decision(item) for item in items),
+        tuple(decision(item, direction) for item in items),
         instrument_failures=(),
         strategy_id=str(STRATEGY),
         strategy_version="1.0.0",
@@ -678,6 +681,44 @@ def test_partial_reduction_creates_sell_and_keeps_other_buy() -> None:
     assert tuple(item.instrument_id for item in plan.buy_intents) == (InstrumentId("ETHUSDT"),)
 
 
+def test_all_flat_signals_sell_every_holding() -> None:
+    _, account, _, prices, registry, identities = make_environment()
+    btc = identities[InstrumentId("BTCUSDT")]
+    ledger = PortfolioLedger(account)
+    ledger.apply_fill(
+        Fill(
+            FillId("btc-held"),
+            OrderId("btc-held-order"),
+            btc.instrument_id,
+            OrderSide.BUY,
+            Quantity(Decimal("60")),
+            Price(Decimal("100")),
+            Decimal(0),
+            USDT,
+            TimestampNs(10),
+        ),
+        btc,
+        source_reference="fixture:btc-held",
+    )
+    snapshot = build_snapshot(
+        account,
+        ledger.state,
+        DECISION,
+        {btc.instrument_id: ValuationMark(Price(Decimal("100")), DECISION, "close-btc")},
+        dataset_revision_references=(dataset_revision_reference(DATASET, REVISION),),
+    )
+    proposal = make_proposal(tuple(identities.values()), SignalDirection.FLAT)
+
+    plan = RebalancePlanner().plan(
+        proposal, account, snapshot, prices, registry, identities, RunId("run-1"), ExecutionConfig()
+    )
+
+    assert plan.buy_intents == ()
+    assert len(plan.sell_intents) == 1
+    assert plan.sell_intents[0].instrument_id == btc.instrument_id
+    assert plan.sell_intents[0].requested_quantity.amount == Decimal("60")
+
+
 @pytest.mark.parametrize(
     "kwargs,error",
     [
@@ -1006,8 +1047,8 @@ def test_execution_batch_rejects_currency_and_missing_price() -> None:
 
 def test_rebalance_plan_validates_order_identity_and_decision_values() -> None:
     _, _, _, _, _, _, plan = plan_default()
-    with pytest.raises(ValueError, match="follow"):
-        replace(plan, eligible_execution_ts_ns=plan.decision_ts_ns)
+    with pytest.raises(ValueError, match="cannot precede"):
+        replace(plan, eligible_execution_ts_ns=TimestampNs(plan.decision_ts_ns.value - 1))
     with pytest.raises(ValueError, match="account and dataset"):
         replace(plan, account_id="")
     with pytest.raises(ValueError, match="SHA-256"):

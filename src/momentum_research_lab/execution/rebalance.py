@@ -50,8 +50,8 @@ class RebalancePlan:
     configuration_hash: str
 
     def __post_init__(self) -> None:
-        if self.eligible_execution_ts_ns.value <= self.decision_ts_ns.value:
-            raise ValueError("rebalance execution must follow its decision boundary")
+        if self.eligible_execution_ts_ns.value < self.decision_ts_ns.value:
+            raise ValueError("rebalance execution cannot precede its decision boundary")
         if not self.account_id.strip() or not self.dataset_revision_id.strip():
             raise ValueError("rebalance account and dataset revision must be nonempty")
         for name in ("plan_id", "proposal_id", "configuration_hash"):

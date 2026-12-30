@@ -326,9 +326,12 @@ class OrderManager:
                 OrderRejectionCode.INVALID_PROPOSAL,
                 "order creation timestamp precedes its decision timestamp",
             )
-        if (
-            intent.eligible_execution_timestamp_ns is not None
-            and created_at_ns.value >= intent.eligible_execution_timestamp_ns.value
+        eligible = intent.eligible_execution_timestamp_ns
+        # A decision made exactly at the open (zero publication lag) creates its order at
+        # that same instant. Any other order must exist before its execution boundary.
+        if eligible is not None and (
+            created_at_ns.value > eligible.value
+            or (created_at_ns == eligible and intent.decision_ts_ns != eligible)
         ):
             rejection = (
                 OrderRejectionCode.EXPIRED_ORDER,
@@ -1205,8 +1208,8 @@ class OrderManager:
             return self._batch_results[batch.batch_id]
         if str(self.ledger.account.account_id) != batch.account_id:
             raise ValueError("execution batch account does not match OMS ledger account")
-        if batch.execution_timestamp_ns <= batch.decision_timestamp_ns:
-            raise ValueError("batch execution boundary must follow its decision boundary")
+        if batch.execution_timestamp_ns < batch.decision_timestamp_ns:
+            raise ValueError("batch execution boundary cannot precede its decision boundary")
         current_clock_time = self.scheduler.clock.current_time_ns
         if (
             current_clock_time is not None

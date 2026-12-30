@@ -18,8 +18,8 @@ Two failure domains are distinct:
   Exclude that instrument, assign zero target weight, and retain a structured reason. Continue
   evaluating other eligible instruments.
 - **Portfolio-level:** empty configured universe, unproven universe completeness under strict
-  policy, inconsistent proposal-wide identity, or no valid LONG instruments. No proposal is
-  emitted for the latter two empty allocation outcomes.
+  policy, inconsistent proposal-wide identity, or no valid signal at all. No proposal is
+  emitted for these outcomes.
 
 ## 2. Point-in-time universe classification
 
@@ -70,8 +70,8 @@ used and each weight is quantized down to 10^-12 per D-041; no residual is reass
 Gross target exposure therefore cannot exceed one.
 
 A successful proposal carries one weight entry for every configured instrument, including
-explicit zero weights for all non-LONG or excluded members. If there are no valid LONG
-instruments, no proposal object is emitted.
+explicit zero weights for all non-LONG or excluded members. If valid signals exist but none is
+LONG, every weight is zero (all cash). If no signal is valid, no proposal object is emitted.
 
 ## 5. Immutable proposal and audit
 
@@ -103,7 +103,8 @@ manifest contains the single configured dataset revision used by the daily multi
 4. Invalid or excluded instruments always receive zero weight.
 5. No missing/invalid feature is silently recovered or replaced.
 6. Audit metadata exposes valid, invalid, LONG, FLAT, eligible, configured, and excluded counts.
-7. No proposal is emitted when all instruments are invalid or there are no valid LONG instruments.
+7. No proposal is emitted when all instruments are invalid. Valid signals with no LONG produce
+   an all-cash proposal.
 8. Universe metadata must satisfy both PIT cutoffs before it can establish eligibility.
 9. The equal-weight denominator includes valid LONG instruments only.
 10. Total target exposure never exceeds one.

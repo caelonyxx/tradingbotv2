@@ -29,7 +29,7 @@ Order sizing uses only the completed decision close:
 - Target quantity = target notional ÷ decision close, rounded down to the historical quantity step.
 - Quantity delta = target quantity − current quantity.
 
-Positive delta creates BUY; negative delta creates SELL; zero delta creates no order. The order's eligible timestamp must be strictly later than the decision timestamp and is taken from the Stage 5 proposal. The next-open price is not available to the sizing calculation.
+Positive delta creates BUY; negative delta creates SELL; zero delta creates no order. The order's eligible timestamp is taken from the Stage 5 proposal and must not precede the decision timestamp. They are equal when the decision is available exactly at a UTC daily open (zero publication lag); Stage 1 phase ordering processes the decision before that open. The next-open price is not available to the sizing calculation.
 
 ## 3. Instrument eligibility and precision
 

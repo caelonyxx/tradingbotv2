@@ -54,8 +54,8 @@ class OrderIntent:
         if self.order_type is OrderType.MARKET and self.price_limit is not None:
             raise ValueError("market order cannot define price_limit")
         if self.eligible_execution_timestamp_ns is not None:
-            if self.eligible_execution_timestamp_ns.value <= self.decision_ts_ns.value:
-                raise ValueError("execution eligibility must follow decision time")
+            if self.eligible_execution_timestamp_ns.value < self.decision_ts_ns.value:
+                raise ValueError("execution eligibility cannot precede decision time")
         if self.target_quantity is not None and self.target_quantity.amount < 0:
             raise ValueError("target quantity must be nonnegative")
         if self.current_quantity is not None and not isinstance(self.current_quantity, Decimal):
