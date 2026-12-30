@@ -37,6 +37,11 @@ from momentum_research_lab.optimization.covariance import (
     regularize_covariance,
 )
 from momentum_research_lab.optimization.eligibility import build_instrument_eligibility
+from momentum_research_lab.optimization.returns import (
+    PriceObservation,
+    ReturnEstimatorConfig,
+    estimate_returns,
+)
 from momentum_research_lab.optimization.risk import PortfolioRiskMetrics, calculate_portfolio_risk
 
 __all__ = [
@@ -67,6 +72,9 @@ __all__ = [
     "MissingDataPolicy",
     "PortfolioConstraintEvaluator",
     "PortfolioRiskMetrics",
+    "PriceObservation",
+    "ReturnEstimatorConfig",
+    "estimate_returns",
     "regularize_covariance",
     "ReturnObservation",
     "calculate_portfolio_risk",
