@@ -48,9 +48,7 @@ def test_missing_period_is_not_bridged() -> None:
 
 
 def test_future_and_unavailable_prices_are_rejected() -> None:
-    future = prices() + (
-        PriceObservation(A, 4, TimestampNs(11), TimestampNs(11), 100.0, REVISION),
-    )
+    future = prices() + (PriceObservation(A, 4, TimestampNs(11), TimestampNs(11), 100.0, REVISION),)
     with pytest.raises(ValueError, match="future"):
         estimate_returns(future, config())
     unavailable = (
@@ -80,7 +78,7 @@ def test_invalid_prices_and_revision_ids_are_rejected() -> None:
 
 
 def test_return_window_excludes_prices_before_window_start() -> None:
-    result = estimate_returns(prices(), ReturnEstimatorConfig(
-        TimestampNs(4), TimestampNs(10), TimestampNs(10), "SIMPLE"
-    ))
+    result = estimate_returns(
+        prices(), ReturnEstimatorConfig(TimestampNs(4), TimestampNs(10), TimestampNs(10), "SIMPLE")
+    )
     assert tuple(item.observed_at for item in result) == (TimestampNs(4),)
