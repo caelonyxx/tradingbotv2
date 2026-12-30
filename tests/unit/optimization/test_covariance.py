@@ -40,9 +40,7 @@ def observations() -> tuple[ReturnObservation, ...]:
 
 
 def test_sample_covariance_matches_independent_reference() -> None:
-    estimate = estimate_covariance(
-        observations(), (A, B), config(), return_convention="SIMPLE"
-    )
+    estimate = estimate_covariance(observations(), (A, B), config(), return_convention="SIMPLE")
     assert estimate.covariance[0][0] == pytest.approx(0.0001, abs=1e-15)
     assert estimate.covariance[0][1] == pytest.approx(0.0002, abs=1e-15)
     assert estimate.covariance[1][1] == pytest.approx(0.0004, abs=1e-15)
@@ -62,9 +60,7 @@ def test_annualization_is_explicit_and_scales_covariance() -> None:
 
 
 def test_complete_case_policy_drops_incomplete_timestamps_without_fabrication() -> None:
-    source = observations() + (
-        ReturnObservation(A, TimestampNs(8), TimestampNs(8), 0.04),
-    )
+    source = observations() + (ReturnObservation(A, TimestampNs(8), TimestampNs(8), 0.04),)
     estimate = estimate_covariance(source, (A, B), config(), return_convention="SIMPLE")
     assert estimate.observation_timestamps == (TimestampNs(2), TimestampNs(3), TimestampNs(4))
     assert estimate.diagnostics.missing_data_policy is MissingDataPolicy.COMPLETE_CASE
