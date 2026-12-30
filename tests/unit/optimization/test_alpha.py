@@ -60,6 +60,7 @@ def estimate(
         validity=validity,
         model_id="ALPHA-TEST",
         model_version="1.0",
+        alpha_snapshot_id="alpha-snapshot-1",
         source_feature_result_ids=(LINEAGE_A if instrument_id == A else LINEAGE_B,),
         invalid_reason="invalid source feature" if validity is AlphaValidity.INVALID else None,
     )
@@ -131,5 +132,26 @@ def test_alpha_requires_canonical_feature_lineage() -> None:
             AlphaValidity.VALID,
             "MODEL",
             "1",
+            "alpha-snapshot-1",
             ("b" * 64, "a" * 64),
         )
+
+
+
+def test_alpha_estimates_must_share_one_snapshot() -> None:
+    first = estimate(A)
+    second = ExpectedReturnEstimate(
+        B,
+        0.02,
+        1,
+        "SIMPLE",
+        TimestampNs(8),
+        TimestampNs(9),
+        AlphaValidity.VALID,
+        "ALPHA-TEST",
+        "1.0",
+        "alpha-snapshot-2",
+        (LINEAGE_B,),
+    )
+    with pytest.raises(ValueError, match="one immutable alpha snapshot"):
+        align_expected_returns((first, second), covariance(), DECISION)
