@@ -1,5 +1,10 @@
 """Portfolio optimization and risk-control interfaces."""
 
+from momentum_research_lab.optimization.alpha import (
+    AlphaValidity,
+    ExpectedReturnEstimate,
+    align_expected_returns,
+)
 from momentum_research_lab.optimization.constraints import (
     AllocationWeight,
     ConstraintCategory,
@@ -36,6 +41,9 @@ from momentum_research_lab.optimization.risk import PortfolioRiskMetrics, calcul
 
 __all__ = [
     "AllocationWeight",
+    "AlphaValidity",
+    "ExpectedReturnEstimate",
+    "align_expected_returns",
     "build_instrument_eligibility",
     "ConstraintCategory",
     "ConstraintConfiguration",
