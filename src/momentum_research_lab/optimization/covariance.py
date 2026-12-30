@@ -7,10 +7,10 @@ immutable tuples so finalized estimates cannot be mutated by downstream consumer
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from math import isfinite
-from collections.abc import Iterable
 
 import numpy as np
 from numpy.typing import NDArray
