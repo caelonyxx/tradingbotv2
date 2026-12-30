@@ -15,6 +15,9 @@
 - Diagonal loading is an explicit, recorded operation. Materially indefinite matrices are rejected rather than silently repaired.
 - Portfolio variance, volatility, marginal contribution to volatility, and component contribution to volatility are independently callable from immutable matrix/weight inputs.
 - Zero-volatility portfolios represent marginal contributions as undefined (None) and component contributions as zero.
+- A typed expected-return contract now preserves model identity, feature-result lineage, validity, signal and availability timestamps, return convention, and horizon.
+- Alpha alignment requires an exact instrument-universe match with the covariance estimate and rejects invalid, future, unavailable, convention-mismatched, or horizon-mismatched estimates.
+- Annualized covariance requires expected returns expressed over the configured annualization horizon; period covariance requires one-period expected returns.
 
 ## Numerical definitions
 
@@ -67,7 +70,7 @@ The implementation verifies \(\sum_i CRC_i=\sigma_p\) within the configured scal
 
 This implementation is deliberately not labelled complete. The following mandatory requirements remain:
 
-1. Typed alpha/feature-lineage adapter and expected-return horizon compatibility.
+1. Integration of the new typed alpha/feature-lineage contract with a concrete upstream expected-return producer and its snapshot identity.
 2. Covariance estimator metadata integration with upstream dataset snapshots and complete lineage.
 3. Solver abstraction and configured mean-variance objective.
 4. Cost-aware transition objective using the accepted Stage 6.3 model without conflating estimates and realized costs.
