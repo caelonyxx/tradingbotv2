@@ -10,6 +10,7 @@ from momentum_research_lab.optimization.alpha import (
     align_expected_returns,
 )
 from momentum_research_lab.optimization.covariance import (
+    CovarianceEstimate,
     CovarianceEstimatorConfig,
     ReturnObservation,
     estimate_covariance,
@@ -22,7 +23,7 @@ LINEAGE_A = "a" * 64
 LINEAGE_B = "b" * 64
 
 
-def covariance(*, annualize: bool = False):
+def covariance(*, annualize: bool = False) -> CovarianceEstimate:
     observations = tuple(
         ReturnObservation(instrument, TimestampNs(timestamp), TimestampNs(timestamp), value)
         for timestamp, a_value, b_value in (
@@ -32,9 +33,7 @@ def covariance(*, annualize: bool = False):
         )
         for instrument, value in ((A, a_value), (B, b_value))
     )
-    config = CovarianceEstimatorConfig(
-        TimestampNs(1), TimestampNs(10), DECISION, 252
-    )
+    config = CovarianceEstimatorConfig(TimestampNs(1), TimestampNs(10), DECISION, 252)
     return estimate_covariance(
         observations, (A, B), config, return_convention="SIMPLE", annualize=annualize
     )
@@ -135,7 +134,6 @@ def test_alpha_requires_canonical_feature_lineage() -> None:
             "alpha-snapshot-1",
             ("b" * 64, "a" * 64),
         )
-
 
 
 def test_alpha_estimates_must_share_one_snapshot() -> None:
