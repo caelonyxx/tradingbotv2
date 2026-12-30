@@ -31,6 +31,7 @@ class ExpectedReturnEstimate:
     validity: AlphaValidity
     model_id: str
     model_version: str
+    alpha_snapshot_id: str
     source_feature_result_ids: tuple[str, ...]
     invalid_reason: str | None = None
 
@@ -45,6 +46,8 @@ class ExpectedReturnEstimate:
             raise ValueError("alpha availability cannot precede its signal timestamp")
         if not self.model_id.strip() or not self.model_version.strip():
             raise ValueError("alpha model identity must be nonempty")
+        if not self.alpha_snapshot_id.strip():
+            raise ValueError("alpha snapshot identity must be nonempty")
         if self.source_feature_result_ids != tuple(sorted(set(self.source_feature_result_ids))):
             raise ValueError("alpha feature lineage must be unique and canonically ordered")
         if not self.source_feature_result_ids:
@@ -82,6 +85,9 @@ def align_expected_returns(
     by_id = {item.instrument_id: item for item in estimates}
     if set(by_id) != set(covariance.instrument_ids):
         raise ValueError("alpha universe must exactly match covariance instrument ordering")
+    snapshot_ids = {item.alpha_snapshot_id for item in estimates}
+    if len(snapshot_ids) != 1:
+        raise ValueError("alpha estimates must share one immutable alpha snapshot")
     expected_horizon = (
         covariance.diagnostics.annualization_periods if covariance.annualized else 1
     )
