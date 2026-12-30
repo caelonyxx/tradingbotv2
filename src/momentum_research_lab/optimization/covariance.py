@@ -13,6 +13,7 @@ from math import isfinite
 from typing import Iterable
 
 import numpy as np
+from numpy.typing import NDArray
 
 from momentum_research_lab.domain.identifiers import InstrumentId
 from momentum_research_lab.domain.primitives import TimestampNs
@@ -34,7 +35,7 @@ class ReturnObservation:
     value: float
 
     def __post_init__(self) -> None:
-        if not isfinite(self.value):
+        if isinstance(self.value, bool) or not isfinite(self.value):
             raise ValueError("return observation must be finite")
         if self.available_at.value < self.observed_at.value:
             raise ValueError("return availability cannot precede its observation")
@@ -57,10 +58,20 @@ class CovarianceEstimatorConfig:
             raise ValueError("covariance window start must not exceed its end")
         if self.window_end.value > self.decision_timestamp.value:
             raise ValueError("covariance window cannot end after the decision timestamp")
-        if self.annualization_periods <= 0:
+        if (
+            isinstance(self.annualization_periods, bool)
+            or not isinstance(self.annualization_periods, int)
+            or self.annualization_periods <= 0
+        ):
             raise ValueError("annualization_periods must be positive")
-        if self.minimum_observations < 2:
+        if (
+            isinstance(self.minimum_observations, bool)
+            or not isinstance(self.minimum_observations, int)
+            or self.minimum_observations < 2
+        ):
             raise ValueError("sample covariance requires at least two observations")
+        if not isinstance(self.missing_data_policy, MissingDataPolicy):
+            raise TypeError("missing_data_policy must use MissingDataPolicy")
         if not isfinite(self.numeric_tolerance) or self.numeric_tolerance < 0:
             raise ValueError("numeric_tolerance must be finite and nonnegative")
 
@@ -109,7 +120,7 @@ class CovarianceEstimate:
             raise ValueError("variance vector dimensions do not match instrument ordering")
 
 
-def _matrix_tuple(matrix: np.ndarray) -> tuple[tuple[float, ...], ...]:
+def _matrix_tuple(matrix: NDArray[np.float64]) -> tuple[tuple[float, ...], ...]:
     return tuple(tuple(float(value) for value in row) for row in matrix.tolist())
 
 
@@ -123,7 +134,7 @@ def _validate_instrument_order(instrument_ids: tuple[InstrumentId, ...]) -> None
 
 
 def _covariance_diagnostics(
-    matrix: np.ndarray,
+    matrix: NDArray[np.float64],
     observation_count: int,
     instrument_ids: tuple[InstrumentId, ...],
     annualization_periods: int,
@@ -224,7 +235,7 @@ def estimate_covariance(
     for i in range(len(instrument_ids)):
         row_values: list[float | None] = []
         for j in range(len(instrument_ids)):
-            denominator = float(np.sqrt(covariance[i, i] * covariance[j, j]))
+            denominator = float(np.sqrt(covariance[i, i]) * np.sqrt(covariance[j, j]))
             row_values.append(
                 None if denominator == 0.0 else float(covariance[i, j] / denominator)
             )
@@ -252,6 +263,8 @@ def regularize_covariance(
     numeric_tolerance: float = 1e-12,
 ) -> CovarianceEstimate:
     """Apply explicit diagonal loading; never replace a defective matrix silently."""
+    if not isfinite(numeric_tolerance) or numeric_tolerance < 0:
+        raise ValueError("numeric_tolerance must be finite and nonnegative")
     if not isfinite(diagonal_loading) or diagonal_loading < 0:
         raise ValueError("diagonal_loading must be finite and nonnegative")
     matrix = np.asarray(estimate.covariance, dtype=np.float64)
@@ -277,7 +290,7 @@ def regularize_covariance(
     for i in range(regularized.shape[0]):
         values: list[float | None] = []
         for j in range(regularized.shape[1]):
-            denominator = float(np.sqrt(regularized[i, i] * regularized[j, j]))
+            denominator = float(np.sqrt(regularized[i, i]) * np.sqrt(regularized[j, j]))
             values.append(None if denominator == 0.0 else float(regularized[i, j] / denominator))
         correlation.append(values)
     return CovarianceEstimate(
