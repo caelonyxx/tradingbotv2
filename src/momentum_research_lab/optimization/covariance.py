@@ -206,14 +206,10 @@ def estimate_covariance(
         rows.setdefault(timestamp, {})[item.instrument_id] = item.value
 
     complete_rows = [
-        (timestamp, row)
-        for timestamp, row in sorted(rows.items())
-        if set(row) == configured
+        (timestamp, row) for timestamp, row in sorted(rows.items()) if set(row) == configured
     ]
     if len(complete_rows) < config.minimum_observations:
-        raise ValueError(
-            "insufficient complete-case return observations for sample covariance"
-        )
+        raise ValueError("insufficient complete-case return observations for sample covariance")
     matrix = np.asarray(
         [[row[instrument_id] for instrument_id in instrument_ids] for _, row in complete_rows],
         dtype=np.float64,
@@ -238,9 +234,7 @@ def estimate_covariance(
         row_values: list[float | None] = []
         for j in range(len(instrument_ids)):
             denominator = float(np.sqrt(covariance[i, i]) * np.sqrt(covariance[j, j]))
-            row_values.append(
-                None if denominator == 0.0 else float(covariance[i, j] / denominator)
-            )
+            row_values.append(None if denominator == 0.0 else float(covariance[i, j] / denominator))
         correlation_values.append(row_values)
     return CovarianceEstimate(
         instrument_ids=instrument_ids,
