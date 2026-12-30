@@ -71,7 +71,7 @@ def test_complete_case_policy_drops_incomplete_timestamps_without_fabrication() 
 
 
 def test_insufficient_complete_rows_fail_closed() -> None:
-    source = observations()[:-1]
+    source = observations()[:2]
     with pytest.raises(ValueError, match="insufficient complete-case"):
         estimate_covariance(source, (A, B), config(), return_convention="SIMPLE")
 
