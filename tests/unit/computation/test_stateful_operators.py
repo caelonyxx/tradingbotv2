@@ -430,7 +430,7 @@ def test_operator_snapshot_restore_continuation_matches_uninterrupted_state() ->
     ),
     window=st.integers(min_value=1, max_value=20),
 )
-@settings(max_examples=60, deadline=None)
+@settings(max_examples=60, deadline=None, derandomize=True)
 def test_rolling_mean_property_matches_independent_window_reference(
     values: list[float], window: int
 ) -> None:
@@ -457,7 +457,7 @@ def test_rolling_mean_property_matches_independent_window_reference(
     ),
     window=st.integers(min_value=2, max_value=15),
 )
-@settings(max_examples=60, deadline=None)
+@settings(max_examples=60, deadline=None, derandomize=True)
 def test_rolling_variance_property_matches_independent_reference(
     values: list[float], window: int
 ) -> None:
@@ -486,7 +486,7 @@ def test_rolling_variance_property_matches_independent_reference(
     ),
     window=st.integers(min_value=1, max_value=15),
 )
-@settings(max_examples=60, deadline=None)
+@settings(max_examples=60, deadline=None, derandomize=True)
 def test_rolling_minmax_property_matches_independent_reference(
     values: list[float], window: int
 ) -> None:
