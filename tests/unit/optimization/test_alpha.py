@@ -66,9 +66,7 @@ def estimate(
 
 
 def test_alpha_is_aligned_to_covariance_instrument_order() -> None:
-    result = align_expected_returns(
-        (estimate(B, 0.02), estimate(A, 0.01)), covariance(), DECISION
-    )
+    result = align_expected_returns((estimate(B, 0.02), estimate(A, 0.01)), covariance(), DECISION)
     assert result == (0.01, 0.02)
 
 
@@ -92,13 +90,9 @@ def test_alpha_and_covariance_return_conventions_must_match() -> None:
 
 def test_future_or_unavailable_alpha_is_rejected() -> None:
     with pytest.raises(ValueError, match="signal timestamp"):
-        align_expected_returns(
-            (estimate(A, signal=11), estimate(B)), covariance(), DECISION
-        )
+        align_expected_returns((estimate(A, signal=11), estimate(B)), covariance(), DECISION)
     with pytest.raises(ValueError, match="unavailable"):
-        align_expected_returns(
-            (estimate(A, available=11), estimate(B)), covariance(), DECISION
-        )
+        align_expected_returns((estimate(A, available=11), estimate(B)), covariance(), DECISION)
 
 
 def test_invalid_alpha_cannot_enter_optimizer_alignment() -> None:
@@ -114,9 +108,7 @@ def test_missing_or_duplicate_alpha_is_rejected() -> None:
     with pytest.raises(ValueError, match="exactly match"):
         align_expected_returns((estimate(A),), covariance(), DECISION)
     with pytest.raises(ValueError, match="unique"):
-        align_expected_returns(
-            (estimate(A), estimate(A), estimate(B)), covariance(), DECISION
-        )
+        align_expected_returns((estimate(A), estimate(A), estimate(B)), covariance(), DECISION)
 
 
 def test_alpha_requires_canonical_feature_lineage() -> None:
