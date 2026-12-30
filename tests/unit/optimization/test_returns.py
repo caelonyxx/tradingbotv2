@@ -17,9 +17,7 @@ REVISION = "a" * 64
 
 
 def config(*, convention: str = "SIMPLE") -> ReturnEstimatorConfig:
-    return ReturnEstimatorConfig(
-        TimestampNs(1), TimestampNs(10), TimestampNs(10), convention
-    )
+    return ReturnEstimatorConfig(TimestampNs(1), TimestampNs(10), TimestampNs(10), convention)
 
 
 def prices() -> tuple[PriceObservation, ...]:
