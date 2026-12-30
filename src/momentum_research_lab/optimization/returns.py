@@ -88,7 +88,11 @@ def estimate_returns(
         for previous, current in zip(series, series[1:], strict=False):
             if current.period_index != previous.period_index + 1:
                 continue
-            if not config.window_start.value <= current.observed_at.value <= config.window_end.value:
+            if not (
+                config.window_start.value
+                <= current.observed_at.value
+                <= config.window_end.value
+            ):
                 continue
             ratio = current.price / previous.price
             value = ratio - 1.0 if config.return_convention == "SIMPLE" else log(ratio)
