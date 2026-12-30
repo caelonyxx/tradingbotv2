@@ -92,9 +92,7 @@ def calculate_portfolio_risk(
         component = tuple(0.0 for _ in range(size))
     else:
         marginal = tuple(float(value / volatility) for value in product)
-        component = tuple(
-            float(weights[index] * marginal[index]) for index in range(size)
-        )
+        component = tuple(float(weights[index] * marginal[index]) for index in range(size))
         reconciliation = sum(component)
         if abs(reconciliation - volatility) > numerical_tolerance * max(1.0, volatility):
             raise ArithmeticError("component risk contributions do not reconcile to volatility")
